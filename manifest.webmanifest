@@ -1,0 +1,9 @@
+{
+  "name": "Loan & Accounts",
+  "short_name": "Loans",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F5F6F8",
+  "theme_color": "#2358D6",
+  "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
+}
