@@ -47,3 +47,30 @@ label{display:block;font-size:13px;color:#4A5566;margin:10px 0 4px}
 .toast button{background:none;border:none;color:#9DB8FF;font-weight:700;cursor:pointer}
 .login{max-width:380px;margin:12vh auto;padding:0 16px}
 h2{margin:4px 0 12px;font-size:20px}
+.chip{height:36px;padding:0 12px;border-radius:999px;border:1px solid #2358D6;background:#E8EEFC;color:#1D3F9A;font-weight:700;cursor:pointer}
+.pick{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:none;border-bottom:1px solid #EEF0F3;background:#fff;padding:12px 8px;cursor:pointer;min-height:56px}
+.pick:last-child{border-bottom:none}.pick.cur{background:#E8EEFC}.pick .t{font-weight:600}.pick .s{font-size:12px;color:#4A5566}
+.pick .code{font-weight:700;color:#1D3F9A;font-size:14px}
+@media (max-width:760px){.who{display:none}}
+.tag.head{background:#E4F4EC;color:#0B6B3A}
+
+/* vouchers */
+.sq{width:44px;padding:0;font-size:22px}
+.dateinp{width:170px}
+.seg{height:44px;padding:0 16px;border-radius:999px;border:1px solid #C5CBD6;background:#fff;font-weight:600;cursor:pointer}
+.seg.on{border-color:#2358D6;background:#2358D6;color:#fff}
+.seg.on.in{border-color:#0B6B3A;background:#0B6B3A}.seg.on.out{border-color:#B42318;background:#B42318}
+.wide-seg{min-width:96px}
+.vl{position:relative;border-left:5px solid transparent;border-radius:6px}
+.vl.in{border-left-color:#0B6B3A}.vl.out{border-left-color:#B42318}
+.vl.bad select,.vl.bad .amt{border-color:#B42318}
+.vl.wide{display:grid;grid-template-columns:28px 120px 120px minmax(160px,1.2fr) minmax(140px,1.4fr) 44px;gap:8px;align-items:center;padding:6px 0 6px 6px}
+.vl.wide .sent{grid-column:2 / span 5;font-size:13px;color:#4A5566;margin-top:-4px;min-height:0}
+.vl.wide .sent:empty{display:none}
+.vl.vh{border-left-color:transparent;font-size:13px;color:#4A5566;padding-bottom:0}
+.ctr{text-align:center}
+.vl .no{color:#4A5566;font-size:13px;text-align:center}
+.vl .amt{text-align:right}
+.vl.narrow{padding:10px;margin:8px 0;border:1px solid #E3E6EB;border-left-width:5px;display:flex;flex-direction:column;gap:8px;background:#fff}
+.vl.narrow.in{border-left-color:#0B6B3A}.vl.narrow.out{border-left-color:#B42318}
+.vl.wide .menuwrap{justify-self:center}

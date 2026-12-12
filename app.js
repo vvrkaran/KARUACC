@@ -1,5 +1,8 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
+import { makeVoucherPage } from "./voucher.js";
+import { makeYears } from "./years.js";
+import { makeJournalPage } from "./journal.js";
 
 const $app = document.getElementById("app");
 const configured = !SUPABASE_URL.startsWith("PASTE") && !SUPABASE_ANON_KEY.startsWith("PASTE");
@@ -15,15 +18,16 @@ function h(tag, attrs, ...kids) {
     else if (k === "value") e.value = v;
     else e.setAttribute(k, v === true ? "" : v);
   }
-  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
   return e;
 }
-const state = { me: null, page: "parties", ui: {}, toast: null };
+const state = { me: null, page: "vouchers", ui: {}, toast: null, companies: [], years: [], yearsMissing: false, company: null, picking: false };
 const pageSize = () => (window.innerWidth < 760 ? 8 : 10);
 function niceError(e) {
   const m = (e && (e.message || e.error_description)) || String(e);
   if (/row-level security|permission denied/i.test(m)) return "You do not have permission to do this.";
   if (/duplicate key/i.test(m)) return "This already exists (the code or name must be unique).";
+  if (/companies_dates_chk/.test(m)) return "The ending date must be after the beginning date.";
   return m;
 }
 function toast(text, undo) {
@@ -33,35 +37,42 @@ function toast(text, undo) {
   toast.t = setTimeout(() => { state.toast = null; render(); }, 6000);
 }
 
+const years = makeYears({ h, sb, state, toast, niceError, reload: () => loadCompanies() });
+const voucherPage = makeVoucherPage({ h, sb, state, render, toast, niceError, years });
+const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, years });
+
 // ---------- screens definition (master data) ----------
 const NATURES = ["Asset", "Liability", "Income", "Expense", "Capital"];
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const MASTERS = {
   companies: {
-    title: "Companies", table: "companies", order: "name", writeRoles: ["admin", "manager"],
-    title1: r => r.name, sub1: r => r.code + (r.is_common ? " · Common company" : ""),
-    tags: r => [],
+    title: "Companies", one: "company", table: "companies", writeRoles: ["admin", "manager"],
     fields: [
-      { k: "code", label: "Code", req: true },
       { k: "name", label: "Company name", req: true },
-      { k: "is_common", label: "This is the common company (loans are shared from it)", type: "check" },
+      { k: "code", label: "Short name", req: true },
+      { k: "company_type", label: "Company type", type: "select", def: "INDIVIDUAL", options: [["INDIVIDUAL", "Individual company"], ["COMMON", "Common company (can have branches)"], ["BRANCH", "Branch company (own vouchers and reports; takes its share of the common company's loans)"]] },
+      { k: "parent_id", label: "Parent company", type: "ref", ref: "companies", refFilter: { company_type: "COMMON", active: true }, req: true, showIf: v => v.company_type === "BRANCH" },
+      { k: "begin_date", label: "First financial year begins", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
+      { k: "end_date", label: "First financial year ends", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
+      { k: "order_no", label: "Show order no.", type: "number", def: 1 },
+      { k: "week_start_day", label: "Week start day", type: "select", options: WEEKDAYS, def: "Monday" },
     ],
   },
   ledgers: {
-    title: "Ledger accounts", table: "ledger_accounts", order: "name", writeRoles: ["admin", "manager"],
-    select: "*, companies(name)",
-    title1: r => r.name, sub1: r => (r.companies?.name || "") + " · " + r.nature + (r.code ? " · " + r.code : ""),
-    tags: r => (r.kind === "Bank" ? [["Bank", "bank"]] : []),
-    searchText: r => [r.name, r.code, r.companies?.name].join(" "),
+    title: "Ledger accounts", one: "ledger account", table: "ledger_accounts", order: "name", writeRoles: ["admin", "manager"],
+    headTags: true,
+    title1: r => r.name, sub1: r => r.nature + (r.code ? " · " + r.code : ""),
+    tags: r => (r.kind === "Bank" ? [["Bank", "bank"]] : []).concat(((cache.headTags || {})[r.id] || []).map(t => [t, "head"])),
+    searchText: r => [r.name, r.code].join(" "),
     fields: [
-      { k: "company_id", label: "Company", type: "ref", ref: "companies", req: true },
       { k: "name", label: "Account name", req: true },
       { k: "code", label: "Code (optional)" },
-      { k: "nature", label: "Type", type: "select", options: NATURES, def: "Asset" },
+      { k: "nature", label: "Type (Income and Expense start at zero every year)", type: "select", options: NATURES, def: "Asset" },
       { k: "kind", label: "Voucher list", type: "select", options: [["Normal", "Normal"], ["Bank", "Bank (appears in the voucher Bank list)"]], def: "Normal" },
     ],
   },
   parties: {
-    title: "Parties", table: "parties", order: "name", writeRoles: ["admin", "manager"],
+    title: "Parties", one: "party", table: "parties", order: "name", writeRoles: ["admin", "manager"], scoped: true,
     title1: r => r.name, sub1: r => [r.code, r.phone, r.area, r.line].filter(Boolean).join(" · "),
     tags: r => [],
     searchText: r => [r.name, r.code, r.phone, r.area, r.line].join(" "),
@@ -77,21 +88,65 @@ const MASTERS = {
   },
 };
 
+// ---------- companies: loading, tree, working company ----------
+const WORK_KEY = "work_company";
+const fmtD = d => (d ? d.split("-").reverse().join("/") : "");
+async function loadCompanies() {
+  const { data, error } = await sb.from("companies").select("*").order("name");
+  if (error) throw error;
+  state.companies = data || [];
+  const fy = await sb.from("financial_years").select("*").order("start_date");
+  state.yearsMissing = !!fy.error;
+  state.years = fy.data || [];
+  if (state.company) state.company = state.companies.find(c => c.id === state.company.id && c.active) || null;
+}
+function companyTree(includeInactive) {
+  const list = state.companies.filter(c => includeInactive || c.active);
+  const by = (a, b) => (a.order_no - b.order_no) || a.name.localeCompare(b.name);
+  const mains = list.filter(c => c.company_type !== "BRANCH").sort(by);
+  const out = [];
+  for (const m of mains) {
+    out.push({ c: m, depth: 0 });
+    list.filter(b => b.parent_id === m.id).sort(by).forEach(b => out.push({ c: b, depth: 1 }));
+  }
+  list.filter(b => b.company_type === "BRANCH" && !mains.some(m => m.id === b.parent_id)).forEach(b => out.push({ c: b, depth: 1 }));
+  return out;
+}
+const isBranch = () => !!state.company && state.company.company_type === "BRANCH";
+function chooseCompany(c) {
+  state.company = c; state.picking = false; state.ui = {};
+  Object.keys(cache).forEach(k => delete cache[k]);
+  try { localStorage.setItem(WORK_KEY, c.id); } catch (e) {}
+  const p = PAGES.find(x => x.id === state.page);
+  if (!p || !pageAllowed(p)) state.page = "vouchers";
+  render();
+}
+
 // ---------- data access ----------
 const cache = {};
 async function loadRows(key) {
   const m = MASTERS[key];
-  const { data, error } = await sb.from(m.table).select(m.select || "*").order(m.order);
+  let q = sb.from(m.table).select(m.select || "*");
+  if (m.scoped) q = q.eq("company_id", state.company.id);
+  const { data, error } = await q.order(m.order);
   if (error) throw error;
+  if (m.headTags) {   // which accounts are standard heads?
+    const hd = await sb.from("account_heads").select("head_key,ledger_id");
+    cache.headTags = {};
+    for (const x of hd.data || []) (cache.headTags[x.ledger_id] ||= []).push(HEAD_LABEL[x.head_key] || x.head_key);
+  }
   cache[key] = data;
   return data;
 }
-async function refOptions(table) {
-  const { data, error } = await sb.from(table).select("id,name").eq("active", true).order("name");
+async function refOptions(table, filter, exceptId) {
+  let q = sb.from(table).select("id,name");
+  for (const [k, v] of Object.entries(filter || { active: true })) q = q.eq(k, v);
+  const { data, error } = await q.order("name");
   if (error) throw error;
-  return data.map(x => [x.id, x.name]);
+  return data.filter(x => x.id !== exceptId).map(x => [x.id, x.name]);
 }
 const canWrite = m => state.me && m.writeRoles.includes(state.me.role);
+async function refresh(key) { if (key === "companies") await loadCompanies(); else await loadRows(key); }
 
 // ---------- master list page ----------
 function masterPage(key) {
@@ -107,7 +162,9 @@ function masterPage(key) {
   const view = rows.slice(pg * ps, pg * ps + ps);
 
   return h("div", {},
-    h("h2", {}, m.title),
+    h("h2", {}, m.title + (m.scoped ? " - " + state.company.code : "")),
+    m.scoped && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:#4A5566" }, "Parties of " + state.company.name + " only (each company has its own parties)"),
+    m.headTags && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:#4A5566" }, "Common for all companies. Green badges mark the standard account heads."),
     h("div", { class: "card" },
       h("div", { class: "row" },
         h("div", { class: "grow" }, h("input", { placeholder: "Search", value: ui.q, oninput: e => { ui.q = e.target.value; ui.pg = 0; render(); } })),
@@ -124,70 +181,87 @@ function masterPage(key) {
             h("div", { class: "s" }, m.sub1(r))),
           m.tags(r).map(([t, c]) => h("span", { class: "tag " + c }, t)),
           !r.active && h("span", { class: "tag off" }, "Inactive"),
-          canWrite(m) && h("div", { class: "menuwrap" },
-            h("button", { class: "dots", "aria-label": "Row actions", onclick: () => { ui.menu = r.id; render(); } }, "…"),
-            ui.menu === r.id && [
-              h("div", { class: "backdrop", onclick: () => { ui.menu = null; render(); } }),
-              h("div", { class: "menu" },
-                h("button", { onclick: () => { ui.menu = null; openForm(key, r); } }, "Edit"),
-                h("button", { class: r.active ? "danger" : "", onclick: () => { ui.menu = null; setActive(key, r, !r.active); } }, r.active ? "Make inactive" : "Make active"))])))),
+          canWrite(m) && rowMenu(key, r, ui, [])))),
       rows.length > ps && h("div", { class: "pager" },
         h("button", { class: "btn sec", disabled: pg === 0, onclick: () => { ui.pg = pg - 1; render(); } }, "Previous"),
         h("span", {}, `${pg * ps + 1} to ${Math.min(rows.length, pg * ps + ps)} of ${rows.length}`),
         h("button", { class: "btn sec", disabled: pg >= pages - 1, onclick: () => { ui.pg = pg + 1; render(); } }, "Next"))));
 }
 
+// the "..." popup used on every list
+function rowMenu(key, r, ui, extra) {
+  return h("div", { class: "menuwrap" },
+    h("button", { class: "dots", "aria-label": "Row actions", onclick: () => { ui.menu = r.id; render(); } }, "…"),
+    ui.menu === r.id && [
+      h("div", { class: "backdrop", onclick: () => { ui.menu = null; render(); } }),
+      h("div", { class: "menu" },
+        h("button", { onclick: () => { ui.menu = null; render(); openForm(key, r); } }, "Edit"),
+        extra.map(([label, fn]) => h("button", { onclick: () => { ui.menu = null; render(); fn(); } }, label)),
+        h("button", { class: r.active ? "danger" : "", onclick: () => { ui.menu = null; render(); setActive(key, r, !r.active); } }, r.active ? "Make inactive" : "Make active"))]);
+}
+
 async function setActive(key, r, active) {
   const m = MASTERS[key];
   const { error } = await sb.from(m.table).update({ active }).eq("id", r.id);
   if (error) return toast(niceError(error));
-  await loadRows(key);
-  toast(active ? "Made active" : "Made inactive", async () => { await sb.from(m.table).update({ active: !active }).eq("id", r.id); await loadRows(key); state.toast = null; render(); });
+  await refresh(key);
+  toast(active ? "Made active" : "Made inactive", async () => {
+    await sb.from(m.table).update({ active: !active }).eq("id", r.id); await refresh(key); state.toast = null; render(); });
 }
 
 // ---------- add / edit form (popup) ----------
-async function openForm(key, row) {
+async function openForm(key, row, defaults) {
   const m = MASTERS[key];
-  const vals = {};
-  const opts = {};
+  defaults = defaults || {};
+  const vals = {}, opts = {};
   for (const f of m.fields) {
-    vals[f.k] = row ? (row[f.k] ?? "") : (f.type === "check" ? false : f.def ?? "");
-    if (f.type === "ref") opts[f.k] = await refOptions(f.ref).catch(() => []);
+    vals[f.k] = row ? (row[f.k] ?? (f.type === "check" ? false : "")) : (defaults[f.k] ?? f.def ?? (f.type === "check" ? false : ""));
+    if (f.type === "ref") opts[f.k] = await refOptions(f.ref, f.refFilter, row && row.id).catch(() => []);
   }
   const box = h("div", { class: "modal" });
   const close = () => box.remove();
   const msg = h("div");
-  const body = h("div", { class: "sheet" }, h("h2", {}, (row ? "Edit " : "Add ") + m.title.toLowerCase().replace(/s$/, "")));
-  const inputs = {};
+  const body = h("div", { class: "sheet" }, h("h2", {}, (row ? "Edit " : "Add ") + m.one));
+  const inputs = {}, wraps = {};
+  const cur = () => { const o = {}; for (const f of m.fields) { const i = inputs[f.k]; o[f.k] = f.type === "check" ? i.checked : i.value; } return o; };
+  const fixVis = () => { const c = cur(); for (const f of m.fields) wraps[f.k].style.display = ((!f.addOnly || !row) && (!f.showIf || f.showIf(c))) ? "" : "none"; };
   for (const f of m.fields) {
-    let inp;
+    let inp, wrap;
     if (f.type === "check") {
       inp = h("input", { type: "checkbox", style: "width:20px;height:20px", checked: !!vals[f.k] });
-      body.append(h("label", { style: "display:flex;gap:8px;align-items:center;color:#1B2430" }, inp, f.label));
+      wrap = h("label", { style: "display:flex;gap:8px;align-items:center;color:#1B2430" }, inp, f.label);
     } else {
       if (f.type === "select" || f.type === "ref") {
         const list = f.type === "ref" ? opts[f.k] : f.options.map(o => (Array.isArray(o) ? o : [o, o]));
-        inp = h("select", {}, f.type === "ref" && h("option", { value: "" }, "Select..."), list.map(([v, t]) => h("option", { value: v }, t)));
-        inp.value = vals[f.k];
+        inp = h("select", {}, f.type === "ref" && h("option", { value: "" }, f.none || "Select..."), list.map(([v, t]) => h("option", { value: v }, t)));
+        inp.value = vals[f.k] ?? "";
       } else if (f.type === "area") inp = h("textarea", {}, String(vals[f.k] ?? ""));
+      else if (f.type === "date") inp = h("input", { type: "date", value: vals[f.k] || "" });
+      else if (f.type === "number") inp = h("input", { type: "number", inputmode: "numeric", value: vals[f.k] });
       else inp = h("input", { value: vals[f.k] });
-      body.append(h("label", {}, f.label + (f.req ? " *" : "")), inp);
+      wrap = h("div", {}, h("label", {}, f.label + (f.req ? " *" : "")), inp);
     }
-    inputs[f.k] = inp;
+    inp.addEventListener("change", fixVis);
+    inputs[f.k] = inp; wraps[f.k] = wrap; body.append(wrap);
   }
+  fixVis();
   const save = h("button", { class: "btn", onclick: async () => {
-    const out = {};
+    const c = cur(), out = {};
     for (const f of m.fields) {
-      const i = inputs[f.k];
-      let v = f.type === "check" ? i.checked : i.value.trim();
-      if (f.req && !v) { msg.replaceChildren(h("div", { class: "err" }, `${f.label.replace(/ \*$/, "")} is required.`)); return; }
-      out[f.k] = f.type === "check" ? v : (v === "" ? null : v);
+      if (f.addOnly && row) continue;                       // first-year dates are only asked when adding
+      const visible = !f.showIf || f.showIf(c);
+      let v = f.type === "check" ? c[f.k] : String(c[f.k] ?? "").trim();
+      if (!visible && f.addOnly) { out[f.k] = v || null; continue; }   // branch: dates come from its common company
+      if (!visible) { out[f.k] = null; continue; }
+      if (f.req && !v) { msg.replaceChildren(h("div", { class: "err" }, `${f.label} is required.`)); return; }
+      out[f.k] = f.type === "check" ? v : (v === "" ? null : (f.type === "number" ? Number(v) : v));
     }
+    if (m.scoped && !row) out.company_id = state.company.id;
     save.disabled = true;
     const q = row ? sb.from(m.table).update(out).eq("id", row.id) : sb.from(m.table).insert(out);
     const { error } = await q;
     if (error) { save.disabled = false; msg.replaceChildren(h("div", { class: "err" }, niceError(error))); return; }
-    close(); await loadRows(key); render();
+    close(); await refresh(key); render();
   } }, "Save");
   body.append(msg, h("div", { class: "row", style: "margin-top:16px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), save));
   box.append(body);
@@ -195,28 +269,164 @@ async function openForm(key, row) {
   document.body.append(box);
 }
 
-// ---------- users page (admin) ----------
+// ---------- companies page (main companies with their branches) ----------
+function companiesPage() {
+  const m = MASTERS.companies;
+  const ui = (state.ui.companies ||= { showInactive: false, menu: null });
+  const tree = companyTree(ui.showInactive);
+  const nameOf = id => (state.companies.find(c => c.id === id) || {}).name || "";
+  return h("div", {}, h("h2", {}, "Companies"),
+    h("div", { class: "card" }, h("div", { class: "row" },
+      h("label", { class: "grow", style: "display:flex;gap:8px;align-items:center;margin:0" },
+        h("input", { type: "checkbox", style: "width:20px;height:20px", checked: ui.showInactive, onchange: e => { ui.showInactive = e.target.checked; render(); } }), "Show inactive"),
+      canWrite(m) && h("button", { class: "btn", onclick: () => openForm("companies", null) }, "+ Add company"))),
+    h("div", { class: "card" }, tree.length === 0 ? h("div", { class: "s" }, "No companies yet. Add your main company first, then its branches.") :
+      tree.map(({ c, depth }) => h("div", { class: "item", style: depth ? "padding-left:22px" : "" },
+        h("div", { class: "grow" },
+          h("div", { class: "t" }, (depth ? ">> " : "") + c.name),
+          h("div", { class: "s" }, c.code + " · " + (c.company_type === "BRANCH" ? "Branch of " + nameOf(c.parent_id) : c.company_type === "COMMON" ? "Common company" : "Individual company") + " · " + years.yearText(c))),
+        !c.active && h("span", { class: "tag off" }, "Inactive"),
+        canWrite(m) && rowMenu("companies", c, ui, [["Financial years", () => years.openYears(c)]].concat(c.company_type === "COMMON" && c.active ? [["Add branch", () => openForm("companies", null,
+          { company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day })]] : []))))),
+    h("div", { class: "s", style: "font-size:13px;color:#4A5566" }, "Individual and Common companies have parties, loans and collections. A Branch raises its own vouchers and shows reports only; when a loan or collection is saved in its Common company, the branch's portion is posted to the branch automatically. The ledger master is shared by all companies."));
+}
+
+// ---------- company selection (shared by everyone, for info and to choose where to work) ----------
+function selectCompanyPage() {
+  const tree = companyTree(false);
+  return h("div", { class: "login", style: "max-width:520px;margin-top:6vh" },
+    h("h2", {}, "Select company"),
+    h("div", { class: "card" }, tree.length === 0 ? [h("div", { class: "s" }, canWrite(MASTERS.companies) ? "No companies have been created yet, or none is assigned to you." : "No company is assigned to you yet. Ask the administrator to give you companies (Users page)."),
+        canWrite(MASTERS.companies) && h("button", { class: "btn", style: "margin-top:10px", onclick: () => { state.picking = false; state.page = "companies"; render(); } }, "Add companies")] :
+      tree.map(({ c, depth }) => h("button", { class: "pick" + (state.company && state.company.id === c.id ? " cur" : ""), style: depth ? "padding-left:26px" : "", onclick: () => chooseCompany(c) },
+        h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name), h("span", { class: "s", style: "display:block" }, years.yearText(c) + (c.company_type === "BRANCH" ? " · Branch: vouchers and reports" : ""))),
+        h("span", { class: "code" }, c.code)))),
+    state.company && h("button", { class: "btn sec", onclick: () => { state.picking = false; render(); } }, "Back"),
+    h("div", { class: "s", style: "font-size:13px;color:#4A5566;margin-top:10px" }, "Branch companies raise their own vouchers and see reports. Loans, collections and parties are entered in Individual and Common companies; a branch gets its share of the common company's loans automatically."));
+}
+
+// ---------- account heads (which ledger account plays each fixed role) ----------
+const HEADS = [
+  ["cash", "Cash account", "Counter-account of every loan, collection and voucher posting"],
+  ["loan", "Loan account", "Loan entry: loan amount"],
+  ["interest", "Interest account", "Loan entry: interest"],
+  ["documents", "Document charges", "Loan entry: document charges"],
+  ["collections", "Collections account", "Collection entry: daily collection total"],
+  ["mediator_commission", "Mediator commission", "Kept for later - no posting uses it now"],
+  ["pending_loans", "Pending loans A/c", "Kept for later - no posting uses it now"],
+  ["loan_writeoff", "Loan write-off", "Kept for later - no posting uses it now"]];
+const HEAD_LABEL = Object.fromEntries(HEADS.map(x => [x[0], x[1]]));
+function headsPage() {
+  const ui = (state.ui.heads ||= { data: null, error: "" });
+  if (!ui.data && !ui.started) {
+    ui.started = true;
+    Promise.all([sb.from("ledger_accounts").select("id,name,code").eq("active", true).order("name"),
+                 sb.from("account_heads").select("*")]).then(([l, hd]) => {
+      const er = l.error || hd.error; if (er) ui.error = niceError(er);
+      ui.data = { ledgers: l.data || [], heads: hd.data || [] }; render(); });
+  }
+  const can = canWrite(MASTERS.companies);
+  const setHead = async (key, ledgerId) => {
+    const { error } = ledgerId ? await sb.from("account_heads").upsert({ head_key: key, ledger_id: ledgerId })
+                               : await sb.from("account_heads").delete().eq("head_key", key);
+    if (error) { ui.data = null; ui.started = false; toast(niceError(error)); return; }
+    ui.data.heads = ui.data.heads.filter(x => x.head_key !== key).concat(ledgerId ? [{ head_key: key, ledger_id: ledgerId }] : []);
+    toast("Saved");
+  };
+  const unset = ui.data ? HEADS.filter(([k]) => !ui.data.heads.some(x => x.head_key === k)).length : 0;
+  return h("div", {}, h("h2", {}, "Account heads"),
+    h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:#4A5566" }, "One-time setup, common for all companies (branches too). Choose which ledger account is used for each fixed purpose when a loan, collection or voucher is saved."),
+    ui.error && h("div", { class: "err" }, ui.error),
+    ui.data && unset > 0 && h("div", { class: "warn" }, unset + " of " + HEADS.length + " heads not set yet. Add the ledger accounts first (Ledger accounts page), then choose them here. Loan, Interest, Document charges and Collections are needed before loans and collections can be saved."),
+    h("div", { class: "card" }, !ui.data ? "Loading..." : HEADS.map(([k, label, used], i) => {
+      const cur = (ui.data.heads.find(x => x.head_key === k) || {}).ledger_id || "";
+      const sel = h("select", { disabled: !can, onchange: e => setHead(k, e.target.value) },
+        h("option", { value: "" }, "Not set"), ui.data.ledgers.map(l => h("option", { value: l.id }, l.name + (l.code ? " (" + l.code + ")" : ""))));
+      sel.value = cur;
+      return h("div", { class: "item", style: "flex-wrap:wrap" },
+        h("span", { class: "tag" }, String(i + 1)),
+        h("div", { class: "grow", style: "min-width:150px" }, h("div", { class: "t" }, label), h("div", { class: "s" }, used)), h("div", { style: "width:min(100%,280px);flex:none" }, sel));
+    })));
+}
+
+function soon(title) {
+  return h("div", {}, h("h2", {}, title + " - " + state.company.code),
+    h("div", { class: "card" }, h("div", { class: "t" }, "Coming in an upcoming step"),
+      h("div", { class: "s" }, "You are working in " + state.company.name + (isBranch() ? " (branch)." : state.company.company_type === "COMMON" ? " (common company)." : " (individual company)."))));
+}
+
+// ---------- users page (admin): approve people, give roles, choose which companies each may work in ----------
 function usersPage() {
-  const ui = (state.ui.users ||= { rows: null, error: "" });
+  const ui = (state.ui.users ||= { rows: null, comps: null, access: null, error: "" });
   if (!ui.rows && !ui.started) {
     ui.started = true;
-    sb.from("app_users").select("*").order("created_at").then(({ data, error }) => { if (error) ui.error = niceError(error); ui.rows = data || []; render(); });
+    Promise.all([sb.from("app_users").select("*").order("created_at"),
+                 sb.from("companies").select("id,name,code,company_type,parent_id,order_no,active").order("name"),
+                 sb.from("user_companies").select("*")]).then(([u, c, a]) => {
+      const er = u.error || c.error || a.error; if (er) ui.error = niceError(er);
+      ui.rows = u.data || []; ui.comps = c.data || []; ui.access = a.data || []; render(); });
   }
   const upd = async (r, patch) => {
     const { error } = await sb.from("app_users").update(patch).eq("user_id", r.user_id);
     if (error) return toast(niceError(error));
     Object.assign(r, patch); render();
   };
+  const countFor = r => (ui.access || []).filter(x => x.user_id === r.user_id).length;
   return h("div", {}, h("h2", {}, "Users"),
-    h("div", { class: "warn" }, "New people who sign up are inactive until you approve them here and give them a role."),
+    h("div", { class: "warn" }, "New people who sign up are inactive until you approve them here, give them a role and choose their companies."),
     ui.error && h("div", { class: "err" }, ui.error),
-    h("div", { class: "card" }, !ui.rows ? "Loading..." : ui.rows.map(r => h("div", { class: "item" },
-      h("div", { class: "grow" }, h("div", { class: "t" }, r.email), h("div", { class: "s" }, r.active ? "Active" : "Waiting for approval")),
-      h("select", { style: "width:130px", onchange: e => upd(r, { role: e.target.value }), value: r.role },
-        ["admin", "manager", "agent", "viewer"].map(x => h("option", { value: x, selected: x === r.role }, x)))
-      , h("button", { class: r.active ? "btn sec" : "btn", style: "width:110px", disabled: r.user_id === state.me.user_id,
-        onclick: () => upd(r, { active: !r.active }) }, r.active ? "Deactivate" : "Approve")))),
-    h("div", { class: "s", style: "font-size:13px;color:#4A5566" }, "admin: everything · manager: masters and entries · agent: collections and entries · viewer: read only"));
+    h("div", { class: "card" }, !ui.rows ? "Loading..." : ui.rows.map(r => {
+      const n = countFor(r);
+      return h("div", { class: "item", style: "flex-wrap:wrap" },
+        h("div", { class: "grow", style: "min-width:200px" }, h("div", { class: "t" }, r.email), h("div", { class: "s" }, r.active ? "Active" : "Waiting for approval"),
+          r.role === "admin" ? h("div", { class: "s" }, "All companies") :
+          h("div", { class: "s", style: n === 0 && r.active ? "color:#92400E" : "" }, n === 0 ? "No companies assigned" : n + (n === 1 ? " company" : " companies"))),
+        h("select", { style: "width:120px", onchange: e => upd(r, { role: e.target.value }), value: r.role },
+          ["admin", "manager", "agent", "viewer"].map(x => h("option", { value: x, selected: x === r.role }, x))),
+        r.role !== "admin" && h("button", { class: "btn sec", style: "width:130px", onclick: () => openUserCompanies(r, ui) }, "Companies"),
+        h("button", { class: r.active ? "btn sec" : "btn", style: "width:110px", disabled: r.user_id === state.me.user_id,
+          onclick: () => upd(r, { active: !r.active }) }, r.active ? "Deactivate" : "Approve"));
+    })),
+    h("div", { class: "s", style: "font-size:13px;color:#4A5566" }, "admin: everything, all companies · manager: masters and entries · agent: collections and entries · viewer: read only. Everyone except the admin works only in the companies you assign."));
+}
+
+function openUserCompanies(user, ui) {
+  const chosen = new Set((ui.access || []).filter(x => x.user_id === user.user_id).map(x => x.company_id));
+  const list = (ui.comps || []).filter(c => c.active);
+  const by = (a, b) => (a.order_no - b.order_no) || a.name.localeCompare(b.name);
+  const mains = list.filter(c => c.company_type !== "BRANCH").sort(by);
+  const rows = [];
+  for (const m of mains) { rows.push([m, 0]); list.filter(b => b.parent_id === m.id).sort(by).forEach(b => rows.push([b, 1])); }
+  list.filter(b => b.company_type === "BRANCH" && !mains.some(m => m.id === b.parent_id)).forEach(b => rows.push([b, 1]));
+  const box = h("div", { class: "modal" });
+  const close = () => box.remove();
+  const boxes = {};
+  const msg = h("div");
+  const body = h("div", { class: "sheet" }, h("h2", {}, "Companies for " + user.email),
+    h("div", { class: "s", style: "margin:-6px 0 8px;font-size:13px;color:#4A5566" }, "Ticking a Common company also ticks its branches (you can untick any of them)."),
+    h("div", { class: "row", style: "margin-bottom:6px" },
+      h("button", { class: "btn sec", style: "height:36px", onclick: () => Object.values(boxes).forEach(b => b.checked = true) }, "Select all"),
+      h("button", { class: "btn sec", style: "height:36px", onclick: () => Object.values(boxes).forEach(b => b.checked = false) }, "Select none")));
+  if (rows.length === 0) body.append(h("div", { class: "s" }, "No companies yet."));
+  for (const [c, depth] of rows) {
+    const cb = h("input", { type: "checkbox", style: "width:22px;height:22px", checked: chosen.has(c.id) });
+    boxes[c.id] = cb;
+    if (c.company_type === "COMMON") cb.addEventListener("change", () => list.filter(b => b.parent_id === c.id).forEach(b => { boxes[b.id].checked = cb.checked; }));
+    body.append(h("label", { class: "item", style: "margin:0;color:#1B2430;font-size:16px;padding-left:" + (depth ? 26 : 4) + "px" }, cb,
+      h("span", { class: "grow" }, (depth ? ">> " : "") + c.name), h("span", { class: "tag" }, c.code)));
+  }
+  const save = h("button", { class: "btn", onclick: async () => {
+    save.disabled = true;
+    const ids = Object.keys(boxes).filter(id => boxes[id].checked);
+    const { error } = await sb.rpc("set_user_companies", { p_user: user.user_id, p_companies: ids });
+    if (error) { save.disabled = false; msg.replaceChildren(h("div", { class: "err" }, niceError(error))); return; }
+    ui.access = (ui.access || []).filter(x => x.user_id !== user.user_id).concat(ids.map(id => ({ user_id: user.user_id, company_id: id })));
+    close(); render(); toast("Companies saved");
+  } }, "Save");
+  body.append(msg, h("div", { class: "row", style: "margin-top:16px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), save));
+  box.append(body);
+  box.addEventListener("click", e => { if (e.target === box) close(); });
+  document.body.append(box);
 }
 
 // ---------- period lock page (admin) ----------
@@ -239,7 +449,7 @@ function lockPage() {
   return h("div", {}, h("h2", {}, "Period lock"),
     h("div", { class: "warn" }, "Entries dated on or before the lock date cannot be added, changed or deleted by anyone."),
     ui.error && h("div", { class: "err" }, ui.error),
-    h("div", { class: "card" }, !ui.rows ? "Loading..." : ui.comps.map(c => {
+    h("div", { class: "card" }, !ui.rows ? "Loading..." : ui.comps.length === 0 ? h("div", {}, h("div", { class: "t" }, "No companies yet"), h("div", { class: "s" }, "The lock is set per company. Add a company first (Companies page), then come back here.")) : ui.comps.map(c => {
       const cur = (ui.rows.find(x => x.company_id === c.id) || {}).locked_upto || "";
       const inp = h("input", { type: "date", value: cur, disabled: !isAdmin, style: "width:170px" });
       return h("div", { class: "item" }, h("div", { class: "grow t" }, c.name), inp,
@@ -273,12 +483,23 @@ function loginPage() {
 
 // ---------- shell ----------
 const PAGES = [
-  ["parties", "Parties", () => masterPage("parties")],
-  ["ledgers", "Ledger accounts", () => masterPage("ledgers")],
-  ["companies", "Companies", () => masterPage("companies")],
-  ["lock", "Period lock", lockPage, ["admin", "manager", "agent", "viewer"]],
-  ["users", "Users", usersPage, ["admin"]],
+  { id: "vouchers", label: "Vouchers", group: "Work", needsCompany: true, view: voucherPage },
+  { id: "journals", label: "Journals", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: journalPage },
+  { id: "loans", label: "Loans", group: "Work", needsCompany: true, feature: "main", view: () => soon("Loans") },
+  { id: "collections", label: "Collections", group: "Work", needsCompany: true, feature: "main", view: () => soon("Collections") },
+  { id: "reports", label: "Reports", group: "Work", needsCompany: true, view: () => soon("Reports") },
+  { id: "parties", label: "Parties", group: "Masters", needsCompany: true, feature: "main", view: () => masterPage("parties") },
+  { id: "ledgers", label: "Ledger accounts", group: "Masters", view: () => masterPage("ledgers") },
+  { id: "heads", label: "Account heads", group: "Masters", view: headsPage },
+  { id: "companies", label: "Companies", group: "Masters", view: companiesPage },
+  { id: "lock", label: "Period lock", group: "Settings", view: lockPage },
+  { id: "users", label: "Users", group: "Settings", roles: ["admin"], view: usersPage },
 ];
+function pageAllowed(p) {
+  if (p.roles && !p.roles.includes(state.me.role)) return false;
+  if (p.feature === "main" && isBranch()) return false;   // branch: no loans / collections
+  return true;
+}
 function render() {
   const keep = document.activeElement && document.activeElement.placeholder === "Search" ? document.activeElement.selectionStart : null;
   $app.replaceChildren(...build());
@@ -291,15 +512,23 @@ function build() {
   if (!state.me.active) return [h("div", { class: "login" }, h("h2", {}, "Waiting for approval"),
     h("div", { class: "warn" }, "Your account is created but not active yet. Ask the administrator to approve you."),
     h("button", { class: "btn sec", onclick: () => sb.auth.signOut() }, "Sign out"))];
-  const pages = PAGES.filter(p => !p[3] || p[3].includes(state.me.role));
-  const cur = pages.find(p => p[0] === state.page) || pages[0];
+  const pages = PAGES.filter(pageAllowed);
+  let cur = pages.find(p => p.id === state.page) || pages[0];
+  if (state.picking || (cur.needsCompany && !state.company)) return [selectCompanyPage()];
+  const groups = ["Work", "Masters", "Settings"];
+  const nav = [];
+  for (const g of groups) {
+    const ps = pages.filter(p => p.group === g);
+    if (!ps.length) continue;
+    nav.push(h("div", { class: "sub" }, g));
+    ps.forEach(p => nav.push(h("button", { class: p.id === cur.id ? "on" : "", onclick: () => { state.page = p.id; render(); } }, p.label)));
+  }
   return [
-    h("div", { class: "top" }, h("h1", {}, "Loan & Accounts"), h("span", { class: "who" }, state.me.email + " · " + state.me.role),
+    h("div", { class: "top" }, h("h1", {}, "Loan & Accounts"),
+      h("button", { class: "chip", onclick: () => { state.picking = true; render(); } }, state.company ? state.company.code + (isBranch() ? " (branch)" : "") + " ▾" : "Select company ▾"),
+      h("span", { class: "who" }, state.me.email + " · " + state.me.role),
       h("button", { class: "btn sec", style: "height:36px", onclick: () => sb.auth.signOut() }, "Sign out")),
-    h("div", { class: "shell" },
-      h("div", { class: "nav" }, h("div", { class: "sub" }, "Masters"),
-        pages.map(p => h("button", { class: p[0] === cur[0] ? "on" : "", onclick: () => { state.page = p[0]; render(); } }, p[1]))),
-      h("div", { class: "main" }, cur[2]())),
+    h("div", { class: "shell" }, h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.yearsMissing && h("div", { class: "err" }, "The database update 009 (financial years) has not been run yet. Run sql/1_FINAL_database_script.sql in Supabase."), cur.view())),
     state.toast && h("div", { class: "toast" }, state.toast.text, state.toast.undo && h("button", { onclick: state.toast.undo }, "Undo")),
   ].filter(Boolean);
 }
@@ -308,6 +537,14 @@ async function loadMe() {
   const { data, error } = await sb.from("app_users").select("*").eq("user_id", state.session.user.id).maybeSingle();
   state.me = data || { user_id: state.session.user.id, email: state.session.user.email, role: "viewer", active: false };
   if (error) console.error(error);
+  if (state.me.active) {
+    try {
+      await loadCompanies();
+      let saved = null; try { saved = localStorage.getItem(WORK_KEY); } catch (e) {}
+      state.company = state.companies.find(c => c.id === saved && c.active) || null;
+      if (!state.company) { const t = companyTree(false); state.picking = t.length > 0; }
+    } catch (e) { console.error(e); }
+  }
 }
 async function start() {
   if (configured) {
@@ -315,7 +552,8 @@ async function start() {
     state.session = data.session;
     if (state.session) await loadMe();
     sb.auth.onAuthStateChange(async (_e, session) => {
-      state.session = session; state.me = null; state.ui = {}; Object.keys(cache).forEach(k => delete cache[k]);
+      state.session = session; state.me = null; state.ui = {}; state.company = null; state.companies = []; state.picking = false;
+      Object.keys(cache).forEach(k => delete cache[k]);
       if (session) await loadMe();
       render();
     });
