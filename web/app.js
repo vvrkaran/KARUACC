@@ -7,6 +7,7 @@ import { makePicker } from "./picker.js";
 import { makeJournalPage } from "./journal.js";
 import { makeReportsPage } from "./reports.js";
 import { makeOpening } from "./opening.js";
+import { makeLoansPage } from "./loans.js";
 
 const $app = document.getElementById("app");
 const configured = !SUPABASE_URL.startsWith("PASTE") && !SUPABASE_ANON_KEY.startsWith("PASTE");
@@ -46,6 +47,7 @@ const years = makeYears({ h, sb, state, toast, niceError, reload: () => loadComp
 const voucherPage = makeVoucherPage({ h, sb, state, render, toast, niceError, years, picker });
 const voucherDosPage = makeVoucherDosPage({ h, sb, state, render, toast, niceError, years, picker });   // test design
 const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, years, picker });
+const loansPage = makeLoansPage({ h, sb, state, render, toast, niceError, years, picker });
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
 
@@ -586,7 +588,7 @@ const PAGES = [
   { id: "vouchers_dos", label: "Vouchers (table - test)", group: "Work", needsCompany: true, view: voucherDosPage },
   { id: "opening", label: "Opening balances", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: opening.page },
   { id: "journals", label: "Journals", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: journalPage },
-  { id: "loans", label: "Loans", group: "Work", needsCompany: true, feature: "main", view: () => soon("Loans") },
+  { id: "loans", label: "Loans", group: "Work", needsCompany: true, feature: "main", view: loansPage },
   { id: "collections", label: "Collections", group: "Work", needsCompany: true, feature: "main", view: () => soon("Collections") },
   { id: "reports", label: "Reports", group: "Work", needsCompany: true, view: reportsPage },
   { id: "parties", label: "Parties", group: "Masters", needsCompany: true, feature: "main", view: () => masterPage("parties") },

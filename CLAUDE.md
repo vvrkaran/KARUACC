@@ -22,16 +22,17 @@ Supabase CLI can apply it.
 - Each account belongs to a group; each group sits on one of 9 FIXED chart lines (read-only): 1 Current Assets (BS/WC), 2 Fixed Assets (BS/BS), 3 Current Liabilities (BS/WC), 4 LongTerm Liabilities (BS/BS), 5 Capital Accounts (BS/BS), 6 Trading A/C (TPL/TPL), 7 Income (PL/PL), 8 Expenses (PL/PL), 9 NonOperative Inc/Exp (PL/NPL). REPTYPE picks the report, SUBTYPE the section (WC = Working Capital report). Ledger `nature` is derived from the group.
 - Money lives in `postings` (Dr positive, Cr negative, every row has `fy_id`); all writes go through `repost_source` (delete-and-repost per source; per-company balance check; role, access, period lock and financial-year status checks).
 - Financial years live INSIDE one company: OPEN -> CLOSING (only admin/manager may post) -> FINALIZED (admin only). Opening balances carry forward by "Transfer opening balances" (source 'opening'; carried postings are not counted twice in reports - see `counts_in_cumulative`). Profit & loss is closed to Capital MANUALLY with a Journal; the transfer refuses until it is closed.
+- Loans (migration 015): due period chosen per loan (DAILY/WEEKLY/MONTHLY); interest and document charges are DEDUCTED AT PAYOUT, the borrower repays the loan amount in dues (equal whole rupees, last due takes the rest, editable). Payout may be split Cash + Bank(s). Common company: branch % typed on each loan, amounts in whole rupees (editable), the whole loan posts to the branches. Loan amounts are whole rupees. Every edit/delete stores the old loan in `loan_history`.
 - Opening balances (migration 014): first year typed in; later years = previous closing, a typed difference is stored as 'opening_adj'. Editable in any year incl. Finalized (admin/manager). May be out of balance; the Balance Sheet shows "Difference in opening balances".
 - Loan number: one globally unique running number across all companies (plain sequence, gaps OK); head loan and each branch child loan get own numbers linked to the head. A party may have 2-3 loans but the loan date is unique per (company, party, loan date). Loans and collections span years (no year on the loan; a collection posts on its own date; dues allocated oldest first across years).
 - Users see only assigned companies (admin sees all). Roles: admin, manager, agent, viewer.
 - Every account choice uses the searchable picker (like the party picker).
 
 ## Done so far
-Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial years + opening transfer, users + company access, reports (Day book, Ledger, P&L with Trading, Balance Sheet, Working Capital), opening balances.
+Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial years + opening transfer, users + company access, reports (Day book, Ledger, P&L with Trading, Balance Sheet, Working Capital), opening balances, loan entry (migration 015, `web/loans.js`).
 
 ## Next
-1. Loan entry (party picker, dues generator/editor, effective IRR, payout split, branch shares, heads Cash/Loan/Interest/Documents; edit = delete-repost, audit trail when the loan already has collections).
+1. Loans, still to do: mediator commission, pending loans, loan write-off; block or limit loan edits once collections exist.
 2. Collection entry (by date / by loan, branch split by due ratio, offline sync, heads Cash + Collections).
 3. DBF -> Supabase import (incl. first-year opening balances; merge year-wise companies by loan number; list clashes, never silently merge) and a parallel run.
 4. Update the Development Design Document with the decisions above.
