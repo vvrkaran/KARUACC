@@ -3,7 +3,7 @@
 // this file lays the figures out: two-sided statements on a wide screen, stacked on a phone.
 export function makeReportsPage(env) {
   const { h, sb, state, render, niceError, years, picker } = env;
-  const KINDS = [["daybook", "Day book"], ["ledger", "Ledger"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"]];
+  const KINDS = [["ledger", "Ledger"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["daybook", "Day book"]];
   const pad = n => String(n).padStart(2, "0");
   const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
   const fmtD = d => (d ? d.split("-").reverse().join("/") : "");
@@ -167,13 +167,17 @@ export function makeReportsPage(env) {
   // ---------- page ----------
   return function reportsPage() {
     const co = state.company;
-    const ui = (state.ui.reports ||= { kind: "daybook", mode: "normal", branches: false, ledgers: null, data: null, error: "", key: "", loading: false });
-    if (ui.coId !== co.id) { Object.assign(ui, { coId: co.id, from: null, to: null, asof: null, data: null, key: "", error: "", branches: false, ledger: null }); }
+    const ui = (state.ui.reports ||= { kind: "ledger", mode: "normal", branches: false, ledgers: null, data: null, error: "", key: "", loading: false });
+    if (ui.coId !== co.id) { Object.assign(ui, { coId: co.id, from: null, to: null, dbFrom: null, dbTo: null, asof: null, data: null, key: "", error: "", branches: false, ledger: null }); }
     const cy = years.currentYear(co.id);
     if (!ui.from) {
       const t = todayISO(), s = cy ? cy.start_date : t.slice(0, 4) + "-04-01", e = cy ? cy.end_date : t;
       ui.from = s; ui.to = t < s ? s : (t > e ? e : t); ui.asof = ui.to;
     }
+    // the day book keeps its own period: the last 3 months up to today
+    if (!ui.dbFrom) { const t = todayISO(), d = new Date(t + "T00:00:00"); d.setMonth(d.getMonth() - 3); d.setDate(d.getDate() + 1);
+      ui.dbFrom = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; ui.dbTo = t; }
+    const DB = ui.kind === "daybook", FK = DB ? "dbFrom" : "from", TK = DB ? "dbTo" : "to";
     if (!ui.ledgers && !ui.ledgersStarted) {
       ui.ledgersStarted = true;
       sb.from("ledger_accounts").select("id,name,code,nature,account_groups(name)").eq("active", true).order("name").then(({ data }) => { ui.ledgers = data || []; render(); });
@@ -186,7 +190,7 @@ export function makeReportsPage(env) {
     // what to fetch
     let params = null, run = null;
     const bsFrom = () => { const y = years.yearFor(co.id, ui.asof); return y ? y.start_date : null; };
-    if (ui.kind === "daybook") { params = { p_company: co.id, p_from: ui.from, p_to: ui.to, p_branches: ui.branches }; run = () => sb.rpc("rpt_daybook", params); }
+    if (ui.kind === "daybook") { params = { p_company: co.id, p_from: ui.dbFrom, p_to: ui.dbTo, p_branches: ui.branches }; run = () => sb.rpc("rpt_daybook", params); }
     else if (ui.kind === "ledger") { if (ui.ledger) { params = { p_company: co.id, p_ledger: ui.ledger, p_from: ui.from, p_to: ui.to, p_branches: ui.branches }; run = () => sb.rpc("rpt_ledger", params); } }
     else if (ui.kind === "pl") { params = { p_company: co.id, p_from: ui.from, p_to: ui.to, p_branches: ui.branches }; run = () => sb.rpc("rpt_balances", params); }
     else { const f = bsFrom(); if (f) { params = { p_company: co.id, p_from: f, p_to: ui.asof, p_branches: ui.branches };
@@ -202,10 +206,10 @@ export function makeReportsPage(env) {
     const dateIn = (v, on) => h("input", { type: "date", class: "dateinp", value: v, onchange: e => e.target.value && on(e.target.value) });
     const ctr = [];
     if (ui.kind === "bs" || ui.kind === "wc") ctr.push(h("div", {}, h("label", {}, "As on"), dateIn(ui.asof, v => set("asof", v))));
-    else ctr.push(h("div", {}, h("label", {}, "From"), dateIn(ui.from, v => { ui.from = v; if (ui.to < v) ui.to = v; set("from", v); })), h("div", {}, h("label", {}, "To"), dateIn(ui.to, v => { ui.to = v; if (ui.from > v) ui.from = v; set("to", v); })));
+    else ctr.push(h("div", {}, h("label", {}, "From"), dateIn(ui[FK], v => { ui[FK] = v; if (ui[TK] < v) ui[TK] = v; set(FK, v); })), h("div", {}, h("label", {}, "To"), dateIn(ui[TK], v => { ui[TK] = v; if (ui[FK] > v) ui[FK] = v; set(TK, v); })));
     if (ui.kind === "daybook") ctr.push(h("div", { class: "row", style: "align-self:flex-end" },
-      h("button", { class: "btn sec", onclick: () => { const d = new Date(ui.from + "T00:00:00"); d.setDate(d.getDate() - 1); const s = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; ui.from = s; ui.to = s; set("from", s); } }, "‹ Day"),
-      h("button", { class: "btn sec", onclick: () => { const d = new Date(ui.to + "T00:00:00"); d.setDate(d.getDate() + 1); const s = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; ui.from = s; ui.to = s; set("to", s); } }, "Day ›")));
+      h("button", { class: "btn sec", onclick: () => { const d = new Date(ui.dbFrom + "T00:00:00"); d.setDate(d.getDate() - 1); const s = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; ui.dbFrom = s; ui.dbTo = s; set("dbFrom", s); } }, "‹ Day"),
+      h("button", { class: "btn sec", onclick: () => { const d = new Date(ui.dbTo + "T00:00:00"); d.setDate(d.getDate() + 1); const s = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; ui.dbFrom = s; ui.dbTo = s; set("dbTo", s); } }, "Day ›")));
     if (ui.kind === "ledger") ctr.push(h("div", { class: "grow", style: "min-width:200px" }, h("label", {}, "Account"),
       picker.pickerField({ items: picker.ledgerItems(ui.ledgers), value: ui.ledger || "", placeholder: ui.ledgers ? "Choose the account..." : "Loading...", title: "Choose the account", disabled: !ui.ledgers, onPick: id => { ui.ledger = id; set("ledger", id); } })));
     if (isStm) { const s = h("select", { onchange: e => set("mode", e.target.value) }, h("option", { value: "normal" }, "Normal (as set in groups)"), h("option", { value: "detail" }, "Detailed (all accounts)"), h("option", { value: "groups" }, "Groups only")); s.value = ui.mode;
@@ -222,7 +226,7 @@ export function makeReportsPage(env) {
     else body = wcView(ui.data, ui, drill);
 
     const titleOf = { daybook: "Day book", ledger: "Ledger", pl: "Profit & Loss", bs: "Balance Sheet", wc: "Working Capital" }[ui.kind];
-    const period = isStm && ui.kind !== "pl" ? "as on " + fmtD(ui.asof) : fmtD(ui.from) + (ui.to !== ui.from ? " to " + fmtD(ui.to) : "");
+    const period = isStm && ui.kind !== "pl" ? "as on " + fmtD(ui.asof) : fmtD(ui[FK]) + (ui[TK] !== ui[FK] ? " to " + fmtD(ui[TK]) : "");
     return h("div", {}, h("h2", { class: "noprint" }, "Reports - " + co.code),
       h("div", { class: "row noprint", style: "margin-bottom:10px;gap:8px" }, KINDS.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.key = ""; ui.data = null; render(); } }, t))),
       h("div", { class: "card noprint" }, h("div", { class: "row", style: "align-items:flex-end;flex-wrap:wrap" }, ctr),
