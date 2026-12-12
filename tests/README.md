@@ -1,0 +1,5 @@
+# Database tests (optional)
+Plain SQL scripts used to check the database rules on a local PostgreSQL 16 (no Supabase needed).
+Order: 00_auth_stub.sql (fakes Supabase's auth schema), all supabase/migrations/*.sql, 01_users.sql, 05_sample_data.sql,
+then 10_reports.sql / 20_opening_balances.sql. Each script prints results; look for unexpected ERROR lines.
+Ask Claude Code to "set up a local Postgres and run the database tests", and to add tests when a rule changes.

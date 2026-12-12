@@ -1,0 +1,49 @@
+# Loan & Accounts app (modernised Clipper/DBF DOS program)
+
+The owner is a business user, new to development. Explain decisions in plain words, work in small steps, and say
+exactly what to do for anything only they can do (Supabase password, GitHub login). Do not ask them to paste SQL if the
+Supabase CLI can apply it.
+
+## Stack
+- Supabase (Postgres + Auth + RLS). Business rules live in the DATABASE (security definer functions); the front end only calls them.
+- Front end: `web/` static PWA, vanilla JavaScript ES modules, NO build step, no framework. supabase-js from a CDN.
+  Hosted on Cloudflare Pages from GitHub (a push publishes it). Phone, tablet and web layouts; breakpoint 760px.
+- `web/config.js` holds the Supabase URL and PUBLISHABLE key only. NEVER put a service_role / secret key in the app or repo. Do not overwrite the owner's config.js.
+- Migrations in `supabase/migrations/` (timestamp names). They must be SAFE TO RE-RUN (create or replace, if not exists, drop if exists).
+  Prefer adding a new migration over editing an applied one (edit only if the change stays re-run safe).
+- Supabase blocks bare `DELETE`/`UPDATE` without WHERE (use `truncate` for temp tables).
+- When web files change: add new files to `FILES` in `web/sw.js` and bump its cache version `V`.
+- Test data only for now. No real customer data until the owner says go-live.
+
+## Business rules already decided (do not change without asking)
+- Company types INDIVIDUAL, COMMON (has branches), BRANCH. `business` is LOANS or ACCOUNTS (accounts only: vouchers, journals, reports). Common is always LOANS; a branch follows its common company.
+- A BRANCH has no loans/collections/parties of its own; it has vouchers, journals, reports, and receives its share of the Common company's loan/collection postings (percentage mode, different % per branch totalling 100, whole rupees, MANUAL rounding adjustments, a mismatch blocks saving).
+- Ledger accounts and account heads are COMMON to all companies; parties are company specific. 8 account heads: Cash, Loan, Interest, Document charges, Collections, Mediator commission, Pending loans, Loan write-off (one-time setup).
+- Each account belongs to a group; each group sits on one of 9 FIXED chart lines (read-only): 1 Current Assets (BS/WC), 2 Fixed Assets (BS/BS), 3 Current Liabilities (BS/WC), 4 LongTerm Liabilities (BS/BS), 5 Capital Accounts (BS/BS), 6 Trading A/C (TPL/TPL), 7 Income (PL/PL), 8 Expenses (PL/PL), 9 NonOperative Inc/Exp (PL/NPL). REPTYPE picks the report, SUBTYPE the section (WC = Working Capital report). Ledger `nature` is derived from the group.
+- Money lives in `postings` (Dr positive, Cr negative, every row has `fy_id`); all writes go through `repost_source` (delete-and-repost per source; per-company balance check; role, access, period lock and financial-year status checks).
+- Financial years live INSIDE one company: OPEN -> CLOSING (only admin/manager may post) -> FINALIZED (admin only). Opening balances carry forward by "Transfer opening balances" (source 'opening'; carried postings are not counted twice in reports - see `counts_in_cumulative`). Profit & loss is closed to Capital MANUALLY with a Journal; the transfer refuses until it is closed.
+- Opening balances (migration 014): first year typed in; later years = previous closing, a typed difference is stored as 'opening_adj'. Editable in any year incl. Finalized (admin/manager). May be out of balance; the Balance Sheet shows "Difference in opening balances".
+- Loan number: one globally unique running number across all companies (plain sequence, gaps OK); head loan and each branch child loan get own numbers linked to the head. A party may have 2-3 loans but the loan date is unique per (company, party, loan date). Loans and collections span years (no year on the loan; a collection posts on its own date; dues allocated oldest first across years).
+- Users see only assigned companies (admin sees all). Roles: admin, manager, agent, viewer.
+- Every account choice uses the searchable picker (like the party picker).
+
+## Done so far
+Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial years + opening transfer, users + company access, reports (Day book, Ledger, P&L with Trading, Balance Sheet, Working Capital), opening balances.
+
+## Next
+1. Loan entry (party picker, dues generator/editor, effective IRR, payout split, branch shares, heads Cash/Loan/Interest/Documents; edit = delete-repost, audit trail when the loan already has collections).
+2. Collection entry (by date / by loan, branch split by due ratio, offline sync, heads Cash + Collections).
+3. DBF -> Supabase import (incl. first-year opening balances; merge year-wise companies by loan number; list clashes, never silently merge) and a parallel run.
+4. Update the Development Design Document with the decisions above.
+
+## Working rules
+- After a change: run the database tests in `tests/` if the database changed; check the screens at ~1280px and ~390px wide and the browser console for errors.
+- Tell the owner in plain words what changed and what they must do (usually: push, and `supabase db push`).
+- The old DOS program is documented by the owner; ask instead of guessing when behaviour is unclear.
+
+## How changes reach the live system (browser-only workflow)
+- Work happens in Claude Code on the web (no install on the owner's laptop): Claude Code edits the repository, pushes a BRANCH and opens a pull request. The owner reviews and clicks Merge on GitHub.
+- Merging to `main` publishes the web app (Cloudflare Pages) and, when `supabase/migrations/` changed, the GitHub Action `.github/workflows/supabase-migrate.yml` applies the new migrations to Supabase (`supabase db push`).
+- So: a database change = add ONE new migration file with the next timestamp (20260101000015_..., then 16, ...). Do not renumber or rewrite applied files. Never put keys or passwords in files; the Action uses GitHub secrets SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_ID.
+- The cloud session usually cannot reach the owner's Supabase. Do NOT try to run `supabase db push` there. If a local Postgres is available run `tests/`; otherwise say clearly that the database tests were not run and review the SQL twice.
+- In every pull request description say, in plain words: what changed, which screens to try, whether a migration is included, and what could go wrong.

@@ -1,0 +1,2 @@
+# Minimal Supabase CLI settings (used by the GitHub Action to apply migrations).
+project_id = "loan-app"
