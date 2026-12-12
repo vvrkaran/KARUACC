@@ -2,6 +2,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 import { makeVoucherPage } from "./voucher.js";
 import { makeYears } from "./years.js";
+import { makePicker } from "./picker.js";
 import { makeJournalPage } from "./journal.js";
 
 const $app = document.getElementById("app");
@@ -37,13 +38,17 @@ function toast(text, undo) {
   toast.t = setTimeout(() => { state.toast = null; render(); }, 6000);
 }
 
+const picker = makePicker({ h });
 const years = makeYears({ h, sb, state, toast, niceError, reload: () => loadCompanies() });
-const voucherPage = makeVoucherPage({ h, sb, state, render, toast, niceError, years });
-const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, years });
+const voucherPage = makeVoucherPage({ h, sb, state, render, toast, niceError, years, picker });
+const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, years, picker });
 
 // ---------- screens definition (master data) ----------
 const NATURES = ["Asset", "Liability", "Income", "Expense", "Capital"];
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const SUBTYPES = [["WC", "Working capital"], ["BS", "Balance sheet"], ["TPL", "Trading and P&L"], ["PL", "Profit and loss"]];
+const STATEMENTS = [["TRADING", "Trading P&L"], ["PL", "Profit and loss"], ["BS", "Balance sheet"]];
+const wantsAddress = id => !!((cache.groupInfo || {})[id] || {}).with_address;
 const MASTERS = {
   companies: {
     title: "Companies", one: "company", table: "companies", writeRoles: ["admin", "manager"],
@@ -58,17 +63,53 @@ const MASTERS = {
       { k: "week_start_day", label: "Week start day", type: "select", options: WEEKDAYS, def: "Monday" },
     ],
   },
+  chart: {
+    title: "Account chart", one: "chart line", table: "chart_lines", order: "ord", writeRoles: ["admin", "manager"],
+    title1: r => r.name, sub1: r => r.code + " · " + (SUBTYPES.find(x => x[0] === r.subtype) || [, r.subtype])[1] + " · order " + r.ord,
+    tags: r => [],
+    searchText: r => [r.name, r.code, r.details].join(" "),
+    fields: [
+      { k: "code", label: "Code", req: true },
+      { k: "name", label: "Description", req: true },
+      { k: "ord", label: "Order in the report", type: "number", req: true, def: 10 },
+      { k: "subtype", label: "Report part", type: "select", options: SUBTYPES, def: "BS" },
+      { k: "report_type", label: "Report (optional)" },
+      { k: "details", label: "Details (optional)" },
+    ],
+  },
+  groups: {
+    title: "Account groups", one: "account group", table: "account_groups", order: "name", writeRoles: ["admin", "manager"],
+    select: "*, chart_lines(name)",
+    title1: r => r.name,
+    sub1: r => (STATEMENTS.find(x => x[0] === r.statement) || [, r.statement])[1] + " · " + (r.normal_side === "DR" ? "Debit" : "Credit") + (r.chart_lines ? " · " + r.chart_lines.name : ""),
+    tags: r => (r.with_address ? [["Address", "head"]] : []).concat(r.show_schedule ? [["Schedule", "head"]] : []),
+    searchText: r => [r.name, r.chart_lines && r.chart_lines.name].join(" "),
+    fields: [
+      { k: "name", label: "Group name", req: true },
+      { k: "statement", label: "Accounted in", type: "select", options: STATEMENTS, def: "BS" },
+      { k: "normal_side", label: "Should come in", type: "select", options: [["DR", "Debit"], ["CR", "Credit"]], def: "DR" },
+      { k: "show_schedule", label: "Show as a schedule with a heading", type: "check" },
+      { k: "with_address", label: "Ask address details for accounts in this group", type: "check" },
+      { k: "chart_line_id", label: "Account chart line", type: "ref", ref: "chart_lines", none: "-None-" },
+    ],
+  },
   ledgers: {
     title: "Ledger accounts", one: "ledger account", table: "ledger_accounts", order: "name", writeRoles: ["admin", "manager"],
-    headTags: true,
-    title1: r => r.name, sub1: r => r.nature + (r.code ? " · " + r.code : ""),
+    headTags: true, groupInfo: true, select: "*, account_groups(name)",
+    title1: r => r.name, sub1: r => ((r.account_groups && r.account_groups.name) || r.nature) + (r.code ? " · " + r.code : ""),
     tags: r => (r.kind === "Bank" ? [["Bank", "bank"]] : []).concat(((cache.headTags || {})[r.id] || []).map(t => [t, "head"])),
-    searchText: r => [r.name, r.code].join(" "),
+    searchText: r => [r.name, r.code, r.account_groups && r.account_groups.name].join(" "),
     fields: [
       { k: "name", label: "Account name", req: true },
       { k: "code", label: "Code (optional)" },
-      { k: "nature", label: "Type (Income and Expense start at zero every year)", type: "select", options: NATURES, def: "Asset" },
+      { k: "group_id", label: "Account group", type: "ref", ref: "account_groups", req: true },
       { k: "kind", label: "Voucher list", type: "select", options: [["Normal", "Normal"], ["Bank", "Bank (appears in the voucher Bank list)"]], def: "Normal" },
+      { k: "address1", label: "Address", showIf: v => wantsAddress(v.group_id) },
+      { k: "address2", label: "Address line 2", showIf: v => wantsAddress(v.group_id) },
+      { k: "address3", label: "Address line 3", showIf: v => wantsAddress(v.group_id) },
+      { k: "phone", label: "Phone", showIf: v => wantsAddress(v.group_id) },
+      { k: "cell", label: "Cell", showIf: v => wantsAddress(v.group_id) },
+      { k: "pincode", label: "Pincode", showIf: v => wantsAddress(v.group_id) },
     ],
   },
   parties: {
@@ -134,6 +175,11 @@ async function loadRows(key) {
     const hd = await sb.from("account_heads").select("head_key,ledger_id");
     cache.headTags = {};
     for (const x of hd.data || []) (cache.headTags[x.ledger_id] ||= []).push(HEAD_LABEL[x.head_key] || x.head_key);
+  }
+  if (m.groupInfo) {   // which groups ask for an address?
+    const g = await sb.from("account_groups").select("id,with_address");
+    cache.groupInfo = {};
+    for (const x of g.data || []) cache.groupInfo[x.id] = x;
   }
   cache[key] = data;
   return data;
@@ -320,7 +366,7 @@ function headsPage() {
   const ui = (state.ui.heads ||= { data: null, error: "" });
   if (!ui.data && !ui.started) {
     ui.started = true;
-    Promise.all([sb.from("ledger_accounts").select("id,name,code").eq("active", true).order("name"),
+    Promise.all([sb.from("ledger_accounts").select("id,name,code,nature,account_groups(name)").eq("active", true).order("name"),
                  sb.from("account_heads").select("*")]).then(([l, hd]) => {
       const er = l.error || hd.error; if (er) ui.error = niceError(er);
       ui.data = { ledgers: l.data || [], heads: hd.data || [] }; render(); });
@@ -340,9 +386,8 @@ function headsPage() {
     ui.data && unset > 0 && h("div", { class: "warn" }, unset + " of " + HEADS.length + " heads not set yet. Add the ledger accounts first (Ledger accounts page), then choose them here. Loan, Interest, Document charges and Collections are needed before loans and collections can be saved."),
     h("div", { class: "card" }, !ui.data ? "Loading..." : HEADS.map(([k, label, used], i) => {
       const cur = (ui.data.heads.find(x => x.head_key === k) || {}).ledger_id || "";
-      const sel = h("select", { disabled: !can, onchange: e => setHead(k, e.target.value) },
-        h("option", { value: "" }, "Not set"), ui.data.ledgers.map(l => h("option", { value: l.id }, l.name + (l.code ? " (" + l.code + ")" : ""))));
-      sel.value = cur;
+      const sel = picker.pickerField({ items: picker.ledgerItems(ui.data.ledgers), value: cur, placeholder: "Not set", title: "Choose the account for " + label, disabled: !can,
+        clearLabel: "Not set", onPick: id => setHead(k, id) });
       return h("div", { class: "item", style: "flex-wrap:wrap" },
         h("span", { class: "tag" }, String(i + 1)),
         h("div", { class: "grow", style: "min-width:150px" }, h("div", { class: "t" }, label), h("div", { class: "s" }, used)), h("div", { style: "width:min(100%,280px);flex:none" }, sel));
@@ -489,6 +534,8 @@ const PAGES = [
   { id: "collections", label: "Collections", group: "Work", needsCompany: true, feature: "main", view: () => soon("Collections") },
   { id: "reports", label: "Reports", group: "Work", needsCompany: true, view: () => soon("Reports") },
   { id: "parties", label: "Parties", group: "Masters", needsCompany: true, feature: "main", view: () => masterPage("parties") },
+  { id: "chart", label: "Account chart", group: "Masters", view: () => masterPage("chart") },
+  { id: "groups", label: "Account groups", group: "Masters", view: () => masterPage("groups") },
   { id: "ledgers", label: "Ledger accounts", group: "Masters", view: () => masterPage("ledgers") },
   { id: "heads", label: "Account heads", group: "Masters", view: headsPage },
   { id: "companies", label: "Companies", group: "Masters", view: companiesPage },

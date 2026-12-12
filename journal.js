@@ -30,8 +30,8 @@ export function makeJournalPage(env) {
       list.replaceChildren(...lines.map((l, i) => {
         const dir = h("select", { style: "width:78px", onchange: e => { l.dir = e.target.value; upd(); } }, h("option", { value: "DR" }, "Dr"), h("option", { value: "CR" }, "Cr"));
         dir.value = l.dir;
-        const led = h("select", { class: "grow", style: "min-width:130px", onchange: e => { l.ledger = e.target.value; upd(); } }, h("option", { value: "" }, "Account..."), ui.ledgers.map(x => h("option", { value: x.id }, x.name)));
-        led.value = l.ledger;
+        const led = h("div", { class: "grow", style: "min-width:150px" }, env.picker.pickerField({ items: env.picker.ledgerItems(ui.ledgers), value: l.ledger, placeholder: "Account...", title: "Choose the account",
+          onPick: id => { l.ledger = id; upd(); } }));
         const amt = h("input", { inputmode: "decimal", placeholder: "Amount", style: "width:120px", value: l.amt, oninput: e => { l.amt = e.target.value; upd(); } });
         return h("div", { class: "row", style: "margin-bottom:6px;flex-wrap:wrap" }, dir, led, amt,
           lines.length > 2 && h("button", { class: "btn sec sq", "aria-label": "Remove line", onclick: () => { lines.splice(i, 1); drawLines(); } }, "×"));
@@ -73,7 +73,7 @@ export function makeJournalPage(env) {
       ui.started = true;
       Promise.all([
         yr ? sb.from("journals").select("*, journal_lines(*)").eq("company_id", co.id).gte("jdate", yr.start_date).lte("jdate", yr.end_date).order("jdate", { ascending: false }) : Promise.resolve({ data: [] }),
-        ui.ledgers ? Promise.resolve({ data: ui.ledgers }) : sb.from("ledger_accounts").select("id,name,nature").eq("active", true).order("name")]).then(([j, l]) => {
+        ui.ledgers ? Promise.resolve({ data: ui.ledgers }) : sb.from("ledger_accounts").select("id,name,code,nature,account_groups(name)").eq("active", true).order("name")]).then(([j, l]) => {
         const er = j.error || l.error; ui.error = er ? niceError(er) : "";
         ui.rows = j.data || []; ui.ledgers = l.data || []; render(); });
     }

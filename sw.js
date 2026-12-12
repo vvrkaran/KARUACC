@@ -1,6 +1,6 @@
 // Minimal offline shell: the app files load without network. (Data sync for collections comes in a later step.)
 const V = "shell-v1";
-const FILES = ["./", "index.html", "app.js", "voucher.js", "years.js", "journal.js", "styles.css", "config.js", "icon.svg"];
+const FILES = ["./", "index.html", "app.js", "voucher.js", "years.js", "journal.js", "picker.js", "styles.css", "config.js", "icon.svg"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {

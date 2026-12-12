@@ -26,7 +26,7 @@ export function makeVoucherPage(env) {
     if (ui.staticStarted) return;
     ui.staticStarted = true;
     Promise.all([
-      sb.from("ledger_accounts").select("id,name,code,kind").eq("active", true).order("name"),
+      sb.from("ledger_accounts").select("id,name,code,kind,nature,account_groups(name)").eq("active", true).order("name"),
       sb.from("account_heads").select("*").eq("head_key", "cash"),
     ]).then(([l, hd]) => {
       const er = l.error || hd.error; if (er) ui.error = niceError(er);
@@ -123,12 +123,8 @@ export function makeVoucherPage(env) {
           } }, "Delete"))]);
 
     // ----- one line -----
-    const ledgerSel = l => {
-      const sel = h("select", { disabled: !post, onchange: e => { l.ledger = e.target.value; touch(); } },
-        h("option", { value: "" }, "For what?"),
-        (ui.ledgers || []).filter(x => x.id !== headerId).map(x => h("option", { value: x.id }, x.name)));
-      sel.value = l.ledger; return sel;
-    };
+    const ledgerSel = l => env.picker.pickerField({ items: env.picker.ledgerItems(ui.ledgers, headerId), value: l.ledger, placeholder: "For what?", title: "For what? Choose the account",
+      disabled: !post, onPick: id => { l.ledger = id; touch(); } });
     const narInp = l => h("input", { placeholder: "Narration", value: l.nar, disabled: !post, maxlength: 120, oninput: e => { l.nar = e.target.value; touch(); } });
 
     const lineRow = (l, i) => {
@@ -187,9 +183,8 @@ export function makeVoucherPage(env) {
           seg(ui.mode === "CASH", "Cash", () => guard(() => { ui.mode = "CASH"; render(); })),
           seg(ui.mode === "BANK", "Bank", () => guard(() => { ui.mode = "BANK"; render(); })),
           ui.mode === "BANK" && banks.length > 0 && (() => {
-            const s = h("select", { class: "grow", style: "min-width:160px", onchange: e => guard(() => { ui.bank = e.target.value; render(); }) },
-              banks.map(b => h("option", { value: b.id }, b.name)));
-            s.value = ui.bank; return s; })()),
+            return h("div", { class: "grow", style: "min-width:160px" }, env.picker.pickerField({ items: env.picker.ledgerItems(banks), value: ui.bank, placeholder: "Bank account", title: "Choose the bank account",
+              onPick: id => guard(() => { ui.bank = id; render(); }) })); })()),
         outsideYear && h("div", { class: "err" }, yc.msg),
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
         !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated voucher (the date is in the future)."),
