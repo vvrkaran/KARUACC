@@ -1,4 +1,4 @@
-// TEST DESIGN: the voucher screen laid out like the old DOS "VOUCHER ENTRY" screen (one boxed table).
+// TEST DESIGN: the voucher screen as one table (layout taken from the old DOS "VOUCHER ENTRY" screen, in the app's normal look).
 // It reads and saves the SAME vouchers as the normal Vouchers screen (voucher.js), which stays unchanged.
 // Keys: Enter = next field, Insert = add line, F10 = save. Receipts = money in, Payments = money out.
 export function makeVoucherDosPage(env) {
@@ -8,11 +8,9 @@ export function makeVoucherDosPage(env) {
   const pad = n => String(n).padStart(2, "0");
   const todayISO = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
   const addDays = (iso, n) => { const [y, m, d] = iso.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
-  const dayShort = iso => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short" });
+  const weekday = iso => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long" });
   const fmt = n => (n < 0 ? "-" : "") + Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const num = v => { const x = Number(String(v || "").replace(/,/g, "")); return isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : 0; };
-  const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
   const newLine = dir => ({ dir: dir || "OUT", ledger: "", amt: "", nar: "" });
   const narrow = () => window.innerWidth < 760;
@@ -52,7 +50,7 @@ export function makeVoucherDosPage(env) {
   // ---------- the page ----------
   return function voucherDosPage() {
     const ui = (state.ui.voucherDos ||= { date: todayISO(), head: "", lines: [], ctx: null, key: "", loading: false, error: "",
-      ledgers: null, cashId: null, dirty: false, saving: false, cur: 0, focus: null, light: lsGet("vdos_light") === "1" });
+      ledgers: null, cashId: null, dirty: false, saving: false, cur: 0, focus: null });
     const co = state.company;
     loadStatic(ui);
     const post = canPost();
@@ -76,7 +74,7 @@ export function makeVoucherDosPage(env) {
     const outsideYear = !!yc.msg;
     const valid = () => !outsideYear && ui.lines.every(l => num(l.amt) > 0 && l.ledger);
     const canSave = () => post && !ui.loading && !ui.saving && !!ui.ctx && valid() && (ui.lines.length > 0 || !!ui.ctx.voucher_id) && ui.dirty;
-    const saveLabel = () => ui.lines.length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete voucher" : "Save  [F10]";
+    const saveLabel = () => ui.lines.length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete voucher" : "Save voucher";
 
     // ----- live updates without rebuilding the page (keeps typing safe) -----
     const refs = { rows: [] };
@@ -130,7 +128,7 @@ export function makeVoucherDosPage(env) {
       const pay = h("input", { class: "vd-amt", inputmode: "decimal", disabled: !post, value: l.dir === "OUT" ? l.amt : "", "data-row": i, "data-f": "pay", "aria-label": "Payment amount" });
       const rec = h("input", { class: "vd-amt", inputmode: "decimal", disabled: !post, value: l.dir === "IN" ? l.amt : "", "data-row": i, "data-f": "rec", "aria-label": "Receipt amount" });
       const typeBtn = h("button", { class: "vd-type", disabled: !post, "data-row": i, "data-f": "type", title: "Click, or press P / R, to change" }, "");
-      const paintType = () => { typeBtn.textContent = narrow() ? (l.dir === "IN" ? "R" : "P") : (l.dir === "IN" ? "Rcpts" : "Pymts"); typeBtn.classList.toggle("in", l.dir === "IN"); };
+      const paintType = () => { typeBtn.textContent = narrow() ? (l.dir === "IN" ? "Rec" : "Pay") : (l.dir === "IN" ? "Receipt" : "Payment"); typeBtn.classList.toggle("in", l.dir === "IN"); };
       const setDir = d => {
         if (l.dir === d) return;
         l.dir = d; paintType();
@@ -201,58 +199,54 @@ export function makeVoucherDosPage(env) {
     refs.nar.addEventListener("keydown", e => onKey(e, ui.cur, "nar"));
     refs.narNo = h("span", { class: "vd-narno" }, cl ? "Line " + (ui.cur + 1) : "");
 
-    const blanks = Math.max(0, (narrow() ? 4 : 8) - ui.lines.length);
-    const page = h("div", { class: "vd" + (ui.light ? " light" : "") },
-      h("div", { class: "vd-bar noprint" },
-        h("span", { class: "grow" }, "Vouchers - " + co.code + " · test design"),
-        h("button", { class: "vd-btn", onclick: () => { ui.light = !ui.light; lsSet("vdos_light", ui.light ? "1" : "0"); render(); } }, ui.light ? "Classic colours" : "Light colours")),
+    const blanks = Math.max(0, 3 - ui.lines.length);
+    const page = h("div", { class: "vd" },
+      h("h2", {}, "Vouchers - " + co.code + " ", h("span", { class: "tag" }, "table design - test")),
       ui.error && h("div", { class: "err" }, ui.error),
-      h("div", { class: "vd-box" },
-        h("div", { class: "vd-title" }, h("span", {}, "VOUCHER ENTRY")),
-        h("div", { class: "vd-top" },
-          h("span", { class: "vd-lbl" }, "Date :"),
-          h("input", { type: "date", class: "vd-date", value: ui.date, onchange: e => setDate(e.target.value) }),
-          h("span", { class: "vd-day" },
-            h("button", { class: "vd-arr", "aria-label": "Previous day", onclick: () => setDate(addDays(ui.date, -1)) }, "◀"),
-            h("span", {}, dayShort(ui.date)),
-            h("button", { class: "vd-arr", "aria-label": "Next day", onclick: () => setDate(addDays(ui.date, 1)) }, "▶")),
-          h("span", { class: "vd-lbl" }, "Ledger Head :"),
-          h("span", { class: "vd-headf" }, env.picker.pickerField({ items: headItems, value: ui.head, placeholder: "Choose Cash or a Bank", title: "Ledger Head - Cash or a Bank account", cls: "vd-pick",
+      h("div", { class: "card" },
+        h("div", { class: "row" },
+          h("button", { class: "btn sec sq", "aria-label": "Previous day", onclick: () => setDate(addDays(ui.date, -1)) }, "‹"),
+          h("input", { type: "date", class: "dateinp", value: ui.date, onchange: e => setDate(e.target.value) }),
+          h("button", { class: "btn sec sq", "aria-label": "Next day", onclick: () => setDate(addDays(ui.date, 1)) }, "›"),
+          h("span", { class: "s", style: "font-size:14px" }, weekday(ui.date)),
+          h("span", { class: "vd-headf" }, env.picker.pickerField({ items: headItems, value: ui.head, placeholder: "Ledger head: Cash or a Bank", title: "Ledger head - Cash or a Bank account",
             onPick: id => guard(() => { ui.head = id; render(); }) }))),
-        outsideYear && h("div", { class: "err vd-msg" }, yc.msg),
-        !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn vd-msg" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
-        !outsideYear && ui.date > todayISO() && h("div", { class: "warn vd-msg" }, "Post-dated voucher (the date is in the future)."),
-        noHeads && h("div", { class: "warn vd-msg" }, "Set the Cash account in Account heads, or add a Bank account in Ledger accounts, first."),
+        outsideYear && h("div", { class: "err" }, yc.msg),
+        !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
+        !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated voucher (the date is in the future)."),
+        noHeads && h("div", { class: "warn" }, "Set the Cash account in Account heads, or add a Bank account in Ledger accounts, first.")),
 
-        h("div", { class: "vd-open" },
-          h("span", {}, "Opening Balance"), h("b", {}, ui.ctx ? fmt(s0.opening) : "..."),
-          h("span", {}, "Other Entries on that Date"), h("b", {}, ui.ctx ? fmt(s0.other) : "...")),
+      h("div", { class: "card" },
+        h("div", { class: "row", style: "justify-content:space-between" }, h("span", {}, "Opening balance"), h("b", { class: "am" }, ui.ctx ? fmt(s0.opening) : "...")),
+        ui.ctx && s0.other !== 0 && h("div", { class: "row", style: "justify-content:space-between;margin-top:6px" },
+          h("span", { class: "s" }, "Other entries on this date (loans, collections)"), h("span", { class: "s am" }, fmt(s0.other)))),
 
+      h("div", { class: "card vd-card" },
         h("table", { class: "vd-tbl" },
           h("colgroup", {}, h("col", { class: "c-no" }), h("col", { class: "c-type" }), h("col", {}), h("col", { class: "c-amt" }), h("col", { class: "c-amt" }), h("col", { class: "c-x" })),
-          h("thead", {}, h("tr", {}, h("th", { class: "vd-no" }, "No"), h("th", {}, narrow() ? "T" : "Type"), h("th", {}, "A/C Head"),
-            h("th", { class: "r" }, narrow() ? "Payments" : "Payments Rs."), h("th", { class: "r" }, narrow() ? "Receipts" : "Receipts Rs."), h("th", { class: "vd-x" }))),
+          h("thead", {}, h("tr", {}, h("th", { class: "vd-no" }, "No"), h("th", {}, "Type"), h("th", {}, "Account"),
+            h("th", { class: "r" }, "Payments"), h("th", { class: "r" }, "Receipts"), h("th", { class: "vd-x" }))),
           h("tbody", {},
             ui.loading || !ui.staticDone ? h("tr", {}, h("td", { colspan: 6, class: "vd-info" }, "Loading...")) : [
               ui.lines.map(lineRow),
-              ui.lines.length === 0 && h("tr", {}, h("td", { colspan: 6, class: "vd-info" }, ui.head ? "No entries for this day." + (post ? " Press Insert or + Add line." : "") : "Choose the Ledger Head.")),
+              ui.lines.length === 0 && h("tr", {}, h("td", { colspan: 6, class: "vd-info" }, ui.head ? "No entries for this day yet." : "Choose the ledger head (Cash or a Bank).")),
               Array.from({ length: blanks }, () => h("tr", { class: "vd-blank" }, h("td", { class: "vd-no" }), h("td", {}), h("td", {}), h("td", {}), h("td", {}), h("td", { class: "vd-x" })))]),
           h("tfoot", {},
             h("tr", {},
               h("td", { colspan: 3, rowspan: 2, class: "vd-narcell" },
-                h("div", { class: "vd-narlbl" }, h("span", {}, "[Narration]"), refs.narNo), refs.nar),
-              h("td", { class: "r" }, h("div", { class: "vd-sm" }, "Payments"), (refs.pay = h("b", {}, fmt(s0.pay)))),
-              h("td", { class: "r" }, h("div", { class: "vd-sm" }, "Opening + Receipts"), (refs.inSide = h("b", {}, fmt(s0.inSide)))),
+                h("label", { class: "vd-narlbl" }, "Narration ", refs.narNo), refs.nar),
+              h("td", { class: "r" }, h("div", { class: "vd-sm" }, "Total payments"), (refs.pay = h("b", {}, fmt(s0.pay)))),
+              h("td", { class: "r" }, h("div", { class: "vd-sm" }, "Opening + receipts"), (refs.inSide = h("b", {}, fmt(s0.inSide)))),
               h("td", { class: "vd-x" })),
             h("tr", {},
-              h("td", { class: "r vd-sm" }, "Closing Balance"),
-              h("td", { class: "r" }, (refs.close = h("b", { class: s0.close < 0 ? "neg" : "" }, fmt(s0.close)))),
+              h("td", { class: "r vd-sm" }, "Closing balance"),
+              h("td", { class: "r" }, (refs.close = h("b", { class: "vd-close" + (s0.close < 0 ? " neg" : "") }, fmt(s0.close)))),
               h("td", { class: "vd-x" })))),
 
-        h("div", { class: "vd-keys noprint" },
-          post && h("button", { class: "vd-btn", disabled: !ui.ctx || ui.loading, onclick: () => addLine(ui.lines.length, (ui.lines[ui.lines.length - 1] || {}).dir) }, "+ Add line  [Ins]"),
-          h("span", { class: "grow vd-hint" }, post ? "Enter = next field · P / R = type · F10 = save" : "View only - you cannot change vouchers."),
-          post && (refs.save = h("button", { class: "vd-btn vd-save", disabled: !canSave(), onclick: save }, saveLabel())))),
+        h("div", { class: "row noprint", style: "margin-top:12px" },
+          post && h("button", { class: "btn sec", disabled: !ui.ctx || ui.loading, onclick: () => addLine(ui.lines.length, (ui.lines[ui.lines.length - 1] || {}).dir) }, "+ Add line"),
+          h("span", { class: "grow vd-hint" }, post ? "Keyboard: Enter = next field · P / R = payment or receipt · Insert = add line · F10 = save" : "You can view vouchers but not change them (view-only access)."),
+          post && (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save }, saveLabel())))),
       mode === "CASH" && s0.close < 0 && ui.ctx && h("div", { class: "warn" }, "Cash is below zero at the end of this day. Check the entries."));
 
     if (ui.focus) { const f = ui.focus; ui.focus = null; setTimeout(() => focusField(f.row, f.f), 0); }
