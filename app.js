@@ -57,11 +57,14 @@ const MASTERS = {
       { k: "name", label: "Company name", req: true },
       { k: "code", label: "Short name", req: true },
       { k: "company_type", label: "Company type", type: "select", def: "INDIVIDUAL", options: [["INDIVIDUAL", "Individual company"], ["COMMON", "Common company (can have branches)"], ["BRANCH", "Branch company (own vouchers and reports; takes its share of the common company's loans)"]] },
+      { k: "business", label: "What does this company do?", type: "select", def: "LOANS", hiddenValue: "LOANS", showIf: v => v.company_type === "INDIVIDUAL",
+        options: [["LOANS", "Gives loans (loans, collections, parties and accounts)"], ["ACCOUNTS", "Maintains accounts only (vouchers, journals and reports)"]] },
       { k: "parent_id", label: "Parent company", type: "ref", ref: "companies", refFilter: { company_type: "COMMON", active: true }, req: true, showIf: v => v.company_type === "BRANCH" },
       { k: "begin_date", label: "First financial year begins", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
       { k: "end_date", label: "First financial year ends", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
       { k: "order_no", label: "Show order no.", type: "number", def: 1 },
-      { k: "week_start_day", label: "Week start day", type: "select", options: WEEKDAYS, def: "Monday" },
+      { k: "week_start_day", label: "Week start day (for loans and collections)", type: "select", options: WEEKDAYS, def: "Monday", hiddenValue: "Monday",
+        showIf: v => v.company_type !== "BRANCH" && !(v.company_type === "INDIVIDUAL" && v.business === "ACCOUNTS") },
     ],
   },
   chart: {
@@ -149,6 +152,8 @@ function companyTree(includeInactive) {
   return out;
 }
 const isBranch = () => !!state.company && state.company.company_type === "BRANCH";
+const loansAllowed = c => !!c && c.company_type !== "BRANCH" && c.business !== "ACCOUNTS";
+const kindText = c => c.company_type === "BRANCH" ? "Branch" : c.company_type === "COMMON" ? "Common company" : (c.business === "ACCOUNTS" ? "Individual company · accounts only" : "Individual company");
 function chooseCompany(c) {
   state.company = c; state.picking = false; state.ui = {};
   Object.keys(cache).forEach(k => delete cache[k]);
@@ -294,7 +299,7 @@ async function openForm(key, row, defaults) {
       const visible = !f.showIf || f.showIf(c);
       let v = f.type === "check" ? c[f.k] : String(c[f.k] ?? "").trim();
       if (!visible && f.addOnly) { out[f.k] = v || null; continue; }   // branch: dates come from its common company
-      if (!visible) { out[f.k] = null; continue; }
+      if (!visible) { out[f.k] = f.hiddenValue ?? null; continue; }
       if (f.req && !v) { msg.replaceChildren(h("div", { class: "err" }, `${f.label} is required.`)); return; }
       out[f.k] = f.type === "check" ? v : (v === "" ? null : (f.type === "number" ? Number(v) : v));
     }
@@ -326,11 +331,11 @@ function companiesPage() {
       tree.map(({ c, depth }) => h("div", { class: "item", style: depth ? "padding-left:22px" : "" },
         h("div", { class: "grow" },
           h("div", { class: "t" }, (depth ? ">> " : "") + c.name),
-          h("div", { class: "s" }, c.code + " · " + (c.company_type === "BRANCH" ? "Branch of " + nameOf(c.parent_id) : c.company_type === "COMMON" ? "Common company" : "Individual company") + " · " + years.yearText(c))),
+          h("div", { class: "s" }, c.code + " · " + (c.company_type === "BRANCH" ? "Branch of " + nameOf(c.parent_id) : kindText(c)) + " · " + years.yearText(c))),
         !c.active && h("span", { class: "tag off" }, "Inactive"),
-        canWrite(m) && rowMenu("companies", c, ui, [["Financial years", () => years.openYears(c)]].concat(c.company_type === "COMMON" && c.active ? [["Add branch", () => openForm("companies", null,
+        canWrite(m) && rowMenu("companies", c, ui, [["Financial years", () => years.openYears(c)]].concat(state.me.role === "admin" ? [["Users who can use it", () => openCompanyUsers(c)]] : []).concat(c.company_type === "COMMON" && c.active ? [["Add branch", () => openForm("companies", null,
           { company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day })]] : []))))),
-    h("div", { class: "s", style: "font-size:13px;color:#4A5566" }, "Individual and Common companies have parties, loans and collections. A Branch raises its own vouchers and shows reports only; when a loan or collection is saved in its Common company, the branch's portion is posted to the branch automatically. The ledger master is shared by all companies."));
+    h("div", { class: "s", style: "font-size:13px;color:#4A5566" }, "A company either gives loans (parties, loans and collections) or maintains accounts only (vouchers, journals and reports). Common companies always give loans. A Branch raises its own vouchers and shows reports only; when a loan or collection is saved in its Common company, the branch's portion is posted to the branch automatically. The ledger master is shared by all companies."));
 }
 
 // ---------- company selection (shared by everyone, for info and to choose where to work) ----------
@@ -341,7 +346,7 @@ function selectCompanyPage() {
     h("div", { class: "card" }, tree.length === 0 ? [h("div", { class: "s" }, canWrite(MASTERS.companies) ? "No companies have been created yet, or none is assigned to you." : "No company is assigned to you yet. Ask the administrator to give you companies (Users page)."),
         canWrite(MASTERS.companies) && h("button", { class: "btn", style: "margin-top:10px", onclick: () => { state.picking = false; state.page = "companies"; render(); } }, "Add companies")] :
       tree.map(({ c, depth }) => h("button", { class: "pick" + (state.company && state.company.id === c.id ? " cur" : ""), style: depth ? "padding-left:26px" : "", onclick: () => chooseCompany(c) },
-        h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name), h("span", { class: "s", style: "display:block" }, years.yearText(c) + (c.company_type === "BRANCH" ? " · Branch: vouchers and reports" : ""))),
+        h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name), h("span", { class: "s", style: "display:block" }, years.yearText(c) + (!loansAllowed(c) ? " · " + (c.company_type === "BRANCH" ? "Branch" : "Accounts only") + ": vouchers and reports" : ""))),
         h("span", { class: "code" }, c.code)))),
     state.company && h("button", { class: "btn sec", onclick: () => { state.picking = false; render(); } }, "Back"),
     h("div", { class: "s", style: "font-size:13px;color:#4A5566;margin-top:10px" }, "Branch companies raise their own vouchers and see reports. Loans, collections and parties are entered in Individual and Common companies; a branch gets its share of the common company's loans automatically."));
@@ -393,7 +398,7 @@ function headsPage() {
 function soon(title) {
   return h("div", {}, h("h2", {}, title + " - " + state.company.code),
     h("div", { class: "card" }, h("div", { class: "t" }, "Coming in an upcoming step"),
-      h("div", { class: "s" }, "You are working in " + state.company.name + (isBranch() ? " (branch)." : state.company.company_type === "COMMON" ? " (common company)." : " (individual company)."))));
+      h("div", { class: "s" }, "You are working in " + state.company.name + (isBranch() ? " (branch)." : state.company.company_type === "COMMON" ? " (common company)." : state.company.business === "ACCOUNTS" ? " (accounts only)." : " (individual company)."))));
 }
 
 // ---------- users page (admin): approve people, give roles, choose which companies each may work in ----------
@@ -470,6 +475,33 @@ function openUserCompanies(user, ui) {
   document.body.append(box);
 }
 
+// who may work in one company (administrator): the same setting as Users > Companies, seen from the company side
+async function openCompanyUsers(c) {
+  const [u, a] = await Promise.all([sb.from("app_users").select("user_id,email,role,active").order("email"),
+                                    sb.from("user_companies").select("user_id").eq("company_id", c.id)]);
+  if (u.error || a.error) return toast(niceError(u.error || a.error));
+  const chosen = new Set((a.data || []).map(x => x.user_id));
+  const people = (u.data || []).filter(x => x.role !== "admin" && x.active);
+  const box = h("div", { class: "modal" }), close = () => box.remove(), boxes = {}, msg = h("div");
+  const body = h("div", { class: "sheet" }, h("h2", {}, "Who can use " + c.name),
+    h("div", { class: "s", style: "margin:-6px 0 8px;font-size:13px;color:#4A5566" }, "Administrators can use every company. Tick the other people who may work in this company."));
+  if (people.length === 0) body.append(h("div", { class: "s" }, "No other active users yet. Approve people on the Users page first."));
+  for (const p of people) {
+    const cb = h("input", { type: "checkbox", style: "width:22px;height:22px", checked: chosen.has(p.user_id) });
+    boxes[p.user_id] = cb;
+    body.append(h("label", { class: "item", style: "margin:0;color:#1B2430;font-size:16px" }, cb, h("span", { class: "grow" }, p.email), h("span", { class: "tag" }, p.role)));
+  }
+  const save = h("button", { class: "btn", disabled: people.length === 0, onclick: async () => {
+    save.disabled = true;
+    const { error } = await sb.rpc("set_company_users", { p_company: c.id, p_users: Object.keys(boxes).filter(id => boxes[id].checked) });
+    if (error) { save.disabled = false; msg.replaceChildren(h("div", { class: "err" }, niceError(error))); return; }
+    close(); toast("Saved");
+  } }, "Save");
+  body.append(msg, h("div", { class: "row", style: "margin-top:16px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), save));
+  box.append(body); box.addEventListener("click", e => { if (e.target === box) close(); });
+  document.body.append(box);
+}
+
 // ---------- period lock page (admin) ----------
 function lockPage() {
   const ui = (state.ui.lock ||= { rows: null, comps: null, error: "" });
@@ -540,7 +572,7 @@ const PAGES = [
 ];
 function pageAllowed(p) {
   if (p.roles && !p.roles.includes(state.me.role)) return false;
-  if (p.feature === "main" && isBranch()) return false;   // branch: no loans / collections
+  if (p.feature === "main" && !loansAllowed(state.company)) return false;   // branch or accounts-only company: no loans / collections / parties
   return true;
 }
 function render() {
