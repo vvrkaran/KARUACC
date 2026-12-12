@@ -46,7 +46,8 @@ const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, ye
 // ---------- screens definition (master data) ----------
 const NATURES = ["Asset", "Liability", "Income", "Expense", "Capital"];
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const SUBTYPES = [["WC", "Working capital"], ["BS", "Balance sheet"], ["TPL", "Trading and P&L"], ["PL", "Profit and loss"]];
+const SUBTYPES = [["WC", "Working capital"], ["BS", "Balance sheet"], ["TPL", "Trading P&L"], ["PL", "Profit & Loss"], ["NPL", "Non-operative"]];
+const REPORTS = [["BS", "Balance Sheet"], ["TPL", "Trading P&L"], ["PL", "Profit & Loss"]];
 const STATEMENTS = [["TRADING", "Trading P&L"], ["PL", "Profit and loss"], ["BS", "Balance sheet"]];
 const wantsAddress = id => !!((cache.groupInfo || {})[id] || {}).with_address;
 const MASTERS = {
@@ -64,18 +65,13 @@ const MASTERS = {
     ],
   },
   chart: {
-    title: "Account chart", one: "chart line", table: "chart_lines", order: "ord", writeRoles: ["admin", "manager"],
-    title1: r => r.name, sub1: r => r.code + " · " + (SUBTYPES.find(x => x[0] === r.subtype) || [, r.subtype])[1] + " · order " + r.ord,
+    title: "Account chart", one: "chart line", table: "chart_lines", order: "ord", writeRoles: [],
+    note: "Fixed list. Each account group reports under one of these lines: the report decides where it appears (Balance Sheet, Trading P&L or Profit & Loss) and the section inside that report.",
+    title1: r => r.name,
+    sub1: r => ((REPORTS.find(x => x[0] === r.report_type) || [, r.report_type])[1]) + " · " + ((SUBTYPES.find(x => x[0] === r.subtype) || [, r.subtype])[1]) + " · order " + r.ord,
     tags: r => [],
-    searchText: r => [r.name, r.code, r.details].join(" "),
-    fields: [
-      { k: "code", label: "Code", req: true },
-      { k: "name", label: "Description", req: true },
-      { k: "ord", label: "Order in the report", type: "number", req: true, def: 10 },
-      { k: "subtype", label: "Report part", type: "select", options: SUBTYPES, def: "BS" },
-      { k: "report_type", label: "Report (optional)" },
-      { k: "details", label: "Details (optional)" },
-    ],
+    searchText: r => [r.name, r.code].join(" "),
+    fields: [],
   },
   groups: {
     title: "Account groups", one: "account group", table: "account_groups", order: "name", writeRoles: ["admin", "manager"],
@@ -86,11 +82,10 @@ const MASTERS = {
     searchText: r => [r.name, r.chart_lines && r.chart_lines.name].join(" "),
     fields: [
       { k: "name", label: "Group name", req: true },
-      { k: "statement", label: "Accounted in", type: "select", options: STATEMENTS, def: "BS" },
       { k: "normal_side", label: "Should come in", type: "select", options: [["DR", "Debit"], ["CR", "Credit"]], def: "DR" },
       { k: "show_schedule", label: "Show as a schedule with a heading", type: "check" },
       { k: "with_address", label: "Ask address details for accounts in this group", type: "check" },
-      { k: "chart_line_id", label: "Account chart line", type: "ref", ref: "chart_lines", none: "-None-" },
+      { k: "chart_line_id", label: "Account chart line (decides the report: Balance Sheet, Trading P&L or Profit & Loss)", type: "ref", ref: "chart_lines", req: true },
     ],
   },
   ledgers: {
@@ -209,6 +204,7 @@ function masterPage(key) {
 
   return h("div", {},
     h("h2", {}, m.title + (m.scoped ? " - " + state.company.code : "")),
+    m.note && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:#4A5566" }, m.note),
     m.scoped && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:#4A5566" }, "Parties of " + state.company.name + " only (each company has its own parties)"),
     m.headTags && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:#4A5566" }, "Common for all companies. Green badges mark the standard account heads."),
     h("div", { class: "card" },
