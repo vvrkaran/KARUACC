@@ -4,6 +4,8 @@ import { makeVoucherPage } from "./voucher.js";
 import { makeYears } from "./years.js";
 import { makePicker } from "./picker.js";
 import { makeJournalPage } from "./journal.js";
+import { makeReportsPage } from "./reports.js";
+import { makeOpening } from "./opening.js";
 
 const $app = document.getElementById("app");
 const configured = !SUPABASE_URL.startsWith("PASTE") && !SUPABASE_ANON_KEY.startsWith("PASTE");
@@ -42,6 +44,8 @@ const picker = makePicker({ h });
 const years = makeYears({ h, sb, state, toast, niceError, reload: () => loadCompanies() });
 const voucherPage = makeVoucherPage({ h, sb, state, render, toast, niceError, years, picker });
 const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, years, picker });
+const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
+const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
 
 // ---------- screens definition (master data) ----------
 const NATURES = ["Asset", "Liability", "Income", "Expense", "Capital"];
@@ -292,6 +296,16 @@ async function openForm(key, row, defaults) {
     inputs[f.k] = inp; wraps[f.k] = wrap; body.append(wrap);
   }
   fixVis();
+  // Ledger accounts: opening balance of this account in the company being worked in (first financial year)
+  let opInfo = null, opCtl = null, saved = null;
+  if (key === "ledgers" && state.company) {
+    opInfo = await opening.forLedger(row && row.id);
+    if (opInfo && opInfo.year) {
+      opCtl = opening.amountControl(opInfo.amount);
+      body.append(h("div", {}, h("label", {}, "Opening balance in " + state.company.name + " (year " + opInfo.year.label + ")"), opCtl.el,
+        h("div", { class: "s", style: "font-size:12px;margin-top:4px" }, "Leave empty if none. Dr for assets, Cr for liabilities and capital." + (opInfo.first ? "" : " Later years start from the previous year's closing; a different figure here is stored as an adjustment and the previous year is not changed.") + " All opening balances are listed under Opening balances.")));
+    }
+  }
   const save = h("button", { class: "btn", onclick: async () => {
     const c = cur(), out = {};
     for (const f of m.fields) {
@@ -305,9 +319,19 @@ async function openForm(key, row, defaults) {
     }
     if (m.scoped && !row) out.company_id = state.company.id;
     save.disabled = true;
-    const q = row ? sb.from(m.table).update(out).eq("id", row.id) : sb.from(m.table).insert(out);
-    const { error } = await q;
+    const rid = row ? row.id : saved;
+    const q = rid ? sb.from(m.table).update(out).eq("id", rid) : sb.from(m.table).insert(out).select("id").maybeSingle();
+    const { data: ins, error } = await q;
     if (error) { save.disabled = false; msg.replaceChildren(h("div", { class: "err" }, niceError(error))); return; }
+    if (!rid && ins) saved = ins.id;
+    if (opCtl && (rid || saved)) {
+      const v = opCtl.value();
+      if (v !== opInfo.amount) {
+        const r2 = await opening.setOne(opInfo.year.id, rid || saved, v);
+        if (r2.error) { save.disabled = false; await refresh(key); msg.replaceChildren(h("div", { class: "err" }, "The account is saved, but its opening balance was not: " + niceError(r2.error))); return; }
+        opInfo.amount = v;
+      }
+    }
     close(); await refresh(key); render();
   } }, "Save");
   body.append(msg, h("div", { class: "row", style: "margin-top:16px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), save));
@@ -557,10 +581,11 @@ function loginPage() {
 // ---------- shell ----------
 const PAGES = [
   { id: "vouchers", label: "Vouchers", group: "Work", needsCompany: true, view: voucherPage },
+  { id: "opening", label: "Opening balances", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: opening.page },
   { id: "journals", label: "Journals", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: journalPage },
   { id: "loans", label: "Loans", group: "Work", needsCompany: true, feature: "main", view: () => soon("Loans") },
   { id: "collections", label: "Collections", group: "Work", needsCompany: true, feature: "main", view: () => soon("Collections") },
-  { id: "reports", label: "Reports", group: "Work", needsCompany: true, view: () => soon("Reports") },
+  { id: "reports", label: "Reports", group: "Work", needsCompany: true, view: reportsPage },
   { id: "parties", label: "Parties", group: "Masters", needsCompany: true, feature: "main", view: () => masterPage("parties") },
   { id: "chart", label: "Account chart", group: "Masters", view: () => masterPage("chart") },
   { id: "groups", label: "Account groups", group: "Masters", view: () => masterPage("groups") },

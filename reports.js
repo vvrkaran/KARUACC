@@ -1,0 +1,235 @@
+// Reports: Day book, Ledger, Profit & Loss (with Trading), Balance Sheet, Working Capital.
+// The database does the adding up (rpt_* functions, which also check the user may see the company);
+// this file lays the figures out: two-sided statements on a wide screen, stacked on a phone.
+export function makeReportsPage(env) {
+  const { h, sb, state, render, niceError, years, picker } = env;
+  const KINDS = [["daybook", "Day book"], ["ledger", "Ledger"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"]];
+  const pad = n => String(n).padStart(2, "0");
+  const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const fmtD = d => (d ? d.split("-").reverse().join("/") : "");
+  const r2 = n => Math.round(Number(n || 0) * 100) / 100;
+  const money = n => { const v = r2(n); return v === 0 ? "" : Math.abs(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  const moneyZ = n => Math.abs(r2(n)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const drcr = n => { const v = r2(n); return v === 0 ? "0.00" : moneyZ(v) + (v > 0 ? " Dr" : " Cr"); };
+
+  // ---------- figures -> two sides ----------
+  // rows: [{ id, name, group_id, group_name, show_schedule, chart_code, chart_name, amt }]  (amt already signed for its side)
+  // returns display rows [{k:'sec'|'grp'|'acc'|'line', name, amt, id}] and the total
+  function side(rows, mode) {
+    const out = []; let total = 0;
+    const secs = [];
+    for (const r of rows) { let s = secs.find(x => x.code === r.chart_code); if (!s) secs.push(s = { code: r.chart_code, name: r.chart_name, rows: [] }); s.rows.push(r); }
+    for (const s of secs) {
+      const st = r2(s.rows.reduce((a, r) => a + r.amt, 0)); total += st;
+      if (secs.length > 1) out.push({ k: "sec", name: s.name, amt: st });
+      const gs = [];
+      for (const r of s.rows) { let g = gs.find(x => x.id === r.group_id); if (!g) gs.push(g = { id: r.group_id, name: r.group_name, sched: r.show_schedule, rows: [] }); g.rows.push(r); }
+      for (const g of gs) {
+        const gt = r2(g.rows.reduce((a, r) => a + r.amt, 0));
+        const collapse = mode === "groups" || (mode === "normal" && g.sched);
+        if (collapse) out.push({ k: "line", name: g.name, amt: gt });
+        else {
+          if (g.rows.length > 1 || mode === "detail") out.push({ k: "grp", name: g.name, amt: g.rows.length > 1 ? gt : null });
+          for (const r of g.rows) out.push({ k: "acc", name: r.name, amt: r.amt, id: r.id, indent: g.rows.length > 1 || mode === "detail" });
+        }
+      }
+    }
+    return { rows: out, total: r2(total) };
+  }
+  const line = (name, amt) => ({ k: "line", name, amt, bold: true });
+
+  function sideEl(title, s, total, onAcc, cls) {
+    return h("div", { class: "stm-side " + (cls || "") },
+      h("div", { class: "stm-h" }, title),
+      s.map(r => r.k === "pad" ? h("div", { class: "stm-r sp" }, " ") :
+        h("div", { class: "stm-r " + r.k + (r.bold ? " bold" : "") + (r.id ? " click" : ""), onclick: r.id ? () => onAcc(r.id) : null, role: r.id ? "button" : null },
+          h("span", { class: "nm" + (r.indent ? " ind" : "") }, r.name),
+          h("span", { class: "am" }, r.amt == null ? "" : (r2(r.amt) < 0 ? "(" + moneyZ(r.amt) + ")" : moneyZ(r.amt))))),
+      h("div", { class: "stm-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, moneyZ(total))));
+  }
+  // one two-sided block; left and right are display-row lists, kept the same length for the wide layout
+  function block(titleL, titleR, L, R, onAcc, head) {
+    const a = L.rows.slice(), b = R.rows.slice();
+    while (a.length < b.length) a.push({ k: "pad" });
+    while (b.length < a.length) b.push({ k: "pad" });
+    return h("div", { class: "card stm" }, head && h("div", { class: "stm-title" }, head),
+      h("div", { class: "stm-grid" }, sideEl(titleL, a, Math.max(L.total, R.total), onAcc, "left"), sideEl(titleR, b, Math.max(L.total, R.total), onAcc, "right")));
+  }
+  // add the balancing figure on the lighter side and return both sides with equal totals
+  function balance(L, R, leftName, rightName) {
+    const d = r2(L.total - R.total);          // positive: left heavier -> right needs the balancing line
+    if (d > 0) { R.rows.push(line(rightName, d)); R.total = r2(R.total + d); }
+    else if (d < 0) { L.rows.push(line(leftName, -d)); L.total = r2(L.total - d); }
+  }
+
+  // ---------- statements ----------
+  function plView(rows, ui, drill) {
+    const els = [];
+    const mk = r => ({ id: r.ledger_id, name: r.ledger_name, group_id: r.group_id, group_name: r.group_name, show_schedule: r.show_schedule, chart_code: r.chart_code, chart_name: r.chart_name, net: r2(Number(r.dr) - Number(r.cr)) });
+    const sideRows = (list, sign) => list.filter(x => sign * x.net > 0).map(x => ({ ...x, amt: sign * x.net }));
+    const trade = rows.filter(r => r.report_type === "TPL").map(mk), pl = rows.filter(r => r.report_type !== "TPL" && r.report_type !== "BS").map(mk);
+    let gp = 0, hasT = trade.length > 0;
+    if (hasT) {
+      const L = side(sideRows(trade, 1), ui.mode), R = side(sideRows(trade, -1), ui.mode);
+      gp = r2(R.total - L.total);
+      if (gp >= 0) L.rows.push(line("Gross Profit c/d", gp)); else R.rows.push(line("Gross Loss c/d", -gp));
+      if (gp >= 0) L.total = r2(L.total + gp); else R.total = r2(R.total - gp);
+      els.push(block("Dr", "Cr", L, R, drill, "Trading Account"));
+    }
+    const L = side(sideRows(pl, 1), ui.mode), R = side(sideRows(pl, -1), ui.mode);
+    if (hasT) { if (gp >= 0) { R.rows.unshift(line("Gross Profit b/d", gp)); R.total = r2(R.total + gp); } else { L.rows.unshift(line("Gross Loss b/d", -gp)); L.total = r2(L.total - gp); } }
+    const np = r2(R.total - L.total);
+    balance(L, R, "Net Profit", "Net Loss");
+    els.push(block("Dr", "Cr", L, R, drill, hasT ? "Profit & Loss Account" : null));
+    els.push(h("div", { class: "card " + (np >= 0 ? "ok" : "warn"), style: "font-weight:700" }, (np >= 0 ? "Net profit " : "Net loss ") + moneyZ(np) + " for the period"));
+    if (!trade.length && !pl.length) return [h("div", { class: "card s" }, "No income or expense entries in this period.")];
+    return els;
+  }
+
+  function bsRows(data, which) {
+    return data.rows.filter(r => which(r)).map(r => ({ id: r.ledger_id, name: r.ledger_name, group_id: r.group_id, group_name: r.group_name, show_schedule: r.show_schedule, chart_code: r.chart_code, chart_name: r.chart_name, close: r2(r.closing), ord: r.chart_ord }));
+  }
+  function bsView(data, ui, drill) {
+    const isPL = r => r.report_type !== "BS" || r.nature === "Income" || r.nature === "Expense";
+    const bs = bsRows(data, r => !isPL(r));
+    const profit = r2(-data.rows.filter(isPL).reduce((a, r) => a + Number(r.closing), 0));
+    const prior = r2(-Number(data.prior || 0));
+    // chart lines: ord 1 Current Assets, 3 Fixed Assets -> assets side; 2 Current Liabilities, 4 LongTerm, 5 Capital -> liabilities side
+    const ASSET = new Set(["1", "2"]);
+    const A = [], Lb = [];
+    for (const x of bs) { if (ASSET.has(x.chart_code)) A.push({ ...x, amt: x.close }); else if (["3", "4", "5"].includes(x.chart_code)) Lb.push({ ...x, amt: -x.close }); else (x.close >= 0 ? A : Lb).push({ ...x, amt: x.close >= 0 ? x.close : -x.close, chart_code: "x", chart_name: "Not in a group" }); }
+    // sort by chart order so the lines stay in the chart sequence
+    const ordA = (a, b) => (a.ord - b.ord);
+    A.sort(ordA); Lb.sort(ordA);
+    const sA = side(A, ui.mode), sL = side(Lb, ui.mode);
+    const addPL = (amt, labelP, labelL) => { if (r2(amt) === 0) return; if (amt > 0) { sL.rows.push(line(labelP, amt)); sL.total = r2(sL.total + amt); } else { sA.rows.push(line(labelL, -amt)); sA.total = r2(sA.total - amt); } };
+    addPL(profit, "Net Profit (this year)", "Net Loss (this year)");
+    addPL(prior, "Profit of earlier years (not yet closed to Capital)", "Loss of earlier years (not yet closed to Capital)");
+    const diff = r2(sA.total - sL.total);
+    if (diff !== 0) { if (diff > 0) { sL.rows.push(line("Difference in opening balances", diff)); sL.total = r2(sL.total + diff); } else { sA.rows.push(line("Difference in opening balances", -diff)); sA.total = r2(sA.total - diff); } }
+    const els = [];
+    if (diff !== 0) els.push(h("div", { class: "warn" }, "The two sides differ by " + moneyZ(diff) + ". This usually means the opening balances entered for the first year do not balance. The difference is shown as a separate line."));
+    els.push(block("Liabilities", "Assets", sL, sA, drill));
+    return { els, diff };
+  }
+
+  function wcView(data, ui, drill) {
+    const wc = bsRows(data, r => r.subtype === "WC" && r.report_type === "BS");
+    const A = wc.filter(x => x.chart_code === "1").map(x => ({ ...x, amt: x.close }));
+    const Lb = wc.filter(x => x.chart_code === "3").map(x => ({ ...x, amt: -x.close }));
+    const sL = side(Lb, ui.mode), sA = side(A, ui.mode);
+    const net = r2(sA.total - sL.total);
+    const ca = sA.total, cl = sL.total;
+    if (net >= 0) { sL.rows.push(line("- Working Capital -", net)); sL.total = r2(sL.total + net); }
+    else { sA.rows.push(line("- Working Capital (shortfall) -", -net)); sA.total = r2(sA.total - net); }
+    return [block("Current Liabilities", "Current Assets", sL, sA, drill),
+      h("div", { class: "card " + (net >= 0 ? "ok" : "warn"), style: "font-weight:700" }, "Working capital " + (net < 0 ? "shortfall " : "") + moneyZ(net) + (cl > 0 ? " · Current ratio " + (ca / cl).toFixed(2) + " : 1" : ""))];
+  }
+
+  // ---------- day book / ledger ----------
+  function daybookView(rows, ui, drill) {
+    if (!rows.length) return h("div", { class: "card s" }, "No entries in this period.");
+    const days = [];
+    for (const r of rows) {
+      let d = days.find(x => x.date === r.post_date); if (!d) days.push(d = { date: r.post_date, entries: [], dr: 0, cr: 0 });
+      const key = r.source_type + "|" + r.source_id + "|" + r.company_code;
+      let e = d.entries.find(x => x.key === key); if (!e) d.entries.push(e = { key, ref: r.ref, co: r.company_code, lines: [] });
+      e.lines.push(r); d.dr += Number(r.dr); d.cr += Number(r.cr);
+    }
+    let tdr = 0, tcr = 0;
+    const out = days.map(d => { tdr += d.dr; tcr += d.cr;
+      return h("div", { class: "card" }, h("div", { class: "db-day" }, h("span", {}, fmtD(d.date)), h("span", { class: "s" }, "Dr " + moneyZ(d.dr) + " · Cr " + moneyZ(d.cr))),
+        d.entries.map(e => h("div", { class: "db-entry" }, h("div", { class: "db-ref" }, e.ref + (ui.branches ? " · " + e.co : "")),
+          e.lines.map(l => h("div", { class: "db-line click", onclick: () => drill(l.ledger_id), role: "button" },
+            h("span", { class: "nm" }, l.ledger_name, l.narration && h("span", { class: "s", style: "display:block" }, l.narration)),
+            h("span", { class: "am dr" }, money(l.dr)), h("span", { class: "am cr" }, money(l.cr))))))); });
+    out.push(h("div", { class: "card", style: "font-weight:700" }, "Total  Dr " + moneyZ(tdr) + " · Cr " + moneyZ(tcr)));
+    if (rows.length >= 5000) out.push(h("div", { class: "warn" }, "Only the first 5000 lines are shown. Choose a shorter period."));
+    return out;
+  }
+  function ledgerView(d) {
+    let bal = Number(d.opening);
+    const body = d.rows.map(r => { bal = r2(bal + Number(r.dr) - Number(r.cr));
+      return h("div", { class: "lg-r" }, h("span", { class: "dt" }, fmtD(r.date)),
+        h("span", { class: "ds" }, r.ref + (r.company ? " · " + r.company : ""), r.narration && h("span", { class: "s", style: "display:block" }, r.narration)),
+        h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr)),
+        h("span", { class: "am n" }, (Number(r.dr) ? "Dr " + moneyZ(r.dr) : "Cr " + moneyZ(r.cr))),
+        h("span", { class: "am bl" }, drcr(bal))); });
+    return h("div", { class: "card lg" },
+      h("div", { class: "lg-h" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, (d.ledger.group || "") + (d.ledger.code ? " · " + d.ledger.code : ""))),
+      h("div", { class: "lg-r head" }, h("span", { class: "dt" }, "Date"), h("span", { class: "ds" }, "Particulars"), h("span", { class: "am w" }, "Debit"), h("span", { class: "am w" }, "Credit"), h("span", { class: "am n" }, "Amount"), h("span", { class: "am bl" }, "Balance")),
+      h("div", { class: "lg-r" }, h("span", { class: "dt" }), h("span", { class: "ds" }, h("b", {}, "Opening balance")), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.opening))),
+      body.length ? body : h("div", { class: "s", style: "padding:10px 4px" }, "No entries in this period."),
+      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), h("span", { class: "am dr w" }, moneyZ(d.dr)), h("span", { class: "am cr w" }, moneyZ(d.cr)), h("span", { class: "am n" }, "Dr " + moneyZ(d.dr) + " · Cr " + moneyZ(d.cr)), h("span", { class: "am bl" }, "")),
+      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Closing balance"), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.closing))));
+  }
+
+  // ---------- page ----------
+  return function reportsPage() {
+    const co = state.company;
+    const ui = (state.ui.reports ||= { kind: "daybook", mode: "normal", branches: false, ledgers: null, data: null, error: "", key: "", loading: false });
+    if (ui.coId !== co.id) { Object.assign(ui, { coId: co.id, from: null, to: null, asof: null, data: null, key: "", error: "", branches: false, ledger: null }); }
+    const cy = years.currentYear(co.id);
+    if (!ui.from) {
+      const t = todayISO(), s = cy ? cy.start_date : t.slice(0, 4) + "-04-01", e = cy ? cy.end_date : t;
+      ui.from = s; ui.to = t < s ? s : (t > e ? e : t); ui.asof = ui.to;
+    }
+    if (!ui.ledgers && !ui.ledgersStarted) {
+      ui.ledgersStarted = true;
+      sb.from("ledger_accounts").select("id,name,code,nature,account_groups(name)").eq("active", true).order("name").then(({ data }) => { ui.ledgers = data || []; render(); });
+    }
+    const canBranches = co.company_type === "COMMON";
+    const isStm = ["pl", "bs", "wc"].includes(ui.kind);
+    const set = (k, v) => { ui[k] = v; ui.key = ""; render(); };
+    const drill = id => { ui.ledger = id; if (ui.kind === "bs" || ui.kind === "wc") { const y = years.yearFor(co.id, ui.asof); if (y) ui.from = y.start_date; ui.to = ui.asof; } else if (ui.kind === "pl") { /* keep period */ } ui.kind = "ledger"; ui.key = ""; ui.data = null; render(); };
+
+    // what to fetch
+    let params = null, run = null;
+    const bsFrom = () => { const y = years.yearFor(co.id, ui.asof); return y ? y.start_date : null; };
+    if (ui.kind === "daybook") { params = { p_company: co.id, p_from: ui.from, p_to: ui.to, p_branches: ui.branches }; run = () => sb.rpc("rpt_daybook", params); }
+    else if (ui.kind === "ledger") { if (ui.ledger) { params = { p_company: co.id, p_ledger: ui.ledger, p_from: ui.from, p_to: ui.to, p_branches: ui.branches }; run = () => sb.rpc("rpt_ledger", params); } }
+    else if (ui.kind === "pl") { params = { p_company: co.id, p_from: ui.from, p_to: ui.to, p_branches: ui.branches }; run = () => sb.rpc("rpt_balances", params); }
+    else { const f = bsFrom(); if (f) { params = { p_company: co.id, p_from: f, p_to: ui.asof, p_branches: ui.branches };
+      run = async () => { const a = await sb.rpc("rpt_balances", params); if (a.error) return a; const b = await sb.rpc("rpt_prior_pl", { p_company: co.id, p_asof: ui.asof, p_branches: ui.branches }); if (b.error) return b; return { data: { rows: a.data, prior: b.data } }; }; } }
+    const key = params ? ui.kind + JSON.stringify(params) : "";
+    if (!params) { ui.data = null; ui.error = ui.kind === "ledger" ? "" : (isStm && !bsFrom() ? "No financial year of " + co.name + " covers " + fmtD(ui.asof) + ". Add the year under Companies > Financial years." : ""); }
+    else if (key !== ui.key) {
+      ui.key = key; ui.loading = true; ui.error = "";
+      run().then(({ data, error }) => { if (ui.key !== key) return; ui.loading = false; ui.error = error ? niceError(error) : ""; ui.data = error ? null : data; ui.dataKind = ui.kind; render(); });
+    }
+
+    // controls
+    const dateIn = (v, on) => h("input", { type: "date", class: "dateinp", value: v, onchange: e => e.target.value && on(e.target.value) });
+    const ctr = [];
+    if (ui.kind === "bs" || ui.kind === "wc") ctr.push(h("div", {}, h("label", {}, "As on"), dateIn(ui.asof, v => set("asof", v))));
+    else ctr.push(h("div", {}, h("label", {}, "From"), dateIn(ui.from, v => { ui.from = v; if (ui.to < v) ui.to = v; set("from", v); })), h("div", {}, h("label", {}, "To"), dateIn(ui.to, v => { ui.to = v; if (ui.from > v) ui.from = v; set("to", v); })));
+    if (ui.kind === "daybook") ctr.push(h("div", { class: "row", style: "align-self:flex-end" },
+      h("button", { class: "btn sec", onclick: () => { const d = new Date(ui.from + "T00:00:00"); d.setDate(d.getDate() - 1); const s = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; ui.from = s; ui.to = s; set("from", s); } }, "‹ Day"),
+      h("button", { class: "btn sec", onclick: () => { const d = new Date(ui.to + "T00:00:00"); d.setDate(d.getDate() + 1); const s = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; ui.from = s; ui.to = s; set("to", s); } }, "Day ›")));
+    if (ui.kind === "ledger") ctr.push(h("div", { class: "grow", style: "min-width:200px" }, h("label", {}, "Account"),
+      picker.pickerField({ items: picker.ledgerItems(ui.ledgers), value: ui.ledger || "", placeholder: ui.ledgers ? "Choose the account..." : "Loading...", title: "Choose the account", disabled: !ui.ledgers, onPick: id => { ui.ledger = id; set("ledger", id); } })));
+    if (isStm) { const s = h("select", { onchange: e => set("mode", e.target.value) }, h("option", { value: "normal" }, "Normal (as set in groups)"), h("option", { value: "detail" }, "Detailed (all accounts)"), h("option", { value: "groups" }, "Groups only")); s.value = ui.mode;
+      ctr.push(h("div", {}, h("label", {}, "Show"), s)); }
+
+    let body;
+    if (ui.error) body = h("div", { class: "err" }, ui.error);
+    else if (ui.kind === "ledger" && !ui.ledger) body = h("div", { class: "card s" }, "Choose an account to see its ledger.");
+    else if (!ui.data || ui.dataKind !== ui.kind || ui.loading) body = h("div", { class: "card s" }, "Loading...");
+    else if (ui.kind === "daybook") body = daybookView(ui.data, ui, drill);
+    else if (ui.kind === "ledger") body = ledgerView(ui.data);
+    else if (ui.kind === "pl") body = plView(ui.data, ui, drill);
+    else if (ui.kind === "bs") body = bsView(ui.data, ui, drill).els;
+    else body = wcView(ui.data, ui, drill);
+
+    const titleOf = { daybook: "Day book", ledger: "Ledger", pl: "Profit & Loss", bs: "Balance Sheet", wc: "Working Capital" }[ui.kind];
+    const period = isStm && ui.kind !== "pl" ? "as on " + fmtD(ui.asof) : fmtD(ui.from) + (ui.to !== ui.from ? " to " + fmtD(ui.to) : "");
+    return h("div", {}, h("h2", { class: "noprint" }, "Reports - " + co.code),
+      h("div", { class: "row noprint", style: "margin-bottom:10px;gap:8px" }, KINDS.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.key = ""; ui.data = null; render(); } }, t))),
+      h("div", { class: "card noprint" }, h("div", { class: "row", style: "align-items:flex-end;flex-wrap:wrap" }, ctr),
+        h("div", { class: "row", style: "margin-top:10px" },
+          canBranches && h("label", { class: "chk" }, h("input", { type: "checkbox", checked: ui.branches, style: "width:20px;height:20px", onchange: e => set("branches", e.target.checked) }), " Include branches"),
+          h("span", { class: "grow" }), h("button", { class: "btn sec", onclick: () => window.print() }, "Print"))),
+      h("div", { class: "rep-title" }, h("b", {}, co.name + (ui.branches ? " (with branches)" : "")), h("span", {}, titleOf + " · " + period)),
+      body);
+  };
+}
