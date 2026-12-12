@@ -1,6 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 import { makeVoucherPage } from "./voucher.js";
+import { makeVoucherDosPage } from "./voucher-dos.js";
 import { makeYears } from "./years.js";
 import { makePicker } from "./picker.js";
 import { makeJournalPage } from "./journal.js";
@@ -43,6 +44,7 @@ function toast(text, undo) {
 const picker = makePicker({ h });
 const years = makeYears({ h, sb, state, toast, niceError, reload: () => loadCompanies() });
 const voucherPage = makeVoucherPage({ h, sb, state, render, toast, niceError, years, picker });
+const voucherDosPage = makeVoucherDosPage({ h, sb, state, render, toast, niceError, years, picker });   // test design
 const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, years, picker });
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
@@ -581,6 +583,7 @@ function loginPage() {
 // ---------- shell ----------
 const PAGES = [
   { id: "vouchers", label: "Vouchers", group: "Work", needsCompany: true, view: voucherPage },
+  { id: "vouchers_dos", label: "Vouchers (table - test)", group: "Work", needsCompany: true, view: voucherDosPage },
   { id: "opening", label: "Opening balances", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: opening.page },
   { id: "journals", label: "Journals", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: journalPage },
   { id: "loans", label: "Loans", group: "Work", needsCompany: true, feature: "main", view: () => soon("Loans") },
