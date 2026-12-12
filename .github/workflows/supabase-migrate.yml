@@ -21,6 +21,8 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}     
       - name: Link the project
         run: supabase link --project-ref "$SUPABASE_PROJECT_ID"
       - name: Apply new migrations
