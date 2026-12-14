@@ -3,6 +3,7 @@
 // its ledger; tap a ledger line to see the whole voucher / journal behind it. A path at the top goes back.
 // The database adds up (rpt_balances, rpt_prior_pl, rpt_ledger, rpt_entry); this file only lays it out.
 import { getDisplay, arrangeNegatives, ledgerLine, voucherName } from "./display.js";
+import { makeCalendar } from "./calendar.js";
 export function makeDashboardPage(env) {
   const { h, sb, state, render, niceError, years } = env;
   const pad = n => String(n).padStart(2, "0");
@@ -13,7 +14,8 @@ export function makeDashboardPage(env) {
   const money = n => (r2(n) === 0 ? "" : fig(n));
   const signed = n => (r2(n) < 0 ? "(" + fig(n) + ")" : fig(n));
   const drcr = n => { const v = r2(n); return v === 0 ? "0.00" : fig(v) + (v > 0 ? " Dr" : " Cr"); };
-  const VIEWS = { bs: "Balance Sheet", wc: "Working Capital", pl: "Profit & Loss" };
+  const VIEWS = { bs: "Balance Sheet", wc: "Working Capital", pl: "Profit & Loss", cal: "Calendar" };
+  const cal = makeCalendar({ h, sb, render, niceError });
 
   // ---------- figures -> sides of sections -> groups -> accounts ----------
   // rows: [{ id, name, code, group_id, group_name, chart_code, chart_name, ord, amt }]
@@ -114,7 +116,7 @@ export function makeDashboardPage(env) {
 
   // ---------- drilling ----------
   function openLedger(ui, id, name) { ui.stack = [{ t: "ledger", id, name }]; ui.lkey = ""; window.scrollTo(0, 0); render(); }
-  function openEntry(ui, type, sid, label) { ui.stack = ui.stack.slice(0, 1).concat([{ t: "entry", type, sid, label }]); ui.ekey = ""; window.scrollTo(0, 0); render(); }
+  function openEntry(ui, type, sid, label) { ui.stack = ui.stack.filter(s => s.t !== "entry").concat([{ t: "entry", type, sid, label }]); ui.ekey = ""; window.scrollTo(0, 0); render(); }
 
   function ledgerEl(ui, d) {
     let bal = Number(d.opening);
@@ -183,12 +185,14 @@ export function makeDashboardPage(env) {
   // ---------- page ----------
   return function dashboardPage() {
     const co = state.company;
-    const ui = (state.ui.dash ||= { view: "bs", open: {}, stack: [], branches: false });
+    const ui = (state.ui.dash ||= { view: getDisplay().start, open: {}, stack: [], branches: false });
     if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, asof: null, data: null, key: "", calc: null, error: "", stack: [], open: {}, branches: false, ledger: null, entry: null });
     if (!ui.asof) { const t = todayISO(), cy = years.currentYear(co.id); ui.asof = cy ? (t < cy.start_date ? cy.start_date : t > cy.end_date ? cy.end_date : t) : t; }
     const y = years.yearFor(co.id, ui.asof);
     ui.from = y ? y.start_date : null;
     const canBranches = co.company_type === "COMMON";
+    if (!ui.calMonth) ui.calMonth = ui.asof.slice(0, 7);
+    cal.load(ui, co.id);
 
     // the statements: one fetch for all three (year start .. as on)
     if (!y) { ui.error = "No financial year of " + co.name + " covers " + fmtD(ui.asof) + ". Add the year under Companies > Financial years."; ui.calc = null; ui.raw = null; ui.key = ""; }
@@ -212,7 +216,7 @@ export function makeDashboardPage(env) {
     const top = ui.stack[ui.stack.length - 1];
     // ledger of the chosen account
     const led = ui.stack[0];
-    if (led && y) {
+    if (led && led.t === "ledger" && y) {
       const p = { p_company: co.id, p_ledger: led.id, p_from: ui.from, p_to: ui.asof, p_branches: ui.branches }, key = JSON.stringify(p);
       if (key !== ui.lkey) { ui.lkey = key; ui.ledger = null; ui.lerr = "";
         sb.rpc("rpt_ledger", p).then(({ data, error }) => { if (ui.lkey !== key) return; ui.lerr = error ? niceError(error) : ""; ui.ledger = data; render(); }); }
@@ -229,7 +233,8 @@ export function makeDashboardPage(env) {
     const tiles = h("div", { class: "dsh-tiles noprint" },
       tile("bs", "Balance Sheet", c ? fig(c.bs.total) : "…", c ? (c.bs.diff ? "Total · opening differs by " + fig(c.bs.diff) : "Total of each side") : "", c && c.bs.diff ? "bad" : ""),
       tile("wc", "Working Capital", c ? (c.wc.net < 0 ? "(" + fig(c.wc.net) + ")" : fig(c.wc.net)) : "…", c ? (c.wc.ratio != null ? "Current ratio " + c.wc.ratio.toFixed(2) + " : 1" : (c.wc.net < 0 ? "Shortfall" : "No current liabilities")) : "", c && c.wc.net < 0 ? "bad" : "good"),
-      tile("pl", "Profit & Loss", c ? fig(c.pl.np) : "…", c ? (c.pl.np >= 0 ? "Net profit" : "Net loss") + " from " + fmtD(ui.from) : "", c && c.pl.np < 0 ? "bad" : "good"));
+      tile("pl", "Profit & Loss", c ? fig(c.pl.np) : "…", c ? (c.pl.np >= 0 ? "Net profit" : "Net loss") + " from " + fmtD(ui.from) : "", c && c.pl.np < 0 ? "bad" : "good"),
+      (() => { const t = cal.tile(ui); return tile("cal", "Calendar", t.main, t.sub, ""); })());
 
     // path: Balance Sheet › account › voucher
     const crumbs = [h("button", { class: "lnk", onclick: () => { ui.stack = []; render(); } }, VIEWS[ui.view])];
@@ -237,11 +242,15 @@ export function makeDashboardPage(env) {
       crumbs.push(i === ui.stack.length - 1 ? h("b", {}, s.t === "ledger" ? s.name : s.label) : h("button", { class: "lnk", onclick: () => { ui.stack = ui.stack.slice(0, i + 1); render(); } }, s.name || s.label)); });
 
     let body;
-    if (ui.error) body = h("div", { class: "err" }, ui.error);
+    const isCal = ui.view === "cal";
+    if (top && top.t === "books") body = cal.booksView(ui, top, openEntry);
+    else if (top && top.t === "vlist") body = cal.vlistView(ui, top, openEntry);
+    else if (isCal && !top) body = cal.monthView(ui, openEntry, todayISO());
+    else if (ui.error && !isCal) body = h("div", { class: "err" }, ui.error);
     else if (top && top.t === "ledger") body = ui.lerr ? h("div", { class: "err" }, ui.lerr) : !ui.ledger ? h("div", { class: "card s" }, "Loading...") : ledgerEl(ui, ui.ledger);
     else if (top && top.t === "entry") body = ui.eerr ? h("div", { class: "err" }, ui.eerr) : !ui.entry ? h("div", { class: "card s" }, "Loading...") : entryEl(ui, ui.entry);
     else if (!c) body = h("div", { class: "card s" }, "Loading...");
-    if (!ui.error && !top && c) {
+    if (!ui.error && !top && c && !isCal) {
       if (ui.view === "bs") body = blockEl(ui, c.bs);       // a difference in openings shows as a red line in the statement and on the tile
       else if (ui.view === "wc") body = blockEl(ui, c.wc);
       else body = c.pl.empty ? h("div", { class: "card s" }, "No income or expense entries in this period.") : c.pl.blocks.map(b => blockEl(ui, b));
@@ -257,8 +266,8 @@ export function makeDashboardPage(env) {
       tiles,
       h("div", { class: "dsh-bar" },
         ui.stack.length ? h("button", { class: "mini noprint", "aria-label": "Back", onclick: () => { ui.stack.pop(); render(); } }, "‹ Back") : null,
-        h("div", { class: "crumbs" }, crumbs, h("span", { class: "s when" }, " · " + co.name + (ui.branches ? " (with branches)" : "") + " · " +
-          (ui.view === "pl" || ui.stack.length ? fmtD(ui.from) + " to " + fmtD(ui.asof) : "as on " + fmtD(ui.asof)))),
+        h("div", { class: "crumbs" }, crumbs, h("span", { class: "s when" }, " · " + co.name + (ui.branches ? " (with branches)" : "") +
+          (isCal ? "" : " · " + (ui.view === "pl" || ui.stack.length ? fmtD(ui.from) + " to " + fmtD(ui.asof) : "as on " + fmtD(ui.asof))))),
       ),
       body);
   };

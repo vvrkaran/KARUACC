@@ -30,7 +30,7 @@ function h(tag, attrs, ...kids) {
   for (const c of kids.flat(Infinity)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
   return e;
 }
-const state = { me: null, page: "vouchers", ui: {}, toast: null, companies: [], years: [], yearsMissing: false, company: null, picking: false };
+const state = { me: null, page: "dashboard", ui: {}, toast: null, companies: [], years: [], yearsMissing: false, company: null, picking: false };
 const pageSize = () => (window.innerWidth < 760 ? 8 : 10);
 function niceError(e) {
   const m = (e && (e.message || e.error_description)) || String(e);

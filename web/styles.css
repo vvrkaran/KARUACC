@@ -400,3 +400,24 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 @media (max-width:760px){.dsh-tiles{grid-template-columns:repeat(3,1fr);gap:6px}.dsh-tile{flex-direction:column;align-items:flex-start;gap:0;padding:8px}
   .dsh-tile .tl{font-size:11px}.dsh-tile .tv{font-size:15px}.dsh-tile .ts{display:none}}
 @media (max-width:760px){.dsh-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.dsh-tile{min-width:0;padding:8px 6px}.dsh-tile .tv{font-size:14px;overflow-wrap:anywhere}.dsh-tile .tl{font-size:10px}}
+/* Dashboard calendar */
+.dsh-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:760px){.dsh-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cal-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}.cal-m{font-size:17px;min-width:140px;text-align:center}
+.cal-tot{display:flex;align-items:center;gap:6px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal-wd{font-size:12px;font-weight:700;color:var(--muted);text-align:center;padding:2px 0}
+.cal-d{min-height:78px;border:1px solid var(--line);border-radius:8px;padding:4px;display:flex;flex-direction:column;gap:3px;background:var(--card)}
+.cal-d.out{border:none;background:none}.cal-d.today{border:2px solid var(--accent)}
+.cal-n{font-size:13px;font-weight:700;color:var(--muted)}.cal-d.has .cal-n{color:var(--ink)}
+.cal-marks{display:flex;flex-direction:column;gap:3px}
+.cal-chip{border:1px solid var(--line-strong);border-radius:6px;background:var(--head);color:var(--ink);font:inherit;font-size:13px;font-weight:600;padding:2px 4px;cursor:pointer;text-align:left;white-space:nowrap}
+.cal-chip.cv{border-color:var(--good);color:var(--good)}.cal-chip.bv{border-color:var(--accent);color:var(--accent-ink)}
+.cal-chip:hover{background:var(--accent-soft)}
+.cal-row{display:grid;grid-template-columns:minmax(0,1fr) 70px 130px 130px;gap:8px;padding:8px 4px;border-bottom:1px solid var(--head);align-items:baseline}
+.cal-row .ct{text-align:center}.cal-row .am{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cal-row.head{font-size:12px;font-weight:700;color:var(--muted);border-bottom:2px solid var(--ink)}
+.cal-row.tot{font-weight:800;border-top:2px solid var(--ink);border-bottom:3px double var(--ink)}
+.cal-row.click{cursor:pointer}.cal-row.click:hover{background:var(--accent-soft)}
+@media (max-width:760px){.cal-d{min-height:58px;padding:2px}.cal-chip{font-size:11px;padding:1px 2px}.cal-n{font-size:12px}
+  .cal-row{grid-template-columns:minmax(0,1fr) 44px 88px 88px;gap:4px;font-size:14px}}
