@@ -23,7 +23,7 @@ export function makeJournalPage(env) {
       for (const l of lines) { if (l.dir === "DR") dr += num(l.amt); else cr += num(l.amt); }
       const diff = Math.round((dr - cr) * 100) / 100;
       tot.textContent = `Debit ${money(dr)} · Credit ${money(cr)} · ` + (diff === 0 ? "balanced" : "difference " + money(Math.abs(diff)));
-      tot.style.color = diff === 0 && dr > 0 ? "#12713A" : "#92400E";
+      tot.style.color = diff === 0 && dr > 0 ? "var(--good)" : "var(--warn)";
       if (saveBtn) saveBtn.disabled = !(diff === 0 && dr > 0 && lines.length >= 2 && lines.every(l => num(l.amt) > 0 && l.ledger));
     };
     const drawLines = () => {
@@ -51,7 +51,7 @@ export function makeJournalPage(env) {
       h("button", { class: "btn sec", style: "height:38px", onclick: () => { lines.push({ dir: "DR", ledger: "", amt: "" }); drawLines(); } }, "+ Add line"),
       tot, msg,
       h("div", { class: "row", style: "margin-top:12px;justify-content:flex-end;flex-wrap:wrap" },
-        j && h("button", { class: "btn sec", style: "color:#B42318", onclick: async () => {
+        j && h("button", { class: "btn sec", style: "color:var(--bad)", onclick: async () => {
           if (!confirm("Delete this journal?")) return;
           const { error } = await sb.rpc("delete_journal", { p_id: j.id });
           if (error) { msg.replaceChildren(h("div", { class: "err" }, niceError(error))); return; }
@@ -80,7 +80,7 @@ export function makeJournalPage(env) {
     const total = j => j.journal_lines.filter(l => l.direction === "DR").reduce((a, l) => a + Number(l.amount), 0);
     const nameOf = id => ((ui.ledgers || []).find(x => x.id === id) || {}).name || "";
     return h("div", {}, h("h2", {}, "Journals - " + co.code),
-      h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:#4A5566" }, "An entry between any accounts, for example the year-end entry that closes profit and loss into Capital. Debits must equal credits."),
+      h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "An entry between any accounts, for example the year-end entry that closes profit and loss into Capital. Debits must equal credits."),
       h("div", { class: "card" }, h("div", { class: "row" },
         h("div", { class: "grow" }, ys.length === 0 ? "No financial year yet" : (() => {
           const s = h("select", { onchange: e => { ui.year = e.target.value; ui.rows = null; ui.started = false; render(); } }, ys.map(y => h("option", { value: y.id }, "Year " + y.label)));

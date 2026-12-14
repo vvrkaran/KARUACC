@@ -63,7 +63,7 @@ export function makeYears(env) {
       body.replaceChildren(...[
         h("h2", {}, "Financial years - " + c.name),
         parent && h("div", { class: "warn" }, "The years of a branch follow its common company (" + parent.name + "). Change them there."),
-        !parent && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:#4A5566" }, c.company_type === "COMMON" ? "Changes here apply to the common company and all its branches together." : "Open: normal work. Closing: the next year is in use and only the administrator or a manager can post into this year. Finalized: locked."),
+        !parent && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, c.company_type === "COMMON" ? "Changes here apply to the common company and all its branches together." : "Open: normal work. Closing: the next year is in use and only the administrator or a manager can post into this year. Finalized: locked."),
         ys.length === 0 && h("div", { class: "s" }, "No financial year yet."),
         ys.map((y, i) => {
           const prev = ys[i - 1], next = ys[i + 1], st = info[y.id];
@@ -74,7 +74,7 @@ export function makeYears(env) {
               h("span", { class: "tag " + (y.status === "OPEN" ? "" : y.status === "CLOSING" ? "head" : "off") }, STATUS[y.status])),
             y.status === "CLOSING" && h("div", { class: "s" }, "Only the administrator and managers can post into this year."),
             y.status === "FINALIZED" && h("div", { class: "s" }, "Locked. Opening balances of the next year are frozen."),
-            prev && h("div", { class: "s", style: st && st.state === "stale" ? "color:#92400E" : "" }, openingText(y, prev)),
+            prev && h("div", { class: "s", style: st && st.state === "stale" ? "color:var(--warn)" : "" }, openingText(y, prev)),
             can && h("div", { class: "row", style: "margin-top:8px;flex-wrap:wrap" },
               canTransfer && h("button", { class: st && st.state === "current" ? "btn sec" : "btn", style: "height:38px",
                 onclick: () => act(() => sb.rpc("transfer_opening", { p_new_year: y.id }), "Opening balances transferred") },
@@ -87,7 +87,7 @@ export function makeYears(env) {
                   act(() => sb.rpc("set_year_status", { p_year: y.id, p_status: "FINALIZED" }), "Year finalized"); } }, "Finalize"),
               y.status === "FINALIZED" && isAdmin && h("button", { class: "btn sec", style: "height:38px", onclick: () => {
                 if (confirm(`Reopen ${y.label} for adjustments?`)) act(() => sb.rpc("set_year_status", { p_year: y.id, p_status: "CLOSING" })); } }, "Reopen"),
-              y.status === "OPEN" && h("button", { class: "btn sec", style: "height:38px;color:#B42318", onclick: () => {
+              y.status === "OPEN" && h("button", { class: "btn sec", style: "height:38px;color:var(--bad)", onclick: () => {
                 if (confirm(`Delete year ${y.label}? This works only when it has no entries.`)) act(() => sb.rpc("delete_financial_year", { p_year: y.id }), "Year deleted"); } }, "Delete")));
         }),
         can && h("div", { class: "card", style: "margin:0 0 10px" },

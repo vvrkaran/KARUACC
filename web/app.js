@@ -8,6 +8,8 @@ import { makeJournalPage } from "./journal.js";
 import { makeReportsPage } from "./reports.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
+import { applyDisplay, displaySheet } from "./display.js";
+applyDisplay();
 
 const $app = document.getElementById("app");
 const configured = !SUPABASE_URL.startsWith("PASTE") && !SUPABASE_ANON_KEY.startsWith("PASTE");
@@ -217,9 +219,9 @@ function masterPage(key) {
 
   return h("div", {},
     h("h2", {}, m.title + (m.scoped ? " - " + state.company.code : "")),
-    m.note && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:#4A5566" }, m.note),
-    m.scoped && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:#4A5566" }, "Parties of " + state.company.name + " only (each company has its own parties)"),
-    m.headTags && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:#4A5566" }, "Common for all companies. Green badges mark the standard account heads."),
+    m.note && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, m.note),
+    m.scoped && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Parties of " + state.company.name + " only (each company has its own parties)"),
+    m.headTags && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Common for all companies. Green badges mark the standard account heads."),
     h("div", { class: "card" },
       h("div", { class: "row" },
         h("div", { class: "grow" }, h("input", { placeholder: "Search", value: ui.q, oninput: e => { ui.q = e.target.value; ui.pg = 0; render(); } })),
@@ -284,7 +286,7 @@ async function openForm(key, row, defaults) {
     let inp, wrap;
     if (f.type === "check") {
       inp = h("input", { type: "checkbox", style: "width:20px;height:20px", checked: !!vals[f.k] });
-      wrap = h("label", { style: "display:flex;gap:8px;align-items:center;color:#1B2430" }, inp, f.label);
+      wrap = h("label", { style: "display:flex;gap:8px;align-items:center;color:var(--ink)" }, inp, f.label);
     } else {
       if (f.type === "select" || f.type === "ref") {
         const list = f.type === "ref" ? opts[f.k] : f.options.map(o => (Array.isArray(o) ? o : [o, o]));
@@ -363,7 +365,7 @@ function companiesPage() {
         !c.active && h("span", { class: "tag off" }, "Inactive"),
         canWrite(m) && rowMenu("companies", c, ui, [["Financial years", () => years.openYears(c)]].concat(state.me.role === "admin" ? [["Users who can use it", () => openCompanyUsers(c)]] : []).concat(c.company_type === "COMMON" && c.active ? [["Add branch", () => openForm("companies", null,
           { company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day })]] : []))))),
-    h("div", { class: "s", style: "font-size:13px;color:#4A5566" }, "A company either gives loans (parties, loans and collections) or maintains accounts only (vouchers, journals and reports). Common companies always give loans. A Branch raises its own vouchers and shows reports only; when a loan or collection is saved in its Common company, the branch's portion is posted to the branch automatically. The ledger master is shared by all companies."));
+    h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "A company either gives loans (parties, loans and collections) or maintains accounts only (vouchers, journals and reports). Common companies always give loans. A Branch raises its own vouchers and shows reports only; when a loan or collection is saved in its Common company, the branch's portion is posted to the branch automatically. The ledger master is shared by all companies."));
 }
 
 // ---------- company selection (shared by everyone, for info and to choose where to work) ----------
@@ -377,7 +379,7 @@ function selectCompanyPage() {
         h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name), h("span", { class: "s", style: "display:block" }, years.yearText(c) + (!loansAllowed(c) ? " · " + (c.company_type === "BRANCH" ? "Branch" : "Accounts only") + ": vouchers and reports" : ""))),
         h("span", { class: "code" }, c.code)))),
     state.company && h("button", { class: "btn sec", onclick: () => { state.picking = false; render(); } }, "Back"),
-    h("div", { class: "s", style: "font-size:13px;color:#4A5566;margin-top:10px" }, "Branch companies raise their own vouchers and see reports. Loans, collections and parties are entered in Individual and Common companies; a branch gets its share of the common company's loans automatically."));
+    h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin-top:10px" }, "Branch companies raise their own vouchers and see reports. Loans, collections and parties are entered in Individual and Common companies; a branch gets its share of the common company's loans automatically."));
 }
 
 // ---------- account heads (which ledger account plays each fixed role) ----------
@@ -410,7 +412,7 @@ function headsPage() {
   };
   const unset = ui.data ? HEADS.filter(([k]) => !ui.data.heads.some(x => x.head_key === k)).length : 0;
   return h("div", {}, h("h2", {}, "Account heads"),
-    h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:#4A5566" }, "One-time setup, common for all companies (branches too). Choose which ledger account is used for each fixed purpose when a loan, collection or voucher is saved."),
+    h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "One-time setup, common for all companies (branches too). Choose which ledger account is used for each fixed purpose when a loan, collection or voucher is saved."),
     ui.error && h("div", { class: "err" }, ui.error),
     ui.data && unset > 0 && h("div", { class: "warn" }, unset + " of " + HEADS.length + " heads not set yet. Add the ledger accounts first (Ledger accounts page), then choose them here. Loan, Interest, Document charges and Collections are needed before loans and collections can be saved."),
     h("div", { class: "card" }, !ui.data ? "Loading..." : HEADS.map(([k, label, used], i) => {
@@ -454,14 +456,14 @@ function usersPage() {
       return h("div", { class: "item", style: "flex-wrap:wrap" },
         h("div", { class: "grow", style: "min-width:200px" }, h("div", { class: "t" }, r.email), h("div", { class: "s" }, r.active ? "Active" : "Waiting for approval"),
           r.role === "admin" ? h("div", { class: "s" }, "All companies") :
-          h("div", { class: "s", style: n === 0 && r.active ? "color:#92400E" : "" }, n === 0 ? "No companies assigned" : n + (n === 1 ? " company" : " companies"))),
+          h("div", { class: "s", style: n === 0 && r.active ? "color:var(--warn)" : "" }, n === 0 ? "No companies assigned" : n + (n === 1 ? " company" : " companies"))),
         h("select", { style: "width:120px", onchange: e => upd(r, { role: e.target.value }), value: r.role },
           ["admin", "manager", "agent", "viewer"].map(x => h("option", { value: x, selected: x === r.role }, x))),
         r.role !== "admin" && h("button", { class: "btn sec", style: "width:130px", onclick: () => openUserCompanies(r, ui) }, "Companies"),
         h("button", { class: r.active ? "btn sec" : "btn", style: "width:110px", disabled: r.user_id === state.me.user_id,
           onclick: () => upd(r, { active: !r.active }) }, r.active ? "Deactivate" : "Approve"));
     })),
-    h("div", { class: "s", style: "font-size:13px;color:#4A5566" }, "admin: everything, all companies · manager: masters and entries · agent: collections and entries · viewer: read only. Everyone except the admin works only in the companies you assign."));
+    h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "admin: everything, all companies · manager: masters and entries · agent: collections and entries · viewer: read only. Everyone except the admin works only in the companies you assign."));
 }
 
 function openUserCompanies(user, ui) {
@@ -477,7 +479,7 @@ function openUserCompanies(user, ui) {
   const boxes = {};
   const msg = h("div");
   const body = h("div", { class: "sheet" }, h("h2", {}, "Companies for " + user.email),
-    h("div", { class: "s", style: "margin:-6px 0 8px;font-size:13px;color:#4A5566" }, "Ticking a Common company also ticks its branches (you can untick any of them)."),
+    h("div", { class: "s", style: "margin:-6px 0 8px;font-size:13px;color:var(--muted)" }, "Ticking a Common company also ticks its branches (you can untick any of them)."),
     h("div", { class: "row", style: "margin-bottom:6px" },
       h("button", { class: "btn sec", style: "height:36px", onclick: () => Object.values(boxes).forEach(b => b.checked = true) }, "Select all"),
       h("button", { class: "btn sec", style: "height:36px", onclick: () => Object.values(boxes).forEach(b => b.checked = false) }, "Select none")));
@@ -486,7 +488,7 @@ function openUserCompanies(user, ui) {
     const cb = h("input", { type: "checkbox", style: "width:22px;height:22px", checked: chosen.has(c.id) });
     boxes[c.id] = cb;
     if (c.company_type === "COMMON") cb.addEventListener("change", () => list.filter(b => b.parent_id === c.id).forEach(b => { boxes[b.id].checked = cb.checked; }));
-    body.append(h("label", { class: "item", style: "margin:0;color:#1B2430;font-size:16px;padding-left:" + (depth ? 26 : 4) + "px" }, cb,
+    body.append(h("label", { class: "item", style: "margin:0;color:var(--ink);font-size:16px;padding-left:" + (depth ? 26 : 4) + "px" }, cb,
       h("span", { class: "grow" }, (depth ? ">> " : "") + c.name), h("span", { class: "tag" }, c.code)));
   }
   const save = h("button", { class: "btn", onclick: async () => {
@@ -512,12 +514,12 @@ async function openCompanyUsers(c) {
   const people = (u.data || []).filter(x => x.role !== "admin" && x.active);
   const box = h("div", { class: "modal" }), close = () => box.remove(), boxes = {}, msg = h("div");
   const body = h("div", { class: "sheet" }, h("h2", {}, "Who can use " + c.name),
-    h("div", { class: "s", style: "margin:-6px 0 8px;font-size:13px;color:#4A5566" }, "Administrators can use every company. Tick the other people who may work in this company."));
+    h("div", { class: "s", style: "margin:-6px 0 8px;font-size:13px;color:var(--muted)" }, "Administrators can use every company. Tick the other people who may work in this company."));
   if (people.length === 0) body.append(h("div", { class: "s" }, "No other active users yet. Approve people on the Users page first."));
   for (const p of people) {
     const cb = h("input", { type: "checkbox", style: "width:22px;height:22px", checked: chosen.has(p.user_id) });
     boxes[p.user_id] = cb;
-    body.append(h("label", { class: "item", style: "margin:0;color:#1B2430;font-size:16px" }, cb, h("span", { class: "grow" }, p.email), h("span", { class: "tag" }, p.role)));
+    body.append(h("label", { class: "item", style: "margin:0;color:var(--ink);font-size:16px" }, cb, h("span", { class: "grow" }, p.email), h("span", { class: "tag" }, p.role)));
   }
   const save = h("button", { class: "btn", disabled: people.length === 0, onclick: async () => {
     save.disabled = true;
@@ -579,7 +581,7 @@ function loginPage() {
       h("div", { class: "row", style: "margin-top:14px" },
         h("button", { class: "btn grow", onclick: () => go("in") }, "Sign in"),
         h("button", { class: "btn sec grow", onclick: () => go("up") }, "Create account"))),
-    h("div", { class: "s", style: "font-size:13px;color:#4A5566" }, "The first account created becomes the administrator."));
+    h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "The first account created becomes the administrator."));
 }
 
 // ---------- shell ----------
@@ -632,8 +634,10 @@ function build() {
     h("div", { class: "top" }, h("h1", {}, "Loan & Accounts"),
       h("button", { class: "chip", onclick: () => { state.picking = true; render(); } }, state.company ? state.company.code + (isBranch() ? " (branch)" : "") + " ▾" : "Select company ▾"),
       h("span", { class: "who" }, state.me.email + " · " + state.me.role),
+      h("button", { class: "disp-btn", title: "Display: text size and colours", "aria-label": "Display settings", onclick: () => { state.display = true; render(); } }, "Aa"),
       h("button", { class: "btn sec", style: "height:36px", onclick: () => sb.auth.signOut() }, "Sign out")),
     h("div", { class: "shell" }, h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.yearsMissing && h("div", { class: "err" }, "The database update 009 (financial years) has not been run yet. Run sql/1_FINAL_database_script.sql in Supabase."), cur.view())),
+    state.display && displaySheet(h, () => { state.display = false; render(); }, render),
     state.toast && h("div", { class: "toast" }, state.toast.text, state.toast.undo && h("button", { onclick: state.toast.undo }, "Undo")),
   ].filter(Boolean);
 }
@@ -666,4 +670,7 @@ async function start() {
   render();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 }
+// "Auto" text size follows the window width; re-draw when it changes
+let lastZoom = window.appZoom;
+window.addEventListener("resize", () => { applyDisplay(); if (window.appZoom !== lastZoom) { lastZoom = window.appZoom; render(); } });
 start();

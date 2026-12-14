@@ -53,7 +53,7 @@ export function makeOpening(env) {
         Number(cur.adj) ? h("button", { class: "btn sec", style: "height:34px;margin-top:6px", onclick: () => { ctl.side.value = Number(cur.carried) < 0 ? "CR" : "DR"; ctl.amt.value = Number(cur.carried) ? String(Math.abs(Number(cur.carried))) : ""; } }, "Use the previous year's closing") : null),
       msg,
       h("div", { class: "row", style: "margin-top:14px;justify-content:flex-end;flex-wrap:wrap" },
-        cur && h("button", { class: "btn sec", style: "color:#B42318", onclick: async () => {
+        cur && h("button", { class: "btn sec", style: "color:var(--bad)", onclick: async () => {
           const { error } = await sb.rpc("set_opening_line", { p_company: co.id, p_year: ui.info.year.id, p_ledger: led, p_amount: 0 });
           if (error) { msg.replaceChildren(h("div", { class: "err" }, niceError(error))); return; }
           close(); await ui.reload(); toast("Opening balance removed"); render(); } }, later ? "Set to nil" : "Remove"),
@@ -94,7 +94,7 @@ export function makeOpening(env) {
         ys.map(y => h("option", { value: y.id }, "Year " + y.label + (y.status === "OPEN" ? "" : y.status === "CLOSING" ? " (closing)" : " (finalized)"))));
       s.value = ui.year; return s; })();
     return h("div", {}, h("h2", {}, "Opening balances - " + co.code),
-      h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:#4A5566" },
+      h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" },
         "Balances on the first day of a financial year. The first year is typed in. Every later year starts from the previous year's closing balances; if you change a figure here, only the difference is stored and the previous year stays as it is. Each company, and each branch, has its own."),
       h("div", { class: "card" }, h("div", { class: "row" }, h("div", { class: "grow" }, yearSel || "No financial year yet"),
         can && h("button", { class: "btn", disabled: !ui.ledgers, onclick: () => openLine(ui, null) }, "+ Add account"))),
@@ -106,8 +106,8 @@ export function makeOpening(env) {
         later && adjusted.length > 0 && h("div", { class: "warn" }, adjusted.length + " account" + (adjusted.length > 1 ? "s differ" : " differs") + " from the closing balance of " + info.prev_label + " (marked Adjusted below). The previous year itself is unchanged."),
         later && adjusted.length === 0 && h("div", { class: "s", style: "margin:4px 2px" }, "Same as the closing balances of " + info.prev_label + "."),
         h("div", { class: "card" }, h("div", { class: "t" }, "Debit " + money(dr) + " · Credit " + money(cr)),
-          diff === 0 ? h("div", { class: "s", style: "color:#12713A" }, rows.length ? "Balanced" : "Nothing entered yet")
-            : h("div", { class: "s", style: "color:#92400E" }, "Difference " + money(diff) + (diff > 0 ? " (debit is more)" : " (credit is more)") + ". The Balance Sheet shows any difference on its own line.")),
+          diff === 0 ? h("div", { class: "s", style: "color:var(--good)" }, rows.length ? "Balanced" : "Nothing entered yet")
+            : h("div", { class: "s", style: "color:var(--warn)" }, "Difference " + money(diff) + (diff > 0 ? " (debit is more)" : " (credit is more)") + ". The Balance Sheet shows any difference on its own line.")),
         rows.length > 8 && h("div", { class: "card" }, h("input", { placeholder: "Search the list", value: ui.q, oninput: e => { ui.q = e.target.value; const p = e.target.selectionStart; render(); const i = document.querySelector('input[placeholder="Search the list"]'); if (i) { i.focus(); i.setSelectionRange(p, p); } } })),
         h("div", { class: "card" }, shown.length === 0 ? h("div", { class: "s" }, rows.length ? "No match." : "No opening balances entered.") :
           shown.map(r => { const l = nameOf(r.ledger_id) || { name: "(account)" }; const a = Number(r.opening), adj = Number(r.adj);

@@ -16,11 +16,12 @@ export function makeVoucherPage(env) {
   const num = v => { const x = Number(String(v || "").replace(/,/g, "")); return isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : 0; };
   const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
   const newLine = () => ({ dir: "IN", ledger: "", amt: "", nar: "", bill: "", up: false });
-  const LAPTOP = 1100;
+  const LAPTOP = 900;           // width left after the text size is applied (1280px laptop at Extra large = 985)
 
-  let wasWide = window.innerWidth >= LAPTOP;
+  const isWide = () => window.innerWidth >= 1100 && window.innerWidth / (window.appZoom || 1) >= LAPTOP;
+  let wasWide = isWide();
   window.addEventListener("resize", () => {
-    const w = window.innerWidth >= LAPTOP;
+    const w = isWide();
     if (w !== wasWide) { wasWide = w; if (state.page === "vouchers") render(); }
   });
 
@@ -96,6 +97,7 @@ export function makeVoucherPage(env) {
 
   // ---------- the page ----------
   return function voucherPage() {
+    wasWide = isWide();
     const ui = (state.ui.voucher ||= { date: todayISO(), mode: "CASH", bank: "", lines: [], ctx: null, key: "", loading: false, error: "",
       ledgers: null, cashId: null, menu: null, dirty: false, saving: false });
     const co = state.company;
