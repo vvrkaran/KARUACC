@@ -1,7 +1,7 @@
 // Reports: Day book, Ledger, Profit & Loss (with Trading), Balance Sheet, Working Capital.
 // The database does the adding up (rpt_* functions, which also check the user may see the company);
 // this file lays the figures out: two-sided statements on a wide screen, stacked on a phone.
-import { getDisplay, setDisplay, NEG, arrangeNegatives, ledgerLine, voucherName } from "./display.js";
+import { getDisplay, arrangeNegatives, ledgerLine, voucherName } from "./display.js";
 export function makeReportsPage(env) {
   const { h, sb, state, render, niceError, years, picker } = env;
   const KINDS = [["ledger", "Ledger"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["daybook", "Day book"]];
@@ -22,7 +22,7 @@ export function makeReportsPage(env) {
     for (const r of rows) { let s = secs.find(x => x.code === r.chart_code); if (!s) secs.push(s = { code: r.chart_code, name: r.chart_name, rows: [] }); s.rows.push(r); }
     for (const s of secs) {
       const st = r2(s.rows.reduce((a, r) => a + r.amt, 0)); total += st;
-      if (secs.length > 1) out.push({ k: "sec", name: s.name, amt: st });
+      if (secs.filter(x => !/m$/.test(x.code)).length > 1 && !/m$/.test(s.code)) out.push({ k: "sec", name: s.name, amt: st });   // moved groups: no heading
       const gs = [];
       for (const r of s.rows) { let g = gs.find(x => x.id === r.group_id); if (!g) gs.push(g = { id: r.group_id, name: r.group_name, sched: r.show_schedule, rows: [] }); g.rows.push(r); }
       for (const g of gs) {
@@ -219,9 +219,7 @@ export function makeReportsPage(env) {
     if (ui.kind === "ledger") ctr.push(h("div", { class: "grow", style: "min-width:200px" }, h("label", {}, "Account"),
       picker.pickerField({ items: picker.ledgerItems(ui.ledgers), value: ui.ledger || "", placeholder: ui.ledgers ? "Choose the account..." : "Loading...", title: "Choose the account", disabled: !ui.ledgers, onPick: id => { ui.ledger = id; set("ledger", id); } })));
     if (isStm) { const s = h("select", { onchange: e => set("mode", e.target.value) }, h("option", { value: "normal" }, "Normal (as set in groups)"), h("option", { value: "detail" }, "Detailed (all accounts)"), h("option", { value: "groups" }, "Groups only")); s.value = ui.mode;
-      ctr.push(h("div", {}, h("label", {}, "Show"), s));
-      if (ui.kind !== "pl") { const n = h("select", { onchange: e => { setDisplay({ neg: e.target.value }); render(); } }, NEG.map(([id, label]) => h("option", { value: id }, label))); n.value = getDisplay().neg;
-        ctr.push(h("div", {}, h("label", {}, "A balance on the other side"), n)); } }
+      ctr.push(h("div", {}, h("label", {}, "Show"), s)); }
 
     let body;
     if (ui.error) body = h("div", { class: "err" }, ui.error);

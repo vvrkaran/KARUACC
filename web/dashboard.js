@@ -2,7 +2,7 @@
 // Each statement shows its GROUPS (closed); tap a group to open its accounts (A/C heads); tap an account to see
 // its ledger; tap a ledger line to see the whole voucher / journal behind it. A path at the top goes back.
 // The database adds up (rpt_balances, rpt_prior_pl, rpt_ledger, rpt_entry); this file only lays it out.
-import { getDisplay, setDisplay, NEG, arrangeNegatives, ledgerLine, voucherName } from "./display.js";
+import { getDisplay, arrangeNegatives, ledgerLine, voucherName } from "./display.js";
 export function makeDashboardPage(env) {
   const { h, sb, state, render, niceError, years } = env;
   const pad = n => String(n).padStart(2, "0");
@@ -88,7 +88,8 @@ export function makeDashboardPage(env) {
     const open = ui.open[ui.view] ||= {};
     const rows = [];
     for (const sec of s.secs) {
-      if (s.secs.length > 1 || sec.code === "x") rows.push(h("div", { class: "dsh-r sec" }, h("span", { class: "nm" }, sec.name), h("span", { class: "am" }, signed(sec.total))));
+      const own = s.secs.filter(x => !/m$/.test(x.code)).length;     // moved groups ("...m") get no heading of their own
+      if (!/m$/.test(sec.code) && (own > 1 || sec.code === "x")) rows.push(h("div", { class: "dsh-r sec" }, h("span", { class: "nm" }, sec.name), h("span", { class: "am" }, signed(sec.total))));
       for (const g of sec.groups) {
         const isOpen = !!open[g.id];
         rows.push(h("div", { class: "dsh-r grp click" + (isOpen ? " open" : ""), role: "button", "aria-expanded": isOpen ? "true" : "false",
@@ -113,13 +114,6 @@ export function makeDashboardPage(env) {
     const c = ui.calc; if (!c) return [];
     const blocks = ui.view === "pl" ? c.pl.blocks : [c[ui.view]];
     return blocks.flatMap(b => [...b.left[1].secs, ...b.right[1].secs]).flatMap(s => s.groups.map(g => g.id));
-  }
-
-  // "a balance on the other side": brackets or move (same setting as in Display, kept on this device)
-  function negSelect() {
-    const s = h("select", { class: "mini", title: "A balance on the other side", onchange: e => { setDisplay({ neg: e.target.value }); render(); } },
-      NEG.map(([id, label]) => h("option", { value: id }, label)));
-    s.value = getDisplay().neg; return s;
   }
 
   // ---------- drilling ----------
@@ -257,7 +251,7 @@ export function makeDashboardPage(env) {
       // small tools on the same line as the title, so the statement starts right below
       tools = [h("button", { class: "mini", title: "Open all groups", onclick: () => { ids.forEach(id => open[id] = true); render(); } }, "▾ Open all"),
         h("button", { class: "mini", title: "Close all groups", onclick: () => { ui.open[ui.view] = {}; render(); } }, "▸ Close all"),
-        ui.view !== "pl" && negSelect()];
+      ];
       if (ui.view === "bs") body = blockEl(ui, c.bs);       // a difference in openings shows as a red line in the statement and on the tile
       else if (ui.view === "wc") body = blockEl(ui, c.wc);
       else body = c.pl.empty ? h("div", { class: "card s" }, "No income or expense entries in this period.") : c.pl.blocks.map(b => blockEl(ui, b));

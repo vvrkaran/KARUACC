@@ -95,7 +95,7 @@ export function displaySheet(h, close, render) {
       h("h3", {}, "Vouchers"),
       h("div", { class: "disp-neg two" }, BOOKS.map(([id, label, desc]) => h("button", { class: d.books === id ? "on" : "", onclick: () => pick({ books: id }) },
         h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
-      h("h3", {}, "Balance Sheet and Working Capital: a balance on the other side"),
+      h("h3", {}, "Balance Sheet and Working Capital: a balance on the other side (Dashboard and Reports)"),
       h("div", { class: "disp-neg" }, NEG.map(([id, label, desc]) => h("button", { class: d.neg === id ? "on" : "", onclick: () => pick({ neg: id }) },
         h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
       canFs && [h("h3", {}, "Full screen"),
