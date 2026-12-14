@@ -124,11 +124,11 @@ export function makeDashboardPage(env) {
       const L = ledgerLine(r);
       const label = (r.type === "voucher" ? voucherName(r.book, r.vtype === "bv") : r.type === "journal" ? "Journal " + (r.jno || "") : r.ref) + " · " + fmtD(r.date);
       const go = r.source_id ? () => openEntry(ui, r.type, r.source_id, label) : null;
-      return h("div", { class: "lg-r" + (go ? " click" : ""), role: go ? "button" : null, onclick: go },
+      return h("div", { class: "lg-r ent" + (go ? " click" : ""), role: go ? "button" : null, onclick: go },
         h("span", { class: "dt" }, fmtD(r.date)),
         h("span", { class: "ds" }, L.main, L.tag && h("span", { class: "vtag" }, L.tag), r.company && ui.branches ? " · " + r.company : "", r.narration && h("span", { class: "s", style: "display:block" }, r.narration)),
         h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr)),
-        h("span", { class: "am n" }, (Number(r.dr) ? "Dr " + fig(r.dr) : "Cr " + fig(r.cr))),
+        h("span", { class: "am n " + (Number(r.dr) ? "dr" : "cr") }, (Number(r.dr) ? "Dr " + fig(r.dr) : "Cr " + fig(r.cr))),
         h("span", { class: "am bl" }, drcr(bal))); });
     return h("div", { class: "card lg" },
       h("div", { class: "lg-h" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, (d.ledger.group ? d.ledger.group + " · " : "") + fmtD(ui.from) + " to " + fmtD(ui.asof))),

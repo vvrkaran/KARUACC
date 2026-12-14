@@ -155,11 +155,11 @@ export function makeReportsPage(env) {
   function ledgerView(d) {
     let bal = Number(d.opening);
     const body = d.rows.map(r => { bal = r2(bal + Number(r.dr) - Number(r.cr));
-      return h("div", { class: "lg-r" }, h("span", { class: "dt" }, fmtD(r.date)),
+      return h("div", { class: "lg-r ent" }, h("span", { class: "dt" }, fmtD(r.date)),
         (() => { const L = ledgerLine(r); return h("span", { class: "ds" }, L.main, L.tag && h("span", { class: "vtag" }, L.tag), r.company ? " · " + r.company : "",
           r.narration && h("span", { class: "s", style: "display:block" }, r.narration)); })(),
         h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr)),
-        h("span", { class: "am n" }, (Number(r.dr) ? "Dr " + moneyZ(r.dr) : "Cr " + moneyZ(r.cr))),
+        h("span", { class: "am n " + (Number(r.dr) ? "dr" : "cr") }, (Number(r.dr) ? "Dr " + moneyZ(r.dr) : "Cr " + moneyZ(r.cr))),
         h("span", { class: "am bl" }, drcr(bal))); });
     return h("div", { class: "card lg" },
       h("div", { class: "lg-h" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, (d.ledger.group || ""))),
