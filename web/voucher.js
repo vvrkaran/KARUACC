@@ -1,7 +1,9 @@
 // Voucher screen: one day's cash book or bank book for the company you are working in, laid out like a
 // traditional cash / bank book. Dr = received into cash/bank, Cr = paid out.
-// Laptop (1100px and wider): No / Particulars / Narration / Dr / Cr / Bill.
-// Phone and tablet: No / Particulars / narration icon / Dr / Cr (the narration opens under the line; bill in the line menu).
+// Ruled like a paper cash book: Opening balance b/d, the day's lines, Closing balance c/d, equal Dr / Cr totals.
+// Laptop (1100px and wider): No / Particulars / Dr / Cr / Narration / Bill.
+// Phone and tablet: No / Particulars / Dr / Cr. Small marks under the line number show a narration (✎) or a bill (📎);
+// the line menu (…) opens the narration and the bill.
 // Each line may carry one bill (photo or PDF) kept in the private storage bucket "bills" as "<company id>/<file>".
 export function makeVoucherPage(env) {
   const { h, sb, state, render, toast, niceError } = env;
@@ -11,10 +13,9 @@ export function makeVoucherPage(env) {
   const todayISO = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
   const addDays = (iso, n) => { const [y, m, d] = iso.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
   const weekday = iso => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long" });
-  const money = n => "₹" + Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: Math.abs(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
   const num = v => { const x = Number(String(v || "").replace(/,/g, "")); return isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : 0; };
   const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
-  const newLine = () => ({ dir: "IN", ledger: "", amt: "", nar: "", bill: "", showNar: false, up: false });
+  const newLine = () => ({ dir: "IN", ledger: "", amt: "", nar: "", bill: "", up: false });
   const LAPTOP = 1100;
 
   let wasWide = window.innerWidth >= LAPTOP;
@@ -99,7 +100,7 @@ export function makeVoucherPage(env) {
       ledgers: null, cashId: null, menu: null, dirty: false, saving: false });
     const co = state.company;
     loadStatic(ui);
-    const refs = { sent: [] };
+    const refs = {};
     const post = canPost();
     const banks = (ui.ledgers || []).filter(l => l.kind === "Bank");
     if (ui.mode === "BANK" && !ui.bank && banks.length) ui.bank = banks[0].id;
@@ -116,12 +117,6 @@ export function makeVoucherPage(env) {
       const opening = ui.ctx ? Number(ui.ctx.opening) : 0, other = ui.ctx ? Number(ui.ctx.other) : 0;
       return { i, o, opening, other, close: opening + other + i - o };
     };
-    const bal = n => money(n) + (n >= 0 ? " Dr" : " Cr");
-    const sentence = l => {
-      const a = num(l.amt), nm = nameOf(l.ledger);
-      if (!a || !nm) return "";
-      return l.dir === "IN" ? `${hdrName} Dr ${money(a)} · ${nm} Cr` : `${nm} Dr ${money(a)} · ${hdrName} Cr`;
-    };
     const lineBad = l => (num(l.amt) > 0) !== !!l.ledger;     // amount without account, or account without amount
     const yc = env.years.check(co, ui.date);
     const outsideYear = !!yc.msg;
@@ -129,20 +124,20 @@ export function makeVoucherPage(env) {
     const canSave = () => post && !ui.loading && !ui.saving && !ui.lines.some(l => l.up) && !!ui.ctx && valid() && (ui.lines.length > 0 || !!ui.ctx.voucher_id) && (ui.dirty || false);
 
     // ----- updating numbers without rebuilding the page (keeps typing and clicks safe) -----
+    // the book: b/d on its own side, c/d on the other side so that both columns total the same
+    const book = () => {
+      const t = sums(), side = n => [n > 0 ? n : 0, n < 0 ? -n : 0];
+      const [oDr, oCr] = side(t.opening), [xDr, xCr] = side(t.other), [cCr, cDr] = side(t.close);
+      return { ...t, oDr, oCr, xDr, xCr, cDr, cCr, tDr: oDr + xDr + t.i + cDr, tCr: oCr + xCr + t.o + cCr };
+    };
+    const fig = n => Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: Math.abs(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });   // book figures, no ₹
+    const am = n => n ? fig(n) : "";
     const refresh = () => {
-      const s = sums();
-      if (refs.inTot) refs.inTot.textContent = money(s.i);
-      if (refs.outTot) refs.outTot.textContent = money(s.o);
-      if (refs.close) refs.close.textContent = bal(s.close);
-      if (refs.neg) refs.neg.style.display = (ui.mode === "CASH" && s.close < 0) ? "" : "none";
+      const b = book();
+      if (refs.cDr) { refs.cDr.textContent = am(b.cDr); refs.cCr.textContent = am(b.cCr); refs.tDr.textContent = fig(b.tDr); refs.tCr.textContent = fig(b.tCr); }
+      if (refs.neg) refs.neg.style.display = (ui.mode === "CASH" && b.close < 0) ? "" : "none";
       if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = ui.lines.length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete voucher" : "Save voucher"; }
-      ui.lines.forEach((l, i) => {
-        if (refs.sent[i]) refs.sent[i].textContent = sentence(l);
-        if (refs.rows && refs.rows[i]) {
-          const r = refs.rows[i], has = num(l.amt) > 0;
-          r.classList.toggle("bad", lineBad(l)); r.classList.toggle("in", has && l.dir === "IN"); r.classList.toggle("out", has && l.dir === "OUT");
-        }
-      });
+      ui.lines.forEach((l, i) => { if (refs.rows && refs.rows[i]) refs.rows[i].classList.toggle("bad", lineBad(l)); });
     };
     const touch = () => { ui.dirty = true; ui.error = ""; refresh(); };
     const guard = fn => { if (ui.dirty && !window.confirm("Discard the changes you have not saved?")) return; fn(); };
@@ -155,6 +150,7 @@ export function makeVoucherPage(env) {
         h("div", { class: "backdrop", onclick: () => { ui.menu = null; render(); } }),
         h("div", { class: "menu" },
           h("button", { onclick: () => { ui.menu = null; ui.lines.splice(i + 1, 0, newLine()); ui.dirty = true; render(); } }, "Add row below"),
+          !wasWide && h("button", { onclick: () => { ui.menu = null; ui.narEdit = { i, text: ui.lines[i].nar }; render(); } }, ui.lines[i].nar.trim() ? "Narration: " + (ui.lines[i].nar.length > 18 ? ui.lines[i].nar.slice(0, 18) + "…" : ui.lines[i].nar) : "Add narration"),
           h("button", { onclick: () => attachBill(ui, ui.lines[i]) }, ui.lines[i].bill ? "Replace bill" : "Attach bill"),
           ui.lines[i].bill && h("button", { onclick: () => { ui.menu = null; viewBill(ui.lines[i].bill); render(); } }, "View bill"),
           ui.lines[i].bill && h("button", { onclick: () => { const l = ui.lines[i], old = l.bill; ui.menu = null; l.bill = ""; ui.dirty = true;
@@ -169,34 +165,51 @@ export function makeVoucherPage(env) {
     const ledgerSel = l => env.picker.pickerField({ items: env.picker.ledgerItems(ui.ledgers, headerId), value: l.ledger, placeholder: "Particulars", title: "Particulars: choose the account",
       disabled: !post, onPick: id => { l.ledger = id; touch(); } });
     const narInp = l => h("input", { class: "nar", placeholder: "Narration", value: l.nar, disabled: !post, maxlength: 120, oninput: e => { l.nar = e.target.value; touch(); } });
-    const billBtn = l => l.up ? h("span", { class: "s vbill" }, "Uploading...")
-      : l.bill ? h("button", { class: "vbill has", title: "View the bill", onclick: () => viewBill(l.bill) }, "📎 View")
-      : h("button", { class: "vbill", disabled: !post, title: "Attach a bill (photo or PDF)", onclick: () => attachBill(ui, l) }, "📎 Attach");
+    const billBtn = l => l.up ? h("span", { class: "s" }, "...")
+      : l.bill ? h("button", { class: "vbill has", title: "View the bill", "aria-label": "View the bill", onclick: () => viewBill(l.bill) }, "📎")
+      : h("button", { class: "vbill", disabled: !post, title: "Attach a bill (photo or PDF)", "aria-label": "Attach a bill", onclick: () => attachBill(ui, l) }, "📎");
+    const C = (cls, ...k) => h("div", { class: "c " + cls }, ...k);
+    const lay = wasWide ? "lap" : "nar";
 
     const lineRow = (l, i) => {
-      const sent = h("span", { class: "txt" }, sentence(l)); refs.sent[i] = sent;
-      const drI = h("input", { class: "amt", inputmode: "decimal", disabled: !post, value: l.dir === "IN" ? l.amt : "", placeholder: wasWide ? "" : "Dr", "aria-label": "Dr amount" });
-      const crI = h("input", { class: "amt", inputmode: "decimal", disabled: !post, value: l.dir === "OUT" ? l.amt : "", placeholder: wasWide ? "" : "Cr", "aria-label": "Cr amount" });
-      let row;
+      const drI = h("input", { class: "amt", inputmode: "decimal", disabled: !post, value: l.dir === "IN" ? l.amt : "", "aria-label": "Dr amount" });
+      const crI = h("input", { class: "amt", inputmode: "decimal", disabled: !post, value: l.dir === "OUT" ? l.amt : "", "aria-label": "Cr amount" });
       drI.addEventListener("input", e => { l.dir = "IN"; l.amt = e.target.value; crI.value = ""; touch(); });
       crI.addEventListener("input", e => { l.dir = "OUT"; l.amt = e.target.value; drI.value = ""; touch(); });
+      let row;
       if (wasWide) {
-        row = h("div", { class: "vl wide" },
-          h("span", { class: "no" }, String(i + 1)), ledgerSel(l), narInp(l), drI, crI, billBtn(l), rowMenu(i),
-          h("div", { class: "sent" }, sent));
+        row = h("div", { class: "vb-r " + lay },
+          C("no", String(i + 1)), C("pt", ledgerSel(l)), C("dr", drI), C("cr", crI), C("na", narInp(l)), C("bl", billBtn(l)), C("mn", rowMenu(i)));
       } else {
-        const narBtn = h("button", { class: "vnar" + (l.nar.trim() ? " has" : "") + (l.showNar ? " open" : ""), "aria-label": "Narration", title: l.nar || "Narration",
-          onclick: () => { l.showNar = !l.showNar; render(); } }, "✎");
-        row = h("div", { class: "vl narrow" },
-          h("span", { class: "no" }, String(i + 1)), ledgerSel(l), narBtn, drI, crI, rowMenu(i),
-          l.showNar && h("div", { class: "vfull" }, narInp(l)),
-          h("div", { class: "sent" }, sent, l.up ? h("span", { class: "s" }, " · Uploading bill...") : l.bill && h("button", { class: "vbill has", onclick: () => viewBill(l.bill) }, "📎 Bill")));
+        const openNar = () => { ui.narEdit = { i, text: l.nar }; render(); };
+        row = h("div", { class: "vb-r " + lay },
+          C("no", String(i + 1), h("span", { class: "vmarks" },
+            l.nar.trim() && h("button", { class: "vmark", title: l.nar, "aria-label": "Narration: " + l.nar, onclick: openNar }, "✎"),
+            l.up ? h("span", { class: "s" }, "...") : l.bill && h("button", { class: "vmark", title: "View the bill", "aria-label": "View the bill", onclick: () => viewBill(l.bill) }, "📎"))),
+          C("pt", ledgerSel(l)), C("dr", drI), C("cr", crI), C("mn", rowMenu(i)));
       }
-      const has = num(l.amt) > 0;
-      row.classList.toggle("in", has && l.dir === "IN"); row.classList.toggle("out", has && l.dir === "OUT");
       row.classList.toggle("bad", lineBad(l));
       (refs.rows ||= [])[i] = row;
       return row;
+    };
+    // a fixed line of the book (b/d, other entries, c/d, total)
+    const fixedRow = (cls, label, dr, cr) => h("div", { class: "vb-r fx " + lay + " " + cls },
+      C("no", ""), C("pt", label), C("dr", dr), C("cr", cr), wasWide && [C("na", ""), C("bl", "")], C("mn", ""));
+
+    // phone / tablet: narration in a small sheet opened from the line
+    const narSheet = () => {
+      const ne = ui.narEdit; if (!ne || !ui.lines[ne.i]) return null;
+      const close = () => { ui.narEdit = null; render(); };
+      const ta = h("textarea", { rows: 3, maxlength: 120, placeholder: "Narration", disabled: !post, oninput: e => { ne.text = e.target.value; } });
+      ta.value = ne.text;
+      setTimeout(() => { if (post) ta.focus(); }, 0);
+      return h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); } },
+        h("div", { class: "sheet" }, h("h2", {}, "Narration · line " + (ne.i + 1)),
+          h("div", { class: "s", style: "margin-bottom:8px" }, nameOf(ui.lines[ne.i].ledger) || ""),
+          ta,
+          h("div", { class: "row", style: "justify-content:flex-end;margin-top:12px" },
+            h("button", { class: "btn sec", onclick: close }, post ? "Cancel" : "Close"),
+            post && h("button", { class: "btn", onclick: () => { const l = ui.lines[ne.i]; if (l.nar !== ne.text) { l.nar = ne.text; ui.dirty = true; } close(); } }, "Done"))));
     };
 
     // ----- save -----
@@ -238,28 +251,24 @@ export function makeVoucherPage(env) {
         missingHead && h("div", { class: "warn" }, "The Cash account is not set yet. Open Account heads and choose it first."),
         noBank && h("div", { class: "warn" }, "No Bank accounts yet. In Ledger accounts, add an account with Voucher list = Bank.")),
 
-      !(missingHead || noBank) && [
-        h("div", { class: "card" },
-          h("div", { class: "row", style: "justify-content:space-between" }, h("span", {}, "Opening balance"), h("b", {}, ui.ctx ? bal(s0.opening) : "...")),
-          ui.ctx && s0.other !== 0 && h("div", { class: "row", style: "justify-content:space-between;margin-top:6px" },
-            h("span", { class: "s" }, "Other entries on this date (loans, collections)"), h("span", { class: "s" }, bal(s0.other)))),
-
-        h("div", { class: "card" },
-          ui.loading ? "Loading..." : [
-            wasWide ? h("div", { class: "vl wide vh" }, h("span", { class: "no" }, "No"), h("span", {}, "Particulars"), h("span", {}, "Narration"), h("span", { class: "r" }, "Dr"), h("span", { class: "r" }, "Cr"), h("span", {}, "Bill"), h("span", {}))
-              : ui.lines.length > 0 && h("div", { class: "vl narrow vh" }, h("span", { class: "no" }, "No"), h("span", {}, "Particulars"), h("span", {}), h("span", { class: "r" }, "Dr"), h("span", { class: "r" }, "Cr"), h("span", {})),
-            ui.lines.length === 0 && h("div", { class: "s", style: "padding:6px 0" }, "No entries for this day yet."),
-            ui.lines.map(lineRow),
-            post && h("button", { class: "btn sec", style: "margin-top:10px", onclick: () => { ui.lines.push(newLine()); ui.dirty = true; render(); } }, "+ Add line")]),
-
-        h("div", { class: "card" },
-          h("div", { class: "row", style: "justify-content:space-between" }, h("span", {}, "Total Dr (received)"), (refs.inTot = h("b", {}, money(s0.i)))),
-          h("div", { class: "row", style: "justify-content:space-between;margin-top:6px" }, h("span", {}, "Total Cr (paid)"), (refs.outTot = h("b", {}, money(s0.o)))),
-          h("div", { class: "row", style: "justify-content:space-between;margin-top:6px;font-size:18px" }, h("span", {}, "Closing balance"), (refs.close = h("b", {}, bal(s0.close)))),
-          (refs.neg = h("div", { class: "warn", style: ui.mode === "CASH" && s0.close < 0 ? "" : "display:none" }, "Cash is below zero at the end of this day. Check the entries.")),
-          post && h("div", { class: "row", style: "margin-top:12px;justify-content:flex-end" },
-            (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save }, ui.lines.length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete voucher" : "Save voucher"))),
-          !post && h("div", { class: "s", style: "margin-top:8px" }, "You can view vouchers but not change them (view-only access)."))],
+      !(missingHead || noBank) && (() => {
+        const b0 = book(), ab = t => h("span", {}, t);
+        return h("div", { class: "card vbook-card" },
+          ui.loading || !ui.ctx ? "Loading..." : [
+            h("div", { class: "vbook" },
+              h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Particulars"), C("dr", "Dr ₹"), C("cr", "Cr ₹"), wasWide && [C("na", "Narration"), C("bl", "Bill")], C("mn", "")),
+              fixedRow("bd", "Opening balance b/d", am(b0.oDr), am(b0.oCr)),
+              b0.other !== 0 && fixedRow("ot", "Other entries (loans, collections)", am(b0.xDr), am(b0.xCr)),
+              ui.lines.map(lineRow),
+              post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", onclick: () => { ui.lines.push(newLine()); ui.dirty = true; render(); } }, "+ Add line")),
+              fixedRow("cd", "Closing balance c/d", (refs.cDr = ab(am(b0.cDr))), (refs.cCr = ab(am(b0.cCr)))),
+              fixedRow("tot", "Total", (refs.tDr = ab(fig(b0.tDr))), (refs.tCr = ab(fig(b0.tCr))))),
+            (refs.neg = h("div", { class: "warn", style: ui.mode === "CASH" && b0.close < 0 ? "" : "display:none" }, "Cash is below zero at the end of this day. Check the entries.")),
+            post && h("div", { class: "row", style: "margin-top:12px;justify-content:flex-end" },
+              (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save }, ui.lines.length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete voucher" : "Save voucher"))),
+            !post && h("div", { class: "s", style: "margin-top:8px" }, "You can view vouchers but not change them (view-only access).")]);
+      })(),
+      narSheet(),
     );
     return page;
   };
