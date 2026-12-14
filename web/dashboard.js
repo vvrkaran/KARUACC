@@ -93,7 +93,7 @@ export function makeDashboardPage(env) {
         const isOpen = !!open[g.id];
         rows.push(h("div", { class: "dsh-r grp click" + (isOpen ? " open" : ""), role: "button", "aria-expanded": isOpen ? "true" : "false",
           onclick: () => { open[g.id] = !isOpen; render(); } },
-          h("span", { class: "nm" }, h("span", { class: "tw" }, isOpen ? "▾" : "▸"), g.name, h("span", { class: "s cnt" }, " " + g.accs.length)),
+          h("span", { class: "nm" }, h("span", { class: "tw" }, isOpen ? "▾" : "▸"), g.name),
           h("span", { class: "am" }, signed(g.total))));
         if (isOpen) for (const a of g.accs) rows.push(h("div", { class: "dsh-r acc click", role: "button", onclick: () => openLedger(ui, a.id, a.name) },
           h("span", { class: "nm" }, a.name), h("span", { class: "am" }, signed(a.amt))));
