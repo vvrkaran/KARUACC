@@ -117,7 +117,7 @@ export function makeDashboardPage(env) {
 
   // "a balance on the other side": brackets or move (same setting as in Display, kept on this device)
   function negSelect() {
-    const s = h("select", { title: "A balance on the other side", onchange: e => { setDisplay({ neg: e.target.value }); render(); } },
+    const s = h("select", { class: "mini", title: "A balance on the other side", onchange: e => { setDisplay({ neg: e.target.value }); render(); } },
       NEG.map(([id, label]) => h("option", { value: id }, label)));
     s.value = getDisplay().neg; return s;
   }
@@ -251,29 +251,31 @@ export function makeDashboardPage(env) {
     else if (top && top.t === "ledger") body = ui.lerr ? h("div", { class: "err" }, ui.lerr) : !ui.ledger ? h("div", { class: "card s" }, "Loading...") : ledgerEl(ui, ui.ledger);
     else if (top && top.t === "entry") body = ui.eerr ? h("div", { class: "err" }, ui.eerr) : !ui.entry ? h("div", { class: "card s" }, "Loading...") : entryEl(ui, ui.entry);
     else if (!c) body = h("div", { class: "card s" }, "Loading...");
-    else {
+    let tools = null;
+    if (!ui.error && !top && c) {
       const ids = allGroups(ui), open = ui.open[ui.view] ||= {};
-      const tools = h("div", { class: "row noprint", style: "gap:8px;margin-bottom:8px" },
-        h("button", { class: "btn sec", onclick: () => { ids.forEach(id => open[id] = true); render(); } }, "Open all groups"),
-        h("button", { class: "btn sec", onclick: () => { ui.open[ui.view] = {}; render(); } }, "Close all"),
-        ui.view !== "pl" && negSelect(),
-        h("span", { class: "s", style: "align-self:center" }, "Tap a group to see its accounts, an account to see its ledger."));
-      if (ui.view === "bs") body = [tools, c.bs.diff ? h("div", { class: "warn" }, "The two sides differ by " + fig(c.bs.diff) + ". This usually means the opening balances do not balance; it is shown as a separate line.") : null, blockEl(ui, c.bs)];
-      else if (ui.view === "wc") body = [tools, blockEl(ui, c.wc)];
-      else body = c.pl.empty ? h("div", { class: "card s" }, "No income or expense entries in this period.") : [tools, c.pl.blocks.map(b => blockEl(ui, b))];
+      // small tools on the same line as the title, so the statement starts right below
+      tools = [h("button", { class: "mini", title: "Open all groups", onclick: () => { ids.forEach(id => open[id] = true); render(); } }, "▾ Open all"),
+        h("button", { class: "mini", title: "Close all groups", onclick: () => { ui.open[ui.view] = {}; render(); } }, "▸ Close all"),
+        ui.view !== "pl" && negSelect()];
+      if (ui.view === "bs") body = blockEl(ui, c.bs);       // a difference in openings shows as a red line in the statement and on the tile
+      else if (ui.view === "wc") body = blockEl(ui, c.wc);
+      else body = c.pl.empty ? h("div", { class: "card s" }, "No income or expense entries in this period.") : c.pl.blocks.map(b => blockEl(ui, b));
     }
 
     const dateIn = h("input", { type: "date", class: "dateinp", value: ui.asof, onchange: e => { if (e.target.value) { ui.asof = e.target.value; render(); } } });
     return h("div", {},
       h("h2", { class: "noprint" }, "Dashboard - " + co.code),
-      h("div", { class: "card noprint" }, h("div", { class: "row", style: "align-items:flex-end;flex-wrap:wrap" },
-        h("div", {}, h("label", {}, "As on"), dateIn),
-        canBranches && h("label", { class: "chk", style: "align-self:center" }, h("input", { type: "checkbox", checked: ui.branches, style: "width:20px;height:20px", onchange: e => { ui.branches = e.target.checked; render(); } }), " Include branches"),
-        h("span", { class: "grow" }), h("button", { class: "btn sec", onclick: () => window.print() }, "Print"))),
+      h("div", { class: "dsh-top noprint" },
+        h("label", { class: "s" }, "As on"), dateIn,
+        canBranches && h("label", { class: "chk" }, h("input", { type: "checkbox", checked: ui.branches, style: "width:18px;height:18px", onchange: e => { ui.branches = e.target.checked; render(); } }), " Include branches"),
+        h("span", { class: "grow" }), h("button", { class: "mini", onclick: () => window.print() }, "Print")),
       tiles,
-      h("div", { class: "dsh-path" }, ui.stack.length ? h("button", { class: "btn sec sq noprint", "aria-label": "Back", onclick: () => { ui.stack.pop(); render(); } }, "‹") : null, h("div", { class: "crumbs" }, crumbs)),
-      h("div", { class: "rep-title" }, h("b", {}, co.name + (ui.branches ? " (with branches)" : "")),
-        h("span", {}, (ui.view === "pl" || ui.stack.length ? fmtD(ui.from) + " to " + fmtD(ui.asof) : "as on " + fmtD(ui.asof)))),
+      h("div", { class: "dsh-bar" },
+        ui.stack.length ? h("button", { class: "mini noprint", "aria-label": "Back", onclick: () => { ui.stack.pop(); render(); } }, "‹ Back") : null,
+        h("div", { class: "crumbs" }, crumbs, h("span", { class: "s when" }, " · " + co.name + (ui.branches ? " (with branches)" : "") + " · " +
+          (ui.view === "pl" || ui.stack.length ? fmtD(ui.from) + " to " + fmtD(ui.asof) : "as on " + fmtD(ui.asof)))),
+        tools && h("div", { class: "dsh-tools noprint" }, tools)),
       body);
   };
 }

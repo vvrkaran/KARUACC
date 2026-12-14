@@ -383,3 +383,13 @@ h2{margin:4px 0 12px;font-size:20px}
 @media (max-width:760px){.disp-neg.two{grid-template-columns:1fr}}
 .vtag{display:inline-block;font-size:12px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-left:6px;line-height:18px;vertical-align:1px}
 .vtag.lc{text-transform:none;margin-left:0;margin-right:2px}
+.dsh-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:2px 0 8px}
+.dsh-bar .crumbs{flex:1;min-width:200px}.dsh-bar .when{font-size:13px}
+.dsh-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.mini{height:30px;padding:0 10px;font-size:13px;border:1px solid var(--line-strong);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer;font-family:inherit}
+select.mini{width:auto;max-width:230px;padding:0 6px}
+@media print{.dsh-bar .crumbs .lnk{color:var(--ink);text-decoration:none}}
+.dsh-top{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-bottom:10px}
+.dsh-top .dateinp{width:auto;height:36px}.dsh-top label.s{margin:0}.dsh-top .chk{display:flex;align-items:center;gap:6px;margin:0}
+@media (max-width:760px){.dsh-tiles{grid-template-columns:repeat(3,1fr);gap:6px}.dsh-tile{flex-direction:column;align-items:flex-start;gap:0;padding:8px}
+  .dsh-tile .tl{font-size:11px}.dsh-tile .tv{font-size:15px}.dsh-tile .ts{display:none}}
