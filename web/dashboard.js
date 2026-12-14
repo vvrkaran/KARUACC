@@ -91,7 +91,7 @@ export function makeDashboardPage(env) {
       const own = s.secs.filter(x => !/m$/.test(x.code)).length;     // moved groups ("...m") get no heading of their own
       if (!/m$/.test(sec.code) && (own > 1 || sec.code === "x")) rows.push(h("div", { class: "dsh-r sec" }, h("span", { class: "nm" }, sec.name), h("span", { class: "am" }, signed(sec.total))));
       for (const g of sec.groups) {
-        const isOpen = !!open[g.id];
+        const isOpen = g.id in open ? !!open[g.id] : getDisplay().groups === "open";
         rows.push(h("div", { class: "dsh-r grp click" + (isOpen ? " open" : ""), role: "button", "aria-expanded": isOpen ? "true" : "false",
           onclick: () => { open[g.id] = !isOpen; render(); } },
           h("span", { class: "nm" }, h("span", { class: "tw" }, isOpen ? "▾" : "▸"), g.name),
@@ -110,11 +110,7 @@ export function makeDashboardPage(env) {
     return h("div", { class: "card dsh-blk" }, b.title && h("div", { class: "stm-title" }, b.title),
       h("div", { class: "dsh-grid" }, sideEl(ui, b.left[0], b.left[1], t), sideEl(ui, b.right[0], b.right[1], t)));
   }
-  function allGroups(ui) {
-    const c = ui.calc; if (!c) return [];
-    const blocks = ui.view === "pl" ? c.pl.blocks : [c[ui.view]];
-    return blocks.flatMap(b => [...b.left[1].secs, ...b.right[1].secs]).flatMap(s => s.groups.map(g => g.id));
-  }
+
 
   // ---------- drilling ----------
   function openLedger(ui, id, name) { ui.stack = [{ t: "ledger", id, name }]; ui.lkey = ""; window.scrollTo(0, 0); render(); }
@@ -245,13 +241,7 @@ export function makeDashboardPage(env) {
     else if (top && top.t === "ledger") body = ui.lerr ? h("div", { class: "err" }, ui.lerr) : !ui.ledger ? h("div", { class: "card s" }, "Loading...") : ledgerEl(ui, ui.ledger);
     else if (top && top.t === "entry") body = ui.eerr ? h("div", { class: "err" }, ui.eerr) : !ui.entry ? h("div", { class: "card s" }, "Loading...") : entryEl(ui, ui.entry);
     else if (!c) body = h("div", { class: "card s" }, "Loading...");
-    let tools = null;
     if (!ui.error && !top && c) {
-      const ids = allGroups(ui), open = ui.open[ui.view] ||= {};
-      // small tools on the same line as the title, so the statement starts right below
-      tools = [h("button", { class: "mini", title: "Open all groups", onclick: () => { ids.forEach(id => open[id] = true); render(); } }, "▾ Open all"),
-        h("button", { class: "mini", title: "Close all groups", onclick: () => { ui.open[ui.view] = {}; render(); } }, "▸ Close all"),
-      ];
       if (ui.view === "bs") body = blockEl(ui, c.bs);       // a difference in openings shows as a red line in the statement and on the tile
       else if (ui.view === "wc") body = blockEl(ui, c.wc);
       else body = c.pl.empty ? h("div", { class: "card s" }, "No income or expense entries in this period.") : c.pl.blocks.map(b => blockEl(ui, b));
@@ -269,7 +259,7 @@ export function makeDashboardPage(env) {
         ui.stack.length ? h("button", { class: "mini noprint", "aria-label": "Back", onclick: () => { ui.stack.pop(); render(); } }, "‹ Back") : null,
         h("div", { class: "crumbs" }, crumbs, h("span", { class: "s when" }, " · " + co.name + (ui.branches ? " (with branches)" : "") + " · " +
           (ui.view === "pl" || ui.stack.length ? fmtD(ui.from) + " to " + fmtD(ui.asof) : "as on " + fmtD(ui.asof)))),
-        tools && h("div", { class: "dsh-tools noprint" }, tools)),
+      ),
       body);
   };
 }

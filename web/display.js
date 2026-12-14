@@ -18,7 +18,8 @@ export function getDisplay() {
   let d = {}; try { d = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) {}
   return { theme: THEMES.some(t => t.id === d.theme) ? d.theme : "standard", size: SIZES.some(s => s[0] === d.size) ? d.size : "auto",
     neg: NEG.some(n => n[0] === d.neg) ? d.neg : "brackets",
-    books: BOOKS.some(b => b[0] === d.books) ? d.books : "cashbank" };
+    books: BOOKS.some(b => b[0] === d.books) ? d.books : "cashbank",
+    groups: d.groups === "open" ? "open" : "closed" };
 }
 // Vouchers: one person keeps only a cash book (bank money is a line in it); another keeps cash AND bank books.
 export const BOOKS = [["cash", "Cash book only", "Every voucher is in the Cash book. Bank money is a line with the bank as Particulars. No cv / bv marks in the ledger."],
@@ -92,6 +93,9 @@ export function displaySheet(h, close, render) {
       h("h3", {}, "Colours"),
       h("div", { class: "disp-themes" }, THEMES.map(t => h("button", { class: "disp-theme" + (d.theme === t.id ? " on" : ""), onclick: () => pick({ theme: t.id }) },
         preview(t.c), h("b", {}, t.name, t.rec && h("span", { class: "disp-rec" }, "Suggested")), h("span", { class: "s" }, t.desc)))),
+      h("h3", {}, "Dashboard: groups"),
+      h("div", { class: "disp-neg two" }, [["closed", "Show groups closed", "Only the group totals. Tap a group to see its accounts."], ["open", "Show groups open", "Every group shows its accounts. Tap a group to close it."]].map(([id, label, desc]) =>
+        h("button", { class: d.groups === id ? "on" : "", onclick: () => pick({ groups: id }) }, h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
       h("h3", {}, "Vouchers"),
       h("div", { class: "disp-neg two" }, BOOKS.map(([id, label, desc]) => h("button", { class: d.books === id ? "on" : "", onclick: () => pick({ books: id }) },
         h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
