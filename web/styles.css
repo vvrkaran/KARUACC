@@ -429,3 +429,4 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
   .lg-r.head .n{display:block}
 }
 @media (max-width:760px){.lg-r.tot{grid-template-areas:"ds n" "ds bl";align-items:center}.lg-r.tot .n{font-size:14px}}
+@media (max-width:760px){[data-runbal="hide"] .lg-r.ent .bl,[data-runbal="hide"] .lg-r.head .bl{display:none}}
