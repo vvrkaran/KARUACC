@@ -292,10 +292,11 @@ h2{margin:4px 0 12px;font-size:20px}
 .vb-r.fx{background:var(--head-soft)}
 .vb-r.fx>.c{padding:0 10px;font-size:14px}.vb-r.fx>.c.no{padding:0}
 .vb-r.fx>.c.pt{font-style:italic;color:var(--muted)}
-.vb-r.cd{border-top:1px solid var(--line-strong)}
-.vb-r.tot{font-weight:700;border-bottom:none;background:var(--head)}
-.vb-r.tot>.c.dr span,.vb-r.tot>.c.cr span{border-top:1px solid var(--ink);border-bottom:3px double var(--ink);padding:2px 0}
-.vb-r.tot>.c.pt{font-style:normal;color:var(--ink)}
+.vb-r.tot{border-top:2px solid var(--line-strong)}
+.vb-r.tot{font-weight:700}
+.vb-r.cl{font-weight:700;border-bottom:none;background:var(--head)}
+.vb-r.cl>.c.dr span,.vb-r.cl>.c.cr span{border-bottom:3px double var(--ink);padding:2px 0}
+.vb-r.tot>.c.pt,.vb-r.cl>.c.pt{font-style:normal;color:var(--ink)}
 .vb-add{padding:8px 10px;border-bottom:1px solid var(--line)}
 .vbook .dots{width:100%;height:40px;font-size:18px;padding:0;border-radius:0}
 .vbook .menu{top:40px}
