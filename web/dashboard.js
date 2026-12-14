@@ -166,7 +166,9 @@ export function makeDashboardPage(env) {
         h("div", { class: "dsh-v tot" }, h("span", { class: "no" }), h("span", { class: "nm" }, "Total of this voucher"), h("span", { class: "am" }, fig(i)), h("span", { class: "am" }, fig(o)), h("span", { class: "bl" })),
         canOpen && h("div", { class: "row noprint", style: "margin-top:10px" }, h("button", { class: "btn sec", onclick: () => env.openVoucher(v.date, v.book_kind === "Bank" ? "BANK" : "CASH", v.book_id) }, "Open in the Vouchers screen"))));
     }
-    // the postings, in every case (for a voucher: how it was posted, book included)
+    // a cash / bank voucher shows only the book above (no "posted to the accounts" list)
+    if (e.voucher) return els;
+    // journals, loans, openings: the accounts they posted to
     let dr = 0, cr = 0;
     const rows = e.rows.map(r => { dr += Number(r.dr); cr += Number(r.cr);
       return h("div", { class: "dsh-p" },
@@ -174,7 +176,7 @@ export function makeDashboardPage(env) {
           r.narration && h("span", { class: "s nar" }, r.narration)),
         h("span", { class: "am" }, money(r.dr)), h("span", { class: "am" }, money(r.cr))); });
     els.push(h("div", { class: "card" },
-      h("div", { class: "lg-h" }, h("b", {}, e.voucher ? "Posted to the accounts" : e.ref), h("span", { class: "s" }, e.rows.length ? fmtD(e.rows[0].date) : "", e.narration ? " · " + e.narration : "")),
+      h("div", { class: "lg-h" }, h("b", {}, e.ref), h("span", { class: "s" }, e.rows.length ? fmtD(e.rows[0].date) : "", e.narration ? " · " + e.narration : "")),
       h("div", { class: "dsh-p head" }, h("span", { class: "nm" }, "Account"), h("span", { class: "am" }, "Debit"), h("span", { class: "am" }, "Credit")),
       rows,
       h("div", { class: "dsh-p tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, fig(dr)), h("span", { class: "am" }, fig(cr))),
