@@ -118,7 +118,7 @@ const MASTERS = {
   ledgers: {
     title: "Ledger accounts", one: "ledger account", table: "ledger_accounts", order: "name", writeRoles: ["admin", "manager"],
     headTags: true, groupInfo: true, select: "*, account_groups(name)",
-    title1: r => r.name, sub1: r => ((r.account_groups && r.account_groups.name) || r.nature) + (r.code ? " · " + r.code : ""),
+    title1: r => r.name, sub1: r => ((r.account_groups && r.account_groups.name) || r.nature),
     tags: r => (r.kind === "Bank" ? [["Bank", "bank"]] : []).concat(((cache.headTags || {})[r.id] || []).map(t => [t, "head"])),
     searchText: r => [r.name, r.code, r.account_groups && r.account_groups.name].join(" "),
     fields: [
