@@ -6,6 +6,7 @@ import { makeYears } from "./years.js";
 import { makePicker } from "./picker.js";
 import { makeJournalPage } from "./journal.js";
 import { makeReportsPage } from "./reports.js";
+import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
 import { applyDisplay, displaySheet } from "./display.js";
@@ -55,6 +56,16 @@ const importPage = makeImportPage({ h, sb, state, render, niceError,
   reload: async () => { Object.keys(cache).forEach(k => delete cache[k]); const keep = state.ui.import; state.ui = { import: keep }; await loadCompanies(); } });
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
+// Dashboard -> "Open in the Vouchers screen": show that book on that date
+const dashboardPage = makeDashboardPage({ h, sb, state, render, niceError, years,
+  canOpenVouchers: () => pageAllowed(PAGES.find(p => p.id === "vouchers")),
+  openVoucher: (date, mode, bookId) => {
+    const v = state.ui.voucher;
+    if (v && v.dirty && !confirm("The Vouchers screen has changes that are not saved. Leave them and open this voucher?")) return;
+    if (v) Object.assign(v, { date, mode, bank: mode === "BANK" ? bookId : v.bank, key: "", dirty: false, menu: null });
+    else state.pendingVoucher = { date, mode, bookId };
+    state.page = "vouchers"; render();
+  } });
 
 // ---------- screens definition (master data) ----------
 const NATURES = ["Asset", "Liability", "Income", "Expense", "Capital"];
@@ -589,6 +600,7 @@ function loginPage() {
 
 // ---------- shell ----------
 const PAGES = [
+  { id: "dashboard", label: "Dashboard", group: "Work", needsCompany: true, view: dashboardPage },
   { id: "vouchers", label: "Vouchers", group: "Work", needsCompany: true, view: voucherPage },
   { id: "vouchers_dos", label: "Vouchers (table - test)", group: "Work", needsCompany: true, view: voucherDosPage },
   { id: "opening", label: "Opening balances", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: opening.page },

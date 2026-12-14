@@ -1,0 +1,264 @@
+// Dashboard: Balance Sheet, Working Capital, Profit & Loss as on one date.
+// Each statement shows its GROUPS (closed); tap a group to open its accounts (A/C heads); tap an account to see
+// its ledger; tap a ledger line to see the whole voucher / journal behind it. A path at the top goes back.
+// The database adds up (rpt_balances, rpt_prior_pl, rpt_ledger, rpt_entry); this file only lays it out.
+export function makeDashboardPage(env) {
+  const { h, sb, state, render, niceError, years } = env;
+  const pad = n => String(n).padStart(2, "0");
+  const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const fmtD = d => (d ? String(d).slice(0, 10).split("-").reverse().join("/") : "");
+  const r2 = n => Math.round(Number(n || 0) * 100) / 100;
+  const fig = n => Math.abs(r2(n)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = n => (r2(n) === 0 ? "" : fig(n));
+  const signed = n => (r2(n) < 0 ? "(" + fig(n) + ")" : fig(n));
+  const drcr = n => { const v = r2(n); return v === 0 ? "0.00" : fig(v) + (v > 0 ? " Dr" : " Cr"); };
+  const VIEWS = { bs: "Balance Sheet", wc: "Working Capital", pl: "Profit & Loss" };
+
+  // ---------- figures -> sides of sections -> groups -> accounts ----------
+  // rows: [{ id, name, code, group_id, group_name, chart_code, chart_name, ord, amt }]
+  function tree(rows) {
+    const secs = [];
+    for (const r of rows.slice().sort((a, b) => a.ord - b.ord)) {
+      let s = secs.find(x => x.code === r.chart_code); if (!s) secs.push(s = { code: r.chart_code, name: r.chart_name, groups: [], total: 0 });
+      const gid = r.group_id || "none:" + r.chart_code;
+      let g = s.groups.find(x => x.id === gid); if (!g) s.groups.push(g = { id: gid, name: r.group_name, accs: [], total: 0 });
+      g.accs.push(r); g.total = r2(g.total + r.amt); s.total = r2(s.total + r.amt);
+    }
+    return { secs, extra: [], total: r2(secs.reduce((a, s) => a + s.total, 0)) };
+  }
+  const addLine = (side, name, amt, note) => { side.extra.push({ name, amt, note }); side.total = r2(side.total + amt); };
+
+  function balRows(data, which, amtOf) {
+    return data.rows.filter(which).map(r => ({ id: r.ledger_id, name: r.ledger_name, code: r.ledger_code, group_id: r.group_id, group_name: r.group_name,
+      chart_code: r.chart_code, chart_name: r.chart_name, ord: r.chart_ord, close: r2(r.closing), tpl: r.report_type === "TPL" }))
+      .map(x => ({ ...x, amt: amtOf ? amtOf(x) : x.close }));
+  }
+  const isPL = r => r.report_type !== "BS" || r.nature === "Income" || r.nature === "Expense";
+
+  function computeBS(data) {
+    const bs = balRows(data, r => !isPL(r));
+    const A = [], L = [];
+    for (const x of bs) {
+      if (x.chart_code === "1" || x.chart_code === "2") A.push({ ...x, amt: x.close });
+      else if (["3", "4", "5"].includes(x.chart_code)) L.push({ ...x, amt: -x.close });
+      else (x.close >= 0 ? A : L).push({ ...x, amt: Math.abs(x.close), chart_code: "x", chart_name: "Not in a group", ord: 99 });
+    }
+    const sA = tree(A), sL = tree(L);
+    const profit = r2(-data.rows.filter(isPL).reduce((a, r) => a + Number(r.closing), 0));
+    const prior = r2(-Number(data.prior || 0));
+    const put = (amt, p, l) => { if (r2(amt) === 0) return; if (amt > 0) addLine(sL, p, amt, "pl"); else addLine(sA, l, -amt, "pl"); };
+    put(profit, "Net Profit (this year)", "Net Loss (this year)");
+    put(prior, "Profit of earlier years (not yet closed to Capital)", "Loss of earlier years (not yet closed to Capital)");
+    const diff = r2(sA.total - sL.total);
+    if (diff > 0) addLine(sL, "Difference in opening balances", diff, "diff"); else if (diff < 0) addLine(sA, "Difference in opening balances", -diff, "diff");
+    return { left: ["Liabilities", sL], right: ["Assets", sA], diff, total: sA.total, profit };
+  }
+  function computeWC(data) {
+    const wc = balRows(data, r => r.subtype === "WC" && r.report_type === "BS");
+    const sA = tree(wc.filter(x => x.chart_code === "1").map(x => ({ ...x, amt: x.close })));
+    const sL = tree(wc.filter(x => x.chart_code === "3").map(x => ({ ...x, amt: -x.close })));
+    const ca = sA.total, cl = sL.total, net = r2(ca - cl);
+    if (net >= 0) addLine(sL, "Working Capital", net, "wc"); else addLine(sA, "Working Capital (shortfall)", -net, "wc");
+    return { left: ["Current Liabilities", sL], right: ["Current Assets", sA], net, ratio: cl > 0 ? ca / cl : null };
+  }
+  function computePL(data) {
+    const all = balRows(data, isPL).filter(x => x.amt !== 0);
+    const trade = all.filter(x => x.tpl), pl = all.filter(x => !x.tpl);
+    const dr = list => tree(list.filter(x => x.amt > 0)), cr = list => tree(list.filter(x => x.amt < 0).map(x => ({ ...x, amt: -x.amt })));
+    const out = [];
+    let gp = 0;
+    if (trade.length) {
+      const L = dr(trade), R = cr(trade); gp = r2(R.total - L.total);
+      if (gp >= 0) addLine(L, "Gross Profit c/d", gp, "pl"); else addLine(R, "Gross Loss c/d", -gp, "pl");
+      out.push({ title: "Trading Account", left: ["Dr", L], right: ["Cr", R] });
+    }
+    const L = dr(pl), R = cr(pl);
+    if (trade.length) { if (gp >= 0) addLine(R, "Gross Profit b/d", gp, "pl"); else addLine(L, "Gross Loss b/d", -gp, "pl"); }
+    const np = r2(R.total - L.total);
+    if (np >= 0) addLine(L, "Net Profit", np, "pl"); else addLine(R, "Net Loss", -np, "pl");
+    out.push({ title: trade.length ? "Profit & Loss Account" : "", left: ["Dr (Expenses)", L], right: ["Cr (Income)", R] });
+    return { blocks: out, np, empty: !all.length };
+  }
+
+  // ---------- drawing a statement ----------
+  function sideEl(ui, title, s, total) {
+    const open = ui.open[ui.view] ||= {};
+    const rows = [];
+    for (const sec of s.secs) {
+      if (s.secs.length > 1 || sec.code === "x") rows.push(h("div", { class: "dsh-r sec" }, h("span", { class: "nm" }, sec.name), h("span", { class: "am" }, signed(sec.total))));
+      for (const g of sec.groups) {
+        const isOpen = !!open[g.id];
+        rows.push(h("div", { class: "dsh-r grp click" + (isOpen ? " open" : ""), role: "button", "aria-expanded": isOpen ? "true" : "false",
+          onclick: () => { open[g.id] = !isOpen; render(); } },
+          h("span", { class: "nm" }, h("span", { class: "tw" }, isOpen ? "▾" : "▸"), g.name, h("span", { class: "s cnt" }, " " + g.accs.length)),
+          h("span", { class: "am" }, signed(g.total))));
+        if (isOpen) for (const a of g.accs) rows.push(h("div", { class: "dsh-r acc click", role: "button", onclick: () => openLedger(ui, a.id, a.name) },
+          h("span", { class: "nm" }, a.name, a.code ? h("span", { class: "s" }, " · " + a.code) : null), h("span", { class: "am" }, signed(a.amt))));
+      }
+    }
+    if (!s.secs.length) rows.push(h("div", { class: "dsh-r" }, h("span", { class: "nm s" }, "Nothing here")));
+    for (const x of s.extra) rows.push(h("div", { class: "dsh-r line " + (x.note || "") }, h("span", { class: "nm" }, x.name), h("span", { class: "am" }, fig(x.amt))));
+    return h("div", { class: "dsh-side" }, h("div", { class: "stm-h" }, title), rows,
+      h("div", { class: "dsh-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, fig(total))));
+  }
+  function blockEl(ui, b) {
+    const t = Math.max(b.left[1].total, b.right[1].total);
+    return h("div", { class: "card dsh-blk" }, b.title && h("div", { class: "stm-title" }, b.title),
+      h("div", { class: "dsh-grid" }, sideEl(ui, b.left[0], b.left[1], t), sideEl(ui, b.right[0], b.right[1], t)));
+  }
+  function allGroups(ui) {
+    const c = ui.calc; if (!c) return [];
+    const blocks = ui.view === "pl" ? c.pl.blocks : [c[ui.view]];
+    return blocks.flatMap(b => [...b.left[1].secs, ...b.right[1].secs]).flatMap(s => s.groups.map(g => g.id));
+  }
+
+  // ---------- drilling ----------
+  function openLedger(ui, id, name) { ui.stack = [{ t: "ledger", id, name }]; ui.lkey = ""; window.scrollTo(0, 0); render(); }
+  function openEntry(ui, type, sid, label) { ui.stack = ui.stack.slice(0, 1).concat([{ t: "entry", type, sid, label }]); ui.ekey = ""; window.scrollTo(0, 0); render(); }
+
+  function ledgerEl(ui, d) {
+    let bal = Number(d.opening);
+    const body = d.rows.map(r => { bal = r2(bal + Number(r.dr) - Number(r.cr));
+      const go = r.source_id ? () => openEntry(ui, r.type, r.source_id, r.ref + " · " + fmtD(r.date)) : null;
+      return h("div", { class: "lg-r" + (go ? " click" : ""), role: go ? "button" : null, onclick: go },
+        h("span", { class: "dt" }, fmtD(r.date)),
+        h("span", { class: "ds" }, r.ref + (r.company && ui.branches ? " · " + r.company : ""), r.narration && h("span", { class: "s", style: "display:block" }, r.narration)),
+        h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr)),
+        h("span", { class: "am n" }, (Number(r.dr) ? "Dr " + fig(r.dr) : "Cr " + fig(r.cr))),
+        h("span", { class: "am bl" }, drcr(bal))); });
+    return h("div", { class: "card lg" },
+      h("div", { class: "lg-h" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, (d.ledger.group || "") + (d.ledger.code ? " · " + d.ledger.code : "") + " · " + fmtD(ui.from) + " to " + fmtD(ui.asof))),
+      h("div", { class: "lg-r head" }, h("span", { class: "dt" }, "Date"), h("span", { class: "ds" }, "Particulars"), h("span", { class: "am w" }, "Debit"), h("span", { class: "am w" }, "Credit"), h("span", { class: "am n" }, "Amount"), h("span", { class: "am bl" }, "Balance")),
+      h("div", { class: "lg-r" }, h("span", { class: "dt" }), h("span", { class: "ds" }, h("b", {}, "Opening balance")), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.opening))),
+      body.length ? body : h("div", { class: "s", style: "padding:10px 4px" }, "No entries in this period."),
+      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), h("span", { class: "am dr w" }, fig(d.dr)), h("span", { class: "am cr w" }, fig(d.cr)), h("span", { class: "am n" }, "Dr " + fig(d.dr) + " · Cr " + fig(d.cr)), h("span", { class: "am bl" }, "")),
+      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Closing balance"), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.closing))),
+      body.length ? h("div", { class: "s noprint", style: "margin-top:8px" }, "Tap a line to see the whole voucher.") : null);
+  }
+
+  async function openBill(path) {
+    const w = window.open("", "_blank");
+    const { data, error } = await sb.storage.from("bills").createSignedUrl(path, 300);
+    if (error) { if (w) w.close(); alert(niceError(error)); return; }
+    if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
+  }
+
+  function entryEl(ui, e) {
+    const els = [];
+    if (e.voucher) {
+      const v = e.voucher; let i = 0, o = 0;
+      const lines = v.lines.map(l => { if (l.direction === "IN") i += Number(l.amount); else o += Number(l.amount);
+        return h("div", { class: "dsh-v" },
+          h("span", { class: "no" }, l.line_no),
+          h("span", { class: "nm click", role: "button", onclick: () => openLedger(ui, l.ledger_id, l.ledger_name) }, l.ledger_name,
+            l.narration && h("span", { class: "s nar" }, l.narration)),
+          h("span", { class: "am" }, l.direction === "IN" ? fig(l.amount) : ""), h("span", { class: "am" }, l.direction === "OUT" ? fig(l.amount) : ""),
+          h("span", { class: "bl" }, l.bill_path ? h("button", { class: "lnk", title: "Open the bill", onclick: () => openBill(l.bill_path) }, "📎") : "")); });
+      const canOpen = v.company_id === state.company.id && env.canOpenVouchers();
+      els.push(h("div", { class: "card" },
+        h("div", { class: "lg-h" }, h("b", {}, (v.book_kind === "Bank" ? "Bank book - " : "Cash book - ") + v.book), h("span", { class: "s" }, fmtD(v.date) + (ui.branches ? " · " + v.company : ""))),
+        h("div", { class: "dsh-v head" }, h("span", { class: "no" }, "No"), h("span", { class: "nm" }, "Particulars"), h("span", { class: "am" }, "Dr (received)"), h("span", { class: "am" }, "Cr (paid)"), h("span", { class: "bl" }, "")),
+        lines,
+        h("div", { class: "dsh-v tot" }, h("span", { class: "no" }), h("span", { class: "nm" }, "Total of this voucher"), h("span", { class: "am" }, fig(i)), h("span", { class: "am" }, fig(o)), h("span", { class: "bl" })),
+        canOpen && h("div", { class: "row noprint", style: "margin-top:10px" }, h("button", { class: "btn sec", onclick: () => env.openVoucher(v.date, v.book_kind === "Bank" ? "BANK" : "CASH", v.book_id) }, "Open in the Vouchers screen"))));
+    }
+    // the postings, in every case (for a voucher: how it was posted, book included)
+    let dr = 0, cr = 0;
+    const rows = e.rows.map(r => { dr += Number(r.dr); cr += Number(r.cr);
+      return h("div", { class: "dsh-p" },
+        h("span", { class: "nm click", role: "button", onclick: () => openLedger(ui, r.ledger_id, r.ledger_name) }, r.ledger_name + (ui.branches ? " · " + r.company : ""),
+          r.narration && h("span", { class: "s nar" }, r.narration)),
+        h("span", { class: "am" }, money(r.dr)), h("span", { class: "am" }, money(r.cr))); });
+    els.push(h("div", { class: "card" },
+      h("div", { class: "lg-h" }, h("b", {}, e.voucher ? "Posted to the accounts" : e.ref), h("span", { class: "s" }, e.rows.length ? fmtD(e.rows[0].date) : "", e.narration ? " · " + e.narration : "")),
+      h("div", { class: "dsh-p head" }, h("span", { class: "nm" }, "Account"), h("span", { class: "am" }, "Debit"), h("span", { class: "am" }, "Credit")),
+      rows,
+      h("div", { class: "dsh-p tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, fig(dr)), h("span", { class: "am" }, fig(cr))),
+      h("div", { class: "s noprint", style: "margin-top:8px" }, "Tap an account to see its ledger.")));
+    return els;
+  }
+
+  // ---------- page ----------
+  return function dashboardPage() {
+    const co = state.company;
+    const ui = (state.ui.dash ||= { view: "bs", open: {}, stack: [], branches: false });
+    if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, asof: null, data: null, key: "", calc: null, error: "", stack: [], open: {}, branches: false, ledger: null, entry: null });
+    if (!ui.asof) { const t = todayISO(), cy = years.currentYear(co.id); ui.asof = cy ? (t < cy.start_date ? cy.start_date : t > cy.end_date ? cy.end_date : t) : t; }
+    const y = years.yearFor(co.id, ui.asof);
+    ui.from = y ? y.start_date : null;
+    const canBranches = co.company_type === "COMMON";
+
+    // the statements: one fetch for all three (year start .. as on)
+    if (!y) { ui.error = "No financial year of " + co.name + " covers " + fmtD(ui.asof) + ". Add the year under Companies > Financial years."; ui.calc = null; ui.key = ""; }
+    else {
+      const p = { p_company: co.id, p_from: ui.from, p_to: ui.asof, p_branches: ui.branches }, key = JSON.stringify(p);
+      if (key !== ui.key) {
+        ui.key = key; ui.error = ""; ui.calc = null;
+        (async () => {
+          const a = await sb.rpc("rpt_balances", p); if (ui.key !== key) return;
+          if (a.error) { ui.error = niceError(a.error); render(); return; }
+          const b = await sb.rpc("rpt_prior_pl", { p_company: co.id, p_asof: ui.asof, p_branches: ui.branches }); if (ui.key !== key) return;
+          if (b.error) { ui.error = niceError(b.error); render(); return; }
+          const data = { rows: a.data || [], prior: b.data };
+          ui.calc = { bs: computeBS(data), wc: computeWC(data), pl: computePL(data) };
+          render();
+        })();
+      }
+    }
+    const top = ui.stack[ui.stack.length - 1];
+    // ledger of the chosen account
+    const led = ui.stack[0];
+    if (led && y) {
+      const p = { p_company: co.id, p_ledger: led.id, p_from: ui.from, p_to: ui.asof, p_branches: ui.branches }, key = JSON.stringify(p);
+      if (key !== ui.lkey) { ui.lkey = key; ui.ledger = null; ui.lerr = "";
+        sb.rpc("rpt_ledger", p).then(({ data, error }) => { if (ui.lkey !== key) return; ui.lerr = error ? niceError(error) : ""; ui.ledger = data; render(); }); }
+    }
+    if (top && top.t === "entry") {
+      const p = { p_company: co.id, p_branches: ui.branches, p_source_type: top.type, p_source_id: top.sid }, key = JSON.stringify(p);
+      if (key !== ui.ekey) { ui.ekey = key; ui.entry = null; ui.eerr = "";
+        sb.rpc("rpt_entry", p).then(({ data, error }) => { if (ui.ekey !== key) return; ui.eerr = error ? niceError(error) : ""; ui.entry = data; render(); }); }
+    }
+
+    const c = ui.calc;
+    const tile = (k, label, main, sub, tone) => h("button", { class: "dsh-tile" + (ui.view === k && !ui.stack.length ? " on" : ""), onclick: () => { ui.view = k; ui.stack = []; render(); } },
+      h("span", { class: "tl" }, label), h("span", { class: "tv " + (tone || "") }, main), h("span", { class: "ts" }, sub));
+    const tiles = h("div", { class: "dsh-tiles noprint" },
+      tile("bs", "Balance Sheet", c ? fig(c.bs.total) : "…", c ? (c.bs.diff ? "Total · opening differs by " + fig(c.bs.diff) : "Total of each side") : "", c && c.bs.diff ? "bad" : ""),
+      tile("wc", "Working Capital", c ? (c.wc.net < 0 ? "(" + fig(c.wc.net) + ")" : fig(c.wc.net)) : "…", c ? (c.wc.ratio != null ? "Current ratio " + c.wc.ratio.toFixed(2) + " : 1" : (c.wc.net < 0 ? "Shortfall" : "No current liabilities")) : "", c && c.wc.net < 0 ? "bad" : "good"),
+      tile("pl", "Profit & Loss", c ? fig(c.pl.np) : "…", c ? (c.pl.np >= 0 ? "Net profit" : "Net loss") + " from " + fmtD(ui.from) : "", c && c.pl.np < 0 ? "bad" : "good"));
+
+    // path: Balance Sheet › account › voucher
+    const crumbs = [h("button", { class: "lnk", onclick: () => { ui.stack = []; render(); } }, VIEWS[ui.view])];
+    ui.stack.forEach((s, i) => { crumbs.push(h("span", { class: "s" }, " › "));
+      crumbs.push(i === ui.stack.length - 1 ? h("b", {}, s.t === "ledger" ? s.name : s.label) : h("button", { class: "lnk", onclick: () => { ui.stack = ui.stack.slice(0, i + 1); render(); } }, s.name || s.label)); });
+
+    let body;
+    if (ui.error) body = h("div", { class: "err" }, ui.error);
+    else if (top && top.t === "ledger") body = ui.lerr ? h("div", { class: "err" }, ui.lerr) : !ui.ledger ? h("div", { class: "card s" }, "Loading...") : ledgerEl(ui, ui.ledger);
+    else if (top && top.t === "entry") body = ui.eerr ? h("div", { class: "err" }, ui.eerr) : !ui.entry ? h("div", { class: "card s" }, "Loading...") : entryEl(ui, ui.entry);
+    else if (!c) body = h("div", { class: "card s" }, "Loading...");
+    else {
+      const ids = allGroups(ui), open = ui.open[ui.view] ||= {};
+      const tools = h("div", { class: "row noprint", style: "gap:8px;margin-bottom:8px" },
+        h("button", { class: "btn sec", onclick: () => { ids.forEach(id => open[id] = true); render(); } }, "Open all groups"),
+        h("button", { class: "btn sec", onclick: () => { ui.open[ui.view] = {}; render(); } }, "Close all"),
+        h("span", { class: "s", style: "align-self:center" }, "Tap a group to see its accounts, an account to see its ledger."));
+      if (ui.view === "bs") body = [tools, c.bs.diff ? h("div", { class: "warn" }, "The two sides differ by " + fig(c.bs.diff) + ". This usually means the opening balances do not balance; it is shown as a separate line.") : null, blockEl(ui, c.bs)];
+      else if (ui.view === "wc") body = [tools, blockEl(ui, c.wc)];
+      else body = c.pl.empty ? h("div", { class: "card s" }, "No income or expense entries in this period.") : [tools, c.pl.blocks.map(b => blockEl(ui, b))];
+    }
+
+    const dateIn = h("input", { type: "date", class: "dateinp", value: ui.asof, onchange: e => { if (e.target.value) { ui.asof = e.target.value; render(); } } });
+    return h("div", {},
+      h("h2", { class: "noprint" }, "Dashboard - " + co.code),
+      h("div", { class: "card noprint" }, h("div", { class: "row", style: "align-items:flex-end;flex-wrap:wrap" },
+        h("div", {}, h("label", {}, "As on"), dateIn),
+        canBranches && h("label", { class: "chk", style: "align-self:center" }, h("input", { type: "checkbox", checked: ui.branches, style: "width:20px;height:20px", onchange: e => { ui.branches = e.target.checked; render(); } }), " Include branches"),
+        h("span", { class: "grow" }), h("button", { class: "btn sec", onclick: () => window.print() }, "Print"))),
+      tiles,
+      h("div", { class: "dsh-path" }, ui.stack.length ? h("button", { class: "btn sec sq noprint", "aria-label": "Back", onclick: () => { ui.stack.pop(); render(); } }, "‹") : null, h("div", { class: "crumbs" }, crumbs)),
+      h("div", { class: "rep-title" }, h("b", {}, co.name + (ui.branches ? " (with branches)" : "")),
+        h("span", {}, (ui.view === "pl" || ui.stack.length ? fmtD(ui.from) + " to " + fmtD(ui.asof) : "as on " + fmtD(ui.asof)))),
+      body);
+  };
+}

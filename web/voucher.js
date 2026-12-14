@@ -100,6 +100,8 @@ export function makeVoucherPage(env) {
     wasWide = isWide();
     const ui = (state.ui.voucher ||= { date: todayISO(), mode: "CASH", bank: "", lines: [], ctx: null, key: "", loading: false, error: "",
       ledgers: null, cashId: null, menu: null, dirty: false, saving: false });
+    if (state.pendingVoucher) { const pv = state.pendingVoucher; state.pendingVoucher = null;   // opened from the Dashboard
+      Object.assign(ui, { date: pv.date, mode: pv.mode, bank: pv.mode === "BANK" ? pv.bookId : ui.bank, key: "" }); }
     const co = state.company;
     loadStatic(ui);
     const refs = {};
