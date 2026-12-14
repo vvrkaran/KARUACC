@@ -1,7 +1,7 @@
 // Reports: Day book, Ledger, Profit & Loss (with Trading), Balance Sheet, Working Capital.
 // The database does the adding up (rpt_* functions, which also check the user may see the company);
 // this file lays the figures out: two-sided statements on a wide screen, stacked on a phone.
-import { getDisplay, setDisplay, NEG, arrangeNegatives } from "./display.js";
+import { getDisplay, setDisplay, NEG, arrangeNegatives, ledgerLine, voucherName } from "./display.js";
 export function makeReportsPage(env) {
   const { h, sb, state, render, niceError, years, picker } = env;
   const KINDS = [["ledger", "Ledger"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["daybook", "Day book"]];
@@ -129,19 +129,22 @@ export function makeReportsPage(env) {
   }
 
   // ---------- day book / ledger ----------
+  // "Voucher - HDFC" -> "bv · HDFC" (cash and bank books) or "HDFC" (cash book only)
+  const bankNames = () => new Set((state.ui.reports && state.ui.reports.ledgers || []).filter(l => l.kind === "Bank").map(l => l.name));
+  const dbRef = r => { if (r.source_type !== "voucher") return r.ref; const b = r.ref.replace(/^Voucher - /, ""); return voucherName(b, bankNames().has(b)); };
   function daybookView(rows, ui, drill) {
     if (!rows.length) return h("div", { class: "card s" }, "No entries in this period.");
     const days = [];
     for (const r of rows) {
       let d = days.find(x => x.date === r.post_date); if (!d) days.push(d = { date: r.post_date, entries: [], dr: 0, cr: 0 });
       const key = r.source_type + "|" + r.source_id + "|" + r.company_code;
-      let e = d.entries.find(x => x.key === key); if (!e) d.entries.push(e = { key, ref: r.ref, co: r.company_code, lines: [] });
+      let e = d.entries.find(x => x.key === key); if (!e) d.entries.push(e = { key, ref: dbRef(r), co: r.company_code, lines: [] });
       e.lines.push(r); d.dr += Number(r.dr); d.cr += Number(r.cr);
     }
     let tdr = 0, tcr = 0;
     const out = days.map(d => { tdr += d.dr; tcr += d.cr;
       return h("div", { class: "card" }, h("div", { class: "db-day" }, h("span", {}, fmtD(d.date)), h("span", { class: "s" }, "Dr " + moneyZ(d.dr) + " · Cr " + moneyZ(d.cr))),
-        d.entries.map(e => h("div", { class: "db-entry" }, h("div", { class: "db-ref" }, e.ref + (ui.branches ? " · " + e.co : "")),
+        d.entries.map(e => h("div", { class: "db-entry" }, h("div", { class: "db-ref" }, /^[cb]v · /.test(e.ref) ? [h("span", { class: "vtag lc" }, e.ref.slice(0, 2)), " ", e.ref.slice(5)] : e.ref, ui.branches ? " · " + e.co : ""),
           e.lines.map(l => h("div", { class: "db-line click", onclick: () => drill(l.ledger_id), role: "button" },
             h("span", { class: "nm" }, l.ledger_name, l.narration && h("span", { class: "s", style: "display:block" }, l.narration)),
             h("span", { class: "am dr" }, money(l.dr)), h("span", { class: "am cr" }, money(l.cr))))))); });
@@ -153,7 +156,8 @@ export function makeReportsPage(env) {
     let bal = Number(d.opening);
     const body = d.rows.map(r => { bal = r2(bal + Number(r.dr) - Number(r.cr));
       return h("div", { class: "lg-r" }, h("span", { class: "dt" }, fmtD(r.date)),
-        h("span", { class: "ds" }, r.ref + (r.company ? " · " + r.company : ""), r.narration && h("span", { class: "s", style: "display:block" }, r.narration)),
+        (() => { const L = ledgerLine(r); return h("span", { class: "ds" }, L.main, L.tag && h("span", { class: "vtag" }, L.tag), r.company ? " · " + r.company : "",
+          r.narration && h("span", { class: "s", style: "display:block" }, r.narration)); })(),
         h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr)),
         h("span", { class: "am n" }, (Number(r.dr) ? "Dr " + moneyZ(r.dr) : "Cr " + moneyZ(r.cr))),
         h("span", { class: "am bl" }, drcr(bal))); });
@@ -182,7 +186,7 @@ export function makeReportsPage(env) {
     const DB = ui.kind === "daybook", FK = DB ? "dbFrom" : "from", TK = DB ? "dbTo" : "to";
     if (!ui.ledgers && !ui.ledgersStarted) {
       ui.ledgersStarted = true;
-      sb.from("ledger_accounts").select("id,name,code,nature,account_groups(name)").eq("active", true).order("name").then(({ data }) => { ui.ledgers = data || []; render(); });
+      sb.from("ledger_accounts").select("id,name,code,nature,kind,account_groups(name)").eq("active", true).order("name").then(({ data }) => { ui.ledgers = data || []; render(); });
     }
     const canBranches = co.company_type === "COMMON";
     const isStm = ["pl", "bs", "wc"].includes(ui.kind);

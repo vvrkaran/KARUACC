@@ -5,6 +5,7 @@
 // Phone and tablet: No / Particulars / Dr / Cr. Small marks under the line number show a narration (✎) or a bill (📎);
 // the line menu (…) opens the narration and the bill.
 // Each line may carry one bill (photo or PDF) kept in the private storage bucket "bills" as "<company id>/<file>".
+import { getDisplay } from "./display.js";
 export function makeVoucherPage(env) {
   const { h, sb, state, render, toast, niceError } = env;
 
@@ -243,7 +244,7 @@ export function makeVoucherPage(env) {
           h("input", { type: "date", class: "dateinp", value: ui.date, onchange: e => setDate(e.target.value) }),
           h("button", { class: "btn sec sq", "aria-label": "Next day", onclick: () => setDate(addDays(ui.date, 1)) }, "›"),
           h("span", { class: "s grow", style: "font-size:14px" }, weekday(ui.date))),
-        h("div", { class: "row", style: "margin-top:10px" },
+        (getDisplay().books !== "cash" || ui.mode === "BANK") && h("div", { class: "row", style: "margin-top:10px" },
           seg(ui.mode === "CASH", "Cash", () => guard(() => { ui.mode = "CASH"; render(); })),
           seg(ui.mode === "BANK", "Bank", () => guard(() => { ui.mode = "BANK"; render(); })),
           ui.mode === "BANK" && banks.length > 0 && (() => {
