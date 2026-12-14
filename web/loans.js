@@ -23,7 +23,7 @@ export function makeLoansPage(env) {
   const canDelete = () => state.me && ["admin", "manager"].includes(state.me.role);
   const branchesOf = co => state.companies.filter(c => c.parent_id === co.id && c.company_type === "BRANCH" && c.active)
     .sort((a, b) => (a.order_no - b.order_no) || a.name.localeCompare(b.name));
-  const layout = () => window.innerWidth < 760 ? "phone" : window.innerWidth < 1100 ? "tablet" : "web";
+  const layout = () => { const w = window.innerWidth / (window.appZoom || 1); return w < 760 ? "phone" : w < 1100 ? "tablet" : "web"; };
 
   // the next due date: every N days, or the same day of the next month
   const stepDate = (first, k, f) => f.mode === "month" ? addMonths(first, k) : addDays(first, k * Math.max(1, f.every));
@@ -171,7 +171,7 @@ export function makeLoansPage(env) {
     const rowMenu = (key, onAdd, onDel) => h("span", { class: "menuwrap" },
       h("button", { class: "ln2-dots", "aria-label": "Row actions", disabled: !post, onclick: () => set({ menu: f.menu === key ? "" : key }) }, "…"),
       f.menu === key && [h("div", { class: "backdrop", onclick: () => set({ menu: "" }) }),
-        h("div", { class: "menu" }, h("button", { style: "color:#2358D6;font-weight:600", onclick: onAdd }, "Add row below"),
+        h("div", { class: "menu" }, h("button", { style: "color:var(--accent);font-weight:600", onclick: onAdd }, "Add row below"),
           h("button", { class: "danger", style: "font-weight:600", onclick: onDel }, "Delete"))]);
 
     // party
@@ -308,7 +308,7 @@ export function makeLoansPage(env) {
     const title = f.id ? "Loan #" + f.loanNo : "New loan entry";
     const chipEl = () => h("div", { class: "ln2-st " + (bad ? "bad" : "ok") }, bad ? problem : "Ready to save");
     const saveBtn = () => post && h("button", { class: "btn ln2-save", disabled: bad || f.saving, onclick: save }, f.saving ? "Saving..." : f.id ? "Save changes" : "Save loan");
-    const delBtn = () => f.id && canDelete() && h("button", { class: "btn sec", style: "color:#B42318", onclick: del }, "Delete loan");
+    const delBtn = () => f.id && canDelete() && h("button", { class: "btn sec", style: "color:var(--bad)", onclick: del }, "Delete loan");
     const msgs = () => [f.err && h("div", { class: "err" }, f.err), yc.msg && h("div", { class: "err" }, yc.msg),
       !post && h("div", { class: "warn" }, "You can view loans but not change them (view-only access).")];
     const narIn = () => lbl("Narration (optional)", h("input", { "data-k": "nar", value: f.narration, maxlength: 200, disabled: !post, onchange: e => set({ narration: e.target.value }) }));
