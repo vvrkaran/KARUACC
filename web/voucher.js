@@ -2,7 +2,8 @@
 // traditional cash / bank book. Dr = received into cash/bank, Cr = paid out.
 // Ruled like a paper cash book: Opening balance b/d, the day's lines, Closing balance c/d, equal Dr / Cr totals.
 // Laptop (1100px and wider): No / Particulars / Dr / Cr / Narration / Bill.
-// Phone and tablet: No / Particulars / Dr / Cr / narration icon (the narration opens under the line; bill in the line menu).
+// Phone and tablet: No / Particulars / Dr / Cr. Small marks under the line number show a narration (✎) or a bill (📎);
+// the line menu (…) opens the narration and the bill.
 // Each line may carry one bill (photo or PDF) kept in the private storage bucket "bills" as "<company id>/<file>".
 export function makeVoucherPage(env) {
   const { h, sb, state, render, toast, niceError } = env;
@@ -14,7 +15,7 @@ export function makeVoucherPage(env) {
   const weekday = iso => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long" });
   const num = v => { const x = Number(String(v || "").replace(/,/g, "")); return isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : 0; };
   const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
-  const newLine = () => ({ dir: "IN", ledger: "", amt: "", nar: "", bill: "", showNar: false, up: false });
+  const newLine = () => ({ dir: "IN", ledger: "", amt: "", nar: "", bill: "", up: false });
   const LAPTOP = 1100;
 
   let wasWide = window.innerWidth >= LAPTOP;
@@ -149,6 +150,7 @@ export function makeVoucherPage(env) {
         h("div", { class: "backdrop", onclick: () => { ui.menu = null; render(); } }),
         h("div", { class: "menu" },
           h("button", { onclick: () => { ui.menu = null; ui.lines.splice(i + 1, 0, newLine()); ui.dirty = true; render(); } }, "Add row below"),
+          !wasWide && h("button", { onclick: () => { ui.menu = null; ui.narEdit = { i, text: ui.lines[i].nar }; render(); } }, ui.lines[i].nar.trim() ? "Narration: " + (ui.lines[i].nar.length > 18 ? ui.lines[i].nar.slice(0, 18) + "…" : ui.lines[i].nar) : "Add narration"),
           h("button", { onclick: () => attachBill(ui, ui.lines[i]) }, ui.lines[i].bill ? "Replace bill" : "Attach bill"),
           ui.lines[i].bill && h("button", { onclick: () => { ui.menu = null; viewBill(ui.lines[i].bill); render(); } }, "View bill"),
           ui.lines[i].bill && h("button", { onclick: () => { const l = ui.lines[i], old = l.bill; ui.menu = null; l.bill = ""; ui.dirty = true;
@@ -179,12 +181,12 @@ export function makeVoucherPage(env) {
         row = h("div", { class: "vb-r " + lay },
           C("no", String(i + 1)), C("pt", ledgerSel(l)), C("dr", drI), C("cr", crI), C("na", narInp(l)), C("bl", billBtn(l)), C("mn", rowMenu(i)));
       } else {
-        const narBtn = h("button", { class: "vnar" + (l.nar.trim() ? " has" : "") + (l.showNar ? " open" : ""), "aria-label": "Narration", title: l.nar || "Narration",
-          onclick: () => { l.showNar = !l.showNar; render(); } }, "✎");
+        const openNar = () => { ui.narEdit = { i, text: l.nar }; render(); };
         row = h("div", { class: "vb-r " + lay },
-          C("no", String(i + 1), l.up ? h("span", { class: "s" }, "...") : l.bill && h("button", { class: "vclip", title: "View the bill", "aria-label": "View the bill", onclick: () => viewBill(l.bill) }, "📎")),
-          C("pt", ledgerSel(l)), C("dr", drI), C("cr", crI), C("na", narBtn), C("mn", rowMenu(i)),
-          l.showNar && h("div", { class: "vb-nar" }, narInp(l)));
+          C("no", String(i + 1), h("span", { class: "vmarks" },
+            l.nar.trim() && h("button", { class: "vmark", title: l.nar, "aria-label": "Narration: " + l.nar, onclick: openNar }, "✎"),
+            l.up ? h("span", { class: "s" }, "...") : l.bill && h("button", { class: "vmark", title: "View the bill", "aria-label": "View the bill", onclick: () => viewBill(l.bill) }, "📎"))),
+          C("pt", ledgerSel(l)), C("dr", drI), C("cr", crI), C("mn", rowMenu(i)));
       }
       row.classList.toggle("bad", lineBad(l));
       (refs.rows ||= [])[i] = row;
@@ -192,7 +194,23 @@ export function makeVoucherPage(env) {
     };
     // a fixed line of the book (b/d, other entries, c/d, total)
     const fixedRow = (cls, label, dr, cr) => h("div", { class: "vb-r fx " + lay + " " + cls },
-      C("no", ""), C("pt", label), C("dr", dr), C("cr", cr), C("na", ""), wasWide && C("bl", ""), C("mn", ""));
+      C("no", ""), C("pt", label), C("dr", dr), C("cr", cr), wasWide && [C("na", ""), C("bl", "")], C("mn", ""));
+
+    // phone / tablet: narration in a small sheet opened from the line
+    const narSheet = () => {
+      const ne = ui.narEdit; if (!ne || !ui.lines[ne.i]) return null;
+      const close = () => { ui.narEdit = null; render(); };
+      const ta = h("textarea", { rows: 3, maxlength: 120, placeholder: "Narration", disabled: !post, oninput: e => { ne.text = e.target.value; } });
+      ta.value = ne.text;
+      setTimeout(() => { if (post) ta.focus(); }, 0);
+      return h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); } },
+        h("div", { class: "sheet" }, h("h2", {}, "Narration · line " + (ne.i + 1)),
+          h("div", { class: "s", style: "margin-bottom:8px" }, nameOf(ui.lines[ne.i].ledger) || ""),
+          ta,
+          h("div", { class: "row", style: "justify-content:flex-end;margin-top:12px" },
+            h("button", { class: "btn sec", onclick: close }, post ? "Cancel" : "Close"),
+            post && h("button", { class: "btn", onclick: () => { const l = ui.lines[ne.i]; if (l.nar !== ne.text) { l.nar = ne.text; ui.dirty = true; } close(); } }, "Done"))));
+    };
 
     // ----- save -----
     const save = async () => {
@@ -238,7 +256,7 @@ export function makeVoucherPage(env) {
         return h("div", { class: "card vbook-card" },
           ui.loading || !ui.ctx ? "Loading..." : [
             h("div", { class: "vbook" },
-              h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Particulars"), C("dr", "Dr ₹"), C("cr", "Cr ₹"), C("na", wasWide ? "Narration" : "✎"), wasWide && C("bl", "Bill"), C("mn", "")),
+              h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Particulars"), C("dr", "Dr ₹"), C("cr", "Cr ₹"), wasWide && [C("na", "Narration"), C("bl", "Bill")], C("mn", "")),
               fixedRow("bd", "Opening balance b/d", am(b0.oDr), am(b0.oCr)),
               b0.other !== 0 && fixedRow("ot", "Other entries (loans, collections)", am(b0.xDr), am(b0.xCr)),
               ui.lines.map(lineRow),
@@ -250,6 +268,7 @@ export function makeVoucherPage(env) {
               (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save }, ui.lines.length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete voucher" : "Save voucher"))),
             !post && h("div", { class: "s", style: "margin-top:8px" }, "You can view vouchers but not change them (view-only access).")]);
       })(),
+      narSheet(),
     );
     return page;
   };
