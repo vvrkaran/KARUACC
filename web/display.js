@@ -51,8 +51,8 @@ export function displaySheet(h, close, render) {
     h("span", { class: "pb", style: `background:${c.accent};color:${c.on}` }, "Save"));
   return h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); } },
     h("div", { class: "sheet disp", style: "max-width:760px" },
-      h("div", { class: "row", style: "justify-content:space-between" }, h("h2", { style: "margin:0" }, "Display"), h("button", { class: "btn", onclick: close }, "Done")),
-      h("div", { class: "s", style: "margin-top:4px" }, "Saved on this device only. Each laptop or phone can have its own setting."),
+      h("div", { class: "disp-head" }, h("div", { class: "row", style: "justify-content:space-between" }, h("h2", { style: "margin:0" }, "Display"), h("button", { class: "btn", onclick: close }, "Done")),
+        h("div", { class: "s", style: "margin-top:4px" }, "Saved on this device only. Each laptop or phone can have its own setting.")),
       h("h3", {}, "Text size"),
       h("div", { class: "disp-sizes" }, SIZES.map(([id, label, z]) => h("button", { class: d.size === id ? "on" : "", onclick: () => pick({ size: id }) },
         h("span", { style: z ? `font-size:${Math.round(15 * z)}px` : "" }, label), id === "auto" && h("span", { class: "s", style: "display:block;font-size:11px" }, "Large on laptop")))),
