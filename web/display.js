@@ -16,7 +16,23 @@ export const THEMES = [
 
 export function getDisplay() {
   let d = {}; try { d = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) {}
-  return { theme: THEMES.some(t => t.id === d.theme) ? d.theme : "standard", size: SIZES.some(s => s[0] === d.size) ? d.size : "auto" };
+  return { theme: THEMES.some(t => t.id === d.theme) ? d.theme : "standard", size: SIZES.some(s => s[0] === d.size) ? d.size : "auto",
+    neg: NEG.some(n => n[0] === d.neg) ? d.neg : "brackets" };
+}
+// Balance Sheet / Working Capital: a balance on the "wrong" side (e.g. a liability group with a debit balance)
+export const NEG = [["brackets", "Keep, in brackets ( )", "Stays on its own side, the figure in brackets."],
+  ["group", "Move group to other side", "A group whose total is on the other side moves there as a whole (old DOS way)."],
+  ["account", "Move account to other side", "Every account with a balance on the other side moves there, under its group."]];
+// left / right: account rows with amt (positive = normal for that side). Returns the two lists after the chosen move.
+export function arrangeNegatives(left, right, mode) {
+  if (mode !== "group" && mode !== "account") return [left, right];
+  const neg = list => { if (mode === "account") return new Set(list.filter(r => r.amt < 0));
+    const tot = {}; for (const r of list) tot[r.group_id] = (tot[r.group_id] || 0) + r.amt;
+    return new Set(list.filter(r => Math.round((tot[r.group_id] || 0) * 100) < 0)); };
+  const nl = neg(left), nr = neg(right);
+  // a moved line keeps its own section, named so it is clear why it is on this side
+  const flip = word => r => ({ ...r, amt: -r.amt, moved: true, chart_code: r.chart_code + "m", ord: (r.ord || 0) + 0.5, chart_name: r.chart_name + " (" + word + " balance)" });
+  return [left.filter(r => !nl.has(r)).concat([...nr].map(flip("credit"))), right.filter(r => !nr.has(r)).concat([...nl].map(flip("debit")))];
 }
 export function zoomOf(d) {
   const s = SIZES.find(x => x[0] === d.size);
@@ -59,6 +75,9 @@ export function displaySheet(h, close, render) {
       h("h3", {}, "Colours"),
       h("div", { class: "disp-themes" }, THEMES.map(t => h("button", { class: "disp-theme" + (d.theme === t.id ? " on" : ""), onclick: () => pick({ theme: t.id }) },
         preview(t.c), h("b", {}, t.name, t.rec && h("span", { class: "disp-rec" }, "Suggested")), h("span", { class: "s" }, t.desc)))),
+      h("h3", {}, "Balance Sheet and Working Capital: a balance on the other side"),
+      h("div", { class: "disp-neg" }, NEG.map(([id, label, desc]) => h("button", { class: d.neg === id ? "on" : "", onclick: () => pick({ neg: id }) },
+        h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
       canFs && [h("h3", {}, "Full screen"),
         h("button", { class: "btn sec", onclick: async () => { try { fs ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); } catch (e) {} render(); } },
           fs ? "Leave full screen" : "Use full screen"),

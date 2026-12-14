@@ -2,6 +2,7 @@
 // Each statement shows its GROUPS (closed); tap a group to open its accounts (A/C heads); tap an account to see
 // its ledger; tap a ledger line to see the whole voucher / journal behind it. A path at the top goes back.
 // The database adds up (rpt_balances, rpt_prior_pl, rpt_ledger, rpt_entry); this file only lays it out.
+import { getDisplay, setDisplay, NEG, arrangeNegatives } from "./display.js";
 export function makeDashboardPage(env) {
   const { h, sb, state, render, niceError, years } = env;
   const pad = n => String(n).padStart(2, "0");
@@ -43,7 +44,8 @@ export function makeDashboardPage(env) {
       else if (["3", "4", "5"].includes(x.chart_code)) L.push({ ...x, amt: -x.close });
       else (x.close >= 0 ? A : L).push({ ...x, amt: Math.abs(x.close), chart_code: "x", chart_name: "Not in a group", ord: 99 });
     }
-    const sA = tree(A), sL = tree(L);
+    const [L2, A2] = arrangeNegatives(L, A, getDisplay().neg);
+    const sA = tree(A2), sL = tree(L2);
     const profit = r2(-data.rows.filter(isPL).reduce((a, r) => a + Number(r.closing), 0));
     const prior = r2(-Number(data.prior || 0));
     const put = (amt, p, l) => { if (r2(amt) === 0) return; if (amt > 0) addLine(sL, p, amt, "pl"); else addLine(sA, l, -amt, "pl"); };
@@ -55,9 +57,10 @@ export function makeDashboardPage(env) {
   }
   function computeWC(data) {
     const wc = balRows(data, r => r.subtype === "WC" && r.report_type === "BS");
-    const sA = tree(wc.filter(x => x.chart_code === "1").map(x => ({ ...x, amt: x.close })));
-    const sL = tree(wc.filter(x => x.chart_code === "3").map(x => ({ ...x, amt: -x.close })));
-    const ca = sA.total, cl = sL.total, net = r2(ca - cl);
+    const L0 = wc.filter(x => x.chart_code === "3").map(x => ({ ...x, amt: -x.close })), A0 = wc.filter(x => x.chart_code === "1").map(x => ({ ...x, amt: x.close }));
+    const [L2, A2] = arrangeNegatives(L0, A0, getDisplay().neg);
+    const sA = tree(A2), sL = tree(L2);
+    const ca = r2(A0.reduce((a, x) => a + x.amt, 0)), cl = r2(L0.reduce((a, x) => a + x.amt, 0)), net = r2(ca - cl);
     if (net >= 0) addLine(sL, "Working Capital", net, "wc"); else addLine(sA, "Working Capital (shortfall)", -net, "wc");
     return { left: ["Current Liabilities", sL], right: ["Current Assets", sA], net, ratio: cl > 0 ? ca / cl : null };
   }
@@ -110,6 +113,13 @@ export function makeDashboardPage(env) {
     const c = ui.calc; if (!c) return [];
     const blocks = ui.view === "pl" ? c.pl.blocks : [c[ui.view]];
     return blocks.flatMap(b => [...b.left[1].secs, ...b.right[1].secs]).flatMap(s => s.groups.map(g => g.id));
+  }
+
+  // "a balance on the other side": brackets or move (same setting as in Display, kept on this device)
+  function negSelect() {
+    const s = h("select", { title: "A balance on the other side", onchange: e => { setDisplay({ neg: e.target.value }); render(); } },
+      NEG.map(([id, label]) => h("option", { value: id }, label)));
+    s.value = getDisplay().neg; return s;
   }
 
   // ---------- drilling ----------
@@ -189,22 +199,24 @@ export function makeDashboardPage(env) {
     const canBranches = co.company_type === "COMMON";
 
     // the statements: one fetch for all three (year start .. as on)
-    if (!y) { ui.error = "No financial year of " + co.name + " covers " + fmtD(ui.asof) + ". Add the year under Companies > Financial years."; ui.calc = null; ui.key = ""; }
+    if (!y) { ui.error = "No financial year of " + co.name + " covers " + fmtD(ui.asof) + ". Add the year under Companies > Financial years."; ui.calc = null; ui.raw = null; ui.key = ""; }
     else {
       const p = { p_company: co.id, p_from: ui.from, p_to: ui.asof, p_branches: ui.branches }, key = JSON.stringify(p);
       if (key !== ui.key) {
-        ui.key = key; ui.error = ""; ui.calc = null;
+        ui.key = key; ui.error = ""; ui.calc = null; ui.raw = null;
         (async () => {
           const a = await sb.rpc("rpt_balances", p); if (ui.key !== key) return;
           if (a.error) { ui.error = niceError(a.error); render(); return; }
           const b = await sb.rpc("rpt_prior_pl", { p_company: co.id, p_asof: ui.asof, p_branches: ui.branches }); if (ui.key !== key) return;
           if (b.error) { ui.error = niceError(b.error); render(); return; }
           const data = { rows: a.data || [], prior: b.data };
-          ui.calc = { bs: computeBS(data), wc: computeWC(data), pl: computePL(data) };
+          ui.raw = data; ui.calc = null;
           render();
         })();
       }
     }
+    // worked out again on each draw, so the "balance on the other side" setting applies at once
+    if (ui.raw) ui.calc = { bs: computeBS(ui.raw), wc: computeWC(ui.raw), pl: computePL(ui.raw) };
     const top = ui.stack[ui.stack.length - 1];
     // ledger of the chosen account
     const led = ui.stack[0];
@@ -242,6 +254,7 @@ export function makeDashboardPage(env) {
       const tools = h("div", { class: "row noprint", style: "gap:8px;margin-bottom:8px" },
         h("button", { class: "btn sec", onclick: () => { ids.forEach(id => open[id] = true); render(); } }, "Open all groups"),
         h("button", { class: "btn sec", onclick: () => { ui.open[ui.view] = {}; render(); } }, "Close all"),
+        ui.view !== "pl" && negSelect(),
         h("span", { class: "s", style: "align-self:center" }, "Tap a group to see its accounts, an account to see its ledger."));
       if (ui.view === "bs") body = [tools, c.bs.diff ? h("div", { class: "warn" }, "The two sides differ by " + fig(c.bs.diff) + ". This usually means the opening balances do not balance; it is shown as a separate line.") : null, blockEl(ui, c.bs)];
       else if (ui.view === "wc") body = [tools, blockEl(ui, c.wc)];
