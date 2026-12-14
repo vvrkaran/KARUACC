@@ -421,3 +421,12 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .cal-row.click{cursor:pointer}.cal-row.click:hover{background:var(--accent-soft)}
 @media (max-width:760px){.cal-d{min-height:58px;padding:2px}.cal-chip{font-size:11px;padding:1px 2px}.cal-n{font-size:12px}
   .cal-row{grid-template-columns:minmax(0,1fr) 44px 88px 88px;gap:4px;font-size:14px}}
+/* phone ledger: the entry amount is the main figure (green Dr / red Cr); the running balance is a small grey "Bal" under it */
+@media (max-width:760px){
+  .lg-r.ent .n{font-weight:700}.lg-r.ent .n.dr{color:var(--good)}.lg-r.ent .n.cr{color:var(--bad)}
+  .lg-r.ent .bl{font-weight:400;font-size:12px;color:var(--muted)}
+  .lg-r.ent .bl::before{content:"Bal "}
+  .lg-r.head .n{display:block}
+}
+@media (max-width:760px){.lg-r.tot{grid-template-areas:"ds n" "ds bl";align-items:center}.lg-r.tot .n{font-size:14px}}
+@media (max-width:760px){[data-runbal="hide"] .lg-r.ent .bl,[data-runbal="hide"] .lg-r.head .bl{display:none}}

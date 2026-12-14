@@ -20,7 +20,8 @@ export function getDisplay() {
     neg: NEG.some(n => n[0] === d.neg) ? d.neg : "brackets",
     books: BOOKS.some(b => b[0] === d.books) ? d.books : "cashbank",
     groups: d.groups === "open" ? "open" : "closed",
-    start: ["bs", "wc", "pl", "cal"].includes(d.start) ? d.start : "bs" };
+    start: ["bs", "wc", "pl", "cal"].includes(d.start) ? d.start : "bs",
+    runbal: d.runbal === "hide" ? "hide" : "show" };
 }
 // Vouchers: one person keeps only a cash book (bank money is a line in it); another keeps cash AND bank books.
 export const BOOKS = [["cash", "Cash book only", "Every voucher is in the Cash book. Bank money is a line with the bank as Particulars. No cv / bv marks in the ledger."],
@@ -61,6 +62,7 @@ export function zoomOf(d) {
 export function applyDisplay() {
   const d = getDisplay(), z = zoomOf(d), t = THEMES.find(x => x.id === d.theme);
   document.documentElement.dataset.theme = d.theme;
+  document.documentElement.dataset.runbal = d.runbal;      // phone ledger: running balance shown or hidden
   document.documentElement.style.setProperty("--zoom", String(z));
   window.appZoom = z;
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t.c.accent;
@@ -100,6 +102,9 @@ export function displaySheet(h, close, render) {
       h("h3", {}, "Dashboard: groups"),
       h("div", { class: "disp-neg two" }, [["closed", "Show groups closed", "Only the group totals. Tap a group to see its accounts."], ["open", "Show groups open", "Every group shows its accounts. Tap a group to close it."]].map(([id, label, desc]) =>
         h("button", { class: d.groups === id ? "on" : "", onclick: () => pick({ groups: id }) }, h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
+      h("h3", {}, "Ledger on a phone: running balance"),
+      h("div", { class: "disp-neg two" }, [["show", "Show running balance", "A small grey \"Bal\" under each amount."], ["hide", "Hide running balance", "Only the amounts; the opening and closing balance still show."]].map(([id, label, desc]) =>
+        h("button", { class: d.runbal === id ? "on" : "", onclick: () => pick({ runbal: id }) }, h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
       h("h3", {}, "Vouchers"),
       h("div", { class: "disp-neg two" }, BOOKS.map(([id, label, desc]) => h("button", { class: d.books === id ? "on" : "", onclick: () => pick({ books: id }) },
         h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
