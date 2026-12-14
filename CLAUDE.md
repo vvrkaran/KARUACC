@@ -27,9 +27,10 @@ Supabase CLI can apply it.
 - Loan number: one globally unique running number across all companies (plain sequence, gaps OK); head loan and each branch child loan get own numbers linked to the head. A party may have 2-3 loans but the loan date is unique per (company, party, loan date). Loans and collections span years (no year on the loan; a collection posts on its own date; dues allocated oldest first across years).
 - Users see only assigned companies (admin sees all). Roles: admin, manager, agent, viewer.
 - Every account choice uses the searchable picker (like the party picker).
+- Voucher screen (migration 017) is a traditional cash / bank book: Dr = received, Cr = paid. Laptop (>=1100px): No / Particulars / Narration / Dr / Cr / Bill; phone and tablet: No / Particulars / narration icon / Dr / Cr, bill in the line menu. One bill (photo or PDF, max 5 MB, photos shrunk to 1600px JPEG) per voucher line, kept in the PRIVATE storage bucket `bills` at `<company id>/<file>`; opened with a 5-minute signed link.
 
 ## Done so far
-Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial years + opening transfer, users + company access, reports (Day book, Ledger, P&L with Trading, Balance Sheet, Working Capital), opening balances, loan entry (migrations 015-016, `web/loans.js`).
+Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial years + opening transfer, users + company access, reports (Day book, Ledger, P&L with Trading, Balance Sheet, Working Capital), opening balances, loan entry (migrations 015-016, `web/loans.js`), voucher bills (migration 017).
 
 ## Next
 1. Loans, still to do: mediator commission, pending loans, loan write-off; block or limit loan edits once collections exist.
