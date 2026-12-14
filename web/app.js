@@ -9,6 +9,7 @@ import { makeReportsPage } from "./reports.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
 import { applyDisplay, displaySheet } from "./display.js";
+import { makeImportPage } from "./import.js";
 applyDisplay();
 
 const $app = document.getElementById("app");
@@ -50,6 +51,8 @@ const voucherPage = makeVoucherPage({ h, sb, state, render, toast, niceError, ye
 const voucherDosPage = makeVoucherDosPage({ h, sb, state, render, toast, niceError, years, picker });   // test design
 const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, years, picker });
 const loansPage = makeLoansPage({ h, sb, state, render, toast, niceError, years, picker });
+const importPage = makeImportPage({ h, sb, state, render, niceError,
+  reload: async () => { Object.keys(cache).forEach(k => delete cache[k]); const keep = state.ui.import; state.ui = { import: keep }; await loadCompanies(); } });
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
 
@@ -601,6 +604,7 @@ const PAGES = [
   { id: "companies", label: "Companies", group: "Masters", view: companiesPage },
   { id: "lock", label: "Period lock", group: "Settings", view: lockPage },
   { id: "users", label: "Users", group: "Settings", roles: ["admin"], view: usersPage },
+  { id: "import", label: "Import (old DOS)", group: "Settings", roles: ["admin"], view: importPage },
 ];
 function pageAllowed(p) {
   if (p.roles && !p.roles.includes(state.me.role)) return false;

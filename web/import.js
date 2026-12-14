@@ -1,0 +1,244 @@
+// Import from the old DOS accounts program (admin only).
+// The .DBF files are read here in the browser; nothing is uploaded anywhere except into the database
+// through the import_accounts_* functions (migration 018). Files: GROUP, ACMAST, ACBAL, LEDGER (+ COMPANY for the year).
+// Old layout: ACBAL / LEDGER rows carry a SITE = the company. LEDGER: ACCODE = the cash / bank book, ACC = the other account,
+// TRTYPE 1 = the other account is debited (money paid out of the book), 2 = credited (money received).
+export function makeImportPage(env) {
+  const { h, sb, state, render, niceError } = env;
+
+  // ---------- reading a .DBF file ----------
+  function readDbf(buf) {
+    const dv = new DataView(buf), u8 = new Uint8Array(buf), dec = new TextDecoder("latin1");
+    const n = dv.getUint32(4, true), hlen = dv.getUint16(8, true), rlen = dv.getUint16(10, true);
+    const fields = []; let pos = 32, off = 1;
+    while (pos + 32 <= hlen && u8[pos] !== 0x0d) {
+      const name = dec.decode(u8.subarray(pos, pos + 11)).replace(/\0.*$/s, "").trim();
+      fields.push({ name, type: String.fromCharCode(u8[pos + 11]), len: u8[pos + 16], dec: u8[pos + 17], off });
+      off += u8[pos + 16]; pos += 32;
+    }
+    const rows = [];
+    for (let i = 0; i < n; i++) {
+      const base = hlen + i * rlen; if (base + rlen > u8.length) break;
+      if (u8[base] === 0x2a) continue;                       // deleted record
+      const r = {};
+      for (const f of fields) {
+        const s = dec.decode(u8.subarray(base + f.off, base + f.off + f.len));
+        if (f.type === "N" || f.type === "F") { const t = s.trim(); r[f.name] = t === "" ? null : Number(t); }
+        else if (f.type === "D") { const t = s.trim(); r[f.name] = t.length === 8 ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}` : null; }
+        else if (f.type === "L") r[f.name] = /[YyTt]/.test(s);
+        else r[f.name] = s.replace(/\0/g, "").trimEnd();
+      }
+      rows.push(r);
+    }
+    return rows;
+  }
+  const code = v => String(v == null ? "" : v).trim().replace(/^0+(?=\d)/, "");
+  const r2 = x => Math.round(x * 100) / 100;
+  const fmt = n => (n < 0 ? "-" : "") + Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtD = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "";
+
+  // the chart line suggested for each old group (from its name); the admin can change it before importing
+  const suggestChart = g => {
+    const n = g.name.toUpperCase();
+    if (/EXPENS/.test(n)) return "8";
+    if (/INCOME|SALES|RECEIPT/.test(n)) return "7";
+    if (/CAPITAL|PROFIT/.test(n)) return "5";
+    if (/FIXED/.test(n)) return "2";
+    if (/DEPOSIT|LONG/.test(n)) return "4";
+    if (/LOAN|CREDITOR|PAYABLE/.test(n)) return "3";
+    if (g.type === 2) return g.side === "DR" ? "8" : "7";
+    return "1";                                            // bank, cash, advances, debtors
+  };
+  const HEADS = [["cash", /^CASH\b/], ["loan", /^LOAN\b/], ["interest", /^INT/], ["documents", /^DOC/], ["collections", /^COLL/],
+    ["mediator_commission", /^MEDIAT/], ["pending_loans", /^PENDING/], ["loan_writeoff", /WRITE.?OFF/]];
+  const HEAD_LABEL = { cash: "Cash", loan: "Loan", interest: "Interest", documents: "Document charges", collections: "Collections",
+    mediator_commission: "Mediator commission", pending_loans: "Pending loans", loan_writeoff: "Loan write-off" };
+
+  // ---------- understand the files ----------
+  function analyse(files) {
+    const need = ["GROUP", "ACMAST", "ACBAL", "LEDGER"], miss = need.filter(k => !files[k]);
+    if (miss.length) return { error: "Choose these files too: " + miss.map(m => m + ".DBF").join(", ") };
+    const groups = files.GROUP.map(g => ({ code: code(g.CODE), name: (g.G_NAME || "").trim(), side: g.CR === 1 && g.DR !== 1 ? "CR" : "DR",
+      type: g.TYPE, schedule: g.SCHEDULE === 1, address: g.WADD === 1 })).filter(g => g.code && g.name);
+    groups.forEach(g => { g.chart = suggestChart(g); });
+    const accounts = files.ACMAST.map(a => ({ code: code(a.CODE), name: (a.NAME || "").trim(), group: code(a.GROUP),
+      kind: (a.TNGST || "").toUpperCase().includes("BANK") ? "Bank" : "Normal",
+      add1: a.ADD1, add2: a.ADD2, add3: a.ADD3, phone: a.PHONE, cell: a.CELL, pincode: a.PINCODE })).filter(a => a.code && a.name);
+    const acc = Object.fromEntries(accounts.map(a => [a.code, a]));
+    const heads = {};
+    for (const [k, re] of HEADS) { const a = accounts.filter(x => Number(x.code) <= 8).find(x => re.test(x.name.toUpperCase())); if (a) heads[k] = a.code; }
+    const problems = [];
+    const badGroup = accounts.filter(a => !groups.some(g => g.code === a.group));
+    if (badGroup.length) problems.push(badGroup.length + " account(s) have a group that is not in GROUP.DBF: " + badGroup.map(a => a.name).join(", "));
+    const dupName = accounts.filter((a, i) => accounts.findIndex(b => b.name.toLowerCase() === a.name.toLowerCase()) !== i);
+    if (dupName.length) problems.push("Two accounts have the same name: " + dupName.map(a => a.name).join(", "));
+
+    // entries and balances per site (= company)
+    const sites = {};
+    const site = s => (sites[s] ||= { site: s, opening: {}, closing: {}, moves: {}, entries: [] });
+    for (const b of files.ACBAL) { const s = site(String(b.SITE).trim()), c = code(b.CODE); s.opening[c] = r2((s.opening[c] || 0) + (b.ACOPBAL || 0)); s.closing[c] = r2((s.closing[c] || 0) + (b.CLBAL || 0)); }
+    let minD = null, maxD = null;
+    files.LEDGER.forEach((r, i) => {
+      const s = site(String(r.SITE).trim()), book = code(r.ACCODE), other = code(r.ACC), amt = r2(r.TRAMOUNT || 0);
+      const nar = [r.TRDESC, r.TRDESC1].map(x => (x || "").trim()).filter(Boolean).join(" ");
+      s.entries.push({ i, date: r.TRDATE, book, other, dir: r.TRTYPE === 1 ? "OUT" : "IN", amt, nar });
+      const sg = r.TRTYPE === 1 ? 1 : -1;
+      s.moves[other] = r2((s.moves[other] || 0) + sg * amt); s.moves[book] = r2((s.moves[book] || 0) - sg * amt);
+      if (!acc[book] || !acc[other]) problems.push("Entry " + (i + 1) + " uses an account code that is not in ACMAST.DBF");
+      if (book === other) problems.push("Entry " + (i + 1) + " has the same account on both sides");
+      if (!(amt > 0)) problems.push("Entry " + (i + 1) + " has no amount");
+      if (!r.TRDATE) problems.push("Entry " + (i + 1) + " has no date");
+      if (r.TRDATE && (!minD || r.TRDATE < minD)) minD = r.TRDATE;
+      if (r.TRDATE && (!maxD || r.TRDATE > maxD)) maxD = r.TRDATE;
+    });
+    const list = Object.values(sites).sort((a, b) => a.site.localeCompare(b.site));
+    for (const s of list) {
+      const codes = new Set([...Object.keys(s.closing), ...Object.keys(s.moves)]);
+      s.check = [...codes].map(c => ({ code: c, name: acc[c] ? acc[c].name : "?", open: s.opening[c] || 0, moves: s.moves[c] || 0, close: s.closing[c] || 0 }))
+        .map(x => ({ ...x, ok: Math.abs(r2(x.open + x.moves) - x.close) < 0.01 }));
+      const books = {};
+      for (const e of s.entries) {
+        if (e.book !== heads.cash && (!acc[e.book] || acc[e.book].kind !== "Bank")) problems.push("Site " + s.site + ": " + (acc[e.book] ? acc[e.book].name : e.book) + " is used as a cash/bank book but is not marked BANK VCHER");
+        books[e.date + "|" + e.book] = true;
+      }
+      s.vouchers = Object.keys(books).length;
+      s.openTotal = r2(Object.values(s.opening).reduce((x, y) => x + y, 0));
+    }
+    const co = files.COMPANY && files.COMPANY[0];
+    const year = { start: (co && co.DATE1) || "", end: (co && co.DATE2) || "" };
+    return { groups, accounts, acc, heads, sites: list, problems: [...new Set(problems)], year, minD, maxD };
+  }
+
+  // ---------- run ----------
+  async function run(ui) {
+    const a = ui.a; ui.busy = true; ui.err = ""; ui.log = []; ui.result = null;
+    const log = t => { ui.log.push(t); render(); };
+    try {
+      log("Clearing old accounts data and creating groups, accounts, companies and opening balances...");
+      const companies = a.sites.map(s => { const m = ui.map[s.site];
+        return { site: s.site, id: m.id || null, name: m.name, code: m.code, opening: Object.entries(s.opening).map(([c, v]) => ({ code: c, amount: v })) }; });
+      const { data: st, error: e1 } = await sb.rpc("import_accounts_start", { p: { confirm: ui.confirm.trim(), year: ui.year, heads: a.heads,
+        groups: a.groups.map(g => ({ code: g.code, name: g.name, side: g.side, schedule: g.schedule, address: g.address, chart: ui.charts[g.code] })),
+        accounts: a.accounts.map(({ code, name, group, kind, add1, add2, add3, phone, cell, pincode }) => ({ code, name, group, kind, add1, add2, add3, phone, cell, pincode })),
+        companies } });
+      if (e1) throw e1;
+      log(`Done: ${st.groups} groups, ${st.accounts} accounts, ${st.opening_lines} opening balances.`);
+      for (const s of a.sites) {
+        const cid = st.companies[s.site], vs = [], by = {};
+        for (const e of s.entries) {
+          const k = e.date + "|" + e.book;
+          if (!by[k]) { by[k] = { date: e.date, header: st.ledgers[e.book], mode: e.book === a.heads.cash ? "CASH" : "BANK", book: a.acc[e.book].name, lines: [] }; vs.push(by[k]); }
+          by[k].lines.push({ direction: e.dir, ledger_id: st.ledgers[e.other], amount: e.amt, narration: e.nar || null });
+        }
+        vs.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0);
+        for (let i = 0; i < vs.length; i += 40) {
+          const { error } = await sb.rpc("import_accounts_vouchers", { p_company: cid, p_vouchers: vs.slice(i, i + 40) });
+          if (error) throw error;
+          log(`${ui.map[s.site].name}: ${Math.min(i + 40, vs.length)} of ${vs.length} vouchers saved`);
+        }
+      }
+      log("Checking the balances against the old closing balances...");
+      const { data: bal, error: e3 } = await sb.rpc("import_accounts_balances");
+      if (e3) throw e3;
+      ui.result = a.sites.map(s => {
+        const cid = st.companies[s.site], now = {};
+        for (const b of bal) if (b.company_id === cid) now[b.code] = r2(Number(b.amount));
+        const rows = s.check.map(x => ({ ...x, now: now[x.code] || 0 })).map(x => ({ ...x, same: Math.abs(x.now - x.close) < 0.01 }));
+        return { name: ui.map[s.site].name, rows };
+      });
+      log("Finished.");
+      ui.confirm = "";                                  // so it is not run twice by accident
+      await env.reload();
+    } catch (e) { ui.err = niceError(e); }
+    ui.busy = false; render();
+  }
+
+  // ---------- page ----------
+  return function importPage() {
+    const ui = (state.ui.import ||= { files: {}, names: [], a: null, map: {}, charts: {}, year: null, confirm: "", busy: false, log: [], result: null, err: "" });
+    if (state.me.role !== "admin") return h("div", { class: "card" }, "Only the administrator can import.");
+    if (!ui.chart) { ui.chart = []; sb.from("chart_lines").select("code,name,ord").order("ord").then(({ data }) => { ui.chart = data || []; render(); }); }
+    const pick = h("input", { type: "file", multiple: true, accept: ".dbf,.DBF", onchange: async e => {
+      ui.err = ""; ui.result = null; ui.log = [];
+      for (const f of e.target.files) {
+        const k = f.name.toUpperCase().replace(/\.DBF$/, "");
+        try { ui.files[k] = readDbf(await f.arrayBuffer()); if (!ui.names.includes(f.name)) ui.names.push(f.name); } catch (er) { ui.err = f.name + " could not be read"; }
+      }
+      ui.a = analyse(ui.files);
+      if (!ui.a.error) {
+        ui.year = ui.year || { start: ui.a.year.start || "", end: ui.a.year.end || "" };
+        ui.a.groups.forEach(g => { if (!ui.charts[g.code]) ui.charts[g.code] = g.chart; });
+        ui.a.sites.forEach(s => { if (!ui.map[s.site]) ui.map[s.site] = { id: "", name: "Company " + s.site, code: "S" + s.site }; });
+      }
+      render();
+    } });
+    const a = ui.a && !ui.a.error ? ui.a : null;
+    const cos = (state.companies || []).filter(c => c.company_type !== "BRANCH");
+    const badCheck = a ? a.sites.reduce((n, s) => n + s.check.filter(x => !x.ok).length, 0) : 0;
+    const namesOk = a && a.sites.every(s => { const m = ui.map[s.site]; return m.id || (m.name.trim() && m.code.trim()); });
+    const codesOk = a && new Set(a.sites.map(s => ui.map[s.site].id || ui.map[s.site].code.trim().toUpperCase())).size === a.sites.length;
+    const yearOk = ui.year && ui.year.start && ui.year.end && ui.year.end > ui.year.start;
+    const canRun = a && !ui.busy && namesOk && codesOk && yearOk && ui.confirm.trim() === "CLEAR ALL" && a.problems.length === 0;
+
+    return h("div", { class: "imp" },
+      h("h2", {}, "Import from the old DOS program"),
+      h("div", { class: "card" },
+        h("div", {}, "Choose the files from the old accounts folder: ", h("b", {}, "GROUP.DBF, ACMAST.DBF, ACBAL.DBF, LEDGER.DBF"), " and ", h("b", {}, "COMPANY.DBF"), " (for the year). You can select them all at once."),
+        h("div", { class: "s", style: "margin:6px 0 10px" }, "The files are read on this computer only. Nothing is imported until you press the button at the end."),
+        pick,
+        ui.names.length > 0 && h("div", { class: "s", style: "margin-top:8px" }, "Read: " + ui.names.join(", ")),
+        ui.a && ui.a.error && h("div", { class: "warn" }, ui.a.error),
+        ui.err && h("div", { class: "err" }, ui.err)),
+
+      a && [
+        h("div", { class: "card" }, h("h3", {}, "What was found"),
+          h("div", { class: "imp-kv" },
+            h("span", {}, "Account groups"), h("b", {}, String(a.groups.length)),
+            h("span", {}, "Accounts"), h("b", {}, String(a.accounts.length) + " (" + a.accounts.filter(x => x.kind === "Bank").length + " cash/bank books)"),
+            h("span", {}, "Companies (sites)"), h("b", {}, a.sites.map(s => s.site).join(", ")),
+            h("span", {}, "Entries"), h("b", {}, a.sites.reduce((n, s) => n + s.entries.length, 0) + " lines in " + a.sites.reduce((n, s) => n + s.vouchers, 0) + " day-vouchers, " + fmtD(a.minD) + " to " + fmtD(a.maxD)),
+            h("span", {}, "Old balances check"), h("b", { style: badCheck ? "color:var(--bad)" : "color:var(--good)" },
+              badCheck ? badCheck + " account balance(s) do not add up in the old files" : "Every opening balance + entries = the old closing balance")),
+          a.problems.length > 0 && h("div", { class: "err" }, h("b", {}, "Please fix these in the old program first:"), a.problems.slice(0, 15).map(p => h("div", {}, "• " + p)))),
+
+        h("div", { class: "card" }, h("h3", {}, "1. Companies"),
+          h("div", { class: "s" }, "Each SITE in the old files is one company. Choose an existing company or create a new one (accounts only)."),
+          a.sites.map(s => { const m = ui.map[s.site];
+            const sel = h("select", { onchange: e => { m.id = e.target.value; render(); } }, h("option", { value: "" }, "New company"), cos.map(c => h("option", { value: c.id }, c.name + " (" + c.code + ")")));
+            sel.value = m.id;
+            return h("div", { class: "imp-co" }, h("b", {}, "Site " + s.site),
+              h("span", { class: "s" }, s.entries.length + " entries · opening total " + fmt(s.openTotal)),
+              sel,
+              h("input", { placeholder: "Company name", value: m.name, oninput: e => { m.name = e.target.value; } , onchange: () => render() }),
+              !m.id && h("input", { placeholder: "Short code", value: m.code, maxlength: 6, style: "max-width:120px", oninput: e => { m.code = e.target.value; }, onchange: () => render() })); }),
+          !codesOk && h("div", { class: "warn" }, "Each company needs its own short code."),
+          h("div", { class: "row", style: "margin-top:10px" }, h("span", {}, "Financial year"),
+            h("input", { type: "date", class: "dateinp", value: ui.year.start, onchange: e => { ui.year.start = e.target.value; render(); } }), h("span", {}, "to"),
+            h("input", { type: "date", class: "dateinp", value: ui.year.end, onchange: e => { ui.year.end = e.target.value; render(); } }))),
+
+        h("div", { class: "card" }, h("h3", {}, "2. Account groups → chart lines"),
+          h("div", { class: "s" }, "Where each old group appears in the reports. Suggested from the group name; change any that are wrong. (Can also be changed later under Account groups.)"),
+          h("div", { class: "imp-g" }, a.groups.map(g => {
+            const sel = h("select", { onchange: e => { ui.charts[g.code] = e.target.value; } }, ui.chart.map(c => h("option", { value: c.code }, c.code + " · " + c.name)));
+            sel.value = ui.charts[g.code];
+            return [h("span", {}, g.name), h("span", { class: "s" }, (g.side === "DR" ? "Debit" : "Credit") + " · " + a.accounts.filter(x => x.group === g.code).length + " accounts"), sel]; }))),
+
+        h("div", { class: "card" }, h("h3", {}, "3. Standard account heads"),
+          h("div", { class: "imp-kv" }, Object.keys(HEAD_LABEL).map(k => [h("span", {}, HEAD_LABEL[k]), h("b", {}, a.heads[k] ? a.acc[a.heads[k]].name : "— not set (can be chosen later)")]))),
+
+        h("div", { class: "card imp-danger" }, h("h3", {}, "4. Clear and import"),
+          h("div", {}, h("b", {}, "This removes ALL existing accounts data first: "), "every ledger account and group, vouchers, journals, loans, opening balances and their postings, in every company. Companies, parties and users stay."),
+          h("label", {}, "Type CLEAR ALL to confirm"),
+          h("input", { value: ui.confirm, style: "max-width:240px", oninput: e => { const was = ui.confirm.trim() === "CLEAR ALL"; ui.confirm = e.target.value; if (was !== (ui.confirm.trim() === "CLEAR ALL")) render(); } }),
+          h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "btn danger-btn", disabled: !canRun, onclick: () => run(ui) }, ui.busy ? "Importing..." : "Clear and import")),
+          ui.log.length > 0 && h("div", { class: "imp-log" }, ui.log.map(t => h("div", {}, t))),
+          ui.err && h("div", { class: "err" }, ui.err)),
+
+        ui.result && h("div", { class: "card" }, h("h3", {}, "Result: closing balances, old program vs new app"),
+          ui.result.map(r => { const bad = r.rows.filter(x => !x.same);
+            return h("div", { style: "margin-bottom:12px" },
+              h("div", { class: bad.length ? "err" : "ok" }, r.name + ": " + (r.rows.length - bad.length) + " of " + r.rows.length + " account balances match" + (bad.length ? "" : " ✓")),
+              bad.length > 0 && h("div", { class: "imp-g" }, bad.map(x => [h("span", {}, x.name), h("span", {}, "old " + fmt(x.close)), h("span", {}, "new " + fmt(x.now))]))); }),
+          h("div", { class: "s" }, "Open Reports → Ledger or the Vouchers screen to look at the imported entries."))]);
+  };
+}

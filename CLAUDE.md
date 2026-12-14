@@ -28,15 +28,16 @@ Supabase CLI can apply it.
 - Users see only assigned companies (admin sees all). Roles: admin, manager, agent, viewer.
 - Every account choice uses the searchable picker (like the party picker).
 - Display (web/display.js, per device in localStorage): text size Auto (Large 115% on laptop >=1100px, Normal on phone) / Normal / Large / Extra large 130% via CSS zoom on body; screens choose layout from window.innerWidth / window.appZoom. Colour themes High contrast (suggested for weak eyesight), Ledger paper, Standard, Dark. ALL colours in CSS and inline styles use the theme variables (var(--ink), --muted, --accent, --card, --line ...); never write a fixed hex colour. Laptop uses the full screen width.
+- Old DOS accounts import (migration 018): the DBF files are read IN THE BROWSER (web/import.js) by the admin and sent to admin-only functions; real data never goes into the repo. Each old SITE = one company. LEDGER: ACCODE = cash/bank book, ACC = other account, TRTYPE 1 = other account Dr (money out of the book), 2 = Cr; grouped into one voucher per (company, date, book). ACBAL.ACOPBAL = opening balance, CLBAL is used to prove the import (every account must match). ACMAST TNGST 'BANK VCHER' = kind Bank. Import first CLEARS all accounts data (postings, vouchers, journals, loans, openings, heads, ledgers, groups); companies, parties, users stay.
 - Voucher screen (migration 017) is a traditional cash / bank book: Dr = received, Cr = paid. Ruled like a paper book: Opening balance b/d, the lines, Total row (Dr total / Cr total, opening included), then Closing balance at the bottom (Dr total - Cr total, on the Dr side when positive, double rule); no ₹ on book figures, no Dr/Cr sentence under the lines. Laptop (>=1100px): No / Particulars / Dr / Cr / Narration / Bill; phone and tablet: No / Particulars / Dr / Cr only; small ✎ (narration) and 📎 (bill) marks under the line number, both opened from the marks or the line menu (…); narration edited in a small sheet. One bill (photo or PDF, max 5 MB, photos shrunk to 1600px JPEG) per voucher line, kept in the PRIVATE storage bucket `bills` at `<company id>/<file>`; opened with a 5-minute signed link.
 
 ## Done so far
-Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial years + opening transfer, users + company access, reports (Day book, Ledger, P&L with Trading, Balance Sheet, Working Capital), opening balances, loan entry (migrations 015-016, `web/loans.js`), voucher bills (migration 017).
+Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial years + opening transfer, users + company access, reports (Day book, Ledger, P&L with Trading, Balance Sheet, Working Capital), opening balances, loan entry (migrations 015-016, `web/loans.js`), voucher bills (migration 017), display settings, import of the old DOS ACCOUNTS files (migration 018, Settings > Import (old DOS), `web/import.js`).
 
 ## Next
 1. Loans, still to do: mediator commission, pending loans, loan write-off; block or limit loan edits once collections exist.
 2. Collection entry (by date / by loan, branch split by due ratio, offline sync, heads Cash + Collections).
-3. DBF -> Supabase import (incl. first-year opening balances; merge year-wise companies by loan number; list clashes, never silently merge) and a parallel run.
+3. DBF -> Supabase import of the LOANS side (parties, loans, collections; accounts files are done: GROUP/ACMAST/ACBAL/LEDGER; merge year-wise companies by loan number; list clashes, never silently merge) and a parallel run.
 4. Update the Development Design Document with the decisions above.
 
 ## Working rules

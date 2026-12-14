@@ -329,3 +329,16 @@ h2{margin:4px 0 12px;font-size:20px}
 [data-theme="contrast"] .vbill{opacity:.7}
 [data-theme="contrast"] ::placeholder{color:#4A5260;opacity:1}
 [data-theme="dark"] input[type=date]{color-scheme:dark}
+
+/* import from the old DOS program */
+.imp h3{font-size:16px;margin:0 0 8px}
+.imp-kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;font-size:14px}
+.imp-co{display:grid;grid-template-columns:80px 1fr;gap:6px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line-soft)}
+.imp-co select,.imp-co input{grid-column:2}
+@media (min-width:900px){.imp-co{grid-template-columns:80px minmax(180px,1fr) 220px minmax(180px,1.2fr) 120px}.imp-co select,.imp-co input{grid-column:auto}}
+.imp-g{display:grid;grid-template-columns:minmax(160px,1fr) minmax(120px,auto) minmax(200px,1fr);gap:6px 12px;align-items:center;font-size:14px;margin-top:8px}
+@media (max-width:760px){.imp-g{grid-template-columns:1fr 1fr}.imp-g select{grid-column:1 / -1}}
+.imp-danger{border-color:var(--bad)}
+.btn.danger-btn{background:var(--bad)}
+.btn.danger-btn:disabled{background:var(--disabled)}
+.imp-log{margin-top:12px;font-size:13px;background:var(--head);border-radius:8px;padding:8px 10px;max-height:200px;overflow:auto}
