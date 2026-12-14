@@ -93,7 +93,7 @@ export function makeDashboardPage(env) {
           h("span", { class: "nm" }, h("span", { class: "tw" }, isOpen ? "▾" : "▸"), g.name, h("span", { class: "s cnt" }, " " + g.accs.length)),
           h("span", { class: "am" }, signed(g.total))));
         if (isOpen) for (const a of g.accs) rows.push(h("div", { class: "dsh-r acc click", role: "button", onclick: () => openLedger(ui, a.id, a.name) },
-          h("span", { class: "nm" }, a.name, a.code ? h("span", { class: "s" }, " · " + a.code) : null), h("span", { class: "am" }, signed(a.amt))));
+          h("span", { class: "nm" }, a.name), h("span", { class: "am" }, signed(a.amt))));
       }
     }
     if (!s.secs.length) rows.push(h("div", { class: "dsh-r" }, h("span", { class: "nm s" }, "Nothing here")));
@@ -127,7 +127,7 @@ export function makeDashboardPage(env) {
         h("span", { class: "am n" }, (Number(r.dr) ? "Dr " + fig(r.dr) : "Cr " + fig(r.cr))),
         h("span", { class: "am bl" }, drcr(bal))); });
     return h("div", { class: "card lg" },
-      h("div", { class: "lg-h" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, (d.ledger.group || "") + (d.ledger.code ? " · " + d.ledger.code : "") + " · " + fmtD(ui.from) + " to " + fmtD(ui.asof))),
+      h("div", { class: "lg-h" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, (d.ledger.group ? d.ledger.group + " · " : "") + fmtD(ui.from) + " to " + fmtD(ui.asof))),
       h("div", { class: "lg-r head" }, h("span", { class: "dt" }, "Date"), h("span", { class: "ds" }, "Particulars"), h("span", { class: "am w" }, "Debit"), h("span", { class: "am w" }, "Credit"), h("span", { class: "am n" }, "Amount"), h("span", { class: "am bl" }, "Balance")),
       h("div", { class: "lg-r" }, h("span", { class: "dt" }), h("span", { class: "ds" }, h("b", {}, "Opening balance")), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.opening))),
       body.length ? body : h("div", { class: "s", style: "padding:10px 4px" }, "No entries in this period."),

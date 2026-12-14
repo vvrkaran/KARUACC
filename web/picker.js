@@ -12,7 +12,7 @@ export function makePicker({ h }) {
     const choose = it => { close(); onPick(it ? it.id : ""); };
     const draw = () => {
       const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
-      const m = items.filter(it => { const t = (it.name + " " + (it.code || "") + " " + (it.sub || "")).toLowerCase(); return words.every(w => t.includes(w)); });
+      const m = items.filter(it => { const t = (it.name + " " + (it.code || "") + " " + (it.find || "") + " " + (it.sub || "")).toLowerCase(); return words.every(w => t.includes(w)); });
       const first = words[0] || "";
       m.sort((a, b) => (b.name.toLowerCase().startsWith(first) - a.name.toLowerCase().startsWith(first)) || a.name.localeCompare(b.name));
       shown = m.slice(0, LIMIT);
@@ -54,7 +54,7 @@ export function makePicker({ h }) {
 
   // accounts from the ledger master -> picker items
   const ledgerItems = (rows, exceptId) => (rows || []).filter(l => l.id !== exceptId).map(l => ({
-    id: l.id, name: l.name, code: l.code || "", sub: (l.account_groups && l.account_groups.name) || l.nature || "" }));
+    id: l.id, name: l.name, code: "", find: l.code || "", sub: (l.account_groups && l.account_groups.name) || l.nature || "" }));
 
   return { openPicker, pickerField, ledgerItems };
 }

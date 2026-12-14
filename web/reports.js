@@ -156,7 +156,7 @@ export function makeReportsPage(env) {
         h("span", { class: "am n" }, (Number(r.dr) ? "Dr " + moneyZ(r.dr) : "Cr " + moneyZ(r.cr))),
         h("span", { class: "am bl" }, drcr(bal))); });
     return h("div", { class: "card lg" },
-      h("div", { class: "lg-h" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, (d.ledger.group || "") + (d.ledger.code ? " · " + d.ledger.code : ""))),
+      h("div", { class: "lg-h" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, (d.ledger.group || ""))),
       h("div", { class: "lg-r head" }, h("span", { class: "dt" }, "Date"), h("span", { class: "ds" }, "Particulars"), h("span", { class: "am w" }, "Debit"), h("span", { class: "am w" }, "Credit"), h("span", { class: "am n" }, "Amount"), h("span", { class: "am bl" }, "Balance")),
       h("div", { class: "lg-r" }, h("span", { class: "dt" }), h("span", { class: "ds" }, h("b", {}, "Opening balance")), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.opening))),
       body.length ? body : h("div", { class: "s", style: "padding:10px 4px" }, "No entries in this period."),
