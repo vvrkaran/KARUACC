@@ -17,7 +17,24 @@ export const THEMES = [
 export function getDisplay() {
   let d = {}; try { d = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) {}
   return { theme: THEMES.some(t => t.id === d.theme) ? d.theme : "standard", size: SIZES.some(s => s[0] === d.size) ? d.size : "auto",
-    neg: NEG.some(n => n[0] === d.neg) ? d.neg : "brackets" };
+    neg: NEG.some(n => n[0] === d.neg) ? d.neg : "brackets",
+    books: BOOKS.some(b => b[0] === d.books) ? d.books : "cashbank" };
+}
+// Vouchers: one person keeps only a cash book (bank money is a line in it); another keeps cash AND bank books.
+export const BOOKS = [["cash", "Cash book only", "Every voucher is in the Cash book. Bank money is a line with the bank as Particulars. No cv / bv marks in the ledger."],
+  ["cashbank", "Cash and Bank books", "Choose Cash or a Bank book on the Vouchers screen. The ledger marks each line cv (cash voucher) or bv (bank voucher)."]];
+// how a ledger line is described: main text (the other account), a small mark (cv / bv / jv 12) and the narration
+export function ledgerLine(r) {
+  const two = getDisplay().books !== "cash";
+  if (r.type === "opening" || r.type === "opening_adj") return { main: r.ref, tag: "" };
+  const tag = r.type === "voucher" ? (two ? r.vtype : "")
+    : r.type === "journal" ? (two ? "jv " + (r.jno || "") : "Journal " + (r.jno || ""))
+    : (r.contra ? r.ref : "");
+  return { main: r.contra || r.ref, tag };
+}
+// a voucher's name: "cv · Cash" / "bv · HDFC" (cash and bank books) or just the book name (cash book only)
+export function voucherName(book, isBank) {
+  return getDisplay().books === "cash" ? (book || "Voucher") : (isBank ? "bv" : "cv") + " · " + (book || "");
 }
 // Balance Sheet / Working Capital: a balance on the "wrong" side (e.g. a liability group with a debit balance)
 export const NEG = [["brackets", "Keep, in brackets ( )", "Stays on its own side, the figure in brackets."],
@@ -75,6 +92,9 @@ export function displaySheet(h, close, render) {
       h("h3", {}, "Colours"),
       h("div", { class: "disp-themes" }, THEMES.map(t => h("button", { class: "disp-theme" + (d.theme === t.id ? " on" : ""), onclick: () => pick({ theme: t.id }) },
         preview(t.c), h("b", {}, t.name, t.rec && h("span", { class: "disp-rec" }, "Suggested")), h("span", { class: "s" }, t.desc)))),
+      h("h3", {}, "Vouchers"),
+      h("div", { class: "disp-neg two" }, BOOKS.map(([id, label, desc]) => h("button", { class: d.books === id ? "on" : "", onclick: () => pick({ books: id }) },
+        h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
       h("h3", {}, "Balance Sheet and Working Capital: a balance on the other side"),
       h("div", { class: "disp-neg" }, NEG.map(([id, label, desc]) => h("button", { class: d.neg === id ? "on" : "", onclick: () => pick({ neg: id }) },
         h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),

@@ -2,7 +2,7 @@
 // Each statement shows its GROUPS (closed); tap a group to open its accounts (A/C heads); tap an account to see
 // its ledger; tap a ledger line to see the whole voucher / journal behind it. A path at the top goes back.
 // The database adds up (rpt_balances, rpt_prior_pl, rpt_ledger, rpt_entry); this file only lays it out.
-import { getDisplay, setDisplay, NEG, arrangeNegatives } from "./display.js";
+import { getDisplay, setDisplay, NEG, arrangeNegatives, ledgerLine, voucherName } from "./display.js";
 export function makeDashboardPage(env) {
   const { h, sb, state, render, niceError, years } = env;
   const pad = n => String(n).padStart(2, "0");
@@ -129,10 +129,12 @@ export function makeDashboardPage(env) {
   function ledgerEl(ui, d) {
     let bal = Number(d.opening);
     const body = d.rows.map(r => { bal = r2(bal + Number(r.dr) - Number(r.cr));
-      const go = r.source_id ? () => openEntry(ui, r.type, r.source_id, r.ref + " · " + fmtD(r.date)) : null;
+      const L = ledgerLine(r);
+      const label = (r.type === "voucher" ? voucherName(r.book, r.vtype === "bv") : r.type === "journal" ? "Journal " + (r.jno || "") : r.ref) + " · " + fmtD(r.date);
+      const go = r.source_id ? () => openEntry(ui, r.type, r.source_id, label) : null;
       return h("div", { class: "lg-r" + (go ? " click" : ""), role: go ? "button" : null, onclick: go },
         h("span", { class: "dt" }, fmtD(r.date)),
-        h("span", { class: "ds" }, r.ref + (r.company && ui.branches ? " · " + r.company : ""), r.narration && h("span", { class: "s", style: "display:block" }, r.narration)),
+        h("span", { class: "ds" }, L.main, L.tag && h("span", { class: "vtag" }, L.tag), r.company && ui.branches ? " · " + r.company : "", r.narration && h("span", { class: "s", style: "display:block" }, r.narration)),
         h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr)),
         h("span", { class: "am n" }, (Number(r.dr) ? "Dr " + fig(r.dr) : "Cr " + fig(r.cr))),
         h("span", { class: "am bl" }, drcr(bal))); });
@@ -166,7 +168,7 @@ export function makeDashboardPage(env) {
           h("span", { class: "bl" }, l.bill_path ? h("button", { class: "lnk", title: "Open the bill", onclick: () => openBill(l.bill_path) }, "📎") : "")); });
       const canOpen = v.company_id === state.company.id && env.canOpenVouchers();
       els.push(h("div", { class: "card" },
-        h("div", { class: "lg-h" }, h("b", {}, (v.book_kind === "Bank" ? "Bank book - " : "Cash book - ") + v.book), h("span", { class: "s" }, fmtD(v.date) + (ui.branches ? " · " + v.company : ""))),
+        h("div", { class: "lg-h" }, h("b", {}, (v.book_kind === "Bank" ? "Bank book - " : "Cash book - ") + v.book, getDisplay().books !== "cash" && h("span", { class: "vtag" }, v.book_kind === "Bank" ? "bv" : "cv")), h("span", { class: "s" }, fmtD(v.date) + (ui.branches ? " · " + v.company : ""))),
         h("div", { class: "dsh-v head" }, h("span", { class: "no" }, "No"), h("span", { class: "nm" }, "Particulars"), h("span", { class: "am" }, "Dr (received)"), h("span", { class: "am" }, "Cr (paid)"), h("span", { class: "bl" }, "")),
         lines,
         h("div", { class: "dsh-v tot" }, h("span", { class: "no" }), h("span", { class: "nm" }, "Total of this voucher"), h("span", { class: "am" }, fig(i)), h("span", { class: "am" }, fig(o)), h("span", { class: "bl" })),
