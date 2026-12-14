@@ -1,6 +1,6 @@
 // Voucher screen: one day's cash book or bank book for the company you are working in, laid out like a
 // traditional cash / bank book. Dr = received into cash/bank, Cr = paid out.
-// Ruled like a paper cash book: Opening balance b/d, the day's lines, Closing balance c/d, equal Dr / Cr totals.
+// Ruled like a paper cash book: Opening balance b/d, the day's lines, Dr total / Cr total, then the Closing balance at the bottom.
 // Laptop (1100px and wider): No / Particulars / Dr / Cr / Narration / Bill.
 // Phone and tablet: No / Particulars / Dr / Cr. Small marks under the line number show a narration (✎) or a bill (📎);
 // the line menu (…) opens the narration and the bill.
@@ -126,11 +126,11 @@ export function makeVoucherPage(env) {
     const canSave = () => post && !ui.loading && !ui.saving && !ui.lines.some(l => l.up) && !!ui.ctx && valid() && (ui.lines.length > 0 || !!ui.ctx.voucher_id) && (ui.dirty || false);
 
     // ----- updating numbers without rebuilding the page (keeps typing and clicks safe) -----
-    // the book: b/d on its own side, c/d on the other side so that both columns total the same
+    // the book: totals of each column (opening included), then the closing balance = Dr total - Cr total
     const book = () => {
       const t = sums(), side = n => [n > 0 ? n : 0, n < 0 ? -n : 0];
-      const [oDr, oCr] = side(t.opening), [xDr, xCr] = side(t.other), [cCr, cDr] = side(t.close);
-      return { ...t, oDr, oCr, xDr, xCr, cDr, cCr, tDr: oDr + xDr + t.i + cDr, tCr: oCr + xCr + t.o + cCr };
+      const [oDr, oCr] = side(t.opening), [xDr, xCr] = side(t.other), [cDr, cCr] = side(t.close);
+      return { ...t, oDr, oCr, xDr, xCr, cDr, cCr, tDr: oDr + xDr + t.i, tCr: oCr + xCr + t.o };
     };
     const fig = n => Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: Math.abs(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });   // book figures, no ₹
     const am = n => n ? fig(n) : "";
@@ -263,8 +263,8 @@ export function makeVoucherPage(env) {
               b0.other !== 0 && fixedRow("ot", "Other entries (loans, collections)", am(b0.xDr), am(b0.xCr)),
               ui.lines.map(lineRow),
               post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", onclick: () => { ui.lines.push(newLine()); ui.dirty = true; render(); } }, "+ Add line")),
-              fixedRow("cd", "Closing balance c/d", (refs.cDr = ab(am(b0.cDr))), (refs.cCr = ab(am(b0.cCr)))),
-              fixedRow("tot", "Total", (refs.tDr = ab(fig(b0.tDr))), (refs.tCr = ab(fig(b0.tCr))))),
+              fixedRow("tot", "Total", (refs.tDr = ab(fig(b0.tDr))), (refs.tCr = ab(fig(b0.tCr)))),
+              fixedRow("cl", "Closing balance", (refs.cDr = ab(am(b0.cDr))), (refs.cCr = ab(am(b0.cCr))))),
             (refs.neg = h("div", { class: "warn", style: ui.mode === "CASH" && b0.close < 0 ? "" : "display:none" }, "Cash is below zero at the end of this day. Check the entries.")),
             post && h("div", { class: "row", style: "margin-top:12px;justify-content:flex-end" },
               (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save }, ui.lines.length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete voucher" : "Save voucher"))),
