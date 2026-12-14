@@ -1,6 +1,7 @@
 // Reports: Day book, Ledger, Profit & Loss (with Trading), Balance Sheet, Working Capital.
 // The database does the adding up (rpt_* functions, which also check the user may see the company);
 // this file lays the figures out: two-sided statements on a wide screen, stacked on a phone.
+import { getDisplay, setDisplay, NEG, arrangeNegatives } from "./display.js";
 export function makeReportsPage(env) {
   const { h, sb, state, render, niceError, years, picker } = env;
   const KINDS = [["ledger", "Ledger"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["daybook", "Day book"]];
@@ -100,8 +101,9 @@ export function makeReportsPage(env) {
     for (const x of bs) { if (ASSET.has(x.chart_code)) A.push({ ...x, amt: x.close }); else if (["3", "4", "5"].includes(x.chart_code)) Lb.push({ ...x, amt: -x.close }); else (x.close >= 0 ? A : Lb).push({ ...x, amt: x.close >= 0 ? x.close : -x.close, chart_code: "x", chart_name: "Not in a group" }); }
     // sort by chart order so the lines stay in the chart sequence
     const ordA = (a, b) => (a.ord - b.ord);
-    A.sort(ordA); Lb.sort(ordA);
-    const sA = side(A, ui.mode), sL = side(Lb, ui.mode);
+    const [L2, A2] = arrangeNegatives(Lb, A, getDisplay().neg);
+    A2.sort(ordA); L2.sort(ordA);
+    const sA = side(A2, ui.mode), sL = side(L2, ui.mode);
     const addPL = (amt, labelP, labelL) => { if (r2(amt) === 0) return; if (amt > 0) { sL.rows.push(line(labelP, amt)); sL.total = r2(sL.total + amt); } else { sA.rows.push(line(labelL, -amt)); sA.total = r2(sA.total - amt); } };
     addPL(profit, "Net Profit (this year)", "Net Loss (this year)");
     addPL(prior, "Profit of earlier years (not yet closed to Capital)", "Loss of earlier years (not yet closed to Capital)");
@@ -115,11 +117,11 @@ export function makeReportsPage(env) {
 
   function wcView(data, ui, drill) {
     const wc = bsRows(data, r => r.subtype === "WC" && r.report_type === "BS");
-    const A = wc.filter(x => x.chart_code === "1").map(x => ({ ...x, amt: x.close }));
-    const Lb = wc.filter(x => x.chart_code === "3").map(x => ({ ...x, amt: -x.close }));
+    const L0 = wc.filter(x => x.chart_code === "3").map(x => ({ ...x, amt: -x.close })), A0 = wc.filter(x => x.chart_code === "1").map(x => ({ ...x, amt: x.close }));
+    const [Lb, A] = arrangeNegatives(L0, A0, getDisplay().neg);
     const sL = side(Lb, ui.mode), sA = side(A, ui.mode);
     const net = r2(sA.total - sL.total);
-    const ca = sA.total, cl = sL.total;
+    const ca = r2(A0.reduce((a, x) => a + x.amt, 0)), cl = r2(L0.reduce((a, x) => a + x.amt, 0));     // current ratio from the true figures
     if (net >= 0) { sL.rows.push(line("- Working Capital -", net)); sL.total = r2(sL.total + net); }
     else { sA.rows.push(line("- Working Capital (shortfall) -", -net)); sA.total = r2(sA.total - net); }
     return [block("Current Liabilities", "Current Assets", sL, sA, drill),
@@ -213,7 +215,9 @@ export function makeReportsPage(env) {
     if (ui.kind === "ledger") ctr.push(h("div", { class: "grow", style: "min-width:200px" }, h("label", {}, "Account"),
       picker.pickerField({ items: picker.ledgerItems(ui.ledgers), value: ui.ledger || "", placeholder: ui.ledgers ? "Choose the account..." : "Loading...", title: "Choose the account", disabled: !ui.ledgers, onPick: id => { ui.ledger = id; set("ledger", id); } })));
     if (isStm) { const s = h("select", { onchange: e => set("mode", e.target.value) }, h("option", { value: "normal" }, "Normal (as set in groups)"), h("option", { value: "detail" }, "Detailed (all accounts)"), h("option", { value: "groups" }, "Groups only")); s.value = ui.mode;
-      ctr.push(h("div", {}, h("label", {}, "Show"), s)); }
+      ctr.push(h("div", {}, h("label", {}, "Show"), s));
+      if (ui.kind !== "pl") { const n = h("select", { onchange: e => { setDisplay({ neg: e.target.value }); render(); } }, NEG.map(([id, label]) => h("option", { value: id }, label))); n.value = getDisplay().neg;
+        ctr.push(h("div", {}, h("label", {}, "A balance on the other side"), n)); } }
 
     let body;
     if (ui.error) body = h("div", { class: "err" }, ui.error);
