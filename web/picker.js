@@ -22,14 +22,16 @@ export function makePicker({ h }) {
     const choose = it => { close(); onPick(it ? it.id : ""); };
     const addNew = async () => {
       close();
-      const row = await adder.add({}); if (!row) return;   // a clean form
-      if (add.src && !add.src.some(r => r.id === row.id)) add.src.push(row);
+      const again = v => openPicker({ title, items, value: v, onPick, clearLabel, add });   // back to this list
+      const row = await adder.add({});   // a clean form
+      if (!row) { again(value); return; }   // cancelled: the list again, as it was
+      if (add.src && !add.src.some(r => r.id === row.id)) add.src.push(row);   // the screen's own list
+      // a list of bank books only: an account whose group is not a Bank book group is saved but not shown here
+      const why = add.need && add.need(row);
+      if (why) { alert(why); again(value); return; }
       const it = (add.toItem || (r => ({ id: r.id, name: r.name })))(row);
       if (!items.some(x => x.id === it.id)) items.push(it);
-      // a list of bank books only: an account whose group is not a Bank book group is saved but cannot be chosen here
-      const why = add.need && add.need(row);
-      if (why) { alert(why); return; }
-      onPick(it.id);
+      again(it.id);   // the list again, with the new one found and highlighted: tap it (or Enter) to choose it
     };
     const draw = () => {
       const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);

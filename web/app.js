@@ -325,7 +325,7 @@ async function openForm(key, row, defaults, hooks) {
   const m = MASTERS[key];
   defaults = defaults || {};
   let doneId = null, doneCalled = false;
-  const done = () => { if (!doneCalled && hooks && hooks.onDone) { doneCalled = true; hooks.onDone(doneId); } };
+  const done = () => { if (!doneCalled && hooks && hooks.onDone) { doneCalled = true; return hooks.onDone(doneId); } };
   const vals = {}, opts = {};
   for (const f of m.fields) {
     vals[f.k] = row ? (row[f.k] ?? (f.type === "check" ? false : "")) : (defaults[f.k] ?? f.def ?? (f.type === "check" ? false : ""));
@@ -405,7 +405,10 @@ async function openForm(key, row, defaults, hooks) {
         opInfo.amount = v;
       }
     }
-    doneId = rid || saved; await refresh(key); close(); render();
+    doneId = rid || saved; await refresh(key);
+    // opened from a list's "+ Add new": no redraw of the screen (it would rebuild the list before the new row is in it);
+    // the list opens again with the new row
+    if (hooks && hooks.onDone) { box.remove(); await done(); } else { close(); render(); }
   } }, "Save");
   body.append(msg, h("div", { class: "row", style: "margin-top:16px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), save));
   box.append(body);
