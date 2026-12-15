@@ -503,8 +503,7 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .vtype.in{border-color:var(--good);background:var(--good-soft);color:var(--good)}
 .vtype:disabled{cursor:default;opacity:.8}
 .vtype:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.vother{width:100%;height:100%;min-height:40px;border:none;background:none;cursor:pointer;padding:0}
-.vother:hover:not(:disabled){background:var(--hover)}.vother:disabled{cursor:default}
+.vother{display:block;width:100%;height:100%;min-height:40px;cursor:not-allowed}
 .vb-r.nar>.c.ty{padding:0 2px}.vb-r.nar .vtype{height:26px;font-size:12px}
 .vb-r.nar>.c.mn{flex-direction:column;gap:0}
 .vb-r.nar .vmarks{font-size:10px;line-height:1;color:var(--accent);margin-top:-8px;padding-bottom:2px}
