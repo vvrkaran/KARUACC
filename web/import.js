@@ -227,7 +227,7 @@ export function makeImportPage(env) {
           h("div", { class: "imp-kv" }, Object.keys(HEAD_LABEL).map(k => [h("span", {}, HEAD_LABEL[k]), h("b", {}, a.heads[k] ? a.acc[a.heads[k]].name : "— not set (can be chosen later)")]))),
 
         h("div", { class: "card imp-danger" }, h("h3", {}, "4. Clear and import"),
-          h("div", {}, h("b", {}, "This removes ALL existing accounts data first: "), "every ledger account and group, vouchers, journals, loans, opening balances and their postings, in every company. Companies, parties and users stay."),
+          h("div", {}, h("b", {}, "This removes ALL existing accounts data first: "), "every ledger account and group, vouchers, journals, loans, opening balances and their postings, in every company. Companies, customers and users stay."),
           h("label", {}, "Type CLEAR ALL to confirm"),
           h("input", { value: ui.confirm, style: "max-width:240px", oninput: e => { const was = ui.confirm.trim() === "CLEAR ALL"; ui.confirm = e.target.value; if (was !== (ui.confirm.trim() === "CLEAR ALL")) render(); } }),
           h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "btn danger-btn", disabled: !canRun, onclick: () => run(ui) }, ui.busy ? "Importing..." : "Clear and import")),

@@ -26,13 +26,13 @@ export function getDisplay() {
     calacc: typeof d.calacc === "string" ? d.calacc : "", calaccName: typeof d.calaccName === "string" ? d.calaccName : "" };
 }
 // Dashboard calendar: what each day shows (calacc = the account whose closing balance is shown; empty = the Cash head)
-export const CALDAY = [["count", "Number of vouchers", "How many voucher entries were made that day."],
+export const CALDAY = [["count", "Number of entries", "How many cash / bank book entries were made that day."],
   ["balance", "Closing balance", "The chosen account's balance at the end of the day."],
-  ["both", "Both", "The number of vouchers and the closing balance."]];
+  ["both", "Both", "The number of entries and the closing balance."]];
 
 // Vouchers: one person keeps only a cash book (bank money is a line in it); another keeps cash AND bank books.
-export const BOOKS = [["cash", "Cash book only", "Every voucher is in the Cash book. Bank money is a line with the bank as Particulars. No cv / bv marks in the ledger."],
-  ["cashbank", "Cash and Bank books", "Choose Cash or a Bank book on the Vouchers screen. The ledger marks each line cv (cash voucher) or bv (bank voucher)."]];
+export const BOOKS = [["cash", "Cash book only", "Every entry is in the Cash book. Bank money is a line with the bank as Particulars. No cv / bv marks in the ledger."],
+  ["cashbank", "Cash and Bank books", "Choose the Cash book or a Bank book. The ledger marks each line cv (cash book) or bv (bank book)."]];
 // how a ledger line is described: main text (the other account), a small mark (cv / bv / jv 12) and the narration
 export function ledgerLine(r) {
   const two = getDisplay().books !== "cash";
@@ -44,7 +44,7 @@ export function ledgerLine(r) {
 }
 // a voucher's name: "cv · Cash" / "bv · HDFC" (cash and bank books) or just the book name (cash book only)
 export function voucherName(book, isBank) {
-  return getDisplay().books === "cash" ? (book || "Voucher") : (isBank ? "bv" : "cv") + " · " + (book || "");
+  return getDisplay().books === "cash" ? (book || "Cash book") : (isBank ? "bv" : "cv") + " · " + (book || "");
 }
 // Balance Sheet / Working Capital: a balance on the "wrong" side (e.g. a liability group with a debit balance)
 export const NEG = [["brackets", "Keep, in brackets ( )", "Stays on its own side, the figure in brackets."],
@@ -117,7 +117,7 @@ export function displaySheet(h, close, render, accountField) {
       h("h3", {}, "Ledger on a phone: running balance"),
       h("div", { class: "disp-neg two" }, [["show", "Show running balance", "A small grey \"Bal\" under each amount."], ["hide", "Hide running balance", "Only the amounts; the opening and closing balance still show."]].map(([id, label, desc]) =>
         h("button", { class: d.runbal === id ? "on" : "", onclick: () => pick({ runbal: id }) }, h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
-      h("h3", {}, "Vouchers"),
+      h("h3", {}, "Cash / Bank books"),
       h("div", { class: "disp-neg two" }, BOOKS.map(([id, label, desc]) => h("button", { class: d.books === id ? "on" : "", onclick: () => pick({ books: id }) },
         h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
       h("h3", {}, "Balance Sheet and Working Capital: a balance on the other side (Dashboard and Reports)"),

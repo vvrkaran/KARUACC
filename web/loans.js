@@ -157,7 +157,7 @@ export function makeLoansPage(env) {
     const yc = years.check(co, f.date);
     const badDue = rows0.some((r, i) => !r.date || !r.amt || r.date < f.date || (i && r.date <= rows0[i - 1].date));
     const badPay = pays0.some(p => !p.ledger || !p.amt);
-    const problem = !f.party ? "Choose the party" : !f.amount ? "Enter the loan amount" : net <= 0 ? "Interest + documents too high" :
+    const problem = !f.party ? "Choose the customer" : !f.amount ? "Enter the loan amount" : net <= 0 ? "Interest + documents too high" :
       !cnt ? "Enter the number of dues" : cnt > 100 ? "Too many dues" : diff !== 0 ? "Dues do not match loan" : badDue ? "Check the due dates" :
       !okShare ? "Shares not matching" : badPay ? "Choose the payout account" : payDiff !== 0 ? "Payout does not match net" : yc.msg ? "Date outside the year" : "";
     const bad = !!problem;
@@ -177,10 +177,10 @@ export function makeLoansPage(env) {
     // party
     const party = ui.parties.find(p => p.id === f.party);
     const partyMeta = p => [p.code && "ID " + p.code, p.line, p.area].filter(Boolean).join(" · ");
-    const partyBtn = () => h("button", { class: "ln2-party", "data-k": "party", disabled: !post, onclick: () => env.picker.openPicker({ title: "Select party",
-        items: ui.parties.map(p => ({ id: p.id, name: p.name, code: p.code || "", sub: [p.line, p.area, p.phone].filter(Boolean).join(" · ") })), value: f.party,
+    const partyBtn = () => h("button", { class: "ln2-party", "data-k": "party", disabled: !post, onclick: () => env.picker.openPicker({ title: "Select customer",
+        items: env.picker.partyItems(ui.parties), value: f.party,
         onPick: id => set({ party: id }) }) },
-      h("span", { class: "grow" }, party ? [h("b", {}, party.name), h("span", { class: "s" }, " · " + partyMeta(party))] : h("span", { class: "s" }, "Choose the party")),
+      h("span", { class: "grow" }, party ? [h("b", {}, party.name), h("span", { class: "s" }, " · " + partyMeta(party))] : h("span", { class: "s" }, "Choose the customer")),
       h("span", { class: "ln2-link" }, party ? "Change" : "Search"));
 
     // repeat
@@ -320,7 +320,7 @@ export function makeLoansPage(env) {
     if (L === "web") {
       return h("div", { class: "ln2 web" }, crumbs, msgs(),
         h("div", { class: "card ln2-top" },
-          h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Party (Party master)"), partyBtn()),
+          h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Customer (Customer master)"), partyBtn()),
           lbl("Loan date", dateIn()), lbl("First due date", firstIn()),
           h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Dues repeat"),
             h("div", { class: "row", style: "gap:6px" }, repeatChips(), h("span", { class: "s" }, "or every"), everyIn(), h("span", { class: "s" }, "days"))),
@@ -343,7 +343,7 @@ export function makeLoansPage(env) {
       return h("div", { class: "ln2 tablet" }, crumbs, msgs(),
         h("div", { class: "ln2-panes" },
           h("div", { class: "ln2-lp" },
-            h("div", { class: "card" }, h("div", { class: "ln2-cap" }, "Party (Party master)"), partyBtn(), lbl("Loan date", dateIn())),
+            h("div", { class: "card" }, h("div", { class: "ln2-cap" }, "Customer (Customer master)"), partyBtn(), lbl("Loan date", dateIn())),
             h("div", { class: "card" }, h("div", { class: "ln2-cap" }, "Dues repeat"), repeatChips(),
               h("div", { class: "row", style: "margin-top:8px;align-items:flex-end" }, lbl("Every N days", everyIn()), h("div", { class: "grow" }, lbl("First due date", firstIn())))),
             h("div", { class: "card ln2-g2" }, lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()), lbl("Number of dues", nIn())),
@@ -359,7 +359,7 @@ export function makeLoansPage(env) {
     }
 
     // ===== phone: wizard =====
-    const steps = [["party", "Party and dues repeat"], ["amounts", "Amounts and dues"], branches.length && ["shares", "Shares"], ["pay", "Payout"], ["review", "Review and save"]].filter(Boolean);
+    const steps = [["party", "Customer and dues repeat"], ["amounts", "Amounts and dues"], branches.length && ["shares", "Shares"], ["pay", "Payout"], ["review", "Review and save"]].filter(Boolean);
     const si = Math.min(f.step, steps.length - 1), sk = steps[si][0];
     if (f.sched) {
       return h("div", { class: "ln2 phone" },
@@ -374,7 +374,7 @@ export function makeLoansPage(env) {
       h("div", { class: "ln2-steps" }, steps.map((s, i) => h("span", { class: i <= si ? "on" : "" }))),
       msgs(),
       sk === "party" && [
-        h("div", { class: "card" }, h("div", { class: "ln2-cap" }, "Party (from Party master)"), partyBtn(), lbl("Loan date", dateIn())),
+        h("div", { class: "card" }, h("div", { class: "ln2-cap" }, "Customer (from Customer master)"), partyBtn(), lbl("Loan date", dateIn())),
         h("div", { class: "card" }, h("div", { class: "ln2-cap" }, "Dues repeat"), repeatChips(),
           h("label", { class: "row ln2-or" }, "Or every", everyIn(), "days"), lbl("First due date", firstIn()),
           h("div", { class: "ln2-blue" }, repeatText(f)))],
@@ -390,7 +390,7 @@ export function makeLoansPage(env) {
       sk === "pay" && [h("div", { class: "ln2-blue box" }, "Net payout ", h("b", {}, R(net)), ". Default is full cash. Split it across accounts if needed."),
         status(payDiff === 0, payDiffText), h("div", { class: "card ln2-panel" }, payBody()), payTools()],
       sk === "review" && [
-        h("div", { class: "card" }, rowKV("Party", party ? party.name : "-"), rowKV("Loan date", fmtD(f.date)), rowKV("Loan", R(f.amount)), rowKV("Repeat", repeatText(f)),
+        h("div", { class: "card" }, rowKV("Customer", party ? party.name : "-"), rowKV("Loan date", fmtD(f.date)), rowKV("Loan", R(f.amount)), rowKV("Repeat", repeatText(f)),
           rowKV("Dues", dueHead), rowKV("Net payout", R(net)), rowKV("Paid by", payHead), rowKV("Eff. interest", effText),
           branches.length > 0 && rowKV("Shared with", branches.filter((b, i) => pctList[i] > 0).length + " branches")),
         h("div", { class: "card" }, h("b", {}, "Accounting entries on save"), accBody()),

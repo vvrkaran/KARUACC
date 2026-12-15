@@ -48,6 +48,12 @@ function toast(text, undo) {
 }
 
 const picker = makePicker({ h });
+// "+ Add new" in a picker opens the master's own form (name already typed); the new row comes back to the picker
+const addFromPicker = (key, select) => text => new Promise(resolve => openForm(key, null, { name: text }, { onDone: async id => {
+  if (!id) return resolve(null);
+  const { data } = await sb.from(MASTERS[key].table).select(select).eq("id", id).maybeSingle(); resolve(data || null); } }));
+picker.setAdder("ledger", { label: "account", can: () => !!state.me && canWrite(MASTERS.ledgers), add: addFromPicker("ledgers", "id,name,code,nature,kind,account_groups(name)") });
+picker.setAdder("party", { label: "customer", can: () => !!state.me && !!state.company && canWrite(MASTERS.parties), add: addFromPicker("parties", "id,name,code,phone,area,line") });
 const years = makeYears({ h, sb, state, toast, niceError, reload: () => loadCompanies() });
 const voucherPage = makeVoucherPage({ h, sb, state, render, toast, niceError, years, picker });
 const voucherDosPage = makeVoucherDosPage({ h, sb, state, render, toast, niceError, years, picker });   // test design
@@ -58,12 +64,12 @@ const importPage = makeImportPage({ h, sb, state, render, niceError,
 const bankImportPage = makeBankImportPage({ h, sb, state, render, toast, niceError, picker });
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
-// Dashboard -> "Open in the Vouchers screen": show that book on that date
+// Dashboard -> "Open in the Cash / Bank book": show that book on that date
 const dashboardPage = makeDashboardPage({ h, sb, state, render, niceError, years,
   canOpenVouchers: () => pageAllowed(PAGES.find(p => p.id === "vouchers")),
   openVoucher: (date, mode, bookId) => {
     const v = state.ui.voucher;
-    if (v && v.dirty && !confirm("The Vouchers screen has changes that are not saved. Leave them and open this voucher?")) return;
+    if (v && v.dirty && !confirm("The Cash / Bank book has changes that are not saved. Leave them and open this one?")) return;
     if (v) Object.assign(v, { date, mode, bank: mode === "BANK" ? bookId : v.bank, key: "", dirty: false, menu: null });
     else state.pendingVoucher = { date, mode, bookId };
     state.page = "vouchers"; render();
@@ -82,9 +88,9 @@ const MASTERS = {
     fields: [
       { k: "name", label: "Company name", req: true },
       { k: "code", label: "Short name", req: true },
-      { k: "company_type", label: "Company type", type: "select", def: "INDIVIDUAL", options: [["INDIVIDUAL", "Individual company"], ["COMMON", "Common company (can have branches)"], ["BRANCH", "Branch company (own vouchers and reports; takes its share of the common company's loans)"]] },
+      { k: "company_type", label: "Company type", type: "select", def: "INDIVIDUAL", options: [["INDIVIDUAL", "Individual company"], ["COMMON", "Common company (can have branches)"], ["BRANCH", "Branch company (own cash / bank books and reports; takes its share of the common company's loans)"]] },
       { k: "business", label: "What does this company do?", type: "select", def: "LOANS", hiddenValue: "LOANS", showIf: v => v.company_type === "INDIVIDUAL",
-        options: [["LOANS", "Gives loans (loans, collections, parties and accounts)"], ["ACCOUNTS", "Maintains accounts only (vouchers, journals and reports)"]] },
+        options: [["LOANS", "Gives loans (loans, collections, customers and accounts)"], ["ACCOUNTS", "Maintains accounts only (cash / bank books, journals and reports)"]] },
       { k: "parent_id", label: "Parent company", type: "ref", ref: "companies", refFilter: { company_type: "COMMON", active: true }, req: true, showIf: v => v.company_type === "BRANCH" },
       { k: "begin_date", label: "First financial year begins", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
       { k: "end_date", label: "First financial year ends", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
@@ -127,7 +133,7 @@ const MASTERS = {
       { k: "name", label: "Account name", req: true },
       { k: "code", label: "Code (optional)" },
       { k: "group_id", label: "Account group", type: "ref", ref: "account_groups", req: true },
-      { k: "kind", label: "Voucher list", type: "select", options: [["Normal", "Normal"], ["Bank", "Bank (appears in the voucher Bank list)"]], def: "Normal" },
+      { k: "kind", label: "Book", type: "select", options: [["Normal", "Normal"], ["Bank", "Bank (has its own Bank book)"]], def: "Normal" },
       { k: "address1", label: "Address", showIf: v => wantsAddress(v.group_id) },
       { k: "address2", label: "Address line 2", showIf: v => wantsAddress(v.group_id) },
       { k: "address3", label: "Address line 3", showIf: v => wantsAddress(v.group_id) },
@@ -137,12 +143,12 @@ const MASTERS = {
     ],
   },
   parties: {
-    title: "Parties", one: "party", table: "parties", order: "name", writeRoles: ["admin", "manager"], scoped: true,
+    title: "Customers", one: "customer", table: "parties", order: "name", writeRoles: ["admin", "manager"], scoped: true,
     title1: r => r.name, sub1: r => [r.code, r.phone, r.area, r.line].filter(Boolean).join(" · "),
     tags: r => [],
     searchText: r => [r.name, r.code, r.phone, r.area, r.line].join(" "),
     fields: [
-      { k: "name", label: "Party name", req: true },
+      { k: "name", label: "Customer name", req: true },
       { k: "code", label: "Code (optional)" },
       { k: "phone", label: "Phone" },
       { k: "area", label: "Area" },
@@ -236,7 +242,7 @@ function masterPage(key) {
   return h("div", {},
     h("h2", {}, m.title + (m.scoped ? " - " + state.company.code : "")),
     m.note && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, m.note),
-    m.scoped && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Parties of " + state.company.name + " only (each company has its own parties)"),
+    m.scoped && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Customers of " + state.company.name + " only (each company has its own customers)"),
     m.headTags && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Common for all companies. Green badges mark the standard account heads."),
     h("div", { class: "card" },
       h("div", { class: "row" },
@@ -283,16 +289,19 @@ async function setActive(key, r, active) {
 }
 
 // ---------- add / edit form (popup) ----------
-async function openForm(key, row, defaults) {
+// hooks.onDone(id): called once when the form closes, with the saved row's id or null (used by "+ Add new" in a picker)
+async function openForm(key, row, defaults, hooks) {
   const m = MASTERS[key];
   defaults = defaults || {};
+  let doneId = null, doneCalled = false;
+  const done = () => { if (!doneCalled && hooks && hooks.onDone) { doneCalled = true; hooks.onDone(doneId); } };
   const vals = {}, opts = {};
   for (const f of m.fields) {
     vals[f.k] = row ? (row[f.k] ?? (f.type === "check" ? false : "")) : (defaults[f.k] ?? f.def ?? (f.type === "check" ? false : ""));
     if (f.type === "ref") opts[f.k] = await refOptions(f.ref, f.refFilter, row && row.id).catch(() => []);
   }
   const box = h("div", { class: "modal" });
-  const close = () => box.remove();
+  const close = () => { box.remove(); done(); };
   const msg = h("div");
   const body = h("div", { class: "sheet" }, h("h2", {}, (row ? "Edit " : "Add ") + m.one));
   const inputs = {}, wraps = {};
@@ -360,7 +369,7 @@ async function openForm(key, row, defaults) {
         opInfo.amount = v;
       }
     }
-    close(); await refresh(key); render();
+    doneId = rid || saved; await refresh(key); close(); render();
   } }, "Save");
   body.append(msg, h("div", { class: "row", style: "margin-top:16px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), save));
   box.append(body);
@@ -387,7 +396,7 @@ function companiesPage() {
         !c.active && h("span", { class: "tag off" }, "Inactive"),
         canWrite(m) && rowMenu("companies", c, ui, [["Financial years", () => years.openYears(c)]].concat(state.me.role === "admin" ? [["Users who can use it", () => openCompanyUsers(c)]] : []).concat(c.company_type === "COMMON" && c.active ? [["Add branch", () => openForm("companies", null,
           { company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day })]] : []))))),
-    h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "A company either gives loans (parties, loans and collections) or maintains accounts only (vouchers, journals and reports). Common companies always give loans. A Branch raises its own vouchers and shows reports only; when a loan or collection is saved in its Common company, the branch's portion is posted to the branch automatically. The ledger master is shared by all companies."));
+    h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "A company either gives loans (customers, loans and collections) or maintains accounts only (cash / bank books, journals and reports). Common companies always give loans. A Branch keeps its own cash / bank books and shows reports only; when a loan or collection is saved in its Common company, the branch's portion is posted to the branch automatically. The ledger master is shared by all companies."));
 }
 
 // ---------- company selection (shared by everyone, for info and to choose where to work) ----------
@@ -398,15 +407,15 @@ function selectCompanyPage() {
     h("div", { class: "card" }, tree.length === 0 ? [h("div", { class: "s" }, canWrite(MASTERS.companies) ? "No companies have been created yet, or none is assigned to you." : "No company is assigned to you yet. Ask the administrator to give you companies (Users page)."),
         canWrite(MASTERS.companies) && h("button", { class: "btn", style: "margin-top:10px", onclick: () => { state.picking = false; state.page = "companies"; render(); } }, "Add companies")] :
       tree.map(({ c, depth }) => h("button", { class: "pick" + (state.company && state.company.id === c.id ? " cur" : ""), style: depth ? "padding-left:26px" : "", onclick: () => chooseCompany(c) },
-        h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name), h("span", { class: "s", style: "display:block" }, years.yearText(c) + (!loansAllowed(c) ? " · " + (c.company_type === "BRANCH" ? "Branch" : "Accounts only") + ": vouchers and reports" : ""))),
+        h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name), h("span", { class: "s", style: "display:block" }, years.yearText(c) + (!loansAllowed(c) ? " · " + (c.company_type === "BRANCH" ? "Branch" : "Accounts only") + ": cash / bank books and reports" : ""))),
         h("span", { class: "code" }, c.code)))),
     state.company && h("button", { class: "btn sec", onclick: () => { state.picking = false; render(); } }, "Back"),
-    h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin-top:10px" }, "Branch companies raise their own vouchers and see reports. Loans, collections and parties are entered in Individual and Common companies; a branch gets its share of the common company's loans automatically."));
+    h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin-top:10px" }, "Branch companies keep their own cash / bank books and see reports. Loans, collections and customers are entered in Individual and Common companies; a branch gets its share of the common company's loans automatically."));
 }
 
 // ---------- account heads (which ledger account plays each fixed role) ----------
 const HEADS = [
-  ["cash", "Cash account", "Counter-account of every loan, collection and voucher posting"],
+  ["cash", "Cash account", "Counter-account of every loan, collection and cash / bank book posting"],
   ["loan", "Loan account", "Loan entry: loan amount"],
   ["interest", "Interest account", "Loan entry: interest"],
   ["documents", "Document charges", "Loan entry: document charges"],
@@ -434,7 +443,7 @@ function headsPage() {
   };
   const unset = ui.data ? HEADS.filter(([k]) => !ui.data.heads.some(x => x.head_key === k)).length : 0;
   return h("div", {}, h("h2", {}, "Account heads"),
-    h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "One-time setup, common for all companies (branches too). Choose which ledger account is used for each fixed purpose when a loan, collection or voucher is saved."),
+    h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "One-time setup, common for all companies (branches too). Choose which ledger account is used for each fixed purpose when a loan, collection or cash / bank book entry is saved."),
     ui.error && h("div", { class: "err" }, ui.error),
     ui.data && unset > 0 && h("div", { class: "warn" }, unset + " of " + HEADS.length + " heads not set yet. Add the ledger accounts first (Ledger accounts page), then choose them here. Loan, Interest, Document charges and Collections are needed before loans and collections can be saved."),
     h("div", { class: "card" }, !ui.data ? "Loading..." : HEADS.map(([k, label, used], i) => {
@@ -609,15 +618,15 @@ function loginPage() {
 // ---------- shell ----------
 const PAGES = [
   { id: "dashboard", label: "Dashboard", group: "Work", needsCompany: true, view: dashboardPage },
-  { id: "vouchers", label: "Vouchers", group: "Work", needsCompany: true, view: voucherPage },
-  { id: "vouchers_dos", label: "Vouchers (table - test)", group: "Work", needsCompany: true, view: voucherDosPage },
+  { id: "vouchers", get label() { return getDisplay().books === "cash" ? "Cash book" : "Cash / Bank book"; }, group: "Work", needsCompany: true, view: voucherPage },
+  { id: "vouchers_dos", label: "Cash / Bank book (table - test)", group: "Work", needsCompany: true, view: voucherDosPage },
   { id: "opening", label: "Opening balances", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: opening.page },
   { id: "journals", label: "Journals", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: journalPage },
   { id: "loans", label: "Loans", group: "Work", needsCompany: true, feature: "main", view: loansPage },
   { id: "collections", label: "Collections", group: "Work", needsCompany: true, feature: "main", view: () => soon("Collections") },
   { id: "bankimport", label: "Bank import", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: bankImportPage },
   { id: "reports", label: "Reports", group: "Work", needsCompany: true, view: reportsPage },
-  { id: "parties", label: "Parties", group: "Masters", needsCompany: true, feature: "main", view: () => masterPage("parties") },
+  { id: "parties", label: "Customers", group: "Masters", needsCompany: true, feature: "main", view: () => masterPage("parties") },
   { id: "chart", label: "Account chart", group: "Masters", view: () => masterPage("chart") },
   { id: "groups", label: "Account groups", group: "Masters", view: () => masterPage("groups") },
   { id: "ledgers", label: "Ledger accounts", group: "Masters", view: () => masterPage("ledgers") },

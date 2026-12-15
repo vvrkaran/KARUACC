@@ -137,7 +137,7 @@ export function makeDashboardPage(env) {
       body.length ? body : h("div", { class: "s", style: "padding:10px 4px" }, "No entries in this period."),
       h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), h("span", { class: "am dr w" }, fig(d.dr)), h("span", { class: "am cr w" }, fig(d.cr)), h("span", { class: "am n" }, "Dr " + fig(d.dr) + " · Cr " + fig(d.cr)), h("span", { class: "am bl" }, "")),
       h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Closing balance"), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.closing))),
-      body.length ? h("div", { class: "s noprint", style: "margin-top:8px" }, "Tap a line to see the whole voucher.") : null);
+      body.length ? h("div", { class: "s noprint", style: "margin-top:8px" }, "Tap a line to see the whole entry.") : null);
   }
 
   async function openBill(path) {
@@ -163,8 +163,8 @@ export function makeDashboardPage(env) {
         h("div", { class: "lg-h" }, h("b", {}, (v.book_kind === "Bank" ? "Bank book - " : "Cash book - ") + v.book, getDisplay().books !== "cash" && h("span", { class: "vtag" }, v.book_kind === "Bank" ? "bv" : "cv")), h("span", { class: "s" }, fmtD(v.date) + (ui.branches ? " · " + v.company : ""))),
         h("div", { class: "dsh-v head" }, h("span", { class: "no" }, "No"), h("span", { class: "nm" }, "Particulars"), h("span", { class: "am" }, "Dr (received)"), h("span", { class: "am" }, "Cr (paid)"), h("span", { class: "bl" }, "")),
         lines,
-        h("div", { class: "dsh-v tot" }, h("span", { class: "no" }), h("span", { class: "nm" }, "Total of this voucher"), h("span", { class: "am" }, fig(i)), h("span", { class: "am" }, fig(o)), h("span", { class: "bl" })),
-        canOpen && h("div", { class: "row noprint", style: "margin-top:10px" }, h("button", { class: "btn sec", onclick: () => env.openVoucher(v.date, v.book_kind === "Bank" ? "BANK" : "CASH", v.book_id) }, "Open in the Vouchers screen"))));
+        h("div", { class: "dsh-v tot" }, h("span", { class: "no" }), h("span", { class: "nm" }, "Total of this entry"), h("span", { class: "am" }, fig(i)), h("span", { class: "am" }, fig(o)), h("span", { class: "bl" })),
+        canOpen && h("div", { class: "row noprint", style: "margin-top:10px" }, h("button", { class: "btn sec", onclick: () => env.openVoucher(v.date, v.book_kind === "Bank" ? "BANK" : "CASH", v.book_id) }, "Open in the Cash / Bank book"))));
     }
     // a cash / bank voucher shows only the book above (no "posted to the accounts" list)
     if (e.voucher) return els;
