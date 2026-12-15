@@ -7,12 +7,13 @@ export function makePicker({ h }) {
   const adders = {};    // kind -> { can(), label, add(text) -> Promise<row|null> }
   const setAdder = (kind, a) => { adders[kind] = a; };
 
-  function openPicker({ title, items, value, onPick, clearLabel, add }) {
+  // query: start with this text in the search box (a key typed on the box); onClose: called whenever the list closes
+  function openPicker({ title, items, value, onPick, clearLabel, add, query, onClose }) {
     add = add || items.add;
     const a0 = add && (add.adder || adders[add.kind]);   // an adder registered by kind, or one given with the list
     const adder = a0 && a0.can() ? a0 : null;
     const box = h("div", { class: "modal" });
-    const close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); };
+    const close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); if (onClose) onClose(); };
     let hi = 0, shown = [];
     const list = h("div", { class: "pk-list" });
     const hint = h("div", { class: "s", style: "padding:6px 8px" });
@@ -22,7 +23,7 @@ export function makePicker({ h }) {
     const choose = it => { close(); onPick(it ? it.id : ""); };
     const addNew = async () => {
       close();
-      const again = v => openPicker({ title, items, value: v, onPick, clearLabel, add });   // back to this list
+      const again = v => openPicker({ title, items, value: v, onPick, clearLabel, add, onClose });   // back to this list
       const row = await adder.add({});   // a clean form
       if (!row) { again(value); return; }   // cancelled: the list again, as it was
       if (add.src && !add.src.some(r => r.id === row.id)) add.src.push(row);   // the screen's own list
@@ -62,12 +63,14 @@ export function makePicker({ h }) {
     box.addEventListener("click", e => { if (e.target === box) close(); });
     document.body.append(box);
     // a box that already has a value: the search starts with that value (selected, so typing replaces it)
-    const curIt = value ? items.find(it => it.id === value) : null;
+    const curIt = value && query == null ? items.find(it => it.id === value) : null;
     if (curIt) q.value = curIt.name;
+    if (query != null) q.value = query;
     draw();
     if (curIt) { const i = shown.indexOf(curIt); if (i > 0) { hi = i; draw(); } }
     q.focus();
     if (curIt) q.select();
+    else if (query != null) q.setSelectionRange(q.value.length, q.value.length);
   }
 
   // a field that looks like a select; clicking opens the search list
@@ -76,8 +79,12 @@ export function makePicker({ h }) {
     const nm = () => { const it = items.find(x => x.id === cur); return it ? it.name : ""; };
     const btn = h("button", { type: "button", class: "pickfld " + (cls || ""), disabled: !!disabled, title: nm() });
     const paint = () => { const n = nm(); btn.replaceChildren(h("span", { class: n ? "" : "ph" }, n || placeholder || "Select..."), h("span", { class: "chev", "aria-hidden": "true" }, "▾")); btn.title = n; };
-    btn.addEventListener("click", () => openPicker({ title: title || placeholder, items, value: cur, clearLabel, add: items.add,
-      onPick: id => { cur = id; paint(); onPick(id); } }));
+    // the list closes: the focus goes back to this box (keyboard use), unless a choice moved it on
+    const open = query => openPicker({ title: title || placeholder, items, value: cur, clearLabel, add: items.add, query,
+      onClose: () => { if (btn.isConnected) btn.focus(); },
+      onPick: id => { cur = id; paint(); onPick(id); } });
+    btn.addEventListener("click", () => open());
+    btn.openSearch = text => open(text);   // a letter typed on the box starts the search with it
     paint();
     btn.setValue = v => { cur = v || ""; paint(); };
     return btn;
