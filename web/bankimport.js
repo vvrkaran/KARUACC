@@ -1,4 +1,4 @@
-// Bank statement import (migration 022). The statement file (CSV / Excel from net banking) is read HERE in the browser;
+// Bank statement import (migration 022). The statement file (CSV / Excel / PDF, also credit card statements) is read HERE in the browser;
 // only the chosen lines go to the database, as bank vouchers (one voucher per date per bank, through save_voucher).
 // Steps: 1 choose the bank book and the file -> 2 tell which column is which (saved per bank, asked once)
 //        -> 3 review: every line gets a head (rules suggest one), lines already in the books are left out -> post -> proof.
@@ -31,9 +31,15 @@ export function makeBankImportPage(env) {
     if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
     return rows;
   }
-  async function readFile(file) {
+  async function readFile(file, ui) {
     const name = file.name.toLowerCase();
-    if (name.endsWith(".pdf")) throw new Error("PDF statements cannot be read yet. In net banking download the statement as Excel or CSV.");
+    if (name.endsWith(".pdf")) {                            // web/pdfstatement.js: lines and columns rebuilt from the PDF (OCR for pictures)
+      const { readPdfStatement } = await import("./pdfstatement.js");
+      const rows = await readPdfStatement(file, { progress: t => { ui.busy = t; render(); },
+        password: wrong => prompt(wrong ? "Wrong password. Type the PDF password again (it is not saved):" : "This PDF has a password (often given in the bank's e-mail). Type it (it is not saved):") });
+      rows.pdf = true;
+      return rows;
+    }
     if (/\.(csv|txt|tsv)$/.test(name)) return parseCsv(await file.text());
     let XLSX;
     try { XLSX = await import("https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs"); }
@@ -88,6 +94,16 @@ export function makeBankImportPage(env) {
     return m;
   }
 
+  // a PDF statement: the posting date (the card's own balance follows it); amounts with no mark are money OUT
+  // when some lines say "CR" and none say "DR" (credit cards: spends plain, payments "CR")
+  function pdfGuess(rows, hr, m) {
+    const hd = (rows[hr] || []).map(c => text(c).toLowerCase());
+    const p = hd.findIndex(x => /post/.test(x) && /date/.test(x)); if (p >= 0) m.date = p;
+    if (m.amt < 0) return;
+    const col = rows.slice(hr + 1).map(r => text(r[m.amt])).filter(Boolean);
+    if (col.some(x => /CR\.?$/i.test(x)) && !col.some(x => /DR\.?$/i.test(x))) m.plain = "OUT";
+  }
+
   // statement rows -> lines {date, dir, amt, nar, ref, bal}
   function buildLines(rows, hr, m) {
     const out = [];
@@ -97,7 +113,8 @@ export function makeBankImportPage(env) {
       if (m.amt >= 0) {
         const a = parseAmt(row[m.amt]); if (!a) continue;
         const t = m.type >= 0 ? text(row[m.type]).toUpperCase() : "";
-        dir = t ? (/^(D|W)|DEBIT|WITHDRAW/.test(t) ? "OUT" : "IN") : (a < 0 ? "OUT" : "IN"); amt = Math.abs(a);
+        const marked = typeof row[m.amt] === "number" ? a < 0 : /^\s*[-(]|(CR|DR)\.?\s*$|-\s*$/i.test(text(row[m.amt]));   // has a minus / brackets / Cr / Dr
+        dir = t ? (/^(D|W)|DEBIT|WITHDRAW/.test(t) ? "OUT" : "IN") : !marked && m.plain === "OUT" ? "OUT" : (a < 0 ? "OUT" : "IN"); amt = Math.abs(a);
       } else {
         const o = Math.abs(parseAmt(row[m.out]) || 0), i = Math.abs(parseAmt(row[m.in]) || 0);
         if (o && !i) { dir = "OUT"; amt = o; } else if (i && !o) { dir = "IN"; amt = i; } else continue;
@@ -167,13 +184,14 @@ export function makeBankImportPage(env) {
     if (!file) return;
     ui.error = ""; ui.busy = "Reading " + file.name + "…"; render();
     try {
-      const rows = await readFile(file);         // empty rows kept, so row numbers match the file
+      const rows = await readFile(file, ui);     // empty rows kept, so row numbers match the file
       if (!rows.some(r => r.some(c => text(c) !== "" || c instanceof Date))) throw new Error("The file is empty.");
-      Object.assign(ui, { fileName: file.name, rows, lines: null, result: null, proof: null });
+      Object.assign(ui, { fileName: file.name, rows, lines: null, result: null, proof: null, ocr: !!rows.ocr });
       const saved = ui.formats[ui.bank];
       const hr = saved && saved.header ? rows.findIndex(r => r.map(text).join("|").toUpperCase() === saved.header) : -1;
       if (saved && hr >= 0) { ui.hr = hr; ui.map = { ...saved.map }; ui.usedSaved = true; ui.busy = ""; await toReview(ui); return; }
       ui.hr = findHeader(rows); ui.map = guess(rows, ui.hr); ui.usedSaved = false; ui.step = "map";
+      if (rows.pdf) pdfGuess(rows, ui.hr, ui.map);
     } catch (e) { ui.error = e.message || String(e); }
     ui.busy = ""; render();
   }
@@ -242,14 +260,14 @@ export function makeBankImportPage(env) {
     if (!banks.length) return h("div", { class: "card" }, "There is no bank book yet. Choose the groups that hold your bank accounts in Settings > Cash / Bank book > Bank book groups.");
     const bankFld = picker.pickerField({ items: picker.ledgerItems(banks, null, ui.ledgers, true), value: ui.bank, placeholder: "Choose the bank book", title: "Bank book",
       onPick: id => { ui.bank = id; ui.lines = null; ui.step = "file"; render(); } });
-    const fileIn = h("input", { type: "file", accept: ".csv,.xls,.xlsx,.txt,.tsv", style: "display:none",
+    const fileIn = h("input", { type: "file", accept: ".csv,.xls,.xlsx,.txt,.tsv,.pdf", style: "display:none",
       onchange: e => onFile(ui, e.target.files[0]) });
     return h("div", { class: "card" },
       h("div", { class: "bi-row" }, h("label", { class: "bi-lbl" }, "Bank book"), bankFld),
       h("div", { class: "bi-row" }, h("label", { class: "bi-lbl" }, "Statement"),
         fileIn, h("button", { class: "btn", disabled: !ui.bank || !!ui.busy, onclick: () => fileIn.click() }, ui.fileName ? "Choose another file" : "Choose the file"),
         ui.fileName && h("span", { class: "s" }, ui.fileName)),
-      h("div", { class: "s", style: "margin-top:6px" }, "Download the statement from net banking as Excel or CSV. The file stays on this device; only the lines you post are saved."));
+      h("div", { class: "s", style: "margin-top:6px" }, "Excel, CSV or PDF statement from net banking (credit card statements too: keep the card as an account in a Bank book group). The file stays on this device; only the lines you post are saved."));
   }
 
   function stepMap(ui) {
@@ -278,7 +296,11 @@ export function makeBankImportPage(env) {
             h("button", { class: "seg" + (two ? " on" : ""), onclick: () => { ui.map.amt = -1; render(); } }, "Two columns"),
             h("button", { class: "seg" + (!two ? " on" : ""), onclick: () => { ui.map.out = -1; ui.map.in = -1; if (ui.map.amt < 0) ui.map.amt = 0; render(); } }, "One column"))),
         two ? [field("Withdrawal (money out)", "out"), field("Deposit (money in)", "in")]
-            : [field("Amount", "amt"), field("Dr / Cr column", "type", "None: minus = money out")],
+            : [field("Amount", "amt"), field("Dr / Cr column", "type", "None: minus = money out"),
+               ui.map.type < 0 && h("div", { class: "bi-map" }, h("label", {}, "An amount with no minus, Cr or Dr is"),
+                 h("div", { class: "row" },
+                   h("button", { class: "seg" + (ui.map.plain !== "OUT" ? " on" : ""), onclick: () => { ui.map.plain = "IN"; render(); } }, "Money in"),
+                   h("button", { class: "seg" + (ui.map.plain === "OUT" ? " on" : ""), onclick: () => { ui.map.plain = "OUT"; render(); } }, "Money out (card spends)")))],
         field("Balance", "bal", "None")),
       h("h3", { style: "margin-top:12px" }, "First lines read this way"),
       sample.length ? h("div", { class: "bi-sample" }, sample.map(l => h("div", {}, h("span", {}, fmtD(l.date)), h("span", { class: "grow" }, l.nar || "—"),
@@ -297,6 +319,7 @@ export function makeBankImportPage(env) {
     const tin = r2(go.filter(l => l.dir === "IN").reduce((a, l) => a + l.amt, 0)), tout = r2(go.filter(l => l.dir === "OUT").reduce((a, l) => a + l.amt, 0));
     const chip = (k, label) => h("button", { class: "bi-chip" + (ui.filter === k ? " on" : ""), onclick: () => { ui.filter = k; render(); } }, label + " " + counts[k]);
     const first = ui.lines[0].date, last = ui.lines[ui.lines.length - 1].date;
+    const allIn = r2(ui.lines.filter(l => l.dir === "IN").reduce((a, l) => a + l.amt, 0)), allOut = r2(ui.lines.filter(l => l.dir === "OUT").reduce((a, l) => a + l.amt, 0));
 
     const lineEl = l => {
       const s = statusOf(ui, l), [sl, sc] = STATUS[s], done = l.status !== "new";
@@ -324,6 +347,8 @@ export function makeBankImportPage(env) {
       h("div", { class: "card" },
         h("div", { class: "row" }, h("b", {}, ui.fileName), h("span", { class: "s" }, fmtD(first) + " to " + fmtD(last) + " · " + ui.lines.length + " lines"),
           ui.usedSaved && h("span", { class: "s" }, "· saved layout"), h("button", { class: "linkbtn", onclick: () => { ui.step = "map"; render(); } }, "Change columns")),
+        h("div", { class: "s" }, "Statement total: In " + fmt(allIn) + " · Out " + fmt(allOut)),
+        ui.ocr && h("div", { class: "err" }, "This PDF is a picture, so it was read by OCR. Check the dates and amounts against the PDF before posting."),
         h("div", { class: "row bi-chips" }, chip("all", "All"), chip("need", "Needs a head"), chip("sugg", "Ready"), chip("books", "Already in books"))),
       ui.result && h("div", { class: "ok" }, `Posted ${ui.result.lines} line(s) in ${ui.result.days} bank voucher(s).`),
       pr && h("div", { class: diff ? "err" : "ok" }, `Balance on ${fmtD(pr.date)}: statement ${fmt(pr.statement)}, books ${fmt(pr.book)}` +
