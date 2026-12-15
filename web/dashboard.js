@@ -187,7 +187,7 @@ export function makeDashboardPage(env) {
   // ---------- page ----------
   return function dashboardPage() {
     const co = state.company;
-    const ui = (state.ui.dash ||= { view: getDisplay().start, open: {}, stack: [], branches: false });
+    const ui = (state.ui.dash ||= { view: "cal", fin: getDisplay().start, open: {}, stack: [], branches: false });   // always opens on the Calendar tab
     if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, asof: null, data: null, key: "", calc: null, error: "", stack: [], open: {}, branches: false, ledger: null, entry: null });
     if (!ui.asof) { const t = todayISO(), cy = years.currentYear(co.id); ui.asof = cy ? (t < cy.start_date ? cy.start_date : t > cy.end_date ? cy.end_date : t) : t; }
     const y = years.yearFor(co.id, ui.asof);
@@ -196,8 +196,9 @@ export function makeDashboardPage(env) {
     if (!ui.calMonth) ui.calMonth = ui.asof.slice(0, 7);
     cal.load(ui, co.id);
 
-    // the statements: one fetch for all three (year start .. as on)
-    if (!y) { ui.error = "No financial year of " + co.name + " covers " + fmtD(ui.asof) + ". Add the year under Companies > Financial years."; ui.calc = null; ui.raw = null; ui.key = ""; }
+    // the statements: one fetch for all three (year start .. as on); only on the Statements tab
+    if (ui.view === "cal") { /* the Calendar tab does not fetch the figures */ }
+    else if (!y) { ui.error = "No financial year of " + co.name + " covers " + fmtD(ui.asof) + ". Add the year under Companies > Financial years."; ui.calc = null; ui.raw = null; ui.key = ""; }
     else {
       const p = { p_company: co.id, p_from: ui.from, p_to: ui.asof, p_branches: ui.branches }, key = JSON.stringify(p);
       if (key !== ui.key) {
@@ -230,13 +231,17 @@ export function makeDashboardPage(env) {
     }
 
     const c = ui.calc;
-    const tile = (k, label, main, sub, tone) => h("button", { class: "dsh-tile" + (ui.view === k && !ui.stack.length ? " on" : ""), onclick: () => { ui.view = k; ui.stack = []; render(); } },
+    const tile = (k, label, main, sub, tone) => h("button", { class: "dsh-tile" + (ui.view === k && !ui.stack.length ? " on" : ""), onclick: () => { ui.view = ui.fin = k; ui.stack = []; render(); } },
       h("span", { class: "tl" }, label), h("span", { class: "tv " + (tone || "") }, main), h("span", { class: "ts" }, sub));
     const tiles = h("div", { class: "dsh-tiles noprint" },
       tile("bs", "Balance Sheet", c ? fig(c.bs.total) : "…", c ? (c.bs.diff ? "Total · opening differs by " + fig(c.bs.diff) : "Total of each side") : "", c && c.bs.diff ? "bad" : ""),
       tile("wc", "Working Capital", c ? (c.wc.net < 0 ? "(" + fig(c.wc.net) + ")" : fig(c.wc.net)) : "…", c ? (c.wc.ratio != null ? "Current ratio " + c.wc.ratio.toFixed(2) + " : 1" : (c.wc.net < 0 ? "Shortfall" : "No current liabilities")) : "", c && c.wc.net < 0 ? "bad" : "good"),
-      tile("pl", "Profit & Loss", c ? fig(c.pl.np) : "…", c ? (c.pl.np >= 0 ? "Net profit" : "Net loss") + " from " + fmtD(ui.from) : "", c && c.pl.np < 0 ? "bad" : "good"),
-      (() => { const t = cal.tile(ui); return tile("cal", "Calendar", t.main, t.sub, ""); })());
+      tile("pl", "Profit & Loss", c ? fig(c.pl.np) : "…", c ? (c.pl.np >= 0 ? "Net profit" : "Net loss") + " from " + fmtD(ui.from) : "", c && c.pl.np < 0 ? "bad" : "good"));
+    // two tabs: Calendar (where the Dashboard opens) and Statements (the money figures, kept off the first screen)
+    const tab = (k, label) => { const on = k === "cal" ? ui.view === "cal" : ui.view !== "cal";
+      return h("button", { class: "dsh-tab" + (on ? " on" : ""), role: "tab", "aria-selected": on ? "true" : "false",
+        onclick: () => { ui.view = k === "cal" ? "cal" : (ui.fin || "bs"); ui.stack = []; render(); } }, label); };
+    const tabs = h("div", { class: "dsh-tabs noprint", role: "tablist" }, tab("cal", "Calendar"), tab("fin", "Statements"));
 
     // path: Balance Sheet › account › voucher
     // each earlier step is a button that goes straight back to it; the step on screen is plain bold text
@@ -264,11 +269,12 @@ export function makeDashboardPage(env) {
     const dateIn = h("input", { type: "date", class: "dateinp", value: ui.asof, onchange: e => { if (e.target.value) { ui.asof = e.target.value; render(); } } });
     return h("div", {},
       h("h2", { class: "noprint" }, "Dashboard - " + co.code),
+      tabs,
       h("div", { class: "dsh-top noprint" },
-        h("label", { class: "s" }, "As on"), dateIn,
+        !isCal && h("label", { class: "s" }, "As on"), !isCal && dateIn,
         canBranches && h("label", { class: "chk" }, h("input", { type: "checkbox", checked: ui.branches, style: "width:18px;height:18px", onchange: e => { ui.branches = e.target.checked; render(); } }), " Include branches"),
         h("span", { class: "grow" }), h("button", { class: "mini", onclick: () => window.print() }, "Print")),
-      tiles,
+      !isCal && tiles,
       h("div", { class: "dsh-bar" },
         ui.stack.length ? h("button", { class: "mini noprint dsh-back", "aria-label": "Back one step", onclick: () => { ui.stack.pop(); render(); } }, "‹ Back") : null,
         h("div", { class: "crumbs" }, crumbs, h("span", { class: "s when" }, " · " + co.name + (ui.branches ? " (with branches)" : "") +

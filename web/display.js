@@ -20,7 +20,7 @@ export function getDisplay() {
     neg: NEG.some(n => n[0] === d.neg) ? d.neg : "brackets",
     books: BOOKS.some(b => b[0] === d.books) ? d.books : "cashbank",
     groups: d.groups === "open" ? "open" : "closed",
-    start: ["bs", "wc", "pl", "cal"].includes(d.start) ? d.start : "bs",
+    start: ["bs", "wc", "pl"].includes(d.start) ? d.start : "bs",   // the Statements tab's first statement (the Dashboard opens on the Calendar)
     runbal: d.runbal === "hide" ? "hide" : "show",
     calday: CALDAY.some(c => c[0] === d.calday) ? d.calday : "count",
     calacc: typeof d.calacc === "string" ? d.calacc : "", calaccName: typeof d.calaccName === "string" ? d.calaccName : "" };
@@ -104,8 +104,8 @@ export function displaySheet(h, close, render, accountField) {
       h("h3", {}, "Colours"),
       h("div", { class: "disp-themes" }, THEMES.map(t => h("button", { class: "disp-theme" + (d.theme === t.id ? " on" : ""), onclick: () => pick({ theme: t.id }) },
         preview(t.c), h("b", {}, t.name, t.rec && h("span", { class: "disp-rec" }, "Suggested")), h("span", { class: "s" }, t.desc)))),
-      h("h3", {}, "Dashboard: open with"),
-      h("div", { class: "disp-sizes" }, [["bs", "Balance Sheet"], ["wc", "Working Capital"], ["pl", "Profit & Loss"], ["cal", "Calendar"]].map(([id, label]) =>
+      h("h3", {}, "Dashboard Statements tab: open with"),
+      h("div", { class: "disp-sizes" }, [["bs", "Balance Sheet"], ["wc", "Working Capital"], ["pl", "Profit & Loss"]].map(([id, label]) =>
         h("button", { class: d.start === id ? "on" : "", onclick: () => pick({ start: id }) }, h("span", {}, label)))),
       h("h3", {}, "Dashboard calendar: each day shows"),
       h("div", { class: "disp-neg" }, CALDAY.map(([id, label, desc]) => h("button", { class: d.calday === id ? "on" : "", onclick: () => pick({ calday: id }) },

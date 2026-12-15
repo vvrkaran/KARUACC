@@ -401,8 +401,8 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
   .dsh-tile .tl{font-size:11px}.dsh-tile .tv{font-size:15px}.dsh-tile .ts{display:none}}
 @media (max-width:760px){.dsh-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.dsh-tile{min-width:0;padding:8px 6px}.dsh-tile .tv{font-size:14px;overflow-wrap:anywhere}.dsh-tile .tl{font-size:10px}}
 /* Dashboard calendar */
-.dsh-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
-@media (max-width:760px){.dsh-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.dsh-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:760px){.dsh-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .cal-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}.cal-m{font-size:17px;min-width:140px;text-align:center}
 .cal-tot{display:flex;align-items:center;gap:6px}
 .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
@@ -516,3 +516,9 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
   .vb-r.lap .pickfld,.vb-r.lap input{padding:0 6px;font-size:14px}.vb-r.lap .pickfld .chev{display:none}
   .vb-r.lap.hd>.c{padding:0 6px;font-size:12px}.vb-r.lap.fx>.c{padding:0 6px}
   .vtype{font-size:12px}}
+
+/* Dashboard tabs: Calendar (first) / Statements */
+.dsh-tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin:0 0 10px}
+.dsh-tab{font:inherit;font-weight:700;font-size:15px;color:var(--muted);background:none;border:none;border-bottom:3px solid transparent;margin-bottom:-2px;padding:8px 16px;cursor:pointer}
+.dsh-tab:hover{color:var(--ink)}
+.dsh-tab.on{color:var(--accent-ink);border-bottom-color:var(--accent)}
