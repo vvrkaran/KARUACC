@@ -1,8 +1,15 @@
 // Searchable account picker: a field that opens a list with a search box. Used wherever an account is chosen.
+// "+ Add new ..." at the end of the list (accounts, customers): app.js registers an adder per kind with setAdder;
+// the list says which kind it is (items.add = { kind, src, toItem }). The new row goes into src (the screen's own list),
+// so the screen knows its name at once.
 export function makePicker({ h }) {
   const LIMIT = 60;
+  const adders = {};    // kind -> { can(), label, add(text) -> Promise<row|null> }
+  const setAdder = (kind, a) => { adders[kind] = a; };
 
-  function openPicker({ title, items, value, onPick, clearLabel }) {
+  function openPicker({ title, items, value, onPick, clearLabel, add }) {
+    add = add || items.add;
+    const adder = add && adders[add.kind] && adders[add.kind].can() ? adders[add.kind] : null;
     const box = h("div", { class: "modal" });
     const close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); };
     let hi = 0, shown = [];
@@ -10,6 +17,14 @@ export function makePicker({ h }) {
     const hint = h("div", { class: "s", style: "padding:6px 8px" });
     const q = h("input", { placeholder: "Search by name or code", autocomplete: "off", "aria-label": "Search" });
     const choose = it => { close(); onPick(it ? it.id : ""); };
+    const addNew = async () => {
+      const text = q.value.trim(); close();
+      const row = await adder.add(text); if (!row) return;
+      if (add.src && !add.src.some(r => r.id === row.id)) add.src.push(row);
+      const it = (add.toItem || (r => ({ id: r.id, name: r.name })))(row);
+      if (!items.some(x => x.id === it.id)) items.push(it);
+      onPick(it.id);
+    };
     const draw = () => {
       const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
       const m = items.filter(it => { const t = (it.name + " " + (it.code || "") + " " + (it.find || "") + " " + (it.sub || "")).toLowerCase(); return words.every(w => t.includes(w)); });
@@ -21,14 +36,17 @@ export function makePicker({ h }) {
         clearLabel && !words.length && h("button", { class: "pick", onclick: () => choose(null) }, h("span", { class: "grow s" }, clearLabel)),
         ...shown.map((it, i) => h("button", { class: "pick" + (it.id === value ? " cur" : "") + (i === hi ? " hi" : ""), onclick: () => choose(it) },
           h("span", { class: "grow" }, h("span", { class: "t" }, it.name), it.sub && h("span", { class: "s", style: "display:block" }, it.sub)),
-          it.code && h("span", { class: "code" }, it.code)))].filter(Boolean));
-      hint.textContent = shown.length === 0 ? "No match" : m.length > LIMIT ? "Showing " + LIMIT + " of " + m.length + ". Type more to narrow." : "";
+          it.code && h("span", { class: "code" }, it.code))),
+        adder && h("button", { class: "pick pk-add" + (shown.length === 0 ? " hi" : ""), onclick: addNew },
+          h("span", { class: "grow t" }, "+ Add new " + adder.label + (q.value.trim() ? " \u201c" + q.value.trim() + "\u201d" : "")))].filter(Boolean));
+      hint.textContent = shown.length === 0 ? (adder ? "No match. Press Enter to add it." : "No match") : m.length > LIMIT ? "Showing " + LIMIT + " of " + m.length + ". Type more to narrow." : "";
     };
     const onKey = e => {
       if (e.key === "Escape") { e.stopPropagation(); close(); }
       else if (e.key === "ArrowDown") { e.preventDefault(); hi = Math.min(hi + 1, shown.length - 1); draw(); const c = list.querySelector(".hi"); c && c.scrollIntoView({ block: "nearest" }); }
       else if (e.key === "ArrowUp") { e.preventDefault(); hi = Math.max(hi - 1, 0); draw(); const c = list.querySelector(".hi"); c && c.scrollIntoView({ block: "nearest" }); }
       else if (e.key === "Enter" && shown[hi]) { e.preventDefault(); choose(shown[hi]); }
+      else if (e.key === "Enter" && adder && !shown.length) { e.preventDefault(); addNew(); }
     };
     q.addEventListener("input", () => { hi = 0; draw(); });
     document.addEventListener("keydown", onKey, true);
@@ -50,7 +68,7 @@ export function makePicker({ h }) {
     const nm = () => { const it = items.find(x => x.id === cur); return it ? it.name : ""; };
     const btn = h("button", { type: "button", class: "pickfld " + (cls || ""), disabled: !!disabled, title: nm() });
     const paint = () => { const n = nm(); btn.replaceChildren(h("span", { class: n ? "" : "ph" }, n || placeholder || "Select..."), h("span", { class: "chev", "aria-hidden": "true" }, "▾")); btn.title = n; };
-    btn.addEventListener("click", () => openPicker({ title: title || placeholder, items, value: cur, clearLabel,
+    btn.addEventListener("click", () => openPicker({ title: title || placeholder, items, value: cur, clearLabel, add: items.add,
       onPick: id => { cur = id; paint(); onPick(id); } }));
     paint();
     btn.setValue = v => { cur = v || ""; paint(); };
@@ -58,8 +76,12 @@ export function makePicker({ h }) {
   }
 
   // accounts from the ledger master -> picker items
-  const ledgerItems = (rows, exceptId) => (rows || []).filter(l => l.id !== exceptId).map(l => ({
-    id: l.id, name: l.name, code: "", find: l.code || "", sub: (l.account_groups && l.account_groups.name) || l.nature || "" }));
+  const ledgerItem = l => ({ id: l.id, name: l.name, code: "", find: l.code || "", sub: (l.account_groups && l.account_groups.name) || l.nature || "" });
+  const ledgerItems = (rows, exceptId) => { const out = (rows || []).filter(l => l.id !== exceptId).map(ledgerItem);
+    if (rows) out.add = { kind: "ledger", src: rows, toItem: ledgerItem }; return out; };
+  // customers (parties) -> picker items
+  const partyItem = p => ({ id: p.id, name: p.name, code: p.code || "", sub: [p.line, p.area, p.phone].filter(Boolean).join(" · ") });
+  const partyItems = rows => { const out = (rows || []).map(partyItem); if (rows) out.add = { kind: "party", src: rows, toItem: partyItem }; return out; };
 
-  return { openPicker, pickerField, ledgerItems };
+  return { openPicker, pickerField, ledgerItems, partyItems, setAdder };
 }

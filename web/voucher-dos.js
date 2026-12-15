@@ -74,7 +74,7 @@ export function makeVoucherDosPage(env) {
     const outsideYear = !!yc.msg;
     const valid = () => !outsideYear && ui.lines.every(l => num(l.amt) > 0 && l.ledger);
     const canSave = () => post && !ui.loading && !ui.saving && !!ui.ctx && valid() && (ui.lines.length > 0 || !!ui.ctx.voucher_id) && ui.dirty;
-    const saveLabel = () => ui.lines.length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete voucher" : "Save voucher";
+    const saveLabel = () => ui.lines.length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : "Save";
 
     // ----- live updates without rebuilding the page (keeps typing safe) -----
     const refs = { rows: [] };
@@ -176,7 +176,7 @@ export function makeVoucherDosPage(env) {
       ui.saving = false;
       if (error) { ui.error = niceError(error); render(); return; }
       applyCtx(ui, data);
-      toast(lines.length ? "Voucher saved" : "Voucher deleted");
+      toast(lines.length ? "Saved" : "Entries deleted");
     };
 
     // ----- page-level keys (Insert, F10); removed again when the page is left -----
@@ -201,7 +201,7 @@ export function makeVoucherDosPage(env) {
 
     const blanks = Math.max(0, 3 - ui.lines.length);
     const page = h("div", { class: "vd" },
-      h("h2", {}, "Vouchers - " + co.code + " ", h("span", { class: "tag" }, "table design - test")),
+      h("h2", {}, "Cash / Bank book - " + co.code + " ", h("span", { class: "tag" }, "table design - test")),
       ui.error && h("div", { class: "err" }, ui.error),
       h("div", { class: "card" },
         h("div", { class: "row" },
@@ -213,7 +213,7 @@ export function makeVoucherDosPage(env) {
             onPick: id => guard(() => { ui.head = id; render(); }) }))),
         outsideYear && h("div", { class: "err" }, yc.msg),
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
-        !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated voucher (the date is in the future)."),
+        !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated entry (the date is in the future)."),
         noHeads && h("div", { class: "warn" }, "Set the Cash account in Account heads, or add a Bank account in Ledger accounts, first.")),
 
       h("div", { class: "card" },
@@ -245,7 +245,7 @@ export function makeVoucherDosPage(env) {
 
         h("div", { class: "row noprint", style: "margin-top:12px" },
           post && h("button", { class: "btn sec", disabled: !ui.ctx || ui.loading, onclick: () => addLine(ui.lines.length, (ui.lines[ui.lines.length - 1] || {}).dir) }, "+ Add line"),
-          h("span", { class: "grow vd-hint" }, post ? "Keyboard: Enter = next field · P / R = payment or receipt · Insert = add line · F10 = save" : "You can view vouchers but not change them (view-only access)."),
+          h("span", { class: "grow vd-hint" }, post ? "Keyboard: Enter = next field · P / R = payment or receipt · Insert = add line · F10 = save" : "You can view the cash / bank books but not change them (view-only access)."),
           post && (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save }, saveLabel())))),
       mode === "CASH" && s0.close < 0 && ui.ctx && h("div", { class: "warn" }, "Cash is below zero at the end of this day. Check the entries."));
 

@@ -87,7 +87,7 @@ export function makeVoucherPage(env) {
       l.up = false;
       if (error) { ui.error = "The bill could not be uploaded: " + niceError(error); render(); return; }
       l.bill = path; ui.dirty = true; ui.error = ""; render();
-      toast("Bill attached. Save the voucher to keep it.");
+      toast("Bill attached. Save to keep it.");
     });
     document.body.append(inp); inp.click();
   }
@@ -106,6 +106,7 @@ export function makeVoucherPage(env) {
     if (state.pendingVoucher) { const pv = state.pendingVoucher; state.pendingVoucher = null;   // opened from the Dashboard
       Object.assign(ui, { date: pv.date, mode: pv.mode, bank: pv.mode === "BANK" ? pv.bookId : ui.bank, key: "" }); }
     const co = state.company;
+    const bookWord = ui.mode === "BANK" ? "Bank book" : "Cash book";
     loadStatic(ui);
     const refs = {};
     const post = canPost();
@@ -143,7 +144,7 @@ export function makeVoucherPage(env) {
       const b = book();
       if (refs.cDr) { refs.cDr.textContent = am(b.cDr); refs.cCr.textContent = am(b.cCr); refs.tDr.textContent = fig(b.tDr); refs.tCr.textContent = fig(b.tCr); }
       if (refs.neg) refs.neg.style.display = (ui.mode === "CASH" && b.close < 0) ? "" : "none";
-      if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = ui.lines.length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete voucher" : "Save voucher"; }
+      if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = ui.lines.length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : "Save"; }
       ui.lines.forEach((l, i) => { if (refs.rows && refs.rows[i]) refs.rows[i].classList.toggle("bad", lineBad(l)); });
     };
     const touch = () => { ui.dirty = true; ui.error = ""; refresh(); };
@@ -235,7 +236,7 @@ export function makeVoucherPage(env) {
       ui.saving = false;
       if (error) { ui.error = niceError(error); render(); return; }
       applyCtx(ui, data);
-      toast(lines.length ? "Voucher saved" : "Voucher deleted");
+      toast(lines.length ? bookWord + " saved" : bookWord + " entries deleted");
     };
 
     // ----- the page -----
@@ -245,7 +246,7 @@ export function makeVoucherPage(env) {
     const noBank = ui.staticDone && ui.mode === "BANK" && banks.length === 0;
 
     const page = h("div", {},
-      h("h2", {}, "Vouchers - " + co.code),
+      h("h2", {}, bookWord + " - " + co.code),
       ui.error && h("div", { class: "err" }, ui.error),
       h("div", { class: "card" },
         h("div", { class: "row" },
@@ -261,9 +262,9 @@ export function makeVoucherPage(env) {
               onPick: id => guard(() => { ui.bank = id; render(); }) })); })()),
         outsideYear && h("div", { class: "err" }, yc.msg),
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
-        !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated voucher (the date is in the future)."),
+        !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated entry (the date is in the future)."),
         missingHead && h("div", { class: "warn" }, "The Cash account is not set yet. Open Account heads and choose it first."),
-        noBank && h("div", { class: "warn" }, "No Bank accounts yet. In Ledger accounts, add an account with Voucher list = Bank.")),
+        noBank && h("div", { class: "warn" }, "No Bank accounts yet. In Ledger accounts, add an account with Book = Bank.")),
 
       !(missingHead || noBank) && (() => {
         const b0 = book(), ab = t => h("span", {}, t);
@@ -280,8 +281,8 @@ export function makeVoucherPage(env) {
               fixedRow("cl", "Closing balance", (refs.cDr = ab(am(b0.cDr))), (refs.cCr = ab(am(b0.cCr))))),
             (refs.neg = h("div", { class: "warn", style: ui.mode === "CASH" && b0.close < 0 ? "" : "display:none" }, "Cash is below zero at the end of this day. Check the entries.")),
             post && h("div", { class: "row", style: "margin-top:12px;justify-content:flex-end" },
-              (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save }, ui.lines.length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete voucher" : "Save voucher"))),
-            !post && h("div", { class: "s", style: "margin-top:8px" }, "You can view vouchers but not change them (view-only access).")]);
+              (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save }, ui.lines.length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : "Save"))),
+            !post && h("div", { class: "s", style: "margin-top:8px" }, "You can view the cash / bank books but not change them (view-only access).")]);
       })(),
       narSheet(),
     );
