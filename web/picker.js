@@ -1,5 +1,5 @@
 // Searchable account picker: a field that opens a list with a search box. Used wherever an account is chosen.
-// "+ Add new ..." always shown under the search box (accounts, customers): app.js registers an adder per kind with setAdder;
+// "+ Add new ..." always shown at the top right, next to the title (accounts, customers, groups): app.js registers an adder per kind with setAdder;
 // the list says which kind it is (items.add = { kind, src, toItem }). The new row goes into src (the screen's own list),
 // so the screen knows its name at once.
 export function makePicker({ h }) {
@@ -9,15 +9,16 @@ export function makePicker({ h }) {
 
   function openPicker({ title, items, value, onPick, clearLabel, add }) {
     add = add || items.add;
-    const adder = add && adders[add.kind] && adders[add.kind].can() ? adders[add.kind] : null;
+    const a0 = add && (add.adder || adders[add.kind]);   // an adder registered by kind, or one given with the list
+    const adder = a0 && a0.can() ? a0 : null;
     const box = h("div", { class: "modal" });
     const close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); };
     let hi = 0, shown = [];
     const list = h("div", { class: "pk-list" });
     const hint = h("div", { class: "s", style: "padding:6px 8px" });
     const q = h("input", { placeholder: "Search by name or code", autocomplete: "off", "aria-label": "Search" });
-    // "+ Add new ..." always shows, right under the search box (no need to type or scroll first)
-    const addBtn = adder ? h("button", { type: "button", class: "pk-add" }) : null;
+    // "+ Add new ..." always shows, at the top right next to the title (no need to type or scroll first)
+    const addBtn = adder ? h("button", { type: "button", class: "btn pk-add" }) : null;
     const choose = it => { close(); onPick(it ? it.id : ""); };
     const addNew = async () => {
       const text = q.value.trim(); close();
@@ -40,7 +41,7 @@ export function makePicker({ h }) {
           h("span", { class: "grow" }, h("span", { class: "t" }, it.name), it.sub && h("span", { class: "s", style: "display:block" }, it.sub)),
           it.code && h("span", { class: "code" }, it.code))),
       ].filter(Boolean));
-      if (addBtn) { addBtn.textContent = "+ Add new " + adder.label + (q.value.trim() ? " \u201c" + q.value.trim() + "\u201d" : ""); addBtn.classList.toggle("hi", shown.length === 0); }
+      if (addBtn) { const t = q.value.trim(); addBtn.textContent = t ? "+ Add \u201c" + t + "\u201d" : "+ Add new " + adder.label; addBtn.title = "Add a new " + adder.label + (t ? " named " + t : ""); addBtn.classList.toggle("hi", shown.length === 0); }
       hint.textContent = shown.length === 0 ? (adder ? "No match. Press Enter to add it." : "No match") : m.length > LIMIT ? "Showing " + LIMIT + " of " + m.length + ". Type more to narrow." : "";
     };
     const onKey = e => {
@@ -53,7 +54,7 @@ export function makePicker({ h }) {
     q.addEventListener("input", () => { hi = 0; draw(); });
     document.addEventListener("keydown", onKey, true);
     if (addBtn) addBtn.addEventListener("click", addNew);
-    box.append(h("div", { class: "sheet" }, h("h2", {}, title || "Select"), q, addBtn, hint, list));
+    box.append(h("div", { class: "sheet" }, h("div", { class: "pk-head" }, h("h2", {}, title || "Select"), addBtn), q, hint, list));
     box.addEventListener("click", e => { if (e.target === box) close(); });
     document.body.append(box);
     // a box that already has a value: the search starts with that value (selected, so typing replaces it)

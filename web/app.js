@@ -342,7 +342,11 @@ async function openForm(key, row, defaults, hooks) {
       if (f.type === "ref") {
         // a choice from another list (group, chart line, parent company): the searchable picker; the value sits in a hidden input
         inp = h("input", { type: "hidden", value: vals[f.k] ?? "" });
-        const fld = picker.pickerField({ items: (opts[f.k] || []).map(([v, t]) => ({ id: v, name: t })), value: inp.value, placeholder: f.none || "Select...", title: f.label,
+        const items = (opts[f.k] || []).map(([v, t]) => ({ id: v, name: t }));
+        // "+ Add new" for a list a user may add to (account group, account); not chart lines (fixed) or companies
+        const mk = { account_groups: "groups", ledger_accounts: "ledgers" }[f.ref];
+        if (mk && MASTERS[mk]) items.add = { adder: { label: mk === "groups" ? "group" : "account", can: () => canWrite(MASTERS[mk]), add: addFromPicker(mk, "id,name") } };
+        const fld = picker.pickerField({ items, value: inp.value, placeholder: f.none || "Select...", title: f.label,
           clearLabel: f.req ? null : (f.none || "None"), onPick: id => { inp.value = id || ""; inp.dispatchEvent(new Event("change")); } });
         wrap = h("div", {}, h("label", {}, f.label + (f.req ? " *" : "")), fld, inp);
       } else if (f.type === "select") {
