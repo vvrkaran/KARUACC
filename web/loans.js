@@ -142,7 +142,7 @@ export function makeLoansPage(env) {
     const ledgerName = id => (ui.ledgers.find(l => l.id === id) || {}).name || "";
     const payItems = [cashId && { id: cashId, name: ledgerName(cashId) || "Cash", code: "", sub: "Cash" },
       ...env.picker.ledgerItems(ui.ledgers.filter(l => l.kind === "Bank")).map(b => ({ ...b, sub: "Bank" }))].filter(Boolean);
-    payItems.add = { kind: "ledger", src: ui.ledgers, defaults: { kind: "Bank" }, toItem: l => ({ id: l.id, name: l.name, code: "", sub: l.kind === "Bank" ? "Bank" : (l.account_groups && l.account_groups.name) || "" }) };   // "+ Add new account" (a new bank: Book = Bank)
+    payItems.add = { kind: "ledger", src: ui.ledgers, need: env.picker.bankNeed, toItem: l => ({ id: l.id, name: l.name, code: "", sub: l.kind === "Bank" ? "Bank" : (l.account_groups && l.account_groups.name) || "" }) };   // "+ Add new account" (a new bank: its group must be a Bank book group)
 
     // ----- derived numbers -----
     const net = f.amount - f.interest - f.documents;

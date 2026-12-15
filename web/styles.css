@@ -577,3 +577,11 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .pk-head{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}.pk-head h2{flex:1;min-width:0}
 .pk-add{flex:none;max-width:60%;height:38px;padding:0 14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pk-add.hi{outline:3px solid var(--accent-line);outline-offset:1px}
+/* Settings > Bank book groups */
+.set-r.bbg-r{flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.bbg-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.bbg-chips .chip{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink);font-weight:600;font-size:14px}
+.bbg-list{max-height:55vh;overflow:auto;margin-top:8px;border:1px solid var(--line-soft);border-radius:10px}
+.bbg-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line-soft);cursor:pointer;color:var(--ink)}
+.bbg-row:last-child{border-bottom:none}.bbg-row.on{background:var(--accent-soft)}.bbg-row input{width:20px;height:20px;flex:none}
+@media (max-width:760px){.set-r.bbg-r{justify-content:space-between;align-items:center}.bbg-chips{justify-content:flex-start}}

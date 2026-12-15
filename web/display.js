@@ -128,7 +128,7 @@ export function displaySheet(h, close, render, openSettings) {
 
 // The Settings screen: every other per-device choice, grouped by screen. Each row: what it is + a segmented choice.
 // accountField: a picker for the calendar's balance account (made by app.js, which has the accounts list)
-export function settingsPage(h, render, accountField) {
+export function settingsPage(h, render, accountField, bankRow) {
   const d = getDisplay();
   const pick = patch => { setDisplay(patch); render(); };
   // one setting: label, the chosen option's explanation, and the options as a segmented control
@@ -149,7 +149,8 @@ export function settingsPage(h, render, accountField) {
       row("Statement groups", "groups", [["closed", "Closed", "Only the group totals. Tap a group to see its accounts."], ["open", "Open", "Every group shows its accounts. Tap a group to close it."]])),
     card("Cash / Bank book", null,
       row("Books", "books", BOOKS.map(([id, label, desc]) => [id, id === "cash" ? "Cash book only" : "Cash and Bank", desc])),
-      row("Words for payment and receipt", "words", [["en", "Pymt / Rcpt", "English: Pymt / Rcpt, Dr / Cr."], ["ta", "பற்று / வரவு", "Tamil: பற்று = paid out, வரவு = received."], ["dc", "Dr / Cr", "Dr / Cr: Dr = money received, Cr = money paid out."]])),
+      row("Words for payment and receipt", "words", [["en", "Pymt / Rcpt", "English: Pymt / Rcpt, Dr / Cr."], ["ta", "பற்று / வரவு", "Tamil: பற்று = paid out, வரவு = received."], ["dc", "Dr / Cr", "Dr / Cr: Dr = money received, Cr = money paid out."]]),
+      bankRow || null),
     card("Ledger and statements", "Dashboard and Reports",
       row("Running balance in the phone ledger", "runbal", [["show", "Show", "A small grey \u201cBal\u201d under each amount."], ["hide", "Hide", "Only the amounts; the opening and closing balance still show."]]),
       row("A balance on the other side (Balance Sheet, Working Capital)", "neg", NEG.map(([id, label, desc]) => [id, id === "brackets" ? "(Brackets)" : id === "group" ? "Move group" : "Move account", desc]))));

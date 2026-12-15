@@ -22,10 +22,13 @@ export function makePicker({ h }) {
     const choose = it => { close(); onPick(it ? it.id : ""); };
     const addNew = async () => {
       close();
-      const row = await adder.add(add.defaults || {}); if (!row) return;   // a clean form (only fixed defaults such as Book = Bank)
+      const row = await adder.add({}); if (!row) return;   // a clean form
       if (add.src && !add.src.some(r => r.id === row.id)) add.src.push(row);
       const it = (add.toItem || (r => ({ id: r.id, name: r.name })))(row);
       if (!items.some(x => x.id === it.id)) items.push(it);
+      // a list of bank books only: an account whose group is not a Bank book group is saved but cannot be chosen here
+      const why = add.need && add.need(row);
+      if (why) { alert(why); return; }
       onPick(it.id);
     };
     const draw = () => {
@@ -81,12 +84,13 @@ export function makePicker({ h }) {
   // accounts from the ledger master -> picker items
   const ledgerItem = l => ({ id: l.id, name: l.name, code: "", find: l.code || "", sub: (l.account_groups && l.account_groups.name) || l.nature || "" });
   // all = the screen's full account list when rows is a filtered part of it (a new account goes into the full list);
-  // defaults = fixed values for the new-account form (e.g. { kind: "Bank" } in a bank list)
-  const ledgerItems = (rows, exceptId, all, defaults) => { const out = (rows || []).filter(l => l.id !== exceptId).map(ledgerItem);
-    if (rows) out.add = { kind: "ledger", src: all || rows, toItem: ledgerItem, defaults }; return out; };
+  // bankOnly = a list of bank books: a new account must be in a Bank book group (Settings) to be chosen there
+  const bankNeed = r => r.kind === "Bank" ? "" : "\u201c" + r.name + "\u201d is saved, but it is not a bank book: its group is not a Bank book group. Choose the groups in Settings > Cash / Bank book > Bank book groups.";
+  const ledgerItems = (rows, exceptId, all, bankOnly) => { const out = (rows || []).filter(l => l.id !== exceptId).map(ledgerItem);
+    if (rows) out.add = { kind: "ledger", src: all || rows, toItem: ledgerItem, need: bankOnly ? bankNeed : null }; return out; };
   // customers (parties) -> picker items
   const partyItem = p => ({ id: p.id, name: p.name, code: p.code || "", sub: [p.line, p.area, p.phone].filter(Boolean).join(" · ") });
   const partyItems = rows => { const out = (rows || []).map(partyItem); if (rows) out.add = { kind: "party", src: rows, toItem: partyItem }; return out; };
 
-  return { openPicker, pickerField, ledgerItems, partyItems, setAdder };
+  return { openPicker, pickerField, ledgerItems, partyItems, setAdder, bankNeed };
 }

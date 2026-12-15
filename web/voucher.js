@@ -335,13 +335,13 @@ export function makeVoucherPage(env) {
           seg(ui.mode === "CASH", "Cash", () => guard(() => { ui.mode = "CASH"; render(); })),
           seg(ui.mode === "BANK", "Bank", () => guard(() => { ui.mode = "BANK"; render(); })),
           ui.mode === "BANK" && banks.length > 0 && (() => {
-            return h("div", { class: "grow", style: "min-width:160px" }, env.picker.pickerField({ items: env.picker.ledgerItems(banks, null, ui.ledgers, { kind: "Bank" }), value: ui.bank, placeholder: "Bank account", title: "Choose the bank account",
+            return h("div", { class: "grow", style: "min-width:160px" }, env.picker.pickerField({ items: env.picker.ledgerItems(banks, null, ui.ledgers, true), value: ui.bank, placeholder: "Bank account", title: "Choose the bank account",
               onPick: id => guard(() => { ui.bank = id; render(); }) })); })()),
         outsideYear && h("div", { class: "err" }, yc.msg),
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
         !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated entry (the date is in the future)."),
         missingHead && h("div", { class: "warn" }, "The Cash account is not set yet. Open Account heads and choose it first."),
-        noBank && h("div", { class: "warn" }, "No Bank accounts yet. In Ledger accounts, add an account with Book = Bank."),
+        noBank && h("div", { class: "warn" }, "No bank books yet. Choose the groups that hold your bank accounts in Settings > Cash / Bank book > Bank book groups."),
         ui.standing && ui.standing.key === key && ui.standing.items.length > 0 && h("div", { class: "warn" },
           ui.standing.items.length + (ui.standing.items.length === 1 ? " standing entry was" : " standing entries were") + " added at the end. Check the amounts and Save; they are then marked posted.")),
 
