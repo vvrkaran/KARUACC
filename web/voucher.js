@@ -108,7 +108,7 @@ export function makeVoucherPage(env) {
 
   // the floating narration chips (laptop); closed whenever the page is drawn again
   let narPop = null;
-  // keyboard (laptop / tablet): the page of the moment puts its shortcut handler here (Ctrl+S, Alt+R, Insert, Alt+arrows)
+  // keyboard (laptop / tablet): the page of the moment puts its shortcut handler here (Ctrl+S, Alt+R, Alt+I, Alt+arrows)
   let keyHook = null;
   document.addEventListener("keydown", e => { if (keyHook && state.page === "vouchers" && !document.querySelector(".modal")) keyHook(e); });
   let fitHook = null;
@@ -336,25 +336,29 @@ export function makeVoucherPage(env) {
         else if (e.key === "Escape") e.preventDefault();
       }
     };
-    // page shortcuts: Ctrl+S save, Insert a line below, Alt+R delete the line (with Undo), Alt+arrows the day before / after
+    // page shortcuts: Ctrl+S save, Alt+I a blank line below, Alt+R delete the line (with Undo), Alt+arrows the day before / after
     keyHook = e => {
       const k = (e.key || "").toLowerCase();
       if ((e.ctrlKey || e.metaKey) && k === "s") { e.preventDefault(); if (canSave()) save(); return; }
       if (!post) return;
       const at = (() => { const r = document.activeElement && document.activeElement.closest && document.activeElement.closest(".vbook .vb-r[data-i]");
         return r ? { i: Number(r.dataset.i), c: document.activeElement.dataset.c || "pt" } : ui.cur && ui.cur.i < ui.lines.length ? ui.cur : null; })();
-      if (e.altKey && k === "r" && at) {
+      if (e.altKey && (k === "r" || e.code === "KeyR") && at) {
         e.preventDefault();
         const snap = ui.lines.map(x => ({ ...x }));
         ui.lines.splice(at.i, 1); ui.dirty = true;
         if (!ui.lines.length) ui.lines.push(newLine(snap[at.i].dir));
         ui.refocus = { i: Math.min(at.i, ui.lines.length - 1), c: at.c };
         toast("Line deleted", () => { ui.lines = snap; ui.dirty = true; state.toast = null; ui.refocus = { i: at.i, c: at.c }; render(); });
-      } else if (e.key === "Insert" && !e.altKey && !e.ctrlKey) {
+      } else if (e.altKey && (k === "i" || e.code === "KeyI")) {   // Alt+I: a blank line below this one; never more than one blank line
         e.preventDefault();
         const i = at ? at.i : ui.lines.length - 1;
-        ui.lines.splice(i + 1, 0, newLine(ui.lines[i] ? ui.lines[i].dir : "OUT"));
-        ui.refocus = { i: i + 1, c: "pt" }; render();
+        if (ui.lines[i] && isBlank(ui.lines[i])) { ui.refocus = { i, c: "pt" }; render(); return; }
+        const b = ui.lines.findIndex(isBlank);
+        const line = b >= 0 ? ui.lines.splice(b, 1)[0] : newLine(ui.lines[i] ? ui.lines[i].dir : "OUT");   // the blank line moves here
+        const j = b >= 0 && b < i ? i : i + 1;
+        ui.lines.splice(j, 0, line);
+        ui.refocus = { i: j, c: "pt" }; render();
       } else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         e.preventDefault(); setDate(addDays(ui.date, e.key === "ArrowLeft" ? -1 : 1));
       }
@@ -486,12 +490,12 @@ export function makeVoucherPage(env) {
               // only the lines scroll; the heads above and the totals and Save below stay in sight
               (refs.lines = h("div", { class: "vb-lines" },
                 ui.lines.map(lineRow),
-                post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", title: "Or press \u2193 on the last line", onclick: () => { ui.lines.push(newLine(lastDir(ui.lines))); ui.dirty = true; ui.refocus = { i: ui.lines.length - 1, c: "pt" }; render(); } }, "+ Add line")))),
+                post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", title: "Or press \u2193 on the last line", onclick: () => { const b = ui.lines.findIndex(isBlank); if (b >= 0) { ui.refocus = { i: b, c: "pt" }; render(); } else addBlankAt("pt"); } }, "+ Add line")))),
               fixedRow("tot", "Total", (refs.tDr = ab(fig(b0.tDr))), (refs.tCr = ab(fig(b0.tCr)))),
               fixedRow("cl", "Closing balance", (refs.cDr = ab(am(b0.cDr))), (refs.cCr = ab(am(b0.cCr))))),
             (refs.neg = h("div", { class: "warn", style: ui.mode === "CASH" && b0.close < 0 ? "" : "display:none" }, "Cash is below zero at the end of this day. Check the entries.")),
             post && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
-              wasWide && h("span", { class: "s vb-keys" }, "Keys: arrows move \u00b7 Enter opens a cell \u00b7 \u2193 on the last line adds one \u00b7 Insert adds below \u00b7 Alt+R deletes \u00b7 Ctrl+S saves"),
+              wasWide && h("span", { class: "s vb-keys" }, "Keys: arrows move \u00b7 Enter opens a cell \u00b7 \u2193 on the last line adds one \u00b7 Alt+I inserts \u00b7 Alt+R deletes \u00b7 Ctrl+S saves"),
               (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save, title: "Save (Ctrl+S)" }, real().length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : "Save"))),
             !post && h("div", { class: "s", style: "margin-top:8px" }, "You can view the cash / bank books but not change them (view-only access).")]);
       })(),
