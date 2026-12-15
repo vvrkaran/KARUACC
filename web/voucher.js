@@ -2,6 +2,7 @@
 // traditional cash / bank book. Dr = received into cash/bank, Cr = paid out.
 // Ruled like a paper cash book: Opening balance b/d, the day's lines, Dr total / Cr total, then the Closing balance at the bottom.
 // Every line has a Pymt / Rcpt switch: Rcpt puts its amount in the Dr column (money received), Pymt in the Cr column (paid out).
+// Only the switch changes the side; the other amount column of a line cannot be typed in or tapped.
 // Laptop and tablet (760px and wider): No / Pymt-Rcpt / Particulars / Dr / Cr / Narration / Bill / ….
 // Phone: No / P-R / Particulars / Dr / Cr / … ; the … column holds the narration and the bill (small ✎ / 📎 marks show they exist).
 // Each line may carry one bill (photo or PDF) kept in the private storage bucket "bills" as "<company id>/<file>".
@@ -256,7 +257,8 @@ export function makeVoucherPage(env) {
         title: (inn ? W.rcptL + ": money received. Tap for " + W.payL + "." : W.payL + ": money paid out. Tap for " + W.rcptL + "."),
         "aria-label": (inn ? W.rcptL : W.payL) + ", tap to change" }, wasWide ? (inn ? W.rcpt : W.pay) : (inn ? W.rcptS : W.payS));
       // the other amount column: empty; tapping it switches the line to that side
-      const empty = h("button", { class: "vother", tabindex: "-1", disabled: !post, "aria-label": inn ? "Make it a payment" : "Make it a receipt", onclick: flip });
+      // the other amount column stays empty and closed: only the switch (column 2) moves a line between the columns
+      const empty = h("span", { class: "vother", "aria-hidden": "true" });
       const drC = C("dr", inn ? amtI : empty), crC = C("cr", inn ? empty : amtI);
       let row;
       if (wasWide) {
