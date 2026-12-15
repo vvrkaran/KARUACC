@@ -11,6 +11,7 @@ import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
 import { applyDisplay, displaySheet } from "./display.js";
 import { makeImportPage } from "./import.js";
+import { makeBankImportPage } from "./bankimport.js";
 applyDisplay();
 
 const $app = document.getElementById("app");
@@ -54,6 +55,7 @@ const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, ye
 const loansPage = makeLoansPage({ h, sb, state, render, toast, niceError, years, picker });
 const importPage = makeImportPage({ h, sb, state, render, niceError,
   reload: async () => { Object.keys(cache).forEach(k => delete cache[k]); const keep = state.ui.import; state.ui = { import: keep }; await loadCompanies(); } });
+const bankImportPage = makeBankImportPage({ h, sb, state, render, toast, niceError, picker });
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
 // Dashboard -> "Open in the Vouchers screen": show that book on that date
@@ -607,6 +609,7 @@ const PAGES = [
   { id: "journals", label: "Journals", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: journalPage },
   { id: "loans", label: "Loans", group: "Work", needsCompany: true, feature: "main", view: loansPage },
   { id: "collections", label: "Collections", group: "Work", needsCompany: true, feature: "main", view: () => soon("Collections") },
+  { id: "bankimport", label: "Bank import", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: bankImportPage },
   { id: "reports", label: "Reports", group: "Work", needsCompany: true, view: reportsPage },
   { id: "parties", label: "Parties", group: "Masters", needsCompany: true, feature: "main", view: () => masterPage("parties") },
   { id: "chart", label: "Account chart", group: "Masters", view: () => masterPage("chart") },
