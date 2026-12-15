@@ -5,7 +5,7 @@
 // Laptop and tablet (760px and wider): No / Pymt-Rcpt / Particulars / Dr / Cr / Narration / Bill / ….
 // Phone: No / P-R / Particulars / Dr / Cr / … ; the … column holds the narration and the bill (small ✎ / 📎 marks show they exist).
 // Each line may carry one bill (photo or PDF) kept in the private storage bucket "bills" as "<company id>/<file>".
-import { getDisplay } from "./display.js";
+import { getDisplay, bookWords } from "./display.js";
 export function makeVoucherPage(env) {
   const { h, sb, state, render, toast, niceError } = env;
 
@@ -117,6 +117,7 @@ export function makeVoucherPage(env) {
       Object.assign(ui, { date: pv.date, mode: pv.mode, bank: pv.mode === "BANK" ? pv.bookId : ui.bank, key: "", pendingAdd: pv.add || null, standing: null }); }
     const co = state.company;
     const bookWord = ui.mode === "BANK" ? "Bank book" : "Cash book";
+    const W = bookWords();                                  // Pymt / Rcpt, or பற்று / வரவு (Aa setting "words")
     loadStatic(ui);
     const refs = {};
     const post = canPost();
@@ -252,8 +253,8 @@ export function makeVoucherPage(env) {
       // Pymt <-> Rcpt: the amount moves to the other column
       const flip = () => { l.dir = inn ? "OUT" : "IN"; touch(); render(); focusLine(i, "input.amt"); };
       const tyB = h("button", { class: "vtype " + (inn ? "in" : "out"), disabled: !post, onclick: flip,
-        title: (inn ? "Receipt (Dr): money received. Tap for Payment." : "Payment (Cr): money paid out. Tap for Receipt."),
-        "aria-label": (inn ? "Receipt" : "Payment") + ", tap to change" }, wasWide ? (inn ? "Rcpt" : "Pymt") : (inn ? "R" : "P"));
+        title: (inn ? W.rcptL + ": money received. Tap for " + W.payL + "." : W.payL + ": money paid out. Tap for " + W.rcptL + "."),
+        "aria-label": (inn ? W.rcptL : W.payL) + ", tap to change" }, wasWide ? (inn ? W.rcpt : W.pay) : (inn ? W.rcptS : W.payS));
       // the other amount column: empty; tapping it switches the line to that side
       const empty = h("button", { class: "vother", tabindex: "-1", disabled: !post, "aria-label": inn ? "Make it a payment" : "Make it a receipt", onclick: flip });
       const drC = C("dr", inn ? amtI : empty), crC = C("cr", inn ? empty : amtI);
@@ -347,8 +348,8 @@ export function makeVoucherPage(env) {
         return h("div", { class: "card vbook-card" },
           ui.loading || !ui.ctx ? "Loading..." : [
             h("div", { class: "vbook" },
-              h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("ty", wasWide ? "Pymt / Rcpt" : "P/R"), C("pt", "Particulars"),
-                C("dr", wasWide ? "Dr ₹ (Rcpt)" : "Dr"), C("cr", wasWide ? "Cr ₹ (Pymt)" : "Cr"), wasWide && [C("na", "Narration"), C("bl", "Bill")], C("mn", "")),
+              h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("ty", wasWide ? W.ty : W.tyS), C("pt", "Particulars"),
+                C("dr", wasWide ? W.dr : W.drS), C("cr", wasWide ? W.cr : W.crS), wasWide && [C("na", "Narration"), C("bl", "Bill")], C("mn", "")),
               fixedRow("bd", "Opening balance b/d", am(b0.oDr), am(b0.oCr)),
               b0.other !== 0 && fixedRow("ot", "Other entries (loans, collections)", am(b0.xDr), am(b0.xCr)),
               ui.lines.map(lineRow),
