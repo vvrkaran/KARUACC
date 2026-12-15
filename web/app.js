@@ -1,3 +1,4 @@
+import { makeBankBooks } from "./bankbooks.js";
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 import { makeVoucherPage } from "./voucher.js";
@@ -138,7 +139,6 @@ const MASTERS = {
       { k: "name", label: "Account name", req: true },
       { k: "code", label: "Code (optional)" },
       { k: "group_id", label: "Account group", type: "ref", ref: "account_groups", req: true },
-      { k: "kind", label: "Book", type: "select", options: [["Normal", "Normal"], ["Bank", "Bank (has its own Bank book)"]], def: "Normal" },
       { k: "address1", label: "Address", showIf: v => wantsAddress(v.group_id) },
       { k: "address2", label: "Address line 2", showIf: v => wantsAddress(v.group_id) },
       { k: "address3", label: "Address line 3", showIf: v => wantsAddress(v.group_id) },
@@ -227,6 +227,7 @@ function chooseCompany(c) {
 
 // ---------- data access ----------
 const cache = {};
+const bankBooks = makeBankBooks({ h, sb, state, render, toast, niceError, cache });   // Settings > Bank book groups
 async function loadRows(key) {
   const m = MASTERS[key];
   let q = sb.from(m.table).select(m.select || "*");
@@ -349,7 +350,8 @@ async function openForm(key, row, defaults, hooks) {
         const items = (opts[f.k] || []).map(([v, t]) => ({ id: v, name: t }));
         // "+ Add new" for a list a user may add to (account group, account); not chart lines (fixed) or companies
         const mk = { account_groups: "groups", ledger_accounts: "ledgers" }[f.ref];
-        if (mk && MASTERS[mk]) items.add = { adder: { label: mk === "groups" ? "group" : "account", can: () => canWrite(MASTERS[mk]), add: addFromPicker(mk, "id,name") } };
+        if (mk && MASTERS[mk]) items.add = { adder: { label: mk === "groups" ? "group" : "account", can: () => canWrite(MASTERS[mk]), add: addFromPicker(mk, mk === "ledgers" ? "id,name,kind" : "id,name") },
+          need: f.refFilter && f.refFilter.kind === "Bank" ? picker.bankNeed : null };
         const fld = picker.pickerField({ items, value: inp.value, placeholder: f.none || "Select...", title: f.label,
           clearLabel: f.req ? null : (f.none || "None"), onPick: id => { inp.value = id || ""; inp.dispatchEvent(new Event("change")); } });
         wrap = h("div", {}, h("label", {}, f.label + (f.req ? " *" : "")), fld, inp);
@@ -667,7 +669,7 @@ const PAGES = [
   { id: "ledgers", label: "Ledger accounts", group: "Masters", view: () => masterPage("ledgers") },
   { id: "heads", label: "Account heads", group: "Masters", view: headsPage },
   { id: "companies", label: "Companies", group: "Masters", view: companiesPage },
-  { id: "prefs", label: "App settings", group: "Settings", view: () => settingsPage(h, render, calAccountField()) },
+  { id: "prefs", label: "App settings", group: "Settings", view: () => settingsPage(h, render, calAccountField(), bankBooks.row()) },
   { id: "lock", label: "Period lock", group: "Settings", view: lockPage },
   { id: "users", label: "Users", group: "Settings", roles: ["admin"], view: usersPage },
   { id: "import", label: "Import (old DOS)", group: "Settings", roles: ["admin"], view: importPage },

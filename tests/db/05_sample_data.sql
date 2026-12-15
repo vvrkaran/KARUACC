@@ -24,6 +24,13 @@ insert into ledger_accounts (code, name, nature, kind) values
   ('EXP','Office expenses','Expense','Normal')
 on conflict (lower(name)) do nothing;
 
+-- Bank books follow account groups (migration 026): ICICI sits in a "Bank Accounts" group that is ticked as a bank book group
+insert into account_groups (name, statement, normal_side, chart_line_id)
+  select 'Bank Accounts','BS','DR',(select id from chart_lines where code='1') where not exists (select 1 from account_groups where name='Bank Accounts');
+update ledger_accounts set group_id = (select id from account_groups where name='Bank Accounts') where code = 'ICICI';
+insert into bank_book_groups (group_id) select id from account_groups where name='Bank Accounts' on conflict do nothing;
+select bank_kind_sync();
+
 -- Parties belong to one company (branches have none)
 insert into parties (company_id, code, name, phone, area, line)
 select (select id from companies where code = x.co), x.code, x.name, x.phone, x.area, x.line
