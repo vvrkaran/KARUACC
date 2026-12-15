@@ -19,7 +19,8 @@ export function makeVoucherPage(env) {
   // a new line takes the type of the line above it (a run of payments, a run of receipts); the first line is a payment
   const newLine = dir => ({ dir: dir || "OUT", ledger: "", amt: "", nar: "", bill: "", up: false });
   const lastDir = lines => (lines.length ? lines[lines.length - 1].dir : "OUT");
-  const WIDE = 740;             // width left after the text size is applied: tablets and laptops get the full layout
+  const WIDE = 740;
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];             // width left after the text size is applied: tablets and laptops get the full layout
 
   const isWide = () => window.innerWidth >= 760 && window.innerWidth / (window.appZoom || 1) >= WIDE;
   let wasWide = isWide();
@@ -50,6 +51,10 @@ export function makeVoucherPage(env) {
     ui.loading = false;
     if (error) { ui.error = niceError(error); ui.ctx = null; ui.lines = []; render(); return; }
     applyCtx(ui, data);
+    // standing entries sent from the calendar: added below the day's lines, to be checked and saved
+    if (ui.pendingAdd) { const pa = ui.pendingAdd; ui.pendingAdd = null;
+      ui.lines.push(...(pa.lines || []).map(l => ({ ...newLine(l.dir), ledger: l.ledger, amt: String(l.amt), nar: l.nar || "" })));
+      ui.standing = { key, items: pa.standing || [] }; ui.dirty = true; }
     render();
   }
   function applyCtx(ui, ctx) {
@@ -98,13 +103,18 @@ export function makeVoucherPage(env) {
     if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
   }
 
+  // the floating narration chips (laptop); closed whenever the page is drawn again
+  let narPop = null;
+  const closeNarPop = () => { if (narPop) { narPop.chips.stop(); narPop.el.remove(); narPop = null; } };
+
   // ---------- the page ----------
   return function voucherPage() {
+    closeNarPop();
     wasWide = isWide();
     const ui = (state.ui.voucher ||= { date: todayISO(), mode: "CASH", bank: "", lines: [], ctx: null, key: "", loading: false, error: "",
       ledgers: null, cashId: null, menu: null, dirty: false, saving: false });
     if (state.pendingVoucher) { const pv = state.pendingVoucher; state.pendingVoucher = null;   // opened from the Dashboard
-      Object.assign(ui, { date: pv.date, mode: pv.mode, bank: pv.mode === "BANK" ? pv.bookId : ui.bank, key: "" }); }
+      Object.assign(ui, { date: pv.date, mode: pv.mode, bank: pv.mode === "BANK" ? pv.bookId : ui.bank, key: "", pendingAdd: pv.add || null, standing: null }); }
     const co = state.company;
     const bookWord = ui.mode === "BANK" ? "Bank book" : "Cash book";
     loadStatic(ui);
@@ -172,7 +182,61 @@ export function makeVoucherPage(env) {
     // ----- one line -----
     const ledgerSel = l => env.picker.pickerField({ items: env.picker.ledgerItems(ui.ledgers, headerId), value: l.ledger, placeholder: "Particulars", title: "Particulars: choose the account",
       disabled: !post, onPick: id => { l.ledger = id; touch(); } });
-    const narInp = l => h("input", { class: "nar", placeholder: "Narration", value: l.nar, disabled: !post, maxlength: 120, oninput: e => { l.nar = e.target.value; touch(); } });
+    // narration suggestions: the account's pinned narrations, then the last ones used with it (loaded when the box is opened)
+    const monthText = MONTHS[Number(ui.date.slice(5, 7)) - 1] + " " + ui.date.slice(0, 4);
+    const fillMonth = t => t.replace(/\{month\}/g, monthText);
+    const loadNar = id => { ui.narCache ||= {};
+      if (!ui.narCache[id]) { const c = ui.narCache[id] = { list: null, subs: [] };
+        sb.rpc("narration_suggestions", { p_company: co.id, p_ledger: id }).then(({ data }) => { c.list = data || []; c.subs.forEach(f => f()); }); }
+      return ui.narCache[id]; };
+    const pin = async (id, text, on) => {
+      const t = on ? text.split(monthText).join("{month}") : text;     // "Rent for December 2026" is kept as "Rent for {month}"
+      const { error } = await sb.rpc("narration_pin", { p_ledger: id, p_text: t, p_pin: on });
+      if (error) { toast(niceError(error)); return; }
+      const c = loadNar(id); if (!c.list) return;
+      c.list = c.list.filter(x => x.narration !== t);
+      if (on) c.list.unshift({ narration: t, pinned: true }); else c.list.push({ narration: t, pinned: false });
+      c.subs.forEach(f => f());
+    };
+    // the chips for one line: tap a chip to use it, ★ keeps it at the top for this account
+    const narChips = (l, getText, setText) => {
+      const box = h("div", { class: "nar-chips" });
+      if (!l.ledger) { box.append(h("span", { class: "s" }, "Choose the account first to see its narrations.")); return box; }
+      const c = loadNar(l.ledger);
+      let typed = false;                       // filter by the box only after typing (a filled-in narration shows every chip)
+      const draw = byTyping => {
+        if (byTyping) typed = true;
+        const q = typed ? getText().trim().toLowerCase() : "";
+        if (!c.list) { box.replaceChildren(h("span", { class: "s" }, "Loading narrations…")); return; }
+        const pinnedText = new Set(c.list.filter(x => x.pinned).map(x => fillMonth(x.narration)));
+        const shown = c.list.filter(x => (x.pinned || !pinnedText.has(x.narration)) && (!q || fillMonth(x.narration).toLowerCase().includes(q) || x.narration.toLowerCase().includes(q)));
+        const cur = getText().trim(), canKeep = post && cur && !c.list.some(x => x.pinned && fillMonth(x.narration) === cur);
+        box.replaceChildren(...[
+          ...shown.map(x => h("span", { class: "nar-chip" + (x.pinned ? " pinned" : "") },
+            h("button", { class: "nar-use", onmousedown: e => e.preventDefault(), onclick: () => setText(fillMonth(x.narration)) }, fillMonth(x.narration)),
+            post && h("button", { class: "nar-star", title: x.pinned ? "Stop keeping it at the top" : "Keep it at the top for this account", "aria-label": x.pinned ? "Unpin" : "Pin",
+              onmousedown: e => e.preventDefault(), onclick: () => pin(l.ledger, x.narration, !x.pinned) }, x.pinned ? "★" : "☆"))),
+          canKeep && h("button", { class: "nar-keep", title: "Keep it at the top for this account", onmousedown: e => e.preventDefault(), onclick: () => pin(l.ledger, cur, true) }, "☆ Keep \u201c" + (cur.length > 24 ? cur.slice(0, 24) + "…" : cur) + "\u201d"),
+          !shown.length && !canKeep && h("span", { class: "s" }, q ? "No saved narration matches." : "No narrations used with this account yet.")].filter(Boolean));
+      };
+      c.subs.push(draw); draw();
+      box.redraw = draw; box.stop = () => { c.subs = c.subs.filter(f => f !== draw); };
+      return box;
+    };
+    // laptop: the chips float under the narration box while it has the focus
+    const openNarPop = (inp, l) => {
+      closeNarPop(); if (!post) return;
+      const chips = narChips(l, () => inp.value, t => { inp.value = t; l.nar = t; touch(); closeNarPop(); });
+      const r = inp.getBoundingClientRect(), z = window.appZoom || 1;
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - 400)) + window.scrollX;
+      const el = h("div", { class: "nar-pop", style: "left:" + left / z + "px;top:" + ((r.bottom + window.scrollY) / z + 4) + "px" }, chips);
+      document.body.append(el); narPop = { el, chips };
+    };
+    const narInp = l => { const inp = h("input", { class: "nar", placeholder: "Narration", value: l.nar, disabled: !post, maxlength: 120,
+        oninput: e => { l.nar = e.target.value; touch(); if (narPop) narPop.chips.redraw(true); },
+        onfocus: e => openNarPop(e.target, l), onblur: () => setTimeout(closeNarPop, 150),
+        onkeydown: e => { if (e.key === "Escape") closeNarPop(); } });
+      return inp; };
     const billBtn = l => l.up ? h("span", { class: "s" }, "...")
       : l.bill ? h("button", { class: "vbill has", title: "View the bill", "aria-label": "View the bill", onclick: () => viewBill(l.bill) }, "📎")
       : h("button", { class: "vbill", disabled: !post, title: "Attach a bill (photo or PDF)", "aria-label": "Attach a bill", onclick: () => attachBill(ui, l) }, "📎");
@@ -221,7 +285,8 @@ export function makeVoucherPage(env) {
       return h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); } },
         h("div", { class: "sheet" }, h("h2", {}, "Narration · line " + (ne.i + 1)),
           h("div", { class: "s", style: "margin-bottom:8px" }, nameOf(ui.lines[ne.i].ledger) || ""),
-          ta,
+          ta, (() => { const chips = narChips(ui.lines[ne.i], () => ta.value, t => { ta.value = t; ne.text = t; chips.redraw(); });
+            ta.addEventListener("input", () => chips.redraw(true)); return post ? chips : null; })(),
           h("div", { class: "row", style: "justify-content:flex-end;margin-top:12px" },
             h("button", { class: "btn sec", onclick: close }, post ? "Cancel" : "Close"),
             post && h("button", { class: "btn", onclick: () => { const l = ui.lines[ne.i]; if (l.nar !== ne.text) { l.nar = ne.text; ui.dirty = true; } close(); } }, "Done"))));
@@ -236,7 +301,16 @@ export function makeVoucherPage(env) {
       ui.saving = false;
       if (error) { ui.error = niceError(error); render(); return; }
       applyCtx(ui, data);
-      toast(lines.length ? bookWord + " saved" : bookWord + " entries deleted");
+      ui.narCache = {};                                      // the narrations just saved become suggestions
+      let marked = 0;
+      if (ui.standing && ui.standing.key === key && ui.standing.items.length && lines.length) {
+        const r = await sb.rpc("standing_mark", { p_company: co.id, p_items: ui.standing.items, p_status: "POSTED" });
+        if (r.error) ui.error = "Saved, but the standing entries were not marked posted: " + niceError(r.error); else marked = ui.standing.items.length;
+      }
+      ui.standing = null;
+      if (state.ui.dash) Object.assign(state.ui.dash, { calKey: "", balKey: "", dueKey: "" });   // the calendar shows the new figures
+      render();
+      toast((lines.length ? bookWord + " saved" : bookWord + " entries deleted") + (marked ? " · " + marked + (marked === 1 ? " standing entry" : " standing entries") + " marked posted" : ""));
     };
 
     // ----- the page -----
@@ -264,7 +338,9 @@ export function makeVoucherPage(env) {
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
         !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated entry (the date is in the future)."),
         missingHead && h("div", { class: "warn" }, "The Cash account is not set yet. Open Account heads and choose it first."),
-        noBank && h("div", { class: "warn" }, "No Bank accounts yet. In Ledger accounts, add an account with Book = Bank.")),
+        noBank && h("div", { class: "warn" }, "No Bank accounts yet. In Ledger accounts, add an account with Book = Bank."),
+        ui.standing && ui.standing.key === key && ui.standing.items.length > 0 && h("div", { class: "warn" },
+          ui.standing.items.length + (ui.standing.items.length === 1 ? " standing entry was" : " standing entries were") + " added at the end. Check the amounts and Save; they are then marked posted.")),
 
       !(missingHead || noBank) && (() => {
         const b0 = book(), ab = t => h("span", {}, t);
