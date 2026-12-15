@@ -76,3 +76,19 @@ select owner_set_workspace_active((select id from nw), true);
 select owner_rename_workspace((select id from nw), 'Customer One');
 select name from owner_workspaces() where not is_home;
 reset role;
+
+-- ---------- hidden menu items (migration 029) ----------
+set role authenticated; set app.uid = '11111111-1111-1111-1111-111111111111';
+\echo == hide menu items for the customer; workspaces is never hidden; duplicates dropped (expect {bankimport,loans})
+select owner_set_hidden_pages((select id from nw), array['loans','bankimport','loans','workspaces','']);
+select hidden_pages from owner_workspaces() where name = 'Customer One';
+\echo == the customer sees the list in my_workspace (expect ["bankimport", "loans"])
+set app.uid = '44444444-4444-4444-4444-444444444444';
+select my_workspace()->'hidden' hidden;
+\echo == the customer cannot change it (expect ERROR owner)
+select owner_set_hidden_pages((select id from nw), '{}');
+\echo == the owner resets it (expect {})
+set app.uid = '11111111-1111-1111-1111-111111111111';
+select owner_set_hidden_pages((select id from nw), null);
+select hidden_pages from owner_workspaces() where name = 'Customer One';
+reset role;
