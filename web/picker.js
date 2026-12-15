@@ -1,5 +1,5 @@
 // Searchable account picker: a field that opens a list with a search box. Used wherever an account is chosen.
-// "+ Add new ..." at the end of the list (accounts, customers): app.js registers an adder per kind with setAdder;
+// "+ Add new ..." always shown under the search box (accounts, customers): app.js registers an adder per kind with setAdder;
 // the list says which kind it is (items.add = { kind, src, toItem }). The new row goes into src (the screen's own list),
 // so the screen knows its name at once.
 export function makePicker({ h }) {
@@ -16,6 +16,8 @@ export function makePicker({ h }) {
     const list = h("div", { class: "pk-list" });
     const hint = h("div", { class: "s", style: "padding:6px 8px" });
     const q = h("input", { placeholder: "Search by name or code", autocomplete: "off", "aria-label": "Search" });
+    // "+ Add new ..." always shows, right under the search box (no need to type or scroll first)
+    const addBtn = adder ? h("button", { type: "button", class: "pk-add" }) : null;
     const choose = it => { close(); onPick(it ? it.id : ""); };
     const addNew = async () => {
       const text = q.value.trim(); close();
@@ -37,8 +39,8 @@ export function makePicker({ h }) {
         ...shown.map((it, i) => h("button", { class: "pick" + (it.id === value ? " cur" : "") + (i === hi ? " hi" : ""), onclick: () => choose(it) },
           h("span", { class: "grow" }, h("span", { class: "t" }, it.name), it.sub && h("span", { class: "s", style: "display:block" }, it.sub)),
           it.code && h("span", { class: "code" }, it.code))),
-        adder && h("button", { class: "pick pk-add" + (shown.length === 0 ? " hi" : ""), onclick: addNew },
-          h("span", { class: "grow t" }, "+ Add new " + adder.label + (q.value.trim() ? " \u201c" + q.value.trim() + "\u201d" : "")))].filter(Boolean));
+      ].filter(Boolean));
+      if (addBtn) { addBtn.textContent = "+ Add new " + adder.label + (q.value.trim() ? " \u201c" + q.value.trim() + "\u201d" : ""); addBtn.classList.toggle("hi", shown.length === 0); }
       hint.textContent = shown.length === 0 ? (adder ? "No match. Press Enter to add it." : "No match") : m.length > LIMIT ? "Showing " + LIMIT + " of " + m.length + ". Type more to narrow." : "";
     };
     const onKey = e => {
@@ -50,7 +52,8 @@ export function makePicker({ h }) {
     };
     q.addEventListener("input", () => { hi = 0; draw(); });
     document.addEventListener("keydown", onKey, true);
-    box.append(h("div", { class: "sheet" }, h("h2", {}, title || "Select"), q, hint, list));
+    if (addBtn) addBtn.addEventListener("click", addNew);
+    box.append(h("div", { class: "sheet" }, h("h2", {}, title || "Select"), q, addBtn, hint, list));
     box.addEventListener("click", e => { if (e.target === box) close(); });
     document.body.append(box);
     // a box that already has a value: the search starts with that value (selected, so typing replaces it)

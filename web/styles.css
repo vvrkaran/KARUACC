@@ -573,3 +573,6 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .set-h{flex-wrap:wrap}
 .set-r .disp-acc{margin-top:0;flex-wrap:nowrap}.set-r .disp-acc .pickfld{width:260px;min-width:0}
 @media (max-width:760px){.set-r .disp-acc{flex-wrap:wrap}.set-r .disp-acc .pickfld{width:100%}}
+/* picker: "+ Add new ..." always under the search box */
+.pk-add{display:block;width:100%;margin-top:8px;padding:10px 12px;min-height:44px;text-align:left;font-weight:700;color:var(--accent-ink);background:var(--card);border:1.5px dashed var(--accent);border-radius:10px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-add:hover,.pk-add.hi{background:var(--accent-soft)}
