@@ -461,3 +461,25 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .bi-rules .row{border-bottom:1px solid var(--line);padding:6px 0}
 @media (max-width:759px){.bi-list{padding:6px 10px}.bi-row .pickfld{min-width:0;flex:1}}
 .bi input[type=checkbox]{width:20px;height:20px;padding:0;margin:0;accent-color:var(--accent)}
+/* dashboard path: earlier steps as buttons, the current step bold */
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+.crumb{background:var(--accent-soft);border:1px solid var(--accent-line);color:var(--accent-ink);border-radius:999px;padding:3px 10px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.crumb:hover{background:var(--accent);color:var(--on-accent)}
+.crumb-now{font-size:15px;padding:3px 2px}.crumb-sep{color:var(--muted);font-weight:700}
+.dsh-back{font-weight:700}
+@media print{.crumb{background:none;border:none;color:var(--ink);padding:0}}
+/* calendar: vouchers and closing balance in each day */
+.cal-chip b{font-weight:800}
+.cal-bal{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--muted)}
+.cal-bal.dr{color:var(--good)}.cal-bal.cr{color:var(--bad)}
+.cal-bal .short{display:none}
+.cal-legend{margin:-2px 0 8px}
+.cal-sub{margin-bottom:8px}
+.cal-type{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.cal-type.cash{background:var(--good-soft);color:var(--good)}.cal-type.bank{background:var(--accent-soft);color:var(--accent-ink)}
+.cal-row.bk{grid-template-columns:96px minmax(0,1fr) 80px 130px 130px}
+.disp-acc{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}.disp-acc .pickfld{min-width:220px;max-width:360px}
+@media (max-width:760px){.cal-chip .w{display:none}.cal-bal{font-size:10px}.cal-bal .full{display:none}.cal-bal .short{display:inline}
+  .cal-row.bk{grid-template-columns:minmax(0,1fr) 44px 80px 80px}.cal-row.bk>span:first-child{grid-column:1/-1}}
+.cal-row .short{display:none}
+@media (max-width:760px){.cal-row .full{display:none}.cal-row .short{display:inline}}

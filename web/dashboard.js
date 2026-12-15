@@ -239,9 +239,12 @@ export function makeDashboardPage(env) {
       (() => { const t = cal.tile(ui); return tile("cal", "Calendar", t.main, t.sub, ""); })());
 
     // path: Balance Sheet › account › voucher
-    const crumbs = [h("button", { class: "lnk", onclick: () => { ui.stack = []; render(); } }, VIEWS[ui.view])];
-    ui.stack.forEach((s, i) => { crumbs.push(h("span", { class: "s" }, " › "));
-      crumbs.push(i === ui.stack.length - 1 ? h("b", {}, s.t === "ledger" ? s.name : s.label) : h("button", { class: "lnk", onclick: () => { ui.stack = ui.stack.slice(0, i + 1); render(); } }, s.name || s.label)); });
+    // each earlier step is a button that goes straight back to it; the step on screen is plain bold text
+    const rootName = ui.view === "cal" ? cal.rootLabel(ui) : VIEWS[ui.view];
+    const crumbs = [ui.stack.length ? h("button", { class: "crumb", title: "Back to " + rootName, onclick: () => { ui.stack = []; render(); } }, rootName) : h("b", { class: "crumb-now" }, rootName)];
+    ui.stack.forEach((s, i) => { crumbs.push(h("span", { class: "crumb-sep", "aria-hidden": "true" }, "›"));
+      const name = s.t === "ledger" ? s.name : s.label;
+      crumbs.push(i === ui.stack.length - 1 ? h("b", { class: "crumb-now" }, name) : h("button", { class: "crumb", title: "Back to " + name, onclick: () => { ui.stack = ui.stack.slice(0, i + 1); render(); } }, name)); });
 
     let body;
     const isCal = ui.view === "cal";
@@ -267,7 +270,7 @@ export function makeDashboardPage(env) {
         h("span", { class: "grow" }), h("button", { class: "mini", onclick: () => window.print() }, "Print")),
       tiles,
       h("div", { class: "dsh-bar" },
-        ui.stack.length ? h("button", { class: "mini noprint", "aria-label": "Back", onclick: () => { ui.stack.pop(); render(); } }, "‹ Back") : null,
+        ui.stack.length ? h("button", { class: "mini noprint dsh-back", "aria-label": "Back one step", onclick: () => { ui.stack.pop(); render(); } }, "‹ Back") : null,
         h("div", { class: "crumbs" }, crumbs, h("span", { class: "s when" }, " · " + co.name + (ui.branches ? " (with branches)" : "") +
           (isCal ? "" : " · " + (ui.view === "pl" || ui.stack.length ? fmtD(ui.from) + " to " + fmtD(ui.asof) : "as on " + fmtD(ui.asof))))),
       ),

@@ -21,8 +21,15 @@ export function getDisplay() {
     books: BOOKS.some(b => b[0] === d.books) ? d.books : "cashbank",
     groups: d.groups === "open" ? "open" : "closed",
     start: ["bs", "wc", "pl", "cal"].includes(d.start) ? d.start : "bs",
-    runbal: d.runbal === "hide" ? "hide" : "show" };
+    runbal: d.runbal === "hide" ? "hide" : "show",
+    calday: CALDAY.some(c => c[0] === d.calday) ? d.calday : "count",
+    calacc: typeof d.calacc === "string" ? d.calacc : "", calaccName: typeof d.calaccName === "string" ? d.calaccName : "" };
 }
+// Dashboard calendar: what each day shows (calacc = the account whose closing balance is shown; empty = the Cash head)
+export const CALDAY = [["count", "Number of vouchers", "How many voucher entries were made that day."],
+  ["balance", "Closing balance", "The chosen account's balance at the end of the day."],
+  ["both", "Both", "The number of vouchers and the closing balance."]];
+
 // Vouchers: one person keeps only a cash book (bank money is a line in it); another keeps cash AND bank books.
 export const BOOKS = [["cash", "Cash book only", "Every voucher is in the Cash book. Bank money is a line with the bank as Particulars. No cv / bv marks in the ledger."],
   ["cashbank", "Cash and Bank books", "Choose Cash or a Bank book on the Vouchers screen. The ledger marks each line cv (cash voucher) or bv (bank voucher)."]];
@@ -75,7 +82,8 @@ export function setDisplay(patch) {
 // the width the screens can use, after the text size is applied
 export const viewWidth = () => window.innerWidth / (window.appZoom || 1);
 
-export function displaySheet(h, close, render) {
+// accountField: a picker for the calendar's balance account (made by app.js, which has the accounts list)
+export function displaySheet(h, close, render, accountField) {
   const d = getDisplay();
   const pick = patch => { setDisplay(patch); render(); };
   const fs = !!document.fullscreenElement;
@@ -99,6 +107,10 @@ export function displaySheet(h, close, render) {
       h("h3", {}, "Dashboard: open with"),
       h("div", { class: "disp-sizes" }, [["bs", "Balance Sheet"], ["wc", "Working Capital"], ["pl", "Profit & Loss"], ["cal", "Calendar"]].map(([id, label]) =>
         h("button", { class: d.start === id ? "on" : "", onclick: () => pick({ start: id }) }, h("span", {}, label)))),
+      h("h3", {}, "Dashboard calendar: each day shows"),
+      h("div", { class: "disp-neg" }, CALDAY.map(([id, label, desc]) => h("button", { class: d.calday === id ? "on" : "", onclick: () => pick({ calday: id }) },
+        h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
+      d.calday !== "count" && h("div", { class: "disp-acc" }, h("span", { class: "s" }, "Closing balance of"), accountField || h("span", {}, d.calaccName || "Cash")),
       h("h3", {}, "Dashboard: groups"),
       h("div", { class: "disp-neg two" }, [["closed", "Show groups closed", "Only the group totals. Tap a group to see its accounts."], ["open", "Show groups open", "Every group shows its accounts. Tap a group to close it."]].map(([id, label, desc]) =>
         h("button", { class: d.groups === id ? "on" : "", onclick: () => pick({ groups: id }) }, h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
