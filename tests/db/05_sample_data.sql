@@ -6,11 +6,11 @@
 insert into companies (code, name, company_type, begin_date, end_date, order_no) values
   ('MAIN','Main Company 26-27','COMMON','2026-04-01','2027-03-31',1),
   ('SF','Second Finance 26-27','INDIVIDUAL','2026-04-01','2027-03-31',2)
-on conflict (code) do nothing;
+on conflict (workspace_id, code) do nothing;
 insert into companies (code, name, company_type, parent_id, begin_date, end_date, order_no)
 select x.code, x.name, 'BRANCH', (select id from companies where code='MAIN'), '2026-04-01','2027-03-31', x.o
 from (values ('BR1','Branch One',1),('BR2','Branch Two',2)) as x(code,name,o)
-on conflict (code) do nothing;
+on conflict (workspace_id, code) do nothing;
 
 -- Ledger master: ONE list for all companies
 insert into ledger_accounts (code, name, nature, kind) values
@@ -22,7 +22,7 @@ insert into ledger_accounts (code, name, nature, kind) values
   ('INT','Interest income','Income','Normal'),
   ('DOC','Documents income','Income','Normal'),
   ('EXP','Office expenses','Expense','Normal')
-on conflict (lower(name)) do nothing;
+on conflict (workspace_id, lower(name)) do nothing;
 
 -- Bank books follow account groups (migration 026): ICICI sits in a "Bank Accounts" group that is ticked as a bank book group
 insert into account_groups (name, statement, normal_side, chart_line_id)
@@ -48,4 +48,4 @@ on conflict do nothing;
 insert into account_heads (head_key, ledger_id)
 select h.k, (select l.id from ledger_accounts l where l.code = h.code)
 from (values ('cash','CASH'),('loan','LOAN'),('interest','INT'),('documents','DOC'),('collections','COLL')) as h(k,code)
-on conflict (head_key) do nothing;
+on conflict (workspace_id, head_key) do nothing;
