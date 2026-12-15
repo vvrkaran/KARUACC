@@ -1,9 +1,9 @@
 // Voucher screen: one day's cash book or bank book for the company you are working in, laid out like a
 // traditional cash / bank book. Dr = received into cash/bank, Cr = paid out.
 // Ruled like a paper cash book: Opening balance b/d, the day's lines, Dr total / Cr total, then the Closing balance at the bottom.
-// Laptop (1100px and wider): No / Particulars / Dr / Cr / Narration / Bill.
-// Phone and tablet: No / Particulars / Dr / Cr. Small marks under the line number show a narration (✎) or a bill (📎);
-// the line menu (…) opens the narration and the bill.
+// Every line has a Pymt / Rcpt switch: Rcpt puts its amount in the Dr column (money received), Pymt in the Cr column (paid out).
+// Laptop and tablet (760px and wider): No / Pymt-Rcpt / Particulars / Dr / Cr / Narration / Bill / ….
+// Phone: No / P-R / Particulars / Dr / Cr / … ; the … column holds the narration and the bill (small ✎ / 📎 marks show they exist).
 // Each line may carry one bill (photo or PDF) kept in the private storage bucket "bills" as "<company id>/<file>".
 import { getDisplay } from "./display.js";
 export function makeVoucherPage(env) {
@@ -16,10 +16,12 @@ export function makeVoucherPage(env) {
   const weekday = iso => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long" });
   const num = v => { const x = Number(String(v || "").replace(/,/g, "")); return isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : 0; };
   const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
-  const newLine = () => ({ dir: "IN", ledger: "", amt: "", nar: "", bill: "", up: false });
-  const LAPTOP = 900;           // width left after the text size is applied (1280px laptop at Extra large = 985)
+  // a new line takes the type of the line above it (a run of payments, a run of receipts); the first line is a payment
+  const newLine = dir => ({ dir: dir || "OUT", ledger: "", amt: "", nar: "", bill: "", up: false });
+  const lastDir = lines => (lines.length ? lines[lines.length - 1].dir : "OUT");
+  const WIDE = 740;             // width left after the text size is applied: tablets and laptops get the full layout
 
-  const isWide = () => window.innerWidth >= 1100 && window.innerWidth / (window.appZoom || 1) >= LAPTOP;
+  const isWide = () => window.innerWidth >= 760 && window.innerWidth / (window.appZoom || 1) >= WIDE;
   let wasWide = isWide();
   window.addEventListener("resize", () => {
     const w = isWide();
@@ -154,7 +156,7 @@ export function makeVoucherPage(env) {
       ui.menu === i && [
         h("div", { class: "backdrop", onclick: () => { ui.menu = null; render(); } }),
         h("div", { class: "menu" },
-          h("button", { onclick: () => { ui.menu = null; ui.lines.splice(i + 1, 0, newLine()); ui.dirty = true; render(); } }, "Add row below"),
+          h("button", { onclick: () => { ui.menu = null; ui.lines.splice(i + 1, 0, newLine(ui.lines[i].dir)); ui.dirty = true; render(); } }, "Add row below"),
           !wasWide && h("button", { onclick: () => { ui.menu = null; ui.narEdit = { i, text: ui.lines[i].nar }; render(); } }, ui.lines[i].nar.trim() ? "Narration: " + (ui.lines[i].nar.length > 18 ? ui.lines[i].nar.slice(0, 18) + "…" : ui.lines[i].nar) : "Add narration"),
           h("button", { onclick: () => attachBill(ui, ui.lines[i]) }, ui.lines[i].bill ? "Replace bill" : "Attach bill"),
           ui.lines[i].bill && h("button", { onclick: () => { ui.menu = null; viewBill(ui.lines[i].bill); render(); } }, "View bill"),
@@ -176,22 +178,29 @@ export function makeVoucherPage(env) {
     const C = (cls, ...k) => h("div", { class: "c " + cls }, ...k);
     const lay = wasWide ? "lap" : "nar";
 
+    // focus a field of line i after the page is drawn again
+    const focusLine = (i, sel) => { const el = document.querySelector('.vbook .vb-r[data-i="' + i + '"] ' + sel); if (el) el.focus(); };
     const lineRow = (l, i) => {
-      const drI = h("input", { class: "amt", inputmode: "decimal", disabled: !post, value: l.dir === "IN" ? l.amt : "", "aria-label": "Dr amount" });
-      const crI = h("input", { class: "amt", inputmode: "decimal", disabled: !post, value: l.dir === "OUT" ? l.amt : "", "aria-label": "Cr amount" });
-      drI.addEventListener("input", e => { l.dir = "IN"; l.amt = e.target.value; crI.value = ""; touch(); });
-      crI.addEventListener("input", e => { l.dir = "OUT"; l.amt = e.target.value; drI.value = ""; touch(); });
+      const inn = l.dir === "IN";
+      const amtI = h("input", { class: "amt", inputmode: "decimal", disabled: !post, value: l.amt, "aria-label": (inn ? "Receipt" : "Payment") + " amount" });
+      amtI.addEventListener("input", e => { l.amt = e.target.value; touch(); });
+      // Pymt <-> Rcpt: the amount moves to the other column
+      const flip = () => { l.dir = inn ? "OUT" : "IN"; touch(); render(); focusLine(i, "input.amt"); };
+      const tyB = h("button", { class: "vtype " + (inn ? "in" : "out"), disabled: !post, onclick: flip,
+        title: (inn ? "Receipt (Dr): money received. Tap for Payment." : "Payment (Cr): money paid out. Tap for Receipt."),
+        "aria-label": (inn ? "Receipt" : "Payment") + ", tap to change" }, wasWide ? (inn ? "Rcpt" : "Pymt") : (inn ? "R" : "P"));
+      // the other amount column: empty; tapping it switches the line to that side
+      const empty = h("button", { class: "vother", tabindex: "-1", disabled: !post, "aria-label": inn ? "Make it a payment" : "Make it a receipt", onclick: flip });
+      const drC = C("dr", inn ? amtI : empty), crC = C("cr", inn ? empty : amtI);
       let row;
       if (wasWide) {
-        row = h("div", { class: "vb-r " + lay },
-          C("no", String(i + 1)), C("pt", ledgerSel(l)), C("dr", drI), C("cr", crI), C("na", narInp(l)), C("bl", billBtn(l)), C("mn", rowMenu(i)));
+        row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
+          C("no", String(i + 1)), C("ty", tyB), C("pt", ledgerSel(l)), drC, crC, C("na", narInp(l)), C("bl", billBtn(l)), C("mn", rowMenu(i)));
       } else {
-        const openNar = () => { ui.narEdit = { i, text: l.nar }; render(); };
-        row = h("div", { class: "vb-r " + lay },
-          C("no", String(i + 1), h("span", { class: "vmarks" },
-            l.nar.trim() && h("button", { class: "vmark", title: l.nar, "aria-label": "Narration: " + l.nar, onclick: openNar }, "✎"),
-            l.up ? h("span", { class: "s" }, "...") : l.bill && h("button", { class: "vmark", title: "View the bill", "aria-label": "View the bill", onclick: () => viewBill(l.bill) }, "📎"))),
-          C("pt", ledgerSel(l)), C("dr", drI), C("cr", crI), C("mn", rowMenu(i)));
+        // phone: narration and bill live in the … column (marks show they are there)
+        row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
+          C("no", String(i + 1)), C("ty", tyB), C("pt", ledgerSel(l)), drC, crC,
+          C("mn", rowMenu(i), (l.nar.trim() || l.bill || l.up) && h("span", { class: "vmarks", "aria-hidden": "true" }, l.nar.trim() && "✎", l.up ? "…" : l.bill && "📎")));
       }
       row.classList.toggle("bad", lineBad(l));
       (refs.rows ||= [])[i] = row;
@@ -199,7 +208,7 @@ export function makeVoucherPage(env) {
     };
     // a fixed line of the book (b/d, other entries, c/d, total)
     const fixedRow = (cls, label, dr, cr) => h("div", { class: "vb-r fx " + lay + " " + cls },
-      C("no", ""), C("pt", label), C("dr", dr), C("cr", cr), wasWide && [C("na", ""), C("bl", "")], C("mn", ""));
+      C("no", ""), C("ty", ""), C("pt", label), C("dr", dr), C("cr", cr), wasWide && [C("na", ""), C("bl", "")], C("mn", ""));
 
     // phone / tablet: narration in a small sheet opened from the line
     const narSheet = () => {
@@ -261,11 +270,12 @@ export function makeVoucherPage(env) {
         return h("div", { class: "card vbook-card" },
           ui.loading || !ui.ctx ? "Loading..." : [
             h("div", { class: "vbook" },
-              h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Particulars"), C("dr", "Dr ₹"), C("cr", "Cr ₹"), wasWide && [C("na", "Narration"), C("bl", "Bill")], C("mn", "")),
+              h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("ty", wasWide ? "Pymt / Rcpt" : "P/R"), C("pt", "Particulars"),
+                C("dr", wasWide ? "Dr ₹ (Rcpt)" : "Dr"), C("cr", wasWide ? "Cr ₹ (Pymt)" : "Cr"), wasWide && [C("na", "Narration"), C("bl", "Bill")], C("mn", "")),
               fixedRow("bd", "Opening balance b/d", am(b0.oDr), am(b0.oCr)),
               b0.other !== 0 && fixedRow("ot", "Other entries (loans, collections)", am(b0.xDr), am(b0.xCr)),
               ui.lines.map(lineRow),
-              post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", onclick: () => { ui.lines.push(newLine()); ui.dirty = true; render(); } }, "+ Add line")),
+              post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", onclick: () => { ui.lines.push(newLine(lastDir(ui.lines))); ui.dirty = true; render(); focusLine(ui.lines.length - 1, ".pickfld"); } }, "+ Add line")),
               fixedRow("tot", "Total", (refs.tDr = ab(fig(b0.tDr))), (refs.tCr = ab(fig(b0.tCr)))),
               fixedRow("cl", "Closing balance", (refs.cDr = ab(am(b0.cDr))), (refs.cCr = ab(am(b0.cCr))))),
             (refs.neg = h("div", { class: "warn", style: ui.mode === "CASH" && b0.close < 0 ? "" : "display:none" }, "Cash is below zero at the end of this day. Check the entries.")),
