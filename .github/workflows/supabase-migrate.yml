@@ -6,7 +6,7 @@ name: Apply database migrations
 on:
   push:
     branches: [main]
-    paths: ["supabase/migrations/**"]
+    paths: ["supabase/migrations/**", ".github/workflows/supabase-migrate.yml"]
   workflow_dispatch:
 
 jobs:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.6.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}     
       - name: Link the project
