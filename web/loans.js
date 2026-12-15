@@ -142,6 +142,7 @@ export function makeLoansPage(env) {
     const ledgerName = id => (ui.ledgers.find(l => l.id === id) || {}).name || "";
     const payItems = [cashId && { id: cashId, name: ledgerName(cashId) || "Cash", code: "", sub: "Cash" },
       ...env.picker.ledgerItems(ui.ledgers.filter(l => l.kind === "Bank")).map(b => ({ ...b, sub: "Bank" }))].filter(Boolean);
+    payItems.add = { kind: "ledger", src: ui.ledgers, toItem: l => ({ id: l.id, name: l.name, code: "", sub: l.kind === "Bank" ? "Bank" : (l.account_groups && l.account_groups.name) || "" }) };   // "+ Add new account" (e.g. a new bank)
 
     // ----- derived numbers -----
     const net = f.amount - f.interest - f.documents;
