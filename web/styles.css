@@ -280,8 +280,8 @@ h2{margin:4px 0 12px;font-size:20px}
 .vbook-card{padding:10px}
 .vbook{border:1px solid var(--line-strong);border-radius:6px;font-variant-numeric:tabular-nums;background:var(--card)}
 .vb-r{display:grid;align-items:stretch;border-bottom:1px solid var(--line);position:relative}
-.vb-r.lap{grid-template-columns:44px minmax(160px,1.3fr) 120px 120px minmax(140px,1.6fr) 44px 40px}
-.vb-r.nar{grid-template-columns:26px minmax(0,1fr) 84px 84px 26px}
+.vb-r.lap{grid-template-columns:36px 66px minmax(110px,1.4fr) minmax(84px,120px) minmax(84px,120px) minmax(70px,1fr) 38px 34px}
+.vb-r.nar{grid-template-columns:24px 30px minmax(0,1fr) 76px 76px 32px}
 .vb-r>.c{border-right:1px solid var(--line);display:flex;align-items:center;min-width:0;min-height:40px}
 .vb-r>.c:last-child{border-right:none}
 .vb-r>.c.no{justify-content:center;flex-direction:column;font-size:12px;color:var(--muted);gap:2px}
@@ -315,7 +315,7 @@ h2{margin:4px 0 12px;font-size:20px}
 .vb-r.nar .pickfld{font-size:14px;padding:0 6px}.vb-r.nar .pickfld .chev{display:none}
 .vb-r.nar input{font-size:14px;padding:0 6px}
 .vb-r.nar.fx>.c{padding:0 6px;font-size:13px}
-@media (min-width:760px){.vb-r.nar{grid-template-columns:40px minmax(0,1fr) 130px 130px 36px}.vb-r.nar .pickfld{padding:0 10px}.vb-r.nar.fx>.c{padding:0 10px;font-size:14px}}
+
 .vb-r.lap.hd>.c.na{padding:0 10px;justify-content:flex-start}
 .vb-r.nar.fx>.c.dr,.vb-r.nar.fx>.c.cr{font-size:12px;padding:0 4px}
 
@@ -489,3 +489,23 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .cal-d:hover .cal-add,.cal-add:focus{opacity:1}.cal-add:hover{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .cal-addsheet .pick{gap:10px}.cal-addsheet .cal-type{min-width:84px;text-align:center}
 @media (max-width:760px){.cal-add{width:20px;height:20px;font-size:14px;opacity:.8}}
+/* voucher lines: Pymt / Rcpt switch (Rcpt -> Dr column, Pymt -> Cr column) */
+.vb-r>.c.ty{justify-content:center;padding:0 4px}
+.vb-r.hd>.c.ty{padding:0 2px;font-size:12px;text-align:center;line-height:1.1}
+.vtype{width:100%;height:30px;border-radius:999px;border:1.5px solid var(--bad);background:var(--bad-soft);color:var(--bad);font:inherit;font-size:13px;font-weight:800;cursor:pointer;padding:0}
+.vtype.in{border-color:var(--good);background:var(--good-soft);color:var(--good)}
+.vtype:disabled{cursor:default;opacity:.8}
+.vtype:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.vother{width:100%;height:100%;min-height:40px;border:none;background:none;cursor:pointer;padding:0}
+.vother:hover:not(:disabled){background:var(--hover)}.vother:disabled{cursor:default}
+.vb-r.nar>.c.ty{padding:0 2px}.vb-r.nar .vtype{height:26px;font-size:12px}
+.vb-r.nar>.c.mn{flex-direction:column;gap:0}
+.vb-r.nar .vmarks{font-size:10px;line-height:1;color:var(--accent);margin-top:-8px;padding-bottom:2px}
+.vb-r.nar .dots{height:32px}
+/* tablets: a narrower side menu and tighter voucher columns leave room for the full voucher layout */
+@media (min-width:761px) and (max-width:1099px){.nav{width:164px;padding:10px 6px}.nav button{padding:0 8px}.main{padding:12px 10px}
+  .vbook-card{padding:6px}
+  .vb-r.lap{grid-template-columns:28px 56px minmax(120px,1.7fr) minmax(78px,110px) minmax(78px,110px) minmax(70px,1fr) 32px 28px}
+  .vb-r.lap .pickfld,.vb-r.lap input{padding:0 6px;font-size:14px}.vb-r.lap .pickfld .chev{display:none}
+  .vb-r.lap.hd>.c{padding:0 6px;font-size:12px}.vb-r.lap.fx>.c{padding:0 6px}
+  .vtype{font-size:12px}}
