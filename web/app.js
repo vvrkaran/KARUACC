@@ -67,11 +67,12 @@ const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, pi
 // Dashboard -> "Open in the Cash / Bank book": show that book on that date
 const dashboardPage = makeDashboardPage({ h, sb, state, render, niceError, years,
   canOpenVouchers: () => pageAllowed(PAGES.find(p => p.id === "vouchers")),
-  openVoucher: (date, mode, bookId) => {
+  // add (optional): { lines, standing } - standing entries to add to that day's book, then mark posted on Save
+  openVoucher: (date, mode, bookId, add) => {
     const v = state.ui.voucher;
     if (v && v.dirty && !confirm("The Cash / Bank book has changes that are not saved. Leave them and open this one?")) return;
-    if (v) Object.assign(v, { date, mode, bank: mode === "BANK" ? bookId : v.bank, key: "", dirty: false, menu: null });
-    else state.pendingVoucher = { date, mode, bookId };
+    if (v) Object.assign(v, { date, mode, bank: mode === "BANK" ? bookId : v.bank, key: "", dirty: false, menu: null, pendingAdd: add || null, standing: null });
+    else state.pendingVoucher = { date, mode, bookId, add };
     state.page = "vouchers"; render();
   } });
 
@@ -159,6 +160,31 @@ const MASTERS = {
   },
 };
 
+MASTERS.standing = {
+  title: "Standing entries", one: "standing entry", table: "standing_entries", order: "name", writeRoles: ["admin", "manager"], scoped: true,
+  note: "Fixed entries that fall due again and again (rent, EMI ...). On the due date the Dashboard calendar shows \u201cdue\u201d; tap it to put the entry in the Cash / Bank book, check it and Save.",
+  title1: r => r.name,
+  sub1: r => [(r.direction === "IN" ? "Rcpt " : "Pymt ") + Number(r.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 }),
+    r.freq === "DAYS" ? "every " + r.every_days + " days" : "every month on day " + (r.day_of_month || Number(String(r.start_date).slice(8, 10))),
+    r.mode === "BANK" ? "Bank book" : "Cash book", "from " + fmtD(r.start_date) + (r.end_date ? " to " + fmtD(r.end_date) : "")].join(" · "),
+  tags: r => [],
+  searchText: r => [r.name, r.narration].join(" "),
+  fields: [
+    { k: "name", label: "Name (for example Shop rent, Car EMI)", req: true },
+    { k: "mode", label: "Book", type: "select", options: [["CASH", "Cash book"], ["BANK", "Bank book"]], def: "CASH" },
+    { k: "bank_id", label: "Bank book", type: "ref", ref: "ledger_accounts", refFilter: { active: true, kind: "Bank" }, req: true, showIf: v => v.mode === "BANK" },
+    { k: "ledger_id", label: "Particulars (the account)", type: "ref", ref: "ledger_accounts", req: true },
+    { k: "direction", label: "Pymt / Rcpt", type: "select", options: [["OUT", "Pymt - money paid out"], ["IN", "Rcpt - money received"]], def: "OUT" },
+    { k: "amount", label: "Amount", type: "number", req: true },
+    { k: "narration", label: "Narration ({month} becomes the month: Rent for {month} -> Rent for December 2026)" },
+    { k: "freq", label: "Falls due", type: "select", options: [["MONTHLY", "Every month"], ["DAYS", "Every few days"]], def: "MONTHLY" },
+    { k: "day_of_month", label: "Day of the month (empty = the start date's day; 31 = the last day)", type: "number", showIf: v => v.freq !== "DAYS" },
+    { k: "every_days", label: "Every how many days", type: "number", req: true, showIf: v => v.freq === "DAYS" },
+    { k: "start_date", label: "Start date", type: "date", req: true },
+    { k: "end_date", label: "End date (empty = no end; for an EMI, the last instalment date)", type: "date" },
+  ],
+};
+
 // ---------- companies: loading, tree, working company ----------
 const WORK_KEY = "work_company";
 const fmtD = d => (d ? d.split("-").reverse().join("/") : "");
@@ -242,7 +268,7 @@ function masterPage(key) {
   return h("div", {},
     h("h2", {}, m.title + (m.scoped ? " - " + state.company.code : "")),
     m.note && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, m.note),
-    m.scoped && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Customers of " + state.company.name + " only (each company has its own customers)"),
+    key === "parties" && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Customers of " + state.company.name + " only (each company has its own customers)"),
     m.headTags && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Common for all companies. Green badges mark the standard account heads."),
     h("div", { class: "card" },
       h("div", { class: "row" },
@@ -626,6 +652,7 @@ const PAGES = [
   { id: "collections", label: "Collections", group: "Work", needsCompany: true, feature: "main", view: () => soon("Collections") },
   { id: "bankimport", label: "Bank import", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: bankImportPage },
   { id: "reports", label: "Reports", group: "Work", needsCompany: true, view: reportsPage },
+  { id: "standing", label: "Standing entries", group: "Masters", needsCompany: true, view: () => masterPage("standing") },
   { id: "parties", label: "Customers", group: "Masters", needsCompany: true, feature: "main", view: () => masterPage("parties") },
   { id: "chart", label: "Account chart", group: "Masters", view: () => masterPage("chart") },
   { id: "groups", label: "Account groups", group: "Masters", view: () => masterPage("groups") },

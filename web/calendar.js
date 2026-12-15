@@ -40,6 +40,13 @@ export function makeCalendar(env) {
       sb.rpc("rpt_voucher_days", { p_company: coId, p_from: from, p_to: to, p_branches: ui.branches })
         .then(({ data, error }) => { if (ui.calKey !== key) return; ui.calErr = error ? niceError(error) : ""; ui.cal = data || []; render(); });
     }
+    // standing entries due: this month and the month before (so an entry not posted last month still shows)
+    const dkey = JSON.stringify([coId, m]);
+    if (ui.dueKey !== dkey) {
+      ui.dueKey = dkey; ui.due = null;
+      sb.rpc("standing_due", { p_company: coId, p_from: shift(m, -1) + "-01", p_to: to })
+        .then(({ data, error }) => { if (ui.dueKey !== dkey) return; ui.due = error ? [] : (data || []); render(); });
+    }
     if (!showBal()) return;
     const d = getDisplay();
     if (!d.calacc && ui.cashHead === undefined) {               // no account chosen: the Cash head
@@ -103,6 +110,48 @@ export function makeCalendar(env) {
         h("div", { class: "row", style: "justify-content:flex-end;margin-top:10px" }, h("button", { class: "btn sec", onclick: close }, "Cancel"))));
   }
 
+  // ----- standing entries due (rent, EMI ...): a "due" tag on the day -> this list -> the book with the entries filled in -----
+  const open = r => !r.status;
+  const dueOn = (ui, iso) => (ui.due || []).filter(r => r.due_date === iso);
+  function markDue(ui, items, status) {
+    sb.rpc("standing_mark", { p_company: ui.coId, p_items: items.map(r => ({ id: r.standing_id, date: r.due_date })), p_status: status })
+      .then(({ error }) => { if (error) { ui.dueErr = niceError(error); render(); return; }
+        for (const r of items) r.status = status || null; ui.dueErr = ""; render(); });
+  }
+  function dueSheet(ui, today) {
+    if (!ui.dueDay) return null;
+    const iso = ui.dueDay, rows = dueOn(ui, iso), close = () => { ui.dueDay = null; ui.dueErr = ""; render(); };
+    loadBanks(ui);
+    const bankName = id => ((ui.calBanks || []).find(b => b.id === id) || {}).name || "Bank";
+    const groups = [];
+    for (const r of rows) { const k = r.mode + "|" + (r.bank_id || ""); let g = groups.find(x => x.k === k);
+      if (!g) groups.push(g = { k, mode: r.mode, bank: r.bank_id, rows: [] }); g.rows.push(r); }
+    const amt = r => (r.direction === "IN" ? "Rcpt " : "Pymt ") + fig(r.amount);
+    const post = g => { const items = g.rows.filter(open); ui.dueDay = null;
+      env.openVoucher(iso, g.mode, g.bank, { lines: items.map(r => ({ dir: r.direction, ledger: r.ledger_id, amt: Number(r.amount), nar: r.narration })),
+        standing: items.map(r => ({ id: r.standing_id, date: r.due_date })) });
+      render(); };
+    return h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); } },
+      h("div", { class: "sheet cal-duesheet" },
+        h("h2", {}, "Standing entries due"), h("div", { class: "s" }, fmtD(iso) + " " + weekday(iso) + (iso < today ? " · overdue" : "")),
+        ui.dueErr && h("div", { class: "err" }, ui.dueErr),
+        groups.map(g => { const n = g.rows.filter(open).length;
+          return h("div", { class: "cal-dueg" },
+            h("div", { class: "cal-dueh" }, h("span", { class: "cal-type " + (g.mode === "BANK" ? "bank" : "cash") }, g.mode === "BANK" ? "Bank book" : "Cash book"),
+              g.mode === "BANK" && h("b", {}, " " + bankName(g.bank))),
+            g.rows.map(r => h("div", { class: "cal-duer" + (open(r) ? "" : " done") },
+              h("span", { class: "grow" }, h("b", {}, r.name), h("span", { class: "s", style: "display:block" }, r.narration)),
+              h("span", { class: "am" }, amt(r)),
+              open(r) ? (canAdd() && h("button", { class: "mini", title: "Do not post it this time", onclick: () => markDue(ui, [r], "SKIPPED") }, "Skip"))
+                : h("span", { class: "cal-dues" }, r.status === "POSTED" ? "Posted ✓" : "Skipped",
+                    canAdd() && h("button", { class: "mini", title: "Show it as due again", onclick: () => markDue(ui, [r], "") }, "Undo")))),
+            n > 0 && canAdd() && h("div", { class: "row", style: "justify-content:flex-end;margin-top:6px" },
+              h("button", { class: "btn", onclick: () => post(g) }, "Put " + n + (n === 1 ? " entry" : " entries") + " in the " + (g.mode === "BANK" ? "Bank book" : "Cash book"))));
+        }),
+        canAdd() && groups.some(g => g.rows.some(open)) && h("div", { class: "s", style: "margin-top:8px" }, "The book opens with the entries filled in. Check them and Save; they are then marked posted."),
+        h("div", { class: "row", style: "justify-content:flex-end;margin-top:10px" }, h("button", { class: "btn sec", onclick: close }, "Close"))));
+  }
+
   // ----- what the tile shows -----
   function tile(ui) {
     if (!ui.cal) return { main: "…", sub: monthName(ui.calMonth) };
@@ -127,7 +176,10 @@ export function makeCalendar(env) {
         h("div", { class: "cal-top" }, h("span", { class: "cal-n" }, d), iso === today ? h("span", { class: "cal-tdy" }, "Today") : null),
         h("div", { class: "cal-marks" },
           sc && ui.cal && c ? h("button", { class: "cal-chip", title: plural(c) + " on " + fmtD(iso) + ". Tap to see the books.", onclick: e => { e.stopPropagation(); ui.calSel = iso; openBooks(ui, iso); } },
-            h("b", {}, c), h("span", { class: "w" }, c === 1 ? " voucher" : " vouchers")) : null,
+            h("b", {}, c), h("span", { class: "w" }, c === 1 ? " entry" : " entries")) : null,
+          (() => { const d = dueOn(ui, iso).filter(open); return d.length ? h("button", { class: "cal-due" + (iso < today ? " over" : ""),
+              title: d.length + " standing " + (d.length === 1 ? "entry" : "entries") + " due" + (iso < today ? " (overdue)" : "") + ". Tap to post.",
+              onclick: e => { e.stopPropagation(); ui.calSel = iso; ui.dueDay = iso; render(); } }, d.length + " due") : null; })(),
           bal !== undefined && iso <= today && rows.length ? h("span", { class: "cal-bal " + (r2(bal) > 0 ? "dr" : r2(bal) < 0 ? "cr" : ""), title: accName(ui) + " at the end of " + fmtD(iso) + ": " + drcr(bal) },
             h("span", { class: "full" }, drcr(bal)), h("span", { class: "short" }, r2(bal) ? short(bal) : "0")) : null)));
     }
@@ -140,13 +192,15 @@ export function makeCalendar(env) {
         h("button", { class: "mini", "aria-label": "Next month", onclick: () => go(1) }, "›"),
         h("span", { class: "grow" }),
         !ui.cal ? h("span", { class: "s" }, "Loading...")
-          : total ? h("button", { class: "cal-chip", title: "Tap to see the books of the month", onclick: () => openBooks(ui, null) }, h("b", {}, total), h("span", {}, total === 1 ? " voucher" : " vouchers")) : null,
+          : total ? h("button", { class: "cal-chip", title: "Tap to see the books of the month", onclick: () => openBooks(ui, null) }, h("b", {}, total), h("span", {}, total === 1 ? " entry" : " entries")) : null,
         canAdd() && h("button", { class: "btn cal-addbtn noprint", title: "Add an entry on " + fmtD(sel), onclick: () => addVoucher(ui, sel) },
           "+ Add entry", h("span", { class: "cal-addd" }, " · " + Number(sel.slice(8)) + " " + MONTHS[Number(sel.slice(5, 7)) - 1].slice(0, 3)))),
       sbal && h("div", { class: "s cal-legend" }, ui.balErr ? h("span", { class: "neg" }, ui.balErr)
         : "Balance at the end of each day with entries: " + accName(ui) + " (green Dr, red Cr). Change it in Aa."),
       canAdd() && h("div", { class: "s cal-legend noprint" }, "Tap a day to pick it, then + Add entry. Tap a number to see that day's entries."),
-      addSheet(ui),
+      (() => { const prev = shift(m, -1), late = (ui.due || []).filter(r => open(r) && r.due_date.slice(0, 7) === prev && r.due_date < today).length;
+        return late ? h("div", { class: "warn cal-legend" }, late + (late === 1 ? " standing entry" : " standing entries") + " not posted in " + monthName(prev) + ". Tap ‹ to see " + (late === 1 ? "it." : "them.")) : null; })(),
+      addSheet(ui), dueSheet(ui, today),
       h("div", { class: "cal-grid" }, DAYS.map(d => h("div", { class: "cal-wd" }, d)), cells),
       ui.cal && !ui.cal.length ? h("div", { class: "s", style: "margin-top:8px" }, "No entries in " + monthName(m) + ".") : null);
   }

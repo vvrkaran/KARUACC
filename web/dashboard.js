@@ -15,7 +15,7 @@ export function makeDashboardPage(env) {
   const signed = n => (r2(n) < 0 ? "(" + fig(n) + ")" : fig(n));
   const drcr = n => { const v = r2(n); return v === 0 ? "0.00" : fig(v) + (v > 0 ? " Dr" : " Cr"); };
   const VIEWS = { bs: "Balance Sheet", wc: "Working Capital", pl: "Profit & Loss", cal: "Calendar" };
-  const cal = makeCalendar({ h, sb, render, niceError, canAdd: () => env.canOpenVouchers() && state.me && ["admin", "manager", "agent"].includes(state.me.role), openVoucher: (d, m, id) => env.openVoucher(d, m, id) });
+  const cal = makeCalendar({ h, sb, render, niceError, canAdd: () => env.canOpenVouchers() && state.me && ["admin", "manager", "agent"].includes(state.me.role), openVoucher: (d, m, id, add) => env.openVoucher(d, m, id, add) });
 
   // ---------- figures -> sides of sections -> groups -> accounts ----------
   // rows: [{ id, name, code, group_id, group_name, chart_code, chart_name, ord, amt }]
