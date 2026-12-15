@@ -13,6 +13,7 @@ import { makeLoansPage } from "./loans.js";
 import { applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay } from "./display.js";
 import { makeImportPage } from "./import.js";
 import { makeBankImportPage } from "./bankimport.js";
+import { makeWorkspaces } from "./workspaces.js";
 applyDisplay();
 
 const $app = document.getElementById("app");
@@ -66,6 +67,16 @@ const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, ye
 const loansPage = makeLoansPage({ h, sb, state, render, toast, niceError, years, picker });
 const importPage = makeImportPage({ h, sb, state, render, niceError,
   reload: async () => { Object.keys(cache).forEach(k => delete cache[k]); const keep = state.ui.import; state.ui = { import: keep }; await loadCompanies(); } });
+// the owner opens a customer's workspace to set it up (id), or goes back to their own (null)
+async function switchWorkspace(id) {
+  const { error } = id ? await sb.rpc("owner_enter", { p_ws: id }) : await sb.rpc("owner_leave");
+  if (error) return toast(niceError(error));
+  state.ui = {}; state.company = null; state.companies = []; state.picking = false; state.dispLedgers = null; state.dispLedgersStarted = false;
+  Object.keys(cache).forEach(k => delete cache[k]);
+  state.page = id ? "dashboard" : "workspaces";
+  await loadMe(); render();
+}
+const workspaces = makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo: switchWorkspace });
 const bankImportPage = makeBankImportPage({ h, sb, state, render, toast, niceError, picker });
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
@@ -190,7 +201,8 @@ MASTERS.standing = {
 };
 
 // ---------- companies: loading, tree, working company ----------
-const WORK_KEY = "work_company";
+const WORK_KEY_BASE = "work_company";
+const workKey = () => WORK_KEY_BASE + (state.ws && state.ws.id ? ":" + state.ws.id : "");
 const fmtD = d => (d ? d.split("-").reverse().join("/") : "");
 async function loadCompanies() {
   const { data, error } = await sb.from("companies").select("*").order("name");
@@ -219,7 +231,7 @@ const kindText = c => c.company_type === "BRANCH" ? "Branch" : c.company_type ==
 function chooseCompany(c) {
   state.company = c; state.picking = false; state.ui = {};
   Object.keys(cache).forEach(k => delete cache[k]);
-  try { localStorage.setItem(WORK_KEY, c.id); } catch (e) {}
+  try { localStorage.setItem(workKey(), c.id); } catch (e) {}
   const p = PAGES.find(x => x.id === state.page);
   if (!p || !pageAllowed(p)) state.page = "vouchers";
   render();
@@ -501,12 +513,14 @@ function soon(title) {
       h("div", { class: "s" }, "You are working in " + state.company.name + (isBranch() ? " (branch)." : state.company.company_type === "COMMON" ? " (common company)." : state.company.business === "ACCOUNTS" ? " (accounts only)." : " (individual company)."))));
 }
 
+// people of the workspace you are in (the owner setting up a customer's workspace is not one of them)
+const inWs = q => (state.ws && state.ws.id ? q.eq("workspace_id", state.ws.id) : q);
 // ---------- users page (admin): approve people, give roles, choose which companies each may work in ----------
 function usersPage() {
   const ui = (state.ui.users ||= { rows: null, comps: null, access: null, error: "" });
   if (!ui.rows && !ui.started) {
     ui.started = true;
-    Promise.all([sb.from("app_users").select("*").order("created_at"),
+    Promise.all([inWs(sb.from("app_users").select("*")).order("created_at"),
                  sb.from("companies").select("id,name,code,company_type,parent_id,order_no,active").order("name"),
                  sb.from("user_companies").select("*")]).then(([u, c, a]) => {
       const er = u.error || c.error || a.error; if (er) ui.error = niceError(er);
@@ -521,7 +535,7 @@ function usersPage() {
   return h("div", {}, h("h2", {}, "Users"),
     h("div", { class: "warn" }, "New people who sign up are inactive until you approve them here, give them a role and choose their companies."),
     ui.error && h("div", { class: "err" }, ui.error),
-    h("div", { class: "card" }, !ui.rows ? "Loading..." : ui.rows.map(r => {
+    h("div", { class: "card" }, !ui.rows ? "Loading..." : ui.rows.length === 0 ? h("div", { class: "s" }, "No users in this workspace yet.") : ui.rows.map(r => {
       const n = countFor(r);
       return h("div", { class: "item", style: "flex-wrap:wrap" },
         h("div", { class: "grow", style: "min-width:200px" }, h("div", { class: "t" }, r.email), h("div", { class: "s" }, r.active ? "Active" : "Waiting for approval"),
@@ -577,7 +591,7 @@ function openUserCompanies(user, ui) {
 
 // who may work in one company (administrator): the same setting as Users > Companies, seen from the company side
 async function openCompanyUsers(c) {
-  const [u, a] = await Promise.all([sb.from("app_users").select("user_id,email,role,active").order("email"),
+  const [u, a] = await Promise.all([inWs(sb.from("app_users").select("user_id,email,role,active")).order("email"),
                                     sb.from("user_companies").select("user_id").eq("company_id", c.id)]);
   if (u.error || a.error) return toast(niceError(u.error || a.error));
   const chosen = new Set((a.data || []).map(x => x.user_id));
@@ -676,9 +690,11 @@ const PAGES = [
   { id: "lock", label: "Period lock", group: "Settings", view: lockPage },
   { id: "users", label: "Users", group: "Settings", roles: ["admin"], view: usersPage },
   { id: "import", label: "Import (old DOS)", group: "Settings", roles: ["admin"], view: importPage },
+  { id: "workspaces", label: "Workspaces", group: "Settings", owner: true, view: () => workspaces.page() },
 ];
 function pageAllowed(p) {
-  if (p.roles && !p.roles.includes(state.me.role)) return false;
+  if (p.owner && !(state.ws && state.ws.owner && !state.ws.acting)) return false;   // the owner, in their own workspace
+  if (p.roles && !p.roles.includes(state.ws && state.ws.acting ? "admin" : state.me.role)) return false;
   if (p.feature === "main" && !loansAllowed(state.company)) return false;   // branch or accounts-only company: no loans / collections / parties
   return true;
 }
@@ -696,7 +712,7 @@ function build() {
     h("button", { class: "btn sec", onclick: () => sb.auth.signOut() }, "Sign out"))];
   const pages = PAGES.filter(pageAllowed);
   let cur = pages.find(p => p.id === state.page) || pages[0];
-  if (state.picking || (cur.needsCompany && !state.company)) return [selectCompanyPage()];
+  if (state.picking || (cur.needsCompany && !state.company)) return [workspaces.banner(), selectCompanyPage()].filter(Boolean);
   const groups = ["Work", "Masters", "Settings"];
   const nav = [];
   for (const g of groups) {
@@ -706,9 +722,10 @@ function build() {
     ps.forEach(p => nav.push(h("button", { class: p.id === cur.id ? "on" : "", onclick: () => { state.page = p.id; render(); } }, p.label)));
   }
   return [
+    workspaces.banner(),
     h("div", { class: "top" }, h("h1", {}, "Loan & Accounts"),
       h("button", { class: "chip", onclick: () => { state.picking = true; render(); } }, state.company ? state.company.code + (isBranch() ? " (branch)" : "") + " ▾" : "Select company ▾"),
-      h("span", { class: "who" }, state.me.email + " · " + state.me.role),
+      h("span", { class: "who" }, (state.ws ? state.ws.name + " · " : "") + state.me.email + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
       h("button", { class: "disp-btn", title: "Display: text size, colours, full screen", "aria-label": "Display: text size, colours, full screen", onclick: () => { state.display = true; render(); } }, "Aa"),
       h("button", { class: "disp-btn", title: "Settings", "aria-label": "Settings", onclick: () => { state.page = "prefs"; render(); } }, "\u2699"),
       h("button", { class: "btn sec", style: "height:36px", onclick: () => sb.auth.signOut() }, "Sign out")),
@@ -736,10 +753,14 @@ async function loadMe() {
   const { data, error } = await sb.from("app_users").select("*").eq("user_id", state.session.user.id).maybeSingle();
   state.me = data || { user_id: state.session.user.id, email: state.session.user.email, role: "viewer", active: false };
   if (error) console.error(error);
+  state.ws = null;
   if (state.me.active) {
+    const w = await sb.rpc("my_workspace");
+    if (!w.error) state.ws = w.data;
+    if (state.ws && state.ws.acting) state.me.role = "admin";   // the owner sets up a customer's workspace as its administrator
     try {
       await loadCompanies();
-      let saved = null; try { saved = localStorage.getItem(WORK_KEY); } catch (e) {}
+      let saved = null; try { saved = localStorage.getItem(workKey()) || (state.ws && !state.ws.acting ? localStorage.getItem(WORK_KEY_BASE) : null); } catch (e) {}
       state.company = state.companies.find(c => c.id === saved && c.active) || null;
       if (!state.company) { const t = companyTree(false); state.picking = t.length > 0; }
     } catch (e) { console.error(e); }
