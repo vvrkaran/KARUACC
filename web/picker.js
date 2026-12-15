@@ -35,8 +35,13 @@ export function makePicker({ h }) {
     box.append(h("div", { class: "sheet" }, h("h2", {}, title || "Select"), q, hint, list));
     box.addEventListener("click", e => { if (e.target === box) close(); });
     document.body.append(box);
+    // a box that already has a value: the search starts with that value (selected, so typing replaces it)
+    const curIt = value ? items.find(it => it.id === value) : null;
+    if (curIt) q.value = curIt.name;
     draw();
+    if (curIt) { const i = shown.indexOf(curIt); if (i > 0) { hi = i; draw(); } }
     q.focus();
+    if (curIt) q.select();
   }
 
   // a field that looks like a select; clicking opens the search list
