@@ -18,11 +18,11 @@ export function makePicker({ h }) {
     const hint = h("div", { class: "s", style: "padding:6px 8px" });
     const q = h("input", { placeholder: "Search by name or code", autocomplete: "off", "aria-label": "Search" });
     // "+ Add new ..." always shows, at the top right next to the title (no need to type or scroll first)
-    const addBtn = adder ? h("button", { type: "button", class: "btn pk-add" }) : null;
+    const addBtn = adder ? h("button", { type: "button", class: "btn pk-add" }, "+ Add new " + adder.label) : null;
     const choose = it => { close(); onPick(it ? it.id : ""); };
     const addNew = async () => {
-      const text = q.value.trim(); close();
-      const row = await adder.add(text); if (!row) return;
+      close();
+      const row = await adder.add(add.defaults || {}); if (!row) return;   // a clean form (only fixed defaults such as Book = Bank)
       if (add.src && !add.src.some(r => r.id === row.id)) add.src.push(row);
       const it = (add.toItem || (r => ({ id: r.id, name: r.name })))(row);
       if (!items.some(x => x.id === it.id)) items.push(it);
@@ -41,15 +41,14 @@ export function makePicker({ h }) {
           h("span", { class: "grow" }, h("span", { class: "t" }, it.name), it.sub && h("span", { class: "s", style: "display:block" }, it.sub)),
           it.code && h("span", { class: "code" }, it.code))),
       ].filter(Boolean));
-      if (addBtn) { const t = q.value.trim(); addBtn.textContent = t ? "+ Add \u201c" + t + "\u201d" : "+ Add new " + adder.label; addBtn.title = "Add a new " + adder.label + (t ? " named " + t : ""); addBtn.classList.toggle("hi", shown.length === 0); }
-      hint.textContent = shown.length === 0 ? (adder ? "No match. Press Enter to add it." : "No match") : m.length > LIMIT ? "Showing " + LIMIT + " of " + m.length + ". Type more to narrow." : "";
+      if (addBtn) addBtn.classList.toggle("hi", shown.length === 0);
+      hint.textContent = shown.length === 0 ? (adder ? "No match. Use \u201c+ Add new " + adder.label + "\u201d at the top." : "No match") : m.length > LIMIT ? "Showing " + LIMIT + " of " + m.length + ". Type more to narrow." : "";
     };
     const onKey = e => {
       if (e.key === "Escape") { e.stopPropagation(); close(); }
       else if (e.key === "ArrowDown") { e.preventDefault(); hi = Math.min(hi + 1, shown.length - 1); draw(); const c = list.querySelector(".hi"); c && c.scrollIntoView({ block: "nearest" }); }
       else if (e.key === "ArrowUp") { e.preventDefault(); hi = Math.max(hi - 1, 0); draw(); const c = list.querySelector(".hi"); c && c.scrollIntoView({ block: "nearest" }); }
       else if (e.key === "Enter" && shown[hi]) { e.preventDefault(); choose(shown[hi]); }
-      else if (e.key === "Enter" && adder && !shown.length) { e.preventDefault(); addNew(); }
     };
     q.addEventListener("input", () => { hi = 0; draw(); });
     document.addEventListener("keydown", onKey, true);
@@ -81,8 +80,10 @@ export function makePicker({ h }) {
 
   // accounts from the ledger master -> picker items
   const ledgerItem = l => ({ id: l.id, name: l.name, code: "", find: l.code || "", sub: (l.account_groups && l.account_groups.name) || l.nature || "" });
-  const ledgerItems = (rows, exceptId) => { const out = (rows || []).filter(l => l.id !== exceptId).map(ledgerItem);
-    if (rows) out.add = { kind: "ledger", src: rows, toItem: ledgerItem }; return out; };
+  // all = the screen's full account list when rows is a filtered part of it (a new account goes into the full list);
+  // defaults = fixed values for the new-account form (e.g. { kind: "Bank" } in a bank list)
+  const ledgerItems = (rows, exceptId, all, defaults) => { const out = (rows || []).filter(l => l.id !== exceptId).map(ledgerItem);
+    if (rows) out.add = { kind: "ledger", src: all || rows, toItem: ledgerItem, defaults }; return out; };
   // customers (parties) -> picker items
   const partyItem = p => ({ id: p.id, name: p.name, code: p.code || "", sub: [p.line, p.area, p.phone].filter(Boolean).join(" · ") });
   const partyItems = rows => { const out = (rows || []).map(partyItem); if (rows) out.add = { kind: "party", src: rows, toItem: partyItem }; return out; };
