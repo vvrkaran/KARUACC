@@ -10,8 +10,12 @@ export const THEMES = [
     c: { bg: "#EFE7D6", card: "#FFFBF0", head: "#F3EAD3", ink: "#2B2118", line: "#B9A47A", accent: "#1F6B45", on: "#fff" } },
   { id: "standard", name: "Standard", desc: "The usual light grey and blue.",
     c: { bg: "#F5F6F8", card: "#FFFFFF", head: "#F1F3F6", ink: "#1B2430", line: "#C5CBD6", accent: "#2358D6", on: "#fff" } },
+  { id: "mint", name: "Soft green", desc: "Pale green pages, teal buttons. Calm and easy on the eyes for long hours.",
+    c: { bg: "#EAF3EE", card: "#FAFDFB", head: "#DDEDE3", ink: "#12261C", line: "#9CB9A7", accent: "#0F766E", on: "#fff" } },
   { id: "dark", name: "Dark", desc: "Light text on dark grey, for night use. Some people with weak eyesight find it harder.",
     c: { bg: "#121418", card: "#1C2026", head: "#262B33", ink: "#EEF1F5", line: "#56606E", accent: "#7FA6FF", on: "#0D1220" } },
+  { id: "night", name: "Warm night", desc: "Cream text on dark brown, amber buttons. Gentler than Dark late in the evening.",
+    c: { bg: "#1A1612", card: "#241E18", head: "#2F271F", ink: "#F3E9DA", line: "#6B5A47", accent: "#E3A857", on: "#1A1612" } },
 ];
 
 export function getDisplay() {
@@ -91,8 +95,8 @@ export function setDisplay(patch) {
 // the width the screens can use, after the text size is applied
 export const viewWidth = () => window.innerWidth / (window.appZoom || 1);
 
-// accountField: a picker for the calendar's balance account (made by app.js, which has the accounts list)
-export function displaySheet(h, close, render, accountField) {
+// The Aa box: only text size, colours and full screen. Everything else is on the Settings screen (settingsPage).
+export function displaySheet(h, close, render, openSettings) {
   const d = getDisplay();
   const pick = patch => { setDisplay(patch); render(); };
   const fs = !!document.fullscreenElement;
@@ -113,30 +117,40 @@ export function displaySheet(h, close, render, accountField) {
       h("h3", {}, "Colours"),
       h("div", { class: "disp-themes" }, THEMES.map(t => h("button", { class: "disp-theme" + (d.theme === t.id ? " on" : ""), onclick: () => pick({ theme: t.id }) },
         preview(t.c), h("b", {}, t.name, t.rec && h("span", { class: "disp-rec" }, "Suggested")), h("span", { class: "s" }, t.desc)))),
-      h("h3", {}, "Dashboard Statements tab: open with"),
-      h("div", { class: "disp-sizes" }, [["bs", "Balance Sheet"], ["wc", "Working Capital"], ["pl", "Profit & Loss"]].map(([id, label]) =>
-        h("button", { class: d.start === id ? "on" : "", onclick: () => pick({ start: id }) }, h("span", {}, label)))),
-      h("h3", {}, "Dashboard calendar: each day shows"),
-      h("div", { class: "disp-neg" }, CALDAY.map(([id, label, desc]) => h("button", { class: d.calday === id ? "on" : "", onclick: () => pick({ calday: id }) },
-        h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
-      d.calday !== "count" && h("div", { class: "disp-acc" }, h("span", { class: "s" }, "Closing balance of"), accountField || h("span", {}, d.calaccName || "Cash")),
-      h("h3", {}, "Dashboard: groups"),
-      h("div", { class: "disp-neg two" }, [["closed", "Show groups closed", "Only the group totals. Tap a group to see its accounts."], ["open", "Show groups open", "Every group shows its accounts. Tap a group to close it."]].map(([id, label, desc]) =>
-        h("button", { class: d.groups === id ? "on" : "", onclick: () => pick({ groups: id }) }, h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
-      h("h3", {}, "Ledger on a phone: running balance"),
-      h("div", { class: "disp-neg two" }, [["show", "Show running balance", "A small grey \"Bal\" under each amount."], ["hide", "Hide running balance", "Only the amounts; the opening and closing balance still show."]].map(([id, label, desc]) =>
-        h("button", { class: d.runbal === id ? "on" : "", onclick: () => pick({ runbal: id }) }, h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
-      h("h3", {}, "Cash / Bank books"),
-      h("div", { class: "disp-neg two" }, BOOKS.map(([id, label, desc]) => h("button", { class: d.books === id ? "on" : "", onclick: () => pick({ books: id }) },
-        h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
-      h("h3", {}, "Cash / Bank book: words for payment and receipt"),
-      h("div", { class: "disp-neg" }, WORDS.map(([id, label, desc]) => h("button", { class: d.words === id ? "on" : "", onclick: () => pick({ words: id }) },
-        h("b", { lang: id === "ta" ? "ta" : null }, label), h("span", { class: "s", style: "display:block", lang: id === "ta" ? "ta" : null }, desc)))),
-      h("h3", {}, "Balance Sheet and Working Capital: a balance on the other side (Dashboard and Reports)"),
-      h("div", { class: "disp-neg" }, NEG.map(([id, label, desc]) => h("button", { class: d.neg === id ? "on" : "", onclick: () => pick({ neg: id }) },
-        h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
-      canFs && [h("h3", {}, "Full screen"),
-        h("button", { class: "btn sec", onclick: async () => { try { fs ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); } catch (e) {} render(); } },
+      h("h3", {}, "Full screen"),
+      canFs ? [h("button", { class: "btn sec", onclick: async () => { try { fs ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); } catch (e) {} render(); } },
           fs ? "Leave full screen" : "Use full screen"),
-        h("div", { class: "s", style: "margin-top:6px" }, "Hides the browser bars so the app uses the whole screen. Press Esc (or F11) to leave.")]));
+        h("div", { class: "s", style: "margin-top:6px" }, "Hides the browser bars so the app uses the whole screen. Press Esc (or F11) to leave.")]
+        : h("div", { class: "s" }, "This browser cannot switch to full screen. On an iPhone or iPad: Share \u2192 Add to Home Screen, then open the app from its icon."),
+      h("button", { class: "disp-more", onclick: () => { close(); openSettings(); } },
+        h("span", { class: "grow" }, h("b", {}, "\u2699 More settings"), h("span", { class: "s", style: "display:block" }, "Dashboard, calendar, Cash / Bank book, ledger and statements")), h("span", { "aria-hidden": "true" }, "\u203a"))));
+}
+
+// The Settings screen: every other per-device choice, grouped by screen. Each row: what it is + a segmented choice.
+// accountField: a picker for the calendar's balance account (made by app.js, which has the accounts list)
+export function settingsPage(h, render, accountField) {
+  const d = getDisplay();
+  const pick = patch => { setDisplay(patch); render(); };
+  // one setting: label, the chosen option's explanation, and the options as a segmented control
+  const row = (label, key, opts, extra) => { const cur = opts.find(o => o[0] === d[key]) || opts[0];
+    return h("div", { class: "set-row" },
+      h("div", { class: "set-l" }, h("b", {}, label), cur[2] && h("span", { class: "s" }, cur[2])),
+      h("div", { class: "set-r" }, h("div", { class: "seg-g", role: "radiogroup", "aria-label": label }, opts.map(([id, text]) =>
+        h("button", { class: d[key] === id ? "on" : "", role: "radio", "aria-checked": d[key] === id ? "true" : "false", lang: key === "words" && id === "ta" ? "ta" : null,
+          onclick: () => pick({ [key]: id }) }, text))), extra || null)); };
+  const card = (title, sub, ...rows) => h("section", { class: "card set-card" }, h("div", { class: "set-h" }, h("h3", {}, title), sub && h("span", { class: "s" }, sub)), ...rows);
+  return h("div", { class: "set-page" },
+    h("h2", {}, "Settings"),
+    h("div", { class: "s", style: "margin:-6px 0 12px" }, "Saved on this device only, like the text size and colours (Aa). Each laptop or phone can choose its own."),
+    card("Dashboard", "The first screen of the app",
+      row("Statements tab opens with", "start", [["bs", "Balance Sheet", "The Statements tab opens on the Balance Sheet."], ["wc", "Working Capital", "The Statements tab opens on Working Capital."], ["pl", "Profit & Loss", "The Statements tab opens on Profit & Loss."]]),
+      row("Calendar: each day shows", "calday", CALDAY.map(([id, label, desc]) => [id, label === "Number of entries" ? "Entries" : label === "Closing balance" ? "Balance" : label, desc]),
+        d.calday !== "count" ? h("div", { class: "disp-acc" }, h("span", { class: "s" }, "Balance of"), accountField || h("span", {}, d.calaccName || "Cash")) : null),
+      row("Statement groups", "groups", [["closed", "Closed", "Only the group totals. Tap a group to see its accounts."], ["open", "Open", "Every group shows its accounts. Tap a group to close it."]])),
+    card("Cash / Bank book", null,
+      row("Books", "books", BOOKS.map(([id, label, desc]) => [id, id === "cash" ? "Cash book only" : "Cash and Bank", desc])),
+      row("Words for payment and receipt", "words", [["en", "Pymt / Rcpt", "English: Pymt / Rcpt, Dr / Cr."], ["ta", "பற்று / வரவு", "Tamil: பற்று = paid out, வரவு = received."], ["tl", "Patru / Varavu", "Tamil in English letters: Patru = paid out, Varavu = received."]])),
+    card("Ledger and statements", "Dashboard and Reports",
+      row("Running balance in the phone ledger", "runbal", [["show", "Show", "A small grey \u201cBal\u201d under each amount."], ["hide", "Hide", "Only the amounts; the opening and closing balance still show."]]),
+      row("A balance on the other side (Balance Sheet, Working Capital)", "neg", NEG.map(([id, label, desc]) => [id, id === "brackets" ? "(Brackets)" : id === "group" ? "Move group" : "Move account", desc]))));
 }

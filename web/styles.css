@@ -15,6 +15,15 @@
   --line:#353C47;--line-soft:#2B313A;--line-strong:#56606E;--accent:#7FA6FF;--accent-ink:#B3CBFF;--accent-soft:#25324D;--accent-line:#7FA6FF;
   --hover:#232A36;--on-accent:#0D1220;--disabled:#4A5260;--bad:#FF8A80;--bad-soft:#3A1F1F;--good:#7BD69B;--good-soft:#1C3326;--warn:#F2B866;--warn-soft:#3A2D18;
   color-scheme:dark}
+/* Soft green: pale green pages, teal accent. Calm for long hours. */
+[data-theme="mint"]{--bg:#EAF3EE;--card:#FAFDFB;--head:#DDEDE3;--head-soft:#F1F8F4;--ink:#12261C;--muted:#41594B;
+  --line:#CBDDD2;--line-soft:#DFEBE3;--line-strong:#9CB9A7;--accent:#0F766E;--accent-ink:#0B5A54;--accent-soft:#D6EFEC;--accent-line:#0F766E;
+  --hover:#E6F2EC;--on-accent:#fff;--disabled:#A8BCB1;--bad:#B42318;--bad-soft:#FBE7E4;--good:#166534;--good-soft:#DCF0E2;--warn:#8A4B00;--warn-soft:#FCEFD6}
+/* Warm night: cream text on dark brown, amber accent. Gentler than Dark in the evening. */
+[data-theme="night"]{--bg:#1A1612;--card:#241E18;--head:#2F271F;--head-soft:#29221B;--ink:#F3E9DA;--muted:#C9B9A2;
+  --line:#3D3329;--line-soft:#322A22;--line-strong:#6B5A47;--accent:#E3A857;--accent-ink:#F2C98D;--accent-soft:#3D2F1D;--accent-line:#E3A857;
+  --hover:#2E261E;--on-accent:#1A1612;--disabled:#5A4D3F;--bad:#FF8F7A;--bad-soft:#3D221C;--good:#8FD19E;--good-soft:#1F3324;--warn:#F2B866;--warn-soft:#3A2D18;
+  color-scheme:dark}
 /* text size: the whole page is scaled (Normal 100%, Large 115%, Extra large 130%) */
 body{zoom:var(--zoom,1)}
 *{box-sizing:border-box}
@@ -334,7 +343,7 @@ h2{margin:4px 0 12px;font-size:20px}
 .disp-rec{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--good-soft);color:var(--good);margin-left:6px}
 [data-theme="contrast"] .vbill{opacity:.7}
 [data-theme="contrast"] ::placeholder{color:#4A5260;opacity:1}
-[data-theme="dark"] input[type=date]{color-scheme:dark}
+[data-theme="dark"] input[type=date],[data-theme="night"] input[type=date]{color-scheme:dark}
 
 /* import from the old DOS program */
 .imp h3{font-size:16px;margin:0 0 8px}
@@ -542,3 +551,25 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .cal-duer .am{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
 .cal-duer.done{opacity:.65}.cal-dues{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);white-space:nowrap}
 @media (max-width:760px){.cal-due{font-size:10px;padding:0 2px}}
+
+/* Aa box: the way to the Settings screen */
+.disp-more{display:flex;align-items:center;gap:10px;width:100%;margin-top:18px;padding:12px 14px;text-align:left;font:inherit;color:var(--ink);background:var(--head);border:1px solid var(--line-strong);border-radius:12px;cursor:pointer}
+.disp-more:hover{background:var(--accent-soft)}.disp-more>span:last-child{font-size:24px;color:var(--muted)}
+/* Settings screen: cards per screen, one row per setting (label left, segmented choice right) */
+.set-page{max-width:980px}
+.set-card{padding:0;overflow:hidden}
+.set-h{display:flex;align-items:baseline;gap:10px;padding:12px 16px;background:var(--head);border-bottom:1px solid var(--line)}
+.set-h h3{margin:0;font-size:16px}
+.set-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line-soft)}
+.set-row:last-child{border-bottom:none}
+.set-l b{display:block}.set-l .s{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.set-r{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.seg-g{display:inline-flex;border:1px solid var(--line-strong);border-radius:10px;overflow:hidden;background:var(--card)}
+.seg-g button{font:inherit;font-size:14px;font-weight:600;color:var(--ink);background:none;border:none;border-left:1px solid var(--line-strong);padding:8px 14px;cursor:pointer;white-space:nowrap;min-height:40px}
+.seg-g button:first-child{border-left:none}
+.seg-g button:hover{background:var(--hover)}
+.seg-g button.on{background:var(--accent);color:var(--on-accent)}
+@media (max-width:760px){.set-row{grid-template-columns:1fr}.set-r{align-items:stretch}.seg-g{display:flex}.seg-g button{flex:1;padding:8px 6px;white-space:normal;font-size:13px}}
+.set-h{flex-wrap:wrap}
+.set-r .disp-acc{margin-top:0;flex-wrap:nowrap}.set-r .disp-acc .pickfld{width:260px;min-width:0}
+@media (max-width:760px){.set-r .disp-acc{flex-wrap:wrap}.set-r .disp-acc .pickfld{width:100%}}
