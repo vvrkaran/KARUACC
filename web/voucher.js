@@ -335,7 +335,7 @@ export function makeVoucherPage(env) {
           seg(ui.mode === "CASH", "Cash", () => guard(() => { ui.mode = "CASH"; render(); })),
           seg(ui.mode === "BANK", "Bank", () => guard(() => { ui.mode = "BANK"; render(); })),
           ui.mode === "BANK" && banks.length > 0 && (() => {
-            return h("div", { class: "grow", style: "min-width:160px" }, env.picker.pickerField({ items: env.picker.ledgerItems(banks), value: ui.bank, placeholder: "Bank account", title: "Choose the bank account",
+            return h("div", { class: "grow", style: "min-width:160px" }, env.picker.pickerField({ items: env.picker.ledgerItems(banks, null, ui.ledgers, { kind: "Bank" }), value: ui.bank, placeholder: "Bank account", title: "Choose the bank account",
               onPick: id => guard(() => { ui.bank = id; render(); }) })); })()),
         outsideYear && h("div", { class: "err" }, yc.msg),
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),

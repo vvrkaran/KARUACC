@@ -49,9 +49,13 @@ function toast(text, undo) {
 
 const picker = makePicker({ h });
 // "+ Add new" in a picker opens the master's own form (name already typed); the new row comes back to the picker
-const addFromPicker = (key, select) => text => new Promise(resolve => openForm(key, null, { name: text }, { onDone: async id => {
+// "+ Add new" in a picker: a clean form; after Save the new row goes into every list that is already loaded
+const addFromPicker = (key, select) => defaults => new Promise(resolve => openForm(key, null, defaults || {}, { onDone: async id => {
   if (!id) return resolve(null);
-  const { data } = await sb.from(MASTERS[key].table).select(select).eq("id", id).maybeSingle(); resolve(data || null); } }));
+  const { data } = await sb.from(MASTERS[key].table).select(select).eq("id", id).maybeSingle();
+  delete cache[key];   // the master list reloads with it
+  if (data && key === "ledgers" && state.dispLedgers && !state.dispLedgers.some(r => r.id === data.id)) state.dispLedgers.push(data);
+  resolve(data || null); } }));
 picker.setAdder("ledger", { label: "account", can: () => !!state.me && canWrite(MASTERS.ledgers), add: addFromPicker("ledgers", "id,name,code,nature,kind,account_groups(name)") });
 picker.setAdder("party", { label: "customer", can: () => !!state.me && !!state.company && canWrite(MASTERS.parties), add: addFromPicker("parties", "id,name,code,phone,area,line") });
 const years = makeYears({ h, sb, state, toast, niceError, reload: () => loadCompanies() });
@@ -342,7 +346,11 @@ async function openForm(key, row, defaults, hooks) {
       if (f.type === "ref") {
         // a choice from another list (group, chart line, parent company): the searchable picker; the value sits in a hidden input
         inp = h("input", { type: "hidden", value: vals[f.k] ?? "" });
-        const fld = picker.pickerField({ items: (opts[f.k] || []).map(([v, t]) => ({ id: v, name: t })), value: inp.value, placeholder: f.none || "Select...", title: f.label,
+        const items = (opts[f.k] || []).map(([v, t]) => ({ id: v, name: t }));
+        // "+ Add new" for a list a user may add to (account group, account); not chart lines (fixed) or companies
+        const mk = { account_groups: "groups", ledger_accounts: "ledgers" }[f.ref];
+        if (mk && MASTERS[mk]) items.add = { adder: { label: mk === "groups" ? "group" : "account", can: () => canWrite(MASTERS[mk]), add: addFromPicker(mk, "id,name") } };
+        const fld = picker.pickerField({ items, value: inp.value, placeholder: f.none || "Select...", title: f.label,
           clearLabel: f.req ? null : (f.none || "None"), onPick: id => { inp.value = id || ""; inp.dispatchEvent(new Event("change")); } });
         wrap = h("div", {}, h("label", {}, f.label + (f.req ? " *" : "")), fld, inp);
       } else if (f.type === "select") {

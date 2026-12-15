@@ -240,7 +240,7 @@ export function makeBankImportPage(env) {
   function stepFile(ui) {
     const banks = ui.ledgers.filter(x => x.kind === "Bank");
     if (!banks.length) return h("div", { class: "card" }, "There is no Bank account yet. In Ledger accounts set the kind of your bank account to Bank.");
-    const bankFld = picker.pickerField({ items: picker.ledgerItems(banks), value: ui.bank, placeholder: "Choose the bank book", title: "Bank book",
+    const bankFld = picker.pickerField({ items: picker.ledgerItems(banks, null, ui.ledgers, { kind: "Bank" }), value: ui.bank, placeholder: "Choose the bank book", title: "Bank book",
       onPick: id => { ui.bank = id; ui.lines = null; ui.step = "file"; render(); } });
     const fileIn = h("input", { type: "file", accept: ".csv,.xls,.xlsx,.txt,.tsv", style: "display:none",
       onchange: e => onFile(ui, e.target.files[0]) });
