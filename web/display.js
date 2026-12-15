@@ -27,7 +27,7 @@ export function getDisplay() {
     start: ["bs", "wc", "pl"].includes(d.start) ? d.start : "bs",   // the Statements tab's first statement (the Dashboard opens on the Calendar)
     runbal: d.runbal === "hide" ? "hide" : "show",
     calday: CALDAY.some(c => c[0] === d.calday) ? d.calday : "count",
-    words: WORDS.some(w => w[0] === d.words) ? d.words : "en",
+    words: d.words === "tl" ? "dc" : WORDS.some(w => w[0] === d.words) ? d.words : "en",
     calacc: typeof d.calacc === "string" ? d.calacc : "", calaccName: typeof d.calaccName === "string" ? d.calaccName : "" };
 }
 // Dashboard calendar: what each day shows (calacc = the account whose closing balance is shown; empty = the Cash head)
@@ -38,12 +38,12 @@ export const CALDAY = [["count", "Number of entries", "How many cash / bank book
 // Vouchers: one person keeps only a cash book (bank money is a line in it); another keeps cash AND bank books.
 export const BOOKS = [["cash", "Cash book only", "Every entry is in the Cash book. Bank money is a line with the bank as Particulars. No cv / bv marks in the ledger."],
   ["cashbank", "Cash and Bank books", "Choose the Cash book or a Bank book. The ledger marks each line cv (cash book) or bv (bank book)."]];
-// Cash / Bank book words (only that screen): English Pymt / Rcpt, Dr / Cr, or the traditional Tamil பற்று (paid out) / வரவு (received)
-export const WORDS = [["en", "English", "Pymt / Rcpt, Dr / Cr"], ["ta", "தமிழ்", "பற்று / வரவு"], ["tl", "Tamil in English letters", "Patru / Varavu"]];
+// Cash / Bank book words (only that screen): English Pymt / Rcpt, the traditional Tamil பற்று (paid out) / வரவு (received), or Dr / Cr
+export const WORDS = [["en", "English", "Pymt / Rcpt, Dr / Cr"], ["ta", "தமிழ்", "பற்று / வரவு"], ["dc", "Dr / Cr", "Dr / Cr"]];
 const WORD_SETS = {
   en: { pay: "Pymt", rcpt: "Rcpt", payS: "P", rcptS: "R", ty: "Pymt / Rcpt", tyS: "P/R", dr: "Dr ₹ (Rcpt)", cr: "Cr ₹ (Pymt)", drS: "Dr", crS: "Cr", payL: "Payment", rcptL: "Receipt" },
   ta: { pay: "பற்று", rcpt: "வரவு", payS: "ப", rcptS: "வ", ty: "பற்று / வரவு", tyS: "ப/வ", dr: "வரவு ₹", cr: "பற்று ₹", drS: "வரவு", crS: "பற்று", payL: "பற்று (Payment)", rcptL: "வரவு (Receipt)" },
-  tl: { pay: "Patru", rcpt: "Varavu", payS: "Pa", rcptS: "Va", ty: "Patru / Varavu", tyS: "Pa/Va", dr: "Varavu ₹", cr: "Patru ₹", drS: "Varavu", crS: "Patru", payL: "Patru (Payment)", rcptL: "Varavu (Receipt)" },
+  dc: { pay: "Cr", rcpt: "Dr", payS: "Cr", rcptS: "Dr", ty: "Dr / Cr", tyS: "Dr/Cr", dr: "Dr ₹", cr: "Cr ₹", drS: "Dr", crS: "Cr", payL: "Cr (paid out)", rcptL: "Dr (received)" },
 };
 export const bookWords = () => WORD_SETS[getDisplay().words] || WORD_SETS.en;
 // how a ledger line is described: main text (the other account), a small mark (cv / bv / jv 12) and the narration
@@ -149,7 +149,7 @@ export function settingsPage(h, render, accountField) {
       row("Statement groups", "groups", [["closed", "Closed", "Only the group totals. Tap a group to see its accounts."], ["open", "Open", "Every group shows its accounts. Tap a group to close it."]])),
     card("Cash / Bank book", null,
       row("Books", "books", BOOKS.map(([id, label, desc]) => [id, id === "cash" ? "Cash book only" : "Cash and Bank", desc])),
-      row("Words for payment and receipt", "words", [["en", "Pymt / Rcpt", "English: Pymt / Rcpt, Dr / Cr."], ["ta", "பற்று / வரவு", "Tamil: பற்று = paid out, வரவு = received."], ["tl", "Patru / Varavu", "Tamil in English letters: Patru = paid out, Varavu = received."]])),
+      row("Words for payment and receipt", "words", [["en", "Pymt / Rcpt", "English: Pymt / Rcpt, Dr / Cr."], ["ta", "பற்று / வரவு", "Tamil: பற்று = paid out, வரவு = received."], ["dc", "Dr / Cr", "Dr / Cr: Dr = money received, Cr = money paid out."]])),
     card("Ledger and statements", "Dashboard and Reports",
       row("Running balance in the phone ledger", "runbal", [["show", "Show", "A small grey \u201cBal\u201d under each amount."], ["hide", "Hide", "Only the amounts; the opening and closing balance still show."]]),
       row("A balance on the other side (Balance Sheet, Working Capital)", "neg", NEG.map(([id, label, desc]) => [id, id === "brackets" ? "(Brackets)" : id === "group" ? "Move group" : "Move account", desc]))));
