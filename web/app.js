@@ -304,15 +304,21 @@ async function openForm(key, row, defaults) {
       inp = h("input", { type: "checkbox", style: "width:20px;height:20px", checked: !!vals[f.k] });
       wrap = h("label", { style: "display:flex;gap:8px;align-items:center;color:var(--ink)" }, inp, f.label);
     } else {
-      if (f.type === "select" || f.type === "ref") {
-        const list = f.type === "ref" ? opts[f.k] : f.options.map(o => (Array.isArray(o) ? o : [o, o]));
-        inp = h("select", {}, f.type === "ref" && h("option", { value: "" }, f.none || "Select..."), list.map(([v, t]) => h("option", { value: v }, t)));
+      if (f.type === "ref") {
+        // a choice from another list (group, chart line, parent company): the searchable picker; the value sits in a hidden input
+        inp = h("input", { type: "hidden", value: vals[f.k] ?? "" });
+        const fld = picker.pickerField({ items: (opts[f.k] || []).map(([v, t]) => ({ id: v, name: t })), value: inp.value, placeholder: f.none || "Select...", title: f.label,
+          clearLabel: f.req ? null : (f.none || "None"), onPick: id => { inp.value = id || ""; inp.dispatchEvent(new Event("change")); } });
+        wrap = h("div", {}, h("label", {}, f.label + (f.req ? " *" : "")), fld, inp);
+      } else if (f.type === "select") {
+        const list = f.options.map(o => (Array.isArray(o) ? o : [o, o]));
+        inp = h("select", {}, list.map(([v, t]) => h("option", { value: v }, t)));
         inp.value = vals[f.k] ?? "";
       } else if (f.type === "area") inp = h("textarea", {}, String(vals[f.k] ?? ""));
       else if (f.type === "date") inp = h("input", { type: "date", value: vals[f.k] || "" });
       else if (f.type === "number") inp = h("input", { type: "number", inputmode: "numeric", value: vals[f.k] });
       else inp = h("input", { value: vals[f.k] });
-      wrap = h("div", {}, h("label", {}, f.label + (f.req ? " *" : "")), inp);
+      wrap ||= h("div", {}, h("label", {}, f.label + (f.req ? " *" : "")), inp);
     }
     inp.addEventListener("change", fixVis);
     inputs[f.k] = inp; wraps[f.k] = wrap; body.append(wrap);
