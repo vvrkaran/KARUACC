@@ -8,10 +8,9 @@ export function makeBankBooks({ h, sb, state, render, toast, niceError, cache })
     Promise.all([
       sb.from("account_groups").select("id,name").order("name"),
       sb.from("bank_book_groups").select("group_id"),
-      sb.from("ledger_accounts").select("id,name,kind,group_id").eq("active", true).order("name"),
-    ]).then(([g, b, l]) => {
-      bs.loading = false; bs.error = (g.error || b.error || l.error) ? niceError(g.error || b.error || l.error) : "";
-      bs.groups = g.data || []; bs.chosen = new Set((b.data || []).map(x => x.group_id)); bs.accounts = l.data || [];
+    ]).then(([g, b]) => {
+      bs.loading = false; bs.error = (g.error || b.error) ? niceError(g.error || b.error) : "";
+      bs.groups = g.data || []; bs.chosen = new Set((b.data || []).map(x => x.group_id));
       if (state.page === "prefs") render();
     });
     return bs;
@@ -33,13 +32,11 @@ export function makeBankBooks({ h, sb, state, render, toast, niceError, cache })
     const msg = h("div", { class: "err", style: "display:none" });
     const q = h("input", { placeholder: "Search groups", autocomplete: "off", "aria-label": "Search groups" });
     const list = h("div", { class: "bbg-list" });
-    const count = gid => bs.accounts.filter(a => a.group_id === gid).length;
     const draw = () => {
       const w = q.value.trim().toLowerCase();
       list.replaceChildren(...bs.groups.filter(g => !w || g.name.toLowerCase().includes(w)).map(g => {
         const cb = h("input", { type: "checkbox", checked: pickd.has(g.id), onchange: () => { cb.checked ? pickd.add(g.id) : pickd.delete(g.id); } });
-        const n = count(g.id);
-        return h("label", { class: "bbg-row" + (pickd.has(g.id) ? " on" : "") }, cb, h("span", { class: "grow" }, g.name), h("span", { class: "s" }, n + (n === 1 ? " account" : " accounts")));
+        return h("label", { class: "bbg-row" + (pickd.has(g.id) ? " on" : "") }, cb, h("span", { class: "grow" }, g.name));
       }));
     };
     q.addEventListener("input", draw);
@@ -51,7 +48,7 @@ export function makeBankBooks({ h, sb, state, render, toast, niceError, cache })
       if (error) { msg.textContent = niceError(error); msg.style.display = ""; return; }
       applyBankKinds(data && data.bank_ids);
       state.bankSet = null; close();
-      toast("Bank books saved: " + ((data && data.banks && data.banks.length) ? data.banks.join(", ") : "none"));
+      toast("Bank book groups saved");
       render();
     } }, "Save");
     box.append(h("div", { class: "sheet" },
@@ -65,12 +62,10 @@ export function makeBankBooks({ h, sb, state, render, toast, niceError, cache })
   function bankBooksRow() {
     const bs = loadBankSet();
     const can = !!state.me && ["admin", "manager"].includes(state.me.role);
-    const banks = (bs.accounts || []).filter(a => a.kind === "Bank").map(a => a.name);
     const chosen = (bs.groups || []).filter(g => bs.chosen.has(g.id));
     return h("div", { class: "set-row" },
       h("div", { class: "set-l" }, h("b", {}, "Bank book groups"),
-        h("span", { class: "s" }, bs.error ? bs.error : !bs.groups ? "Loading..." :
-          "Shared by all users. Every account in these groups has its own Bank book. " + (banks.length ? "Bank books now: " + banks.join(", ") + "." : "No bank books yet."))),
+        h("span", { class: "s" }, bs.error || "Accounts in these groups get a Bank book. Shared by all users.")),
       h("div", { class: "set-r bbg-r" },
         bs.groups && h("div", { class: "bbg-chips" }, chosen.length ? chosen.map(g => h("span", { class: "chip" }, g.name)) : h("span", { class: "s" }, "No group chosen")),
         can && bs.groups && h("button", { class: "btn sec", onclick: () => bankBooksSheet(bs) }, chosen.length ? "Change" : "Choose groups")));
