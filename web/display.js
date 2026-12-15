@@ -23,6 +23,7 @@ export function getDisplay() {
     start: ["bs", "wc", "pl"].includes(d.start) ? d.start : "bs",   // the Statements tab's first statement (the Dashboard opens on the Calendar)
     runbal: d.runbal === "hide" ? "hide" : "show",
     calday: CALDAY.some(c => c[0] === d.calday) ? d.calday : "count",
+    words: WORDS.some(w => w[0] === d.words) ? d.words : "en",
     calacc: typeof d.calacc === "string" ? d.calacc : "", calaccName: typeof d.calaccName === "string" ? d.calaccName : "" };
 }
 // Dashboard calendar: what each day shows (calacc = the account whose closing balance is shown; empty = the Cash head)
@@ -33,6 +34,14 @@ export const CALDAY = [["count", "Number of entries", "How many cash / bank book
 // Vouchers: one person keeps only a cash book (bank money is a line in it); another keeps cash AND bank books.
 export const BOOKS = [["cash", "Cash book only", "Every entry is in the Cash book. Bank money is a line with the bank as Particulars. No cv / bv marks in the ledger."],
   ["cashbank", "Cash and Bank books", "Choose the Cash book or a Bank book. The ledger marks each line cv (cash book) or bv (bank book)."]];
+// Cash / Bank book words (only that screen): English Pymt / Rcpt, Dr / Cr, or the traditional Tamil பற்று (paid out) / வரவு (received)
+export const WORDS = [["en", "English", "Pymt / Rcpt, Dr / Cr"], ["ta", "தமிழ்", "பற்று / வரவு"], ["tl", "Tamil in English letters", "Patru / Varavu"]];
+const WORD_SETS = {
+  en: { pay: "Pymt", rcpt: "Rcpt", payS: "P", rcptS: "R", ty: "Pymt / Rcpt", tyS: "P/R", dr: "Dr ₹ (Rcpt)", cr: "Cr ₹ (Pymt)", drS: "Dr", crS: "Cr", payL: "Payment", rcptL: "Receipt" },
+  ta: { pay: "பற்று", rcpt: "வரவு", payS: "ப", rcptS: "வ", ty: "பற்று / வரவு", tyS: "ப/வ", dr: "வரவு ₹", cr: "பற்று ₹", drS: "வரவு", crS: "பற்று", payL: "பற்று (Payment)", rcptL: "வரவு (Receipt)" },
+  tl: { pay: "Patru", rcpt: "Varavu", payS: "Pa", rcptS: "Va", ty: "Patru / Varavu", tyS: "Pa/Va", dr: "Varavu ₹", cr: "Patru ₹", drS: "Varavu", crS: "Patru", payL: "Patru (Payment)", rcptL: "Varavu (Receipt)" },
+};
+export const bookWords = () => WORD_SETS[getDisplay().words] || WORD_SETS.en;
 // how a ledger line is described: main text (the other account), a small mark (cv / bv / jv 12) and the narration
 export function ledgerLine(r) {
   const two = getDisplay().books !== "cash";
@@ -120,6 +129,9 @@ export function displaySheet(h, close, render, accountField) {
       h("h3", {}, "Cash / Bank books"),
       h("div", { class: "disp-neg two" }, BOOKS.map(([id, label, desc]) => h("button", { class: d.books === id ? "on" : "", onclick: () => pick({ books: id }) },
         h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
+      h("h3", {}, "Cash / Bank book: words for payment and receipt"),
+      h("div", { class: "disp-neg" }, WORDS.map(([id, label, desc]) => h("button", { class: d.words === id ? "on" : "", onclick: () => pick({ words: id }) },
+        h("b", { lang: id === "ta" ? "ta" : null }, label), h("span", { class: "s", style: "display:block", lang: id === "ta" ? "ta" : null }, desc)))),
       h("h3", {}, "Balance Sheet and Working Capital: a balance on the other side (Dashboard and Reports)"),
       h("div", { class: "disp-neg" }, NEG.map(([id, label, desc]) => h("button", { class: d.neg === id ? "on" : "", onclick: () => pick({ neg: id }) },
         h("b", {}, label), h("span", { class: "s", style: "display:block" }, desc)))),
