@@ -9,7 +9,7 @@ import { makeReportsPage } from "./reports.js";
 import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
-import { applyDisplay, displaySheet, getDisplay, setDisplay } from "./display.js";
+import { applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay } from "./display.js";
 import { makeImportPage } from "./import.js";
 import { makeBankImportPage } from "./bankimport.js";
 applyDisplay();
@@ -659,6 +659,7 @@ const PAGES = [
   { id: "ledgers", label: "Ledger accounts", group: "Masters", view: () => masterPage("ledgers") },
   { id: "heads", label: "Account heads", group: "Masters", view: headsPage },
   { id: "companies", label: "Companies", group: "Masters", view: companiesPage },
+  { id: "prefs", label: "App settings", group: "Settings", view: () => settingsPage(h, render, calAccountField()) },
   { id: "lock", label: "Period lock", group: "Settings", view: lockPage },
   { id: "users", label: "Users", group: "Settings", roles: ["admin"], view: usersPage },
   { id: "import", label: "Import (old DOS)", group: "Settings", roles: ["admin"], view: importPage },
@@ -695,10 +696,11 @@ function build() {
     h("div", { class: "top" }, h("h1", {}, "Loan & Accounts"),
       h("button", { class: "chip", onclick: () => { state.picking = true; render(); } }, state.company ? state.company.code + (isBranch() ? " (branch)" : "") + " ▾" : "Select company ▾"),
       h("span", { class: "who" }, state.me.email + " · " + state.me.role),
-      h("button", { class: "disp-btn", title: "Display: text size and colours", "aria-label": "Display settings", onclick: () => { state.display = true; render(); } }, "Aa"),
+      h("button", { class: "disp-btn", title: "Display: text size, colours, full screen", "aria-label": "Display: text size, colours, full screen", onclick: () => { state.display = true; render(); } }, "Aa"),
+      h("button", { class: "disp-btn", title: "Settings", "aria-label": "Settings", onclick: () => { state.page = "prefs"; render(); } }, "\u2699"),
       h("button", { class: "btn sec", style: "height:36px", onclick: () => sb.auth.signOut() }, "Sign out")),
     h("div", { class: "shell" }, h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.yearsMissing && h("div", { class: "err" }, "The database update 009 (financial years) has not been run yet. Run sql/1_FINAL_database_script.sql in Supabase."), cur.view())),
-    state.display && displaySheet(h, () => { state.display = false; render(); }, render, calAccountField()),
+    state.display && displaySheet(h, () => { state.display = false; render(); }, render, () => { state.page = "prefs"; render(); }),
     state.toast && h("div", { class: "toast" }, state.toast.text, state.toast.undo && h("button", { onclick: state.toast.undo }, "Undo")),
   ].filter(Boolean);
 }
@@ -708,7 +710,7 @@ function calAccountField() {
   if (!state.dispLedgers) {
     if (!state.dispLedgersStarted) { state.dispLedgersStarted = true;
       sb.from("ledger_accounts").select("id,name,code,nature,account_groups(name)").eq("active", true).order("name")
-        .then(({ data }) => { state.dispLedgers = data || []; if (state.display) render(); }); }
+        .then(({ data }) => { state.dispLedgers = data || []; if (state.page === "prefs") render(); }); }
     return null;
   }
   const d = getDisplay();
