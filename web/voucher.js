@@ -20,6 +20,8 @@ export function makeVoucherPage(env) {
   // a new line takes the type of the line above it (a run of payments, a run of receipts); the first line is a payment
   const newLine = dir => ({ dir: dir || "OUT", ledger: "", amt: "", nar: "", bill: "", up: false });
   const lastDir = lines => (lines.length ? lines[lines.length - 1].dir : "OUT");
+  // a line with nothing in it (the keyboard keeps at most one at the end); blank lines are left out when saving
+  const isBlank = l => !l.ledger && !(Number(l.amt) > 0) && !String(l.amt || "").trim() && !l.nar.trim() && !l.bill && !l.up;
   const WIDE = 740;
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];             // width left after the text size is applied: tablets and laptops get the full layout
 
@@ -106,6 +108,11 @@ export function makeVoucherPage(env) {
 
   // the floating narration chips (laptop); closed whenever the page is drawn again
   let narPop = null;
+  // keyboard (laptop / tablet): the page of the moment puts its shortcut handler here (Ctrl+S, Alt+R, Insert, Alt+arrows)
+  let keyHook = null;
+  document.addEventListener("keydown", e => { if (keyHook && state.page === "vouchers" && !document.querySelector(".modal")) keyHook(e); });
+  let fitHook = null;
+  window.addEventListener("resize", () => { if (fitHook && state.page === "vouchers") fitHook(); });
   const closeNarPop = () => { if (narPop) { narPop.chips.stop(); narPop.el.remove(); narPop = null; } };
 
   // ---------- the page ----------
@@ -129,6 +136,10 @@ export function makeVoucherPage(env) {
     const hdrName = nameOf(headerId) || (ui.mode === "CASH" ? "Cash" : "Bank");
     const key = [co.id, ui.date, ui.mode, headerId].join("|");
     if (ui.staticDone && headerId && ui.key !== key) { ui.key = key; loadDay(ui, headerId, key); }
+    // a book with no lines shows one blank line to type in (it is not a change and is left out when saving)
+    if (canPost() && ui.ctx && !ui.loading && ui.key === key && ui.lines.length === 0) ui.lines.push(newLine("OUT"));
+    // a day just opened (laptop / tablet): the cursor starts on the last line's account
+    if (isWide() && ui.ctx && !ui.loading && ui.key === key && ui.focusKey !== key && ui.lines.length) { ui.focusKey = key; ui.refocus ||= { i: ui.lines.length - 1, c: "pt" }; }
 
     // ----- numbers -----
     const sums = () => {
@@ -140,8 +151,9 @@ export function makeVoucherPage(env) {
     const lineBad = l => (num(l.amt) > 0) !== !!l.ledger;     // amount without account, or account without amount
     const yc = env.years.check(co, ui.date);
     const outsideYear = !!yc.msg;
-    const valid = () => !outsideYear && ui.lines.every(l => num(l.amt) > 0 && l.ledger);
-    const canSave = () => post && !ui.loading && !ui.saving && !ui.lines.some(l => l.up) && !!ui.ctx && valid() && (ui.lines.length > 0 || !!ui.ctx.voucher_id) && (ui.dirty || false);
+    const real = () => ui.lines.filter(l => !isBlank(l));
+    const valid = () => !outsideYear && real().every(l => num(l.amt) > 0 && l.ledger);
+    const canSave = () => post && !ui.loading && !ui.saving && !ui.lines.some(l => l.up) && !!ui.ctx && valid() && (real().length > 0 || !!ui.ctx.voucher_id) && (ui.dirty || false);
 
     // ----- updating numbers without rebuilding the page (keeps typing and clicks safe) -----
     // the book: totals of each column (opening included), then the closing balance = Dr total - Cr total
@@ -156,7 +168,7 @@ export function makeVoucherPage(env) {
       const b = book();
       if (refs.cDr) { refs.cDr.textContent = am(b.cDr); refs.cCr.textContent = am(b.cCr); refs.tDr.textContent = fig(b.tDr); refs.tCr.textContent = fig(b.tCr); }
       if (refs.neg) refs.neg.style.display = (ui.mode === "CASH" && b.close < 0) ? "" : "none";
-      if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = ui.lines.length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : "Save"; }
+      if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = real().length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : "Save"; }
       ui.lines.forEach((l, i) => { if (refs.rows && refs.rows[i]) refs.rows[i].classList.toggle("bad", lineBad(l)); });
     };
     const touch = () => { ui.dirty = true; ui.error = ""; refresh(); };
@@ -183,7 +195,7 @@ export function makeVoucherPage(env) {
 
     // ----- one line -----
     const ledgerSel = l => env.picker.pickerField({ items: env.picker.ledgerItems(ui.ledgers, headerId), value: l.ledger, placeholder: "Particulars", title: "Particulars: choose the account",
-      disabled: !post, onPick: id => { l.ledger = id; touch(); } });
+      disabled: !post, onPick: id => { l.ledger = id; touch(); const i = ui.lines.indexOf(l); setTimeout(() => focusCell(i, "amt"), 0); } });
     // narration suggestions: the account's pinned narrations, then the last ones used with it (loaded when the box is opened)
     const monthText = MONTHS[Number(ui.date.slice(5, 7)) - 1] + " " + ui.date.slice(0, 4);
     const fillMonth = t => t.replace(/\{month\}/g, monthText);
@@ -234,26 +246,140 @@ export function makeVoucherPage(env) {
       const el = h("div", { class: "nar-pop", style: "left:" + left / z + "px;top:" + ((r.bottom + window.scrollY) / z + 4) + "px" }, chips);
       document.body.append(el); narPop = { el, chips };
     };
-    const narInp = l => { const inp = h("input", { class: "nar", placeholder: "Narration", value: l.nar, disabled: !post, maxlength: 120,
+    const narInp = l => { const inp = h("input", { class: "nar", "data-c": "na", placeholder: "Narration", value: l.nar, disabled: !post, maxlength: 120,
         oninput: e => { l.nar = e.target.value; touch(); if (narPop) narPop.chips.redraw(true); },
-        onfocus: e => openNarPop(e.target, l), onblur: () => setTimeout(closeNarPop, 150),
-        onkeydown: e => { if (e.key === "Escape") closeNarPop(); } });
+        onfocus: e => openNarPop(e.target, l), onblur: e => { stopEdit(e.target); setTimeout(closeNarPop, 150); },
+        onmousedown: e => { if (!e.target.dataset.edit) startEdit(e.target, false); },
+        onkeydown: e => { if (e.key === "Escape" && !inp.dataset.edit) closeNarPop(); } });
       return inp; };
     const billBtn = l => l.up ? h("span", { class: "s" }, "...")
-      : l.bill ? h("button", { class: "vbill has", title: "View the bill", "aria-label": "View the bill", onclick: () => viewBill(l.bill) }, "📎")
-      : h("button", { class: "vbill", disabled: !post, title: "Attach a bill (photo or PDF)", "aria-label": "Attach a bill", onclick: () => attachBill(ui, l) }, "📎");
+      : l.bill ? h("button", { class: "vbill has", "data-c": "bl", title: "View the bill", "aria-label": "View the bill", onclick: () => viewBill(l.bill) }, "📎")
+      : h("button", { class: "vbill", "data-c": "bl", disabled: !post, title: "Attach a bill (photo or PDF)", "aria-label": "Attach a bill", onclick: () => attachBill(ui, l) }, "📎");
     const C = (cls, ...k) => h("div", { class: "c " + cls }, ...k);
     const lay = wasWide ? "lap" : "nar";
 
-    // focus a field of line i after the page is drawn again
-    const focusLine = (i, sel) => { const el = document.querySelector('.vbook .vb-r[data-i="' + i + '"] ' + sel); if (el) el.focus(); };
+
+    // ----- keyboard (a cell has the frame; Enter opens it; typing starts in it) -----
+    const cellPt = l => { const b = ledgerSel(l); b.dataset.c = "pt"; return b; };
+    const COLS = wasWide ? ["ty", "pt", "amt", "na", "bl"] : ["ty", "pt", "amt"];
+    const cellEl = (i, c) => document.querySelector('.vbook .vb-r[data-i="' + i + '"] [data-c="' + c + '"]');
+    const focusCell = (i, c) => {
+      if (i < 0 || i >= ui.lines.length) return;
+      let el = cellEl(i, c);
+      if (!el) { const k = COLS.indexOf(c); for (let d = 1; d < COLS.length && !el; d++) el = cellEl(i, COLS[k - d]) || cellEl(i, COLS[k + d]); }   // e.g. no bill button
+      if (!el || el.disabled) return;
+      el.focus(); el.scrollIntoView({ block: "nearest" });
+      ui.cur = { i, c: el.dataset.c };
+    };
+    // down on the last line: one blank line at most
+    const addBlankAt = c => {
+      const last = ui.lines[ui.lines.length - 1];
+      if (last && isBlank(last)) { focusCell(ui.lines.length - 1, c); return; }
+      ui.lines.push(newLine(lastDir(ui.lines))); ui.refocus = { i: ui.lines.length - 1, c }; render();
+    };
+    const startEdit = (inp, clear) => {
+      inp.dataset.edit = "1"; inp.dataset.orig = inp.value; inp.classList.add("editing");
+      if (clear) inp.value = ""; else { const n = inp.value.length; inp.setSelectionRange(n, n); }
+    };
+    const stopEdit = inp => { delete inp.dataset.edit; inp.classList.remove("editing"); };
+    const chipKeys = (e) => {   // narration while typing: up / down walk the suggestion chips
+      if (!narPop) return false;
+      const chips = [...narPop.el.querySelectorAll(".nar-use")]; if (!chips.length) return false;
+      let k = chips.findIndex(x => x.classList.contains("hi"));
+      k = e.key === "ArrowDown" ? Math.min(k + 1, chips.length - 1) : k - 1;
+      chips.forEach((x, j) => x.classList.toggle("hi", j === k));
+      if (k >= 0) chips[k].scrollIntoView({ block: "nearest" });
+      return true;
+    };
+    const onCellKey = e => {
+      const t = e.target, c = t.dataset && t.dataset.c; if (!c || !post) return;
+      const row = t.closest(".vb-r[data-i]"); if (!row) return;
+      const i = Number(row.dataset.i), l = ui.lines[i], k = COLS.indexOf(c);
+      const go = (ni, nc) => { e.preventDefault(); focusCell(ni, nc); };
+      const next = () => {   // Enter / Tab after typing: amount -> narration -> the next line's account
+        const nk = k + 1 < COLS.length && COLS[k + 1] !== "bl" ? COLS[k + 1] : null;
+        if (nk) { focusCell(i, nk); const n = cellEl(i, nk); if (nk === "na" && n && document.activeElement === n) startEdit(n, false); return; }   // narration opens ready to type
+        if (i + 1 < ui.lines.length) return focusCell(i + 1, "pt");
+        addBlankAt("pt");
+      };
+      if (t.tagName === "INPUT" && t.dataset.edit) {       // typing in the cell
+        if (e.key === "Enter" || e.key === "Tab") {
+          e.preventDefault();
+          if (c === "na" && narPop) { const hi = narPop.el.querySelector(".nar-use.hi"); if (hi) hi.click(); }
+          stopEdit(t);
+          if (e.key === "Tab" && e.shiftKey) focusCell(i, COLS[Math.max(0, k - 1)]); else next();
+        } else if (e.key === "Escape") {
+          e.preventDefault(); e.stopPropagation();
+          t.value = t.dataset.orig || ""; t.dispatchEvent(new Event("input")); stopEdit(t);
+        } else if (c === "na" && (e.key === "ArrowDown" || e.key === "ArrowUp")) { if (chipKeys(e)) e.preventDefault(); }
+        return;
+      }
+      const plain = !e.ctrlKey && !e.altKey && !e.metaKey;
+      if (e.key === "ArrowLeft" || (e.key === "Tab" && e.shiftKey)) { if (k > 0) go(i, COLS[k - 1]); else if (e.key === "Tab" && i > 0) go(i - 1, COLS[COLS.length - 1]); else e.preventDefault(); }
+      else if (e.key === "ArrowRight" || e.key === "Tab") { if (k < COLS.length - 1) go(i, COLS[k + 1]); else if (e.key === "Tab" && i + 1 < ui.lines.length) go(i + 1, COLS[0]); else e.preventDefault(); }
+      else if (e.key === "ArrowUp" && plain) { if (i > 0) go(i - 1, c); else e.preventDefault(); }
+      else if (e.key === "ArrowDown" && plain) { e.preventDefault(); if (i + 1 < ui.lines.length) focusCell(i + 1, c); else addBlankAt(c); }
+      else if (e.key === "Home" && plain) go(i, COLS[0]);
+      else if (e.key === "End" && plain) go(i, COLS[COLS.length - 1]);
+      else if (c === "ty" && plain && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); l.dir = l.dir === "IN" ? "OUT" : "IN"; touch(); ui.refocus = { i, c: "ty" }; render(); }
+      else if (c === "ty" && plain && /^[prdc]$/i.test(e.key)) {   // P / R, or D / C (Dr = received, Cr = paid out)
+        e.preventDefault(); const d = /[rd]/i.test(e.key) ? "IN" : "OUT";
+        if (l.dir !== d) { l.dir = d; touch(); ui.refocus = { i, c: "ty" }; render(); }
+      }
+      else if (c === "pt" && e.key === "Enter") { e.preventDefault(); t.click(); }
+      else if (c === "pt" && plain && e.key.length === 1 && e.key !== " ") { e.preventDefault(); t.openSearch(e.key); }
+      else if (c === "bl" && e.key === "Enter") { e.preventDefault(); t.click(); }
+      else if (t.tagName === "INPUT") {                     // amount / narration, not typing yet
+        if (e.key === "Enter") { e.preventDefault(); startEdit(t, false); }
+        else if (plain && e.key.length === 1) startEdit(t, true);   // the key goes into the emptied cell, like Excel
+        else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); t.value = ""; t.dispatchEvent(new Event("input")); }
+        else if (e.key === "Escape") e.preventDefault();
+      }
+    };
+    // page shortcuts: Ctrl+S save, Insert a line below, Alt+R delete the line (with Undo), Alt+arrows the day before / after
+    keyHook = e => {
+      const k = (e.key || "").toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && k === "s") { e.preventDefault(); if (canSave()) save(); return; }
+      if (!post) return;
+      const at = (() => { const r = document.activeElement && document.activeElement.closest && document.activeElement.closest(".vbook .vb-r[data-i]");
+        return r ? { i: Number(r.dataset.i), c: document.activeElement.dataset.c || "pt" } : ui.cur && ui.cur.i < ui.lines.length ? ui.cur : null; })();
+      if (e.altKey && k === "r" && at) {
+        e.preventDefault();
+        const snap = ui.lines.map(x => ({ ...x }));
+        ui.lines.splice(at.i, 1); ui.dirty = true;
+        if (!ui.lines.length) ui.lines.push(newLine(snap[at.i].dir));
+        ui.refocus = { i: Math.min(at.i, ui.lines.length - 1), c: at.c };
+        toast("Line deleted", () => { ui.lines = snap; ui.dirty = true; state.toast = null; ui.refocus = { i: at.i, c: at.c }; render(); });
+      } else if (e.key === "Insert" && !e.altKey && !e.ctrlKey) {
+        e.preventDefault();
+        const i = at ? at.i : ui.lines.length - 1;
+        ui.lines.splice(i + 1, 0, newLine(ui.lines[i] ? ui.lines[i].dir : "OUT"));
+        ui.refocus = { i: i + 1, c: "pt" }; render();
+      } else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault(); setDate(addDays(ui.date, e.key === "ArrowLeft" ? -1 : 1));
+      }
+    };
+    // the lines box takes the height that is left, so the heads, totals and Save stay on the screen
+    fitHook = () => {
+      const box = document.querySelector(".vbook .vb-lines"), card = box && box.closest(".vbook-card"); if (!box) return;
+      if (!isWide()) { box.style.maxHeight = ""; return; }   // phone: the page scrolls; the Save bar stays at the bottom
+      const z = window.appZoom || 1;
+      box.style.maxHeight = "none";
+      const r = box.getBoundingClientRect(), below = card.getBoundingClientRect().bottom - r.bottom;
+      const top = r.top + window.scrollY;
+      const after = Math.max(document.documentElement.scrollHeight - (card.getBoundingClientRect().bottom + window.scrollY), 0);   // page padding under the card
+      const left = window.innerHeight - top - below - after;
+      box.style.maxHeight = Math.max(left, 220) / z + "px";
+    };
     const lineRow = (l, i) => {
       const inn = l.dir === "IN";
-      const amtI = h("input", { class: "amt", inputmode: "decimal", disabled: !post, value: l.amt, "aria-label": (inn ? "Receipt" : "Payment") + " amount" });
+      const amtI = h("input", { class: "amt", "data-c": "amt", inputmode: "decimal", disabled: !post, value: l.amt, "aria-label": (inn ? "Receipt" : "Payment") + " amount" });
       amtI.addEventListener("input", e => { l.amt = e.target.value; touch(); });
+      amtI.addEventListener("mousedown", () => { if (!amtI.dataset.edit) startEdit(amtI, false); });   // a click means typing
+      amtI.addEventListener("blur", () => stopEdit(amtI));
       // Pymt <-> Rcpt: the amount moves to the other column
-      const flip = () => { l.dir = inn ? "OUT" : "IN"; touch(); render(); focusLine(i, "input.amt"); };
-      const tyB = h("button", { class: "vtype " + (inn ? "in" : "out"), disabled: !post, onclick: flip,
+      const flip = () => { l.dir = inn ? "OUT" : "IN"; touch(); ui.refocus = { i, c: "amt" }; render(); };
+      const tyB = h("button", { class: "vtype " + (inn ? "in" : "out"), "data-c": "ty", disabled: !post, onclick: flip,
         title: (inn ? W.rcptL + ": money received. Tap for " + W.payL + "." : W.payL + ": money paid out. Tap for " + W.rcptL + "."),
         "aria-label": (inn ? W.rcptL : W.payL) + ", tap to change" }, wasWide ? (inn ? W.rcpt : W.pay) : (inn ? W.rcptS : W.payS));
       // the other amount column: empty; tapping it switches the line to that side
@@ -263,11 +389,11 @@ export function makeVoucherPage(env) {
       let row;
       if (wasWide) {
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
-          C("no", String(i + 1)), C("ty", tyB), C("pt", ledgerSel(l)), drC, crC, C("na", narInp(l)), C("bl", billBtn(l)), C("mn", rowMenu(i)));
+          C("no", String(i + 1)), C("ty", tyB), C("pt", cellPt(l)), drC, crC, C("na", narInp(l)), C("bl", billBtn(l)), C("mn", rowMenu(i)));
       } else {
         // phone: narration and bill live in the … column (marks show they are there)
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
-          C("no", String(i + 1)), C("ty", tyB), C("pt", ledgerSel(l)), drC, crC,
+          C("no", String(i + 1)), C("ty", tyB), C("pt", cellPt(l)), drC, crC,
           C("mn", rowMenu(i), (l.nar.trim() || l.bill || l.up) && h("span", { class: "vmarks", "aria-hidden": "true" }, l.nar.trim() && "✎", l.up ? "…" : l.bill && "📎")));
       }
       row.classList.toggle("bad", lineBad(l));
@@ -299,7 +425,7 @@ export function makeVoucherPage(env) {
     const save = async () => {
       if (!canSave()) return;
       ui.saving = true; ui.error = ""; refresh();
-      const lines = ui.lines.map(l => ({ direction: l.dir, ledger_id: l.ledger, amount: num(l.amt), narration: l.nar.trim() || null, bill_path: l.bill || null }));
+      const lines = real().map(l => ({ direction: l.dir, ledger_id: l.ledger, amount: num(l.amt), narration: l.nar.trim() || null, bill_path: l.bill || null }));
       const { data, error } = await sb.rpc("save_voucher", { p_company: co.id, p_date: ui.date, p_header: headerId, p_mode: ui.mode, p_lines: lines, p_version: ui.ctx.version });
       ui.saving = false;
       if (error) { ui.error = niceError(error); render(); return; }
@@ -312,6 +438,9 @@ export function makeVoucherPage(env) {
       }
       ui.standing = null;
       if (state.ui.dash) Object.assign(state.ui.dash, { calKey: "", balKey: "", dueKey: "" });   // the calendar shows the new figures
+      if (isWide() && ui.lines.length) {   // laptop: a blank line ready, so the keys go on after Ctrl+S
+        ui.lines.push(newLine(lastDir(ui.lines))); ui.refocus = { i: ui.lines.length - 1, c: "pt" };
+      }
       render();
       toast((lines.length ? bookWord + " saved" : bookWord + " entries deleted") + (marked ? " · " + marked + (marked === 1 ? " standing entry" : " standing entries") + " marked posted" : ""));
     };
@@ -349,22 +478,30 @@ export function makeVoucherPage(env) {
         const b0 = book(), ab = t => h("span", {}, t);
         return h("div", { class: "card vbook-card" },
           ui.loading || !ui.ctx ? "Loading..." : [
-            h("div", { class: "vbook" },
+            h("div", { class: "vbook", onkeydown: onCellKey },
               h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("ty", wasWide ? W.ty : W.tyS), C("pt", "Particulars"),
                 C("dr", wasWide ? W.dr : W.drS), C("cr", wasWide ? W.cr : W.crS), wasWide && [C("na", "Narration"), C("bl", "Bill")], C("mn", "")),
               fixedRow("bd", "Opening balance b/d", am(b0.oDr), am(b0.oCr)),
               b0.other !== 0 && fixedRow("ot", "Other entries (loans, collections)", am(b0.xDr), am(b0.xCr)),
-              ui.lines.map(lineRow),
-              post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", onclick: () => { ui.lines.push(newLine(lastDir(ui.lines))); ui.dirty = true; render(); focusLine(ui.lines.length - 1, ".pickfld"); } }, "+ Add line")),
+              // only the lines scroll; the heads above and the totals and Save below stay in sight
+              (refs.lines = h("div", { class: "vb-lines" },
+                ui.lines.map(lineRow),
+                post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", title: "Or press \u2193 on the last line", onclick: () => { ui.lines.push(newLine(lastDir(ui.lines))); ui.dirty = true; ui.refocus = { i: ui.lines.length - 1, c: "pt" }; render(); } }, "+ Add line")))),
               fixedRow("tot", "Total", (refs.tDr = ab(fig(b0.tDr))), (refs.tCr = ab(fig(b0.tCr)))),
               fixedRow("cl", "Closing balance", (refs.cDr = ab(am(b0.cDr))), (refs.cCr = ab(am(b0.cCr))))),
             (refs.neg = h("div", { class: "warn", style: ui.mode === "CASH" && b0.close < 0 ? "" : "display:none" }, "Cash is below zero at the end of this day. Check the entries.")),
-            post && h("div", { class: "row", style: "margin-top:12px;justify-content:flex-end" },
-              (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save }, ui.lines.length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : "Save"))),
+            post && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
+              wasWide && h("span", { class: "s vb-keys" }, "Keys: arrows move \u00b7 Enter opens a cell \u00b7 \u2193 on the last line adds one \u00b7 Insert adds below \u00b7 Alt+R deletes \u00b7 Ctrl+S saves"),
+              (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save, title: "Save (Ctrl+S)" }, real().length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : "Save"))),
             !post && h("div", { class: "s", style: "margin-top:8px" }, "You can view the cash / bank books but not change them (view-only access).")]);
       })(),
       narSheet(),
     );
+    // after the page is on the screen: size the lines box, then put the cursor back where the keys left it
+    setTimeout(() => {
+      if (fitHook) fitHook();
+      if (ui.refocus && !document.querySelector(".modal")) { const rf = ui.refocus; ui.refocus = null; focusCell(rf.i, rf.c); }
+    }, 0);
     return page;
   };
 }
