@@ -1,7 +1,7 @@
 // Settings > Workspaces (the owner of the service only, migration 028): every customer's workspace,
 // add one, rename, open it to set it up (until it is handed over), hand over, switch off / on.
 // Opening a workspace makes the owner its administrator until "Back to my workspace"; each visit is recorded.
-export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo }) {
+export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo, hideable }) {
   const fmtD = s => (s ? String(s).slice(0, 10).split("-").reverse().join("/") : "");
   const num = n => Number(n || 0).toLocaleString("en-IN");
 
@@ -25,6 +25,35 @@ export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchT
       box.addEventListener("click", e => { if (e.target === box) done(null); });
       document.body.append(box); setTimeout(() => { inp.focus(); inp.select(); }, 0);
     });
+  }
+
+  // tick the menu items this workspace should not see (owner only; everyone in the workspace stops seeing them)
+  function hideBox(r, ui) {
+    const hidden = new Set(r.hidden_pages || []);
+    const box = h("div", { class: "modal" });
+    const close = () => box.remove();
+    const items = hideable();
+    const lists = ["Work", "Masters", "Settings"].map(g => {
+      const ps = items.filter(p => p.group === g);
+      if (!ps.length) return null;
+      return h("div", {}, h("div", { class: "s", style: "font-weight:600;margin:10px 0 4px" }, g),
+        ps.map(p => {
+          const cb = h("input", { type: "checkbox", style: "width:22px;height:22px", checked: hidden.has(p.id),
+            onchange: e => { e.target.checked ? hidden.add(p.id) : hidden.delete(p.id); } });
+          return h("label", { style: "display:flex;gap:10px;align-items:center;margin:6px 0;font-weight:normal" }, cb, p.label);
+        }));
+    });
+    const save = async () => { close(); call("owner_set_hidden_pages", { p_ws: r.id, p_pages: [...hidden] }, ui, hidden.size ? "Saved: " + hidden.size + " hidden" : "Nothing hidden now"); };
+    box.append(h("div", { class: "sheet", style: "max-height:90vh;overflow:auto" },
+      h("h2", {}, "Hide menu items · " + r.name),
+      h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "Ticked items are hidden for everyone in this workspace. Only you can change this. While you set up a workspace you still see everything."),
+      ...lists,
+      h("div", { class: "row", style: "margin-top:16px;justify-content:space-between;gap:8px;flex-wrap:wrap" },
+        h("button", { class: "btn sec", onclick: () => { hidden.clear(); box.querySelectorAll("input").forEach(c => { c.checked = false; }); } }, "Show all"),
+        h("div", { class: "row", style: "gap:8px" },
+          h("button", { class: "btn sec", onclick: close }, "Cancel"), h("button", { class: "btn", onclick: save }, "Save")))));
+    box.addEventListener("click", e => { if (e.target === box) close(); });
+    document.body.append(box);
   }
 
   async function call(fn, args, ui, okText) {
@@ -65,9 +94,11 @@ export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchT
         h("div", { class: "grow", style: "min-width:200px" },
           h("div", { class: "t" }, r.name, " ", statusOf(r)),
           h("div", { class: "s" }, num(r.companies) + (r.companies === 1 ? " company" : " companies") + " · " + num(r.users) + (r.users === 1 ? " user" : " users") + " · " +
-            num(r.entries) + " entries" + (r.last_entry ? " · last entry " + fmtD(r.last_entry) : "") + " · made " + fmtD(r.created_at))),
+            num(r.entries) + " entries" + (r.last_entry ? " · last entry " + fmtD(r.last_entry) : "") + " · made " + fmtD(r.created_at)),
+          (r.hidden_pages || []).length ? h("div", { class: "s" }, "Hidden: " + r.hidden_pages.map(id => (hideable().find(p => p.id === id) || { label: id }).label).join(", ")) : null),
         h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" },
           !r.is_home && !r.handed_over_at && btn("Open", () => switchTo(r.id), false),
+          btn("Hide menu items", () => hideBox(r, ui)),
           btn("Rename", async () => { const n = await askName("Rename workspace", r.name); if (n && n !== r.name) call("owner_rename_workspace", { p_ws: r.id, p_name: n }, ui, "Renamed"); }),
           !r.is_home && !r.handed_over_at && btn("Hand over", () => {
             if (confirm("Hand over \"" + r.name + "\" to the customer?\n\nAfter this you can no longer open it. Only the customer and the people they add work in it. (Later, the customer can give you Support access when they need help.)"))

@@ -76,7 +76,7 @@ async function switchWorkspace(id) {
   state.page = id ? "dashboard" : "workspaces";
   await loadMe(); render();
 }
-const workspaces = makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo: switchWorkspace });
+const workspaces = makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo: switchWorkspace, hideable: () => PAGES.filter(p => p.hide).map(p => ({ id: p.id, label: p.label, group: p.group })) });
 const bankImportPage = makeBankImportPage({ h, sb, state, render, toast, niceError, picker });
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
@@ -672,30 +672,31 @@ function loginPage() {
 const PAGES = [
   { id: "dashboard", label: "Dashboard", group: "Work", needsCompany: true, view: dashboardPage },
   { id: "vouchers", get label() { return getDisplay().books === "cash" ? "Cash book" : "Cash / Bank book"; }, group: "Work", needsCompany: true, view: voucherPage },
-  { id: "vouchers_dos", label: "Cash / Bank book (table - test)", group: "Work", needsCompany: true, view: voucherDosPage },
-  { id: "opening", label: "Opening balances", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: opening.page },
-  { id: "journals", label: "Journals", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: journalPage },
-  { id: "loans", label: "Loans", group: "Work", needsCompany: true, feature: "main", view: loansPage },
-  { id: "collections", label: "Collections", group: "Work", needsCompany: true, feature: "main", view: () => soon("Collections") },
-  { id: "bankimport", label: "Bank import", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: bankImportPage },
+  { id: "vouchers_dos", hide: true, label: "Cash / Bank book (table - test)", group: "Work", needsCompany: true, view: voucherDosPage },
+  { id: "opening", hide: true, label: "Opening balances", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: opening.page },
+  { id: "journals", hide: true, label: "Journals", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: journalPage },
+  { id: "loans", hide: true, label: "Loans", group: "Work", needsCompany: true, feature: "main", view: loansPage },
+  { id: "collections", hide: true, label: "Collections", group: "Work", needsCompany: true, feature: "main", view: () => soon("Collections") },
+  { id: "bankimport", hide: true, label: "Bank import", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: bankImportPage },
   { id: "reports", label: "Reports", group: "Work", needsCompany: true, view: reportsPage },
-  { id: "standing", label: "Standing entries", group: "Masters", needsCompany: true, view: () => masterPage("standing") },
-  { id: "parties", label: "Customers", group: "Masters", needsCompany: true, feature: "main", view: () => masterPage("parties") },
-  { id: "chart", label: "Account chart", group: "Masters", view: () => masterPage("chart") },
-  { id: "groups", label: "Account groups", group: "Masters", view: () => masterPage("groups") },
+  { id: "standing", hide: true, label: "Standing entries", group: "Masters", needsCompany: true, view: () => masterPage("standing") },
+  { id: "parties", hide: true, label: "Customers", group: "Masters", needsCompany: true, feature: "main", view: () => masterPage("parties") },
+  { id: "chart", hide: true, label: "Account chart", group: "Masters", view: () => masterPage("chart") },
+  { id: "groups", hide: true, label: "Account groups", group: "Masters", view: () => masterPage("groups") },
   { id: "ledgers", label: "Ledger accounts", group: "Masters", view: () => masterPage("ledgers") },
   { id: "heads", label: "Account heads", group: "Masters", view: headsPage },
   { id: "companies", label: "Companies", group: "Masters", view: companiesPage },
   { id: "prefs", label: "App settings", group: "Settings", view: () => settingsPage(h, render, calAccountField(), bankBooks.row()) },
-  { id: "lock", label: "Period lock", group: "Settings", view: lockPage },
+  { id: "lock", hide: true, label: "Period lock", group: "Settings", view: lockPage },
   { id: "users", label: "Users", group: "Settings", roles: ["admin"], view: usersPage },
-  { id: "import", label: "Import (old DOS)", group: "Settings", roles: ["admin"], view: importPage },
+  { id: "import", hide: true, label: "Import (old DOS)", group: "Settings", roles: ["admin"], view: importPage },
   { id: "workspaces", label: "Workspaces", group: "Settings", owner: true, view: () => workspaces.page() },
 ];
 function pageAllowed(p) {
   if (p.owner && !(state.ws && state.ws.owner && !state.ws.acting)) return false;   // the owner, in their own workspace
   if (p.roles && !p.roles.includes(state.ws && state.ws.acting ? "admin" : state.me.role)) return false;
-  if (p.feature === "main" && !loansAllowed(state.company)) return false;   // branch or accounts-only company: no loans / collections / parties
+  if (p.feature === "main" && !loansAllowed(state.company)) return false;
+  if (state.ws && !state.ws.acting && (state.ws.hidden || []).includes(p.id)) return false;   // hidden for this workspace by the owner (migration 029); shown while the owner sets it up   // branch or accounts-only company: no loans / collections / parties
   return true;
 }
 function render() {
