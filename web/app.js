@@ -9,7 +9,7 @@ import { makeReportsPage } from "./reports.js";
 import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
-import { applyDisplay, displaySheet } from "./display.js";
+import { applyDisplay, displaySheet, getDisplay, setDisplay } from "./display.js";
 import { makeImportPage } from "./import.js";
 import { makeBankImportPage } from "./bankimport.js";
 applyDisplay();
@@ -656,9 +656,23 @@ function build() {
       h("button", { class: "disp-btn", title: "Display: text size and colours", "aria-label": "Display settings", onclick: () => { state.display = true; render(); } }, "Aa"),
       h("button", { class: "btn sec", style: "height:36px", onclick: () => sb.auth.signOut() }, "Sign out")),
     h("div", { class: "shell" }, h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.yearsMissing && h("div", { class: "err" }, "The database update 009 (financial years) has not been run yet. Run sql/1_FINAL_database_script.sql in Supabase."), cur.view())),
-    state.display && displaySheet(h, () => { state.display = false; render(); }, render),
+    state.display && displaySheet(h, () => { state.display = false; render(); }, render, calAccountField()),
     state.toast && h("div", { class: "toast" }, state.toast.text, state.toast.undo && h("button", { onclick: state.toast.undo }, "Undo")),
   ].filter(Boolean);
+}
+
+// Aa box: the account whose closing balance the Dashboard calendar shows (empty = the Cash head)
+function calAccountField() {
+  if (!state.dispLedgers) {
+    if (!state.dispLedgersStarted) { state.dispLedgersStarted = true;
+      sb.from("ledger_accounts").select("id,name,code,nature,account_groups(name)").eq("active", true).order("name")
+        .then(({ data }) => { state.dispLedgers = data || []; if (state.display) render(); }); }
+    return null;
+  }
+  const d = getDisplay();
+  return picker.pickerField({ items: picker.ledgerItems(state.dispLedgers), value: d.calacc, placeholder: "Cash (the Cash head)", title: "Closing balance of",
+    clearLabel: "Cash (the Cash head)",
+    onPick: id => { const l = state.dispLedgers.find(x => x.id === id); setDisplay({ calacc: id || "", calaccName: l ? l.name : "" }); render(); } });
 }
 
 async function loadMe() {
