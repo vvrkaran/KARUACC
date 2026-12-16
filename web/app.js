@@ -35,7 +35,6 @@ function h(tag, attrs, ...kids) {
   return e;
 }
 const state = { me: null, page: "dashboard", ui: {}, toast: null, companies: [], years: [], yearsMissing: false, company: null, picking: false };
-const pageSize = () => (window.innerWidth < 760 ? 8 : 10);
 function niceError(e) {
   const m = (e && (e.message || e.error_description)) || String(e);
   if (/row-level security|permission denied/i.test(m)) return "You do not have permission to do this.";
@@ -100,10 +99,21 @@ const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satur
 const SUBTYPES = [["WC", "Working capital"], ["BS", "Balance sheet"], ["TPL", "Trading P&L"], ["PL", "Profit & Loss"], ["NPL", "Non-operative"]];
 const REPORTS = [["BS", "Balance Sheet"], ["TPL", "Trading P&L"], ["PL", "Profit & Loss"]];
 const STATEMENTS = [["TRADING", "Trading P&L"], ["PL", "Profit and loss"], ["BS", "Balance sheet"]];
+const lab = (list, v) => (list.find(x => x[0] === v) || [, v || ""])[1];
+const yes = v => (v ? "Yes" : "");
+// EVERY master list is a grid (gridList): each master declares its columns in `cols`
+// ({ label, v: row -> text, main: the name column, num: right-aligned figure, sort: row -> value to sort on }).
+// A new master only needs its `cols`. Phone: each row is a small card (name, then "Label value" pairs).
 const wantsAddress = id => !!((cache.groupInfo || {})[id] || {}).with_address;
 const MASTERS = {
   companies: {
     title: "Companies", one: "company", table: "companies", writeRoles: ["admin", "manager"],
+    cols: [{ label: "Short name", v: r => r.code, w: "100px" }, { label: "Company name", v: r => r.name, main: true },
+      { label: "Type", v: r => r.company_type === "BRANCH" ? "Branch" : r.company_type === "COMMON" ? "Common" : "Individual", w: "95px" },
+      { label: "Does", v: r => r.company_type === "BRANCH" ? "Books and reports" : r.business === "ACCOUNTS" ? "Accounts only" : "Loans and accounts" },
+      { label: "Branch of", v: r => r.parent_id ? (state.companies.find(c => c.id === r.parent_id) || {}).name : "" },
+      { label: "Financial year", v: r => years.yearText(r).replace(/^Year /, "") },
+      { label: "Mediator", v: r => yes(r.show_mediator), w: "85px" }],
     fields: [
       { k: "name", label: "Company name", req: true },
       { k: "code", label: "Short name", req: true },
@@ -127,11 +137,19 @@ const MASTERS = {
     sub1: r => ((REPORTS.find(x => x[0] === r.report_type) || [, r.report_type])[1]) + " · " + ((SUBTYPES.find(x => x[0] === r.subtype) || [, r.subtype])[1]) + " · order " + r.ord,
     tags: r => [],
     searchText: r => [r.name, r.code].join(" "),
+    select: "*, account_groups(count)",
+    cols: [{ label: "Line", v: r => r.code, w: "60px" }, { label: "Chart line", v: r => r.name, main: true }, { label: "Report", v: r => lab(REPORTS, r.report_type) },
+      { label: "Section", v: r => lab(SUBTYPES, r.subtype) }, { label: "Order", v: r => r.ord, num: true, w: "70px" },
+      { label: "Groups", v: r => cnt(r.account_groups), num: true, w: "80px" }],
     fields: [],
   },
   groups: {
     title: "Account groups", one: "account group", table: "account_groups", order: "name", writeRoles: ["admin", "manager"],
-    select: "*, chart_lines(name)",
+    select: "*, chart_lines(name, report_type, subtype), ledger_accounts(count), bank_book_groups(group_id)",
+    cols: [{ label: "Group name", v: r => r.name, main: true }, { label: "Chart line", v: r => r.chart_lines && r.chart_lines.name },
+      { label: "Report", v: r => r.chart_lines && lab(REPORTS, r.chart_lines.report_type) }, { label: "Comes in", v: r => r.normal_side === "DR" ? "Debit" : "Credit", w: "90px" },
+      { label: "Bank book", v: r => yes(Array.isArray(r.bank_book_groups) ? r.bank_book_groups.length : r.bank_book_groups), w: "90px" }, { label: "Schedule", v: r => yes(r.show_schedule), w: "85px" },
+      { label: "Address", v: r => yes(r.with_address), w: "80px" }, { label: "Accounts", v: r => cnt(r.ledger_accounts), num: true, w: "85px" }],
     title1: r => r.name,
     sub1: r => (STATEMENTS.find(x => x[0] === r.statement) || [, r.statement])[1] + " · " + (r.normal_side === "DR" ? "Debit" : "Credit") + (r.chart_lines ? " · " + r.chart_lines.name : ""),
     tags: r => (r.with_address ? [["Address", "head"]] : []).concat(r.show_schedule ? [["Schedule", "head"]] : []),
@@ -146,7 +164,12 @@ const MASTERS = {
   },
   ledgers: {
     title: "A/C Master", one: "account", table: "ledger_accounts", order: "name", writeRoles: ["admin", "manager"],
-    headTags: true, groupInfo: true, select: "*, account_groups(name)",
+    headTags: true, groupInfo: true, select: "*, account_groups(name, chart_lines(name, report_type))",
+    cols: [{ label: "Account name", v: r => r.name, main: true }, { label: "Group", v: r => r.account_groups && r.account_groups.name },
+      { label: "Chart line", v: r => r.account_groups && r.account_groups.chart_lines && r.account_groups.chart_lines.name },
+      { label: "Report", v: r => r.account_groups && r.account_groups.chart_lines && lab(REPORTS, r.account_groups.chart_lines.report_type) },
+      { label: "Bank book", v: r => yes(r.kind === "Bank"), w: "90px" }, { label: "Posting head", v: r => ((cache.headTags || {})[r.id] || []).join(", ") },
+      { label: "Phone", v: r => [r.cell, r.phone].filter(Boolean).join(", ") }],
     title1: r => r.name, sub1: r => ((r.account_groups && r.account_groups.name) || r.nature),
     tags: r => (r.kind === "Bank" ? [["Bank", "bank"]] : []).concat(((cache.headTags || {})[r.id] || []).map(t => [t, "head"])),
     searchText: r => [r.name, r.code, r.account_groups && r.account_groups.name].join(" "),
@@ -165,6 +188,8 @@ const MASTERS = {
   parties: {
     title: "Customers", one: "customer", table: "parties", order: "name", writeRoles: ["admin", "manager"], scoped: true,
     title1: r => r.name, sub1: r => [r.code, r.phone, r.area, r.line].filter(Boolean).join(" · "),
+    cols: [{ label: "ID", v: r => r.code, w: "90px" }, { label: "Customer name", v: r => r.name, main: true }, { label: "Phone", v: r => r.phone },
+      { label: "Area", v: r => r.area }, { label: "Line", v: r => r.line }, { label: "Address", v: r => (r.address || "").replace(/\s*\n\s*/g, ", ") }],
     tags: r => [],
     searchText: r => [r.name, r.code, r.phone, r.area, r.line].join(" "),
     fields: [
@@ -187,7 +212,13 @@ MASTERS.standing = {
     r.freq === "DAYS" ? "every " + r.every_days + " days" : "every month on day " + (r.day_of_month || Number(String(r.start_date).slice(8, 10))),
     r.mode === "BANK" ? "Bank book" : "Cash book", "from " + fmtD(r.start_date) + (r.end_date ? " to " + fmtD(r.end_date) : "")].join(" · "),
   tags: r => [],
-  searchText: r => [r.name, r.narration].join(" "),
+  searchText: r => [r.name, r.narration, r.acc && r.acc.name].join(" "),
+  select: "*, acc:ledger_accounts!standing_entries_ledger_id_fkey(name), bank:ledger_accounts!standing_entries_bank_id_fkey(name)",
+  cols: [{ label: "Name", v: r => r.name, main: true }, { label: "Book", v: r => r.mode === "BANK" ? (r.bank ? r.bank.name : "Bank book") : "Cash book" },
+    { label: "Account", v: r => r.acc && r.acc.name }, { label: "Pymt / Rcpt", v: r => r.direction === "IN" ? "Rcpt" : "Pymt", w: "95px" },
+    { label: "Amount", v: r => Number(r.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 }), sort: r => Number(r.amount), num: true },
+    { label: "Falls due", v: r => r.freq === "DAYS" ? "every " + r.every_days + " days" : "monthly, day " + (r.day_of_month || Number(String(r.start_date).slice(8, 10))) },
+    { label: "From", v: r => fmtD(r.start_date), sort: r => r.start_date, w: "100px" }, { label: "To", v: r => fmtD(r.end_date), sort: r => r.end_date || "", w: "100px" }],
   fields: [
     { k: "name", label: "Name (for example Shop rent, Car EMI)", req: true },
     { k: "mode", label: "Book", type: "select", options: [["CASH", "Cash book"], ["BANK", "Bank book"]], def: "CASH" },
@@ -283,14 +314,12 @@ function masterPage(key) {
   }
   const rows = (cache[key] || []).filter(r => (ui.showInactive || r.active) &&
     (!ui.q || (m.searchText ? m.searchText(r) : m.title1(r)).toLowerCase().includes(ui.q.toLowerCase())));
-  const ps = pageSize(), pages = Math.max(1, Math.ceil(rows.length / ps)), pg = Math.min(ui.pg, pages - 1);
-  const view = rows.slice(pg * ps, pg * ps + ps);
 
   return h("div", {},
     h("h2", {}, m.title + (m.scoped ? " - " + state.company.code : "")),
     m.note && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, m.note),
     key === "parties" && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Customers of " + state.company.name + " only (each company has its own customers)"),
-    m.headTags && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Common for all companies. Green badges mark the accounts chosen in Posting Accounts Assignment."),
+    m.headTags && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Common for all companies. The Posting head column shows the accounts chosen in Posting Accounts Assignment. Tap a column title to sort."),
     h("div", { class: "card" },
       h("div", { class: "row" },
         h("div", { class: "grow" }, h("input", { placeholder: "Search", value: ui.q, oninput: e => { ui.q = e.target.value; ui.pg = 0; render(); } })),
@@ -300,18 +329,40 @@ function masterPage(key) {
         "Show inactive")),
     ui.error && h("div", { class: "err" }, ui.error),
     h("div", { class: "card" },
-      ui.loading ? "Loading..." : (view.length === 0 ? h("div", { class: "s" }, "Nothing here yet.") :
-        view.map(r => h("div", { class: "item" },
-          h("div", { class: "grow" },
-            h("div", { class: "t" }, m.title1(r)),
-            h("div", { class: "s" }, m.sub1(r))),
-          m.tags(r).map(([t, c]) => h("span", { class: "tag " + c }, t)),
-          !r.active && h("span", { class: "tag off" }, "Inactive"),
-          canWrite(m) && rowMenu(key, r, ui, [])))),
-      rows.length > ps && h("div", { class: "pager" },
-        h("button", { class: "btn sec", disabled: pg === 0, onclick: () => { ui.pg = pg - 1; render(); } }, "Previous"),
-        h("span", {}, `${pg * ps + 1} to ${Math.min(rows.length, pg * ps + ps)} of ${rows.length}`),
-        h("button", { class: "btn sec", disabled: pg >= pages - 1, onclick: () => { ui.pg = pg + 1; render(); } }, "Next"))));
+      ui.loading ? "Loading..." : (rows.length === 0 ? h("div", { class: "s" }, "Nothing here yet.") :
+        gridList(m.cols, rows, ui, r => [canWrite(m) && rowMenu(key, r, ui, [])]))));
+}
+
+// ---------- the grid used by every master list ----------
+// cols: see the note at the top (MASTERS). rows: already filtered. ui keeps the sort (sortK / sortDir) and the page (pg).
+// actions(r): tags and the "..." menu for the last column. opts.noSort keeps the given order (a tree); opts.indent(r) indents the name.
+const cnt = x => (Array.isArray(x) && x[0] && x[0].count != null ? Number(x[0].count) : 0);
+function gridList(cols, rows, ui, actions, opts) {
+  opts = opts || {};
+  let list = rows;
+  const sc = cols[ui.sortK];
+  if (sc && !opts.noSort) {
+    const val = r => { const v = sc.sort ? sc.sort(r) : sc.v(r); return v == null ? "" : v; };
+    list = rows.slice().sort((a, b) => { const x = val(a), y = val(b);
+      const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "en", { numeric: true, sensitivity: "base" });
+      return ui.sortDir === "desc" ? -c : c; });
+  }
+  const ps = window.innerWidth < 760 ? 10 : 25, pages = Math.max(1, Math.ceil(list.length / ps)), pg = Math.min(ui.pg || 0, pages - 1);
+  const view = list.slice(pg * ps, pg * ps + ps);
+  const tracks = cols.map(c => c.w || (c.main ? "minmax(150px,1fr)" : "minmax(56px,max-content)")).join(" ") + " auto";
+  const sortBy = i => { if (opts.noSort) return; if (ui.sortK === i) ui.sortDir = ui.sortDir === "desc" ? "asc" : "desc"; else { ui.sortK = i; ui.sortDir = "asc"; } ui.pg = 0; render(); };
+  return [h("div", { class: "mgrid", style: "--mg-cols:" + tracks },
+      h("div", { class: "mg-r mg-h" }, cols.map((c, i) => h("span", { class: (c.num ? "num" : "") + (opts.noSort ? "" : " sortable"), onclick: () => sortBy(i), role: opts.noSort ? null : "button",
+        title: opts.noSort ? null : "Sort by " + c.label }, c.label, ui.sortK === i && !opts.noSort ? (ui.sortDir === "desc" ? " \u25BE" : " \u25B4") : "")), h("span", {})),
+      view.map(r => h("div", { class: "mg-r" + (r.active === false ? " off" : "") },
+        cols.map(c => { const v = c.v(r); const t = v == null ? "" : String(v);
+          return h("span", { class: (c.main ? "main" : "") + (c.num ? " num" : ""), "data-l": c.label, title: t.length > 18 ? t : null, style: c.main && opts.indent && opts.indent(r) ? "padding-left:22px" : null },
+            c.main && opts.indent && opts.indent(r) ? ">> " + t : t); }),
+        h("span", { class: "act" }, r.active === false && h("span", { class: "tag off" }, "Inactive"), actions(r))))),
+    list.length > ps && h("div", { class: "pager" },
+      h("button", { class: "btn sec", disabled: pg === 0, onclick: () => { ui.pg = pg - 1; render(); } }, "Previous"),
+      h("span", {}, `${pg * ps + 1} to ${Math.min(list.length, pg * ps + ps)} of ${list.length}`),
+      h("button", { class: "btn sec", disabled: pg >= pages - 1, onclick: () => { ui.pg = pg + 1; render(); } }, "Next"))];
 }
 
 // the "..." popup used on every list
@@ -437,20 +488,15 @@ function companiesPage() {
   const m = MASTERS.companies;
   const ui = (state.ui.companies ||= { showInactive: false, menu: null });
   const tree = companyTree(ui.showInactive);
-  const nameOf = id => (state.companies.find(c => c.id === id) || {}).name || "";
   return h("div", {}, h("h2", {}, "Companies"),
     h("div", { class: "card" }, h("div", { class: "row" },
       h("label", { class: "grow", style: "display:flex;gap:8px;align-items:center;margin:0" },
         h("input", { type: "checkbox", style: "width:20px;height:20px", checked: ui.showInactive, onchange: e => { ui.showInactive = e.target.checked; render(); } }), "Show inactive"),
       canWrite(m) && h("button", { class: "btn", onclick: () => openForm("companies", null) }, "+ Add company"))),
     h("div", { class: "card" }, tree.length === 0 ? h("div", { class: "s" }, "No companies yet. Add your main company first, then its branches.") :
-      tree.map(({ c, depth }) => h("div", { class: "item", style: depth ? "padding-left:22px" : "" },
-        h("div", { class: "grow" },
-          h("div", { class: "t" }, (depth ? ">> " : "") + c.name),
-          h("div", { class: "s" }, c.code + " · " + (c.company_type === "BRANCH" ? "Branch of " + nameOf(c.parent_id) : kindText(c)) + " · " + years.yearText(c))),
-        !c.active && h("span", { class: "tag off" }, "Inactive"),
-        canWrite(m) && rowMenu("companies", c, ui, [["Financial years", () => years.openYears(c)]].concat(state.me.role === "admin" ? [["Users who can use it", () => openCompanyUsers(c)]] : []).concat(c.company_type === "COMMON" && c.active ? [["Add branch", () => openForm("companies", null,
-          { company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day })]] : []))))),
+      gridList(m.cols, tree.map(x => x.c), ui, c => [canWrite(m) && rowMenu("companies", c, ui, [["Financial years", () => years.openYears(c)]].concat(state.me.role === "admin" ? [["Users who can use it", () => openCompanyUsers(c)]] : []).concat(c.company_type === "COMMON" && c.active ? [["Add branch", () => openForm("companies", null,
+          { company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day })]] : []))],
+        { noSort: true, indent: c => !!c.parent_id })),
     h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "A company either gives loans (customers, loans and collections) or maintains accounts only (cash / bank books, journals and reports). Common companies always give loans. A Branch keeps its own cash / bank books and shows reports only; when a loan or collection is saved in its Common company, the branch's portion is posted to the branch automatically. The ledger master is shared by all companies."));
 }
 
