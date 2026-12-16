@@ -2,7 +2,8 @@
 // (web: one dense page; tablet: two panes with tabs; phone: a step-by-step wizard).
 // Interest and document charges are deducted at payout; the borrower repays the loan amount in dues.
 // Dues repeat every N days (week = 7, 10, 15, any number) or every month; at most 100 dues.
-// Branch shares: only the branches of a Common company, % typed on each loan, amounts in whole rupees.
+// Branch shares: a Common company's loan is posted in full in the Common company AND in each branch by its %
+// (typed on each loan, amounts in whole rupees), so the branches share the profit or loss.
 // All checks are repeated in the database (save_loan); the screen only helps to fill the form.
 export function makeLoansPage(env) {
   const { h, sb, state, render, toast, niceError, years } = env;
@@ -305,7 +306,8 @@ export function makeLoansPage(env) {
       showMed && f.medAmt > 0 && (state.ws && state.ws.mediator_post
         ? h("div", {}, "Mediator commission Dr " + R(f.medAmt) + ", Cash Cr (paid to " + (f.medName.trim() || "the mediator") + ")")
         : h("div", { class: "s" }, "Mediator " + R(f.medAmt) + ": a note only, not posted")),
-      branches.length > 0 && h("div", { class: "s", style: "margin-top:4px" }, "Posted in each branch's books by its share."));
+      branches.length > 0 && h("div", { class: "s", style: "margin-top:4px" }, "Posted in full in " + co.name + "'s books (the customer's loan), and in each branch's books by its share (" +
+        branches.map((b, i) => pctList[i] > 0 ? b.name + " " + pctList[i] + "%" : "").filter(Boolean).join(", ") + "), so the profit or loss is shared the same way."));
 
     const panel = (title, st, tools, body) => h("div", { class: "card ln2-panel" },
       h("div", { class: "ln2-ph" }, h("div", { class: "ln2-pt" }, title), st, tools), body);
