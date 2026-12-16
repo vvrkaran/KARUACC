@@ -269,7 +269,9 @@ export function makeCollectionsPage(env) {
       const z = window.appZoom || 1;
       box.style.maxHeight = "none";
       const r = box.getBoundingClientRect(), below = card.getBoundingClientRect().bottom - r.bottom;
-      const after = Math.max(document.documentElement.scrollHeight - (card.getBoundingClientRect().bottom + window.scrollY), 0);
+      const after = Math.max((() => { const mn = card.closest(".main"), cb = card.getBoundingClientRect().bottom;   // what is under the card on the page (warnings, keys, Save, page padding)
+        return mn && getComputedStyle(mn).overflowY === "auto" ? mn.scrollHeight - (cb - mn.getBoundingClientRect().top + mn.scrollTop)
+          : document.documentElement.scrollHeight - (cb + window.scrollY); })(), 0);
       box.style.maxHeight = Math.max(window.innerHeight - (r.top + window.scrollY) - below - after, 220) / z + "px";
       gutter();
     };

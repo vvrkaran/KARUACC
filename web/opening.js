@@ -95,7 +95,7 @@ export function makeOpening(env) {
         ys.map(y => h("option", { value: y.id }, "Year " + y.label + (y.status === "OPEN" ? "" : y.status === "CLOSING" ? " (closing)" : " (finalized)"))));
       s.value = ui.year; return s; })();
     return h("div", {}, h("h2", {}, "Opening balances - " + co.code),
-      h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" },
+      h("div", { class: "s pg-desc" },
         "Balances on the first day of a financial year. The first year is typed in. Every later year starts from the previous year's closing balances; if you change a figure here, only the difference is stored and the previous year stays as it is. Each company, and each branch, has its own."),
       h("div", { class: "card" }, h("div", { class: "row" }, h("div", { class: "grow" }, yearSel || "No financial year yet"),
         can && h("button", { class: "btn", disabled: !ui.ledgers, onclick: () => openLine(ui, null) }, "+ Add account"))),

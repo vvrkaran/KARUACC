@@ -197,14 +197,28 @@ export function makeCalendar(env) {
           "+ Add entry", h("span", { class: "cal-addd" }, " · " + Number(sel.slice(8)) + " " + MONTHS[Number(sel.slice(5, 7)) - 1].slice(0, 3)))),
       sbal && h("div", { class: "s cal-legend" }, ui.balErr ? h("span", { class: "neg" }, ui.balErr)
         : "Balance at the end of each day with entries: " + accName(ui) + " (green " + dcWords().dr + ", red " + dcWords().cr + "). Change it in Settings."),
-      canAdd() && h("div", { class: "s cal-legend noprint" }, "Tap a day to pick it, then + Add entry. Tap a number to see that day's entries."),
+      canAdd() && h("div", { class: "s cal-legend cal-hint noprint" }, "Tap a day to pick it, then + Add entry. Tap a number to see that day's entries."),
       (() => { const prev = shift(m, -1), late = (ui.due || []).filter(r => open(r) && r.due_date.slice(0, 7) === prev && r.due_date < today).length;
         return late ? h("div", { class: "warn cal-legend" }, late + (late === 1 ? " standing entry" : " standing entries") + " not posted in " + monthName(prev) + ". Tap ‹ to see " + (late === 1 ? "it." : "them.")) : null; })(),
       addSheet(ui), dueSheet(ui, today),
-      h("div", { class: "cal-grid" }, DAYS.map(d => h("div", { class: "cal-wd" }, d)), cells),
+      h("div", { class: "cal-grid", style: "--weeks:" + Math.ceil(cells.length / 7), title: canAdd() ? "Tap a day to pick it, then + Add entry. Tap a number to see that day's entries." : null },
+        DAYS.map(d => h("div", { class: "cal-wd" }, d)), cells, (setTimeout(fitCal, 0), null)),
       ui.cal && !ui.cal.length ? h("div", { class: "s", style: "margin-top:8px" }, "No entries in " + monthName(m) + ".") : null);
   }
 
+  // laptop / tablet: the month fills the height left in the window (no scrolling); phone: fixed small days
+  function fitCal() {
+    const g = document.querySelector(".cal-grid"); if (!g) return;
+    if (window.innerWidth < 761) { g.style.removeProperty("--cal-h"); return; }
+    const z = window.appZoom || 1, wd = g.querySelector(".cal-wd"), weeks = Number(getComputedStyle(g).getPropertyValue("--weeks")) || 6;
+    const left = window.innerHeight - g.getBoundingClientRect().top - (wd ? wd.getBoundingClientRect().height : 0) - 30 * z;
+    let ch = Math.max(Math.floor(left / weeks / z) - 4, 56);
+    g.style.setProperty("--cal-h", ch + "px");
+    // anything still below the window (a note under the month): take it off the days
+    const mn = g.closest(".main"), over = mn ? mn.scrollHeight - mn.clientHeight : 0;
+    if (over > 0 && ch > 56) g.style.setProperty("--cal-h", Math.max(ch - Math.ceil(over / z / weeks) - 1, 56) + "px");
+  }
+  if (!window.__calFit) { window.__calFit = true; window.addEventListener("resize", () => fitCal()); }
   // the books of a day (or the month): type of book, book, number of vouchers, received, paid
   function booksView(ui, top, openEntry) {
     const books = [];

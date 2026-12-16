@@ -374,7 +374,9 @@ export function makeVoucherPage(env) {
       box.style.maxHeight = "none";
       const r = box.getBoundingClientRect(), below = card.getBoundingClientRect().bottom - r.bottom;
       const top = r.top + window.scrollY;
-      const after = Math.max(document.documentElement.scrollHeight - (card.getBoundingClientRect().bottom + window.scrollY), 0);   // page padding under the card
+      const after = Math.max((() => { const mn = card.closest(".main"), cb = card.getBoundingClientRect().bottom;   // what is under the card on the page (warnings, keys, Save, page padding)
+        return mn && getComputedStyle(mn).overflowY === "auto" ? mn.scrollHeight - (cb - mn.getBoundingClientRect().top + mn.scrollTop)
+          : document.documentElement.scrollHeight - (cb + window.scrollY); })(), 0);
       const left = window.innerHeight - top - below - after;
       box.style.maxHeight = Math.max(left, 220) / z + "px";
       gutter();
@@ -467,13 +469,13 @@ export function makeVoucherPage(env) {
           h("button", { class: "btn sec sq", "aria-label": "Previous day", onclick: () => setDate(addDays(ui.date, -1)) }, "‹"),
           h("input", { type: "date", class: "dateinp", value: ui.date, onchange: e => setDate(e.target.value) }),
           h("button", { class: "btn sec sq", "aria-label": "Next day", onclick: () => setDate(addDays(ui.date, 1)) }, "›"),
-          h("span", { class: "s grow", style: "font-size:14px" }, weekday(ui.date))),
-        (getDisplay().books !== "cash" || ui.mode === "BANK") && h("div", { class: "row", style: "margin-top:10px" },
+          h("span", { class: "s grow", style: "font-size:14px" }, weekday(ui.date)),
+        (getDisplay().books !== "cash" || ui.mode === "BANK") && h("div", { class: "row vb-books" },
           seg(ui.mode === "CASH", "Cash", () => guard(() => { ui.mode = "CASH"; render(); })),
           seg(ui.mode === "BANK", "Bank", () => guard(() => { ui.mode = "BANK"; render(); })),
           ui.mode === "BANK" && banks.length > 0 && (() => {
             return h("div", { class: "grow", style: "min-width:160px" }, env.picker.pickerField({ items: env.picker.ledgerItems(banks, null, ui.ledgers, true), value: ui.bank, placeholder: "Bank account", title: "Choose the bank account",
-              onPick: id => guard(() => { ui.bank = id; render(); }) })); })()),
+              onPick: id => guard(() => { ui.bank = id; render(); }) })); })())),
         outsideYear && h("div", { class: "err" }, yc.msg),
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
         !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated entry (the date is in the future)."),

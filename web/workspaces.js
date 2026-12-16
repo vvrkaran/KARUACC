@@ -109,7 +109,7 @@ export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchT
             if (!r.active || confirm("Switch off \"" + r.name + "\"?\n\nIts users can no longer sign in to it. Nothing is deleted; you can switch it on again."))
               call("owner_set_workspace_active", { p_ws: r.id, p_active: !r.active }, ui, r.active ? "Switched off" : "Switched on");
           }))))),
-      h("div", { class: "s", style: "font-size:13px;color:var(--muted)" },
+      h("div", { class: "s pg-desc" },
         "Logins: make the customer's administrator login (user name or mobile number + a first password), then Hand over. You can reset a forgotten password later too; that is recorded for the customer to see."));
   }
 

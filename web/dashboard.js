@@ -268,14 +268,13 @@ export function makeDashboardPage(env) {
 
     const dateIn = h("input", { type: "date", class: "dateinp", value: ui.asof, onchange: e => { if (e.target.value) { ui.asof = e.target.value; render(); } } });
     return h("div", {},
-      h("h2", { class: "noprint" }, "Dashboard - " + co.code),
-      tabs,
-      h("div", { class: "dsh-top noprint" },
-        !isCal && h("label", { class: "s" }, "As on"), !isCal && dateIn,
-        canBranches && h("label", { class: "chk" }, h("input", { type: "checkbox", checked: ui.branches, style: "width:18px;height:18px", onchange: e => { ui.branches = e.target.checked; render(); } }), " Include branches"),
-        h("span", { class: "grow" }), h("button", { class: "mini", onclick: () => window.print() }, "Print")),
+      h("div", { class: "dsh-hd noprint" }, h("h2", {}, "Dashboard - " + co.code), tabs,
+        h("div", { class: "dsh-top noprint" },
+          !isCal && h("label", { class: "s" }, "As on"), !isCal && dateIn,
+          canBranches && h("label", { class: "chk" }, h("input", { type: "checkbox", checked: ui.branches, style: "width:18px;height:18px", onchange: e => { ui.branches = e.target.checked; render(); } }), " Include branches"),
+          h("span", { class: "grow" }), h("button", { class: "mini", onclick: () => window.print() }, "Print"))),
       !isCal && tiles,
-      h("div", { class: "dsh-bar" },
+      h("div", { class: "dsh-bar" + (isCal && !ui.stack.length ? " root" : "") },
         ui.stack.length ? h("button", { class: "mini noprint dsh-back", "aria-label": "Back one step", onclick: () => { ui.stack.pop(); render(); } }, "‹ Back") : null,
         h("div", { class: "crumbs" }, crumbs, h("span", { class: "s when" }, " · " + co.name + (ui.branches ? " (with branches)" : "") +
           (isCal ? "" : " · " + (ui.view === "pl" || ui.stack.length ? fmtD(ui.from) + " to " + fmtD(ui.asof) : "as on " + fmtD(ui.asof))))),

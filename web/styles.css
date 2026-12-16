@@ -211,7 +211,7 @@ h2{margin:4px 0 12px;font-size:20px}
 .ln-no{font-weight:700;color:var(--accent-ink);min-width:56px;font-size:14px}
 
 /* loans: entry form (web / tablet / phone, as in the owner's design) */
-.main:has(.ln2.web){max-width:1400px}
+.main:has(.ln2.web){max-width:none}
 .ln2{font-variant-numeric:tabular-nums}
 .ln2 .card{margin-bottom:12px}
 .ln2 input{height:44px;font-size:15px;border-radius:8px}
@@ -579,7 +579,8 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .disp-more{display:flex;align-items:center;gap:10px;width:100%;margin-top:18px;padding:12px 14px;text-align:left;font:inherit;color:var(--ink);background:var(--head);border:1px solid var(--line-strong);border-radius:12px;cursor:pointer}
 .disp-more:hover{background:var(--accent-soft)}.disp-more>span:last-child{font-size:24px;color:var(--muted)}
 /* Settings screen: cards per screen, one row per setting (label left, segmented choice right) */
-.set-page{max-width:980px}
+.set-page{container-type:inline-size}
+@container (min-width:900px){.set-cards{columns:2;column-gap:14px}.set-cards>.set-card{break-inside:avoid;display:inline-block;width:100%}.set-cards .set-row{display:flex;flex-wrap:wrap;padding:10px 14px;gap:6px 12px}.set-cards .set-row>.set-l{flex:1 1 100px;min-width:0}.set-cards .set-row>.set-r{flex:none;margin-left:auto}.set-cards .set-l>.s{display:none}.set-h{padding:9px 14px}}
 .set-card{padding:0;overflow:hidden}
 .set-h{display:flex;align-items:baseline;gap:10px;padding:12px 16px;background:var(--head);border-bottom:1px solid var(--line)}
 .set-h h3{margin:0;font-size:16px}
@@ -693,3 +694,62 @@ select.cline{height:40px;border:1px solid var(--line-strong);border-radius:10px;
 .ln2-two>.ln2-det{gap:6px 10px}
 .ln2-two>.ln2-det input,.ln2-two>.ln2-det select{height:37px}
 .ln2-two>.ln2-det .ln2-party{min-height:37px}
+/* ===== laptop and tablet (761px and wider): the app fills the window; the menu and the page scroll inside themselves,
+   so the window itself never scrolls. Forms fit without scrolling; only long lists, reports and the entry grids scroll. */
+@media (min-width:761px){
+  #app:has(>.shell){display:flex;flex-direction:column;height:calc(100vh / var(--zoom,1));overflow:hidden}
+  #app:has(>.shell)>*:not(.shell):not(.modal):not(.toast){flex:none}
+  #app>.shell{flex:1;min-height:0}
+  .top{position:static}
+  .nav{overflow-y:auto;scrollbar-width:thin;gap:1px;padding:8px}
+  .nav button{height:auto;min-height:34px;padding:6px 12px;line-height:1.2;flex:none}
+  .modal:has(>.sheet.fwide){align-items:center}
+  .nav .sub{margin:8px 12px 2px}
+  .main{overflow-y:auto;scrollbar-width:thin}
+  .main>h2:first-child,.main>div>h2:first-child{margin:0 0 10px}
+  /* a bottom bar: what the screen is about (or the field being typed in) on the left, Save on the right */
+  .pg-foot{position:sticky;bottom:-20px;z-index:5;display:flex;align-items:center;gap:12px;background:var(--card);border-top:1px solid var(--line);
+    margin:12px -28px -20px;padding:8px 28px;font-size:13px;color:var(--muted)}
+  .pg-foot .grow{min-width:0}
+}
+@media (min-width:761px) and (max-width:1099px){.pg-foot{margin:12px -10px -12px;padding:8px 10px;bottom:-12px}}
+@media (max-width:760px){.pg-foot{font-size:13px;color:var(--muted);margin:12px 0}}
+@media print{#app:has(>.shell){display:block;height:auto;overflow:visible}.main{overflow:visible}.pg-foot{display:none}}
+/* master forms on laptop: wide, fields side by side, a bottom bar with the field's help and Save; never scrolls */
+.sheet.fwide{max-width:min(1100px,calc(94vw / var(--zoom,1)));padding:0;display:flex;flex-direction:column;overflow:hidden}
+.fw-head{display:flex;align-items:center;gap:10px;padding:14px 20px 4px}
+.fw-head h2{margin:0;flex:1;font-size:20px}
+.fw-body{padding:0 20px 12px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:0 16px;align-content:start}
+.fw-body>.wide{grid-column:1 / -1}
+.fw-body>.chk{align-self:end;min-height:44px;display:flex;gap:8px;align-items:center;color:var(--ink);margin:10px 0 0;font-size:14px}
+.fw-body textarea{height:44px;padding:10px 12px;resize:vertical}
+.fw-foot{display:flex;align-items:center;gap:10px;padding:10px 20px;border-top:1px solid var(--line);background:var(--head)}
+.fw-foot .fw-desc{flex:1;min-width:0;font-size:13px;color:var(--muted)}
+.fw-foot .fw-desc .err{margin:0;padding:6px 10px}
+@media (max-width:760px){.sheet.fwide{padding:0}.fw-body{grid-template-columns:1fr}.fw-foot{flex-wrap:wrap}.fw-foot .fw-desc{flex:1 1 100%}}
+/* a screen's explanation goes into a slim bar at the bottom of the window (laptop) */
+.pg-desc{font-size:13px;color:var(--muted)}
+@media (min-width:761px){
+  .main{display:flex;flex-direction:column}
+  .main>*{flex:none}
+  .main>div:has(>.pg-desc){flex:1 0 auto;display:flex;flex-direction:column}
+  .main>div:has(>.pg-desc)>*{flex:none}
+  .pg-desc{order:99;margin:auto -28px -20px !important;position:sticky;bottom:-20px;z-index:5;background:var(--card);border-top:1px solid var(--line);padding:8px 28px;line-height:1.4}
+}
+@media (min-width:761px) and (max-width:1099px){.pg-desc{margin:auto -10px -12px !important;padding:8px 10px;bottom:-12px}}
+
+/* Dashboard on laptop: title and tabs on one line; the calendar fills the window */
+@media (min-width:761px){
+  .dsh-hd{display:flex;align-items:flex-end;gap:24px;border-bottom:2px solid var(--line);margin-bottom:10px}
+  .dsh-hd h2{margin:0 0 8px !important}
+  .dsh-hd .dsh-tabs{border-bottom:none;margin:0 0 -2px}
+  .dsh-hd .dsh-top{flex:1;margin:0 0 6px;justify-content:flex-end}
+  .dsh-hd .dsh-top .grow{display:none}
+  .cal-hint{display:none}
+  .cal-grid .cal-d{min-height:var(--cal-h,78px);height:var(--cal-h,auto);overflow:hidden}
+}
+.row.vb-books{gap:10px;flex:0 1 auto;min-width:0}
+@media (max-width:760px){.row.vb-books{flex:1 1 100%}}
+/* Posting Accounts Assignment: two columns of heads on a wide screen */
+@media (min-width:1100px){.heads-grid{display:grid;grid-template-columns:1fr 1fr;column-gap:28px;align-items:start}.heads-grid>.item{display:grid;grid-template-columns:auto minmax(0,1fr) 230px;padding:5px 4px;align-items:center}.heads-grid{padding:8px 14px}.heads-grid>.item>div:nth-child(3){width:auto!important}.heads-grid>.item>div:nth-child(n+4){grid-column:1 / -1;margin:4px 0 0 34px!important}.heads-grid>.item .s{font-size:12px}}
+@media screen and (min-width:761px){.dsh-bar.root{display:none}}

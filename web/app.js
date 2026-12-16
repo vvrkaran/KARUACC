@@ -125,10 +125,10 @@ const MASTERS = {
       { k: "parent_id", label: "Parent company", type: "ref", ref: "companies", refFilter: { company_type: "COMMON", active: true }, req: true, showIf: v => v.company_type === "BRANCH" },
       { k: "begin_date", label: "First financial year begins", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
       { k: "end_date", label: "First financial year ends", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
-      { k: "show_mediator", label: "Show Mediator on loans (name and amount, a note only)", type: "check",
+      { k: "show_mediator", label: "Show Mediator on loans", hint: "The loan form gets a Mediator name and amount (a note, or posted as set under Posting Accounts Assignment).", type: "check",
         showIf: v => v.company_type === "COMMON" || (v.company_type === "INDIVIDUAL" && v.business !== "ACCOUNTS") },
       { k: "order_no", label: "Show order no.", type: "number", def: 1 },
-      { k: "week_start_day", label: "Week start day (for loans and collections)", type: "select", options: WEEKDAYS, def: "Monday", hiddenValue: "Monday",
+      { k: "week_start_day", label: "Week start day", hint: "The first day of the week for loans and collections.", type: "select", options: WEEKDAYS, def: "Monday", hiddenValue: "Monday",
         showIf: v => v.company_type !== "BRANCH" && !(v.company_type === "INDIVIDUAL" && v.business === "ACCOUNTS") },
     ],
   },
@@ -160,8 +160,8 @@ const MASTERS = {
       { k: "name", label: "Group name", req: true },
       { k: "normal_side", label: "Should come in", type: "select", get options() { return [["DR", dcWords().dr], ["CR", dcWords().cr]]; }, def: "DR" },
       { k: "show_schedule", label: "Show as a schedule with a heading", type: "check" },
-      { k: "with_address", label: "Ask address details for accounts in this group", type: "check" },
-      { k: "chart_line_id", label: "Account chart line (decides the report: Balance Sheet, Trading P&L or Profit & Loss)", type: "ref", ref: "chart_lines", req: true },
+      { k: "with_address", label: "Ask address details", hint: "Accounts in this group get address, phone and similar fields.", type: "check" },
+      { k: "chart_line_id", label: "Account chart line", hint: "Decides the report: Balance Sheet, Trading P&L or Profit & Loss.", type: "ref", ref: "chart_lines", req: true },
     ],
   },
   ledgers: {
@@ -243,12 +243,12 @@ MASTERS.standing = {
     { k: "ledger_id", label: "Particulars (the account)", type: "ref", ref: "ledger_accounts", req: true },
     { k: "direction", get label() { return bookWords().ty; }, type: "select", get options() { const W = bookWords(); return [["IN", W.rcpt + " - money received"], ["OUT", W.pay + " - money paid out"]]; }, def: "OUT" },
     { k: "amount", label: "Amount", type: "number", req: true },
-    { k: "narration", label: "Narration ({month} becomes the month: Rent for {month} -> Rent for December 2026)" },
+    { k: "narration", label: "Narration", hint: "{month} becomes the month: Rent for {month} -> Rent for December 2026." },
     { k: "freq", label: "Falls due", type: "select", options: [["MONTHLY", "Every month"], ["DAYS", "Every few days"]], def: "MONTHLY" },
-    { k: "day_of_month", label: "Day of the month (empty = the start date's day; 31 = the last day)", type: "number", showIf: v => v.freq !== "DAYS" },
+    { k: "day_of_month", label: "Day of the month", hint: "Empty = the start date's day; 31 = the last day of the month.", type: "number", showIf: v => v.freq !== "DAYS" },
     { k: "every_days", label: "Every how many days", type: "number", req: true, showIf: v => v.freq === "DAYS" },
     { k: "start_date", label: "Start date", type: "date", req: true },
-    { k: "end_date", label: "End date (empty = no end; for an EMI, the last instalment date)", type: "date" },
+    { k: "end_date", label: "End date", hint: "Empty = no end. For an EMI, the last instalment date.", type: "date" },
   ],
 };
 
@@ -334,9 +334,9 @@ function masterPage(key) {
 
   return h("div", {},
     h("h2", {}, m.title + (m.scoped ? " - " + state.company.code : "")),
-    m.note && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, m.note),
-    key === "parties" && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Customers of " + state.company.name + " only (each company has its own customers)"),
-    m.headTags && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Common for all companies. The Posting head column shows the accounts chosen in Posting Accounts Assignment. Tap a column title to sort."),
+    m.note && h("div", { class: "s pg-desc" }, m.note),
+    key === "parties" && h("div", { class: "s pg-desc" }, "Customers of " + state.company.name + " only (each company has its own customers)"),
+    m.headTags && h("div", { class: "s pg-desc" }, "Common for all companies. The Posting head column shows the accounts chosen in Posting Accounts Assignment. Tap a column title to sort."),
     h("div", { class: "card" },
       h("div", { class: "row" },
         h("div", { class: "grow" }, h("input", { placeholder: "Search", value: ui.q, oninput: e => { ui.q = e.target.value; ui.pg = 0; render(); } })),
@@ -418,7 +418,12 @@ async function openForm(key, row, defaults, hooks) {
   const box = h("div", { class: "modal" });
   const close = () => { box.remove(); done(); };
   const msg = h("div");
-  const body = h("div", { class: "sheet" }, h("h2", {}, (row ? "Edit " : "Add ") + m.one));
+  // laptop: wide, fields side by side; the bottom bar shows the help of the field being typed in (or an error) and Save
+  const baseDesc = m.desc || "Fields marked * are needed.";
+  const desc = h("div", { class: "fw-desc" }, baseDesc);
+  const say = t => { msg.replaceChildren(); desc.replaceChildren(t || baseDesc); };
+  const body = h("div", { class: "fw-body" });
+  const sheet = h("div", { class: "sheet fwide" }, h("div", { class: "fw-head" }, h("h2", {}, (row ? "Edit " : "Add ") + m.one)), body);
   const inputs = {}, wraps = {};
   const cur = () => { const o = {}; for (const f of m.fields) { const i = inputs[f.k]; o[f.k] = f.type === "check" ? i.checked : i.value; } return o; };
   const fixVis = () => { const c = cur(); for (const f of m.fields) wraps[f.k].style.display = ((!f.addOnly || !row) && (!f.showIf || f.showIf(c))) ? "" : "none"; };
@@ -426,7 +431,7 @@ async function openForm(key, row, defaults, hooks) {
     let inp, wrap;
     if (f.type === "check") {
       inp = h("input", { type: "checkbox", style: "width:20px;height:20px", checked: !!vals[f.k] });
-      wrap = h("label", { style: "display:flex;gap:8px;align-items:center;color:var(--ink)" }, inp, f.label);
+      wrap = h("label", { class: "chk" }, inp, f.label);
     } else {
       if (f.type === "ref") {
         // a choice from another list (group, chart line, parent company): the searchable picker; the value sits in a hidden input
@@ -450,6 +455,8 @@ async function openForm(key, row, defaults, hooks) {
       wrap ||= h("div", {}, h("label", {}, f.label + (f.req ? " *" : "")), inp);
     }
     inp.addEventListener("change", fixVis);
+    wrap.addEventListener("focusin", () => { if (!msg.childNodes.length) say(f.hint); });
+    if (f.wide) wrap.classList.add("wide");
     inputs[f.k] = inp; wraps[f.k] = wrap; body.append(wrap);
   }
   fixVis();
@@ -459,8 +466,10 @@ async function openForm(key, row, defaults, hooks) {
     opInfo = await opening.forLedger(row && row.id);
     if (opInfo && opInfo.year) {
       opCtl = opening.amountControl(opInfo.amount);
-      body.append(h("div", {}, h("label", {}, "Opening balance in " + state.company.name + " (year " + opInfo.year.label + ")"), opCtl.el,
-        h("div", { class: "s", style: "font-size:12px;margin-top:4px" }, "Leave empty if none. Dr for assets, Cr for liabilities and capital." + (opInfo.first ? "" : " Later years start from the previous year's closing; a different figure here is stored as an adjustment and the previous year is not changed.") + " All opening balances are listed under Opening balances.")));
+      const opHint = ("Leave empty if none. Dr for assets, Cr for liabilities and capital." + (opInfo.first ? "" : " Later years start from the previous year's closing; a different figure here is stored as an adjustment and the previous year is not changed.") + " All opening balances are listed under Opening balances.");
+      const opWrap = h("div", {}, h("label", {}, "Opening balance in " + state.company.name + " (year " + opInfo.year.label + ")"), opCtl.el);
+      opWrap.addEventListener("focusin", () => { if (!msg.childNodes.length) say(opHint); });
+      body.append(opWrap);
     }
   }
   const save = h("button", { class: "btn", onclick: async () => {
@@ -471,7 +480,7 @@ async function openForm(key, row, defaults, hooks) {
       let v = f.type === "check" ? c[f.k] : String(c[f.k] ?? "").trim();
       if (!visible && f.addOnly) { out[f.k] = v || null; continue; }   // branch: dates come from its common company
       if (!visible) { out[f.k] = f.hiddenValue ?? (f.type === "check" ? false : null); continue; }   // a hidden tick box is "no" (never empty)
-      if (f.req && !v) { msg.replaceChildren(h("div", { class: "err" }, `${f.label} is required.`)); return; }
+      if (f.req && !v) { msg.replaceChildren(h("div", { class: "err" }, `${f.label} is required.`)); desc.replaceChildren(msg); return; }
       out[f.k] = f.type === "check" ? v : (v === "" ? null : (f.type === "number" ? Number(v) : v));
     }
     if (m.scoped && !row) out.company_id = state.company.id;
@@ -479,13 +488,13 @@ async function openForm(key, row, defaults, hooks) {
     const rid = row ? row.id : saved;
     const q = rid ? sb.from(m.table).update(out).eq("id", rid) : sb.from(m.table).insert(out).select("id").maybeSingle();
     const { data: ins, error } = await q;
-    if (error) { save.disabled = false; msg.replaceChildren(h("div", { class: "err" }, niceError(error))); return; }
+    if (error) { save.disabled = false; msg.replaceChildren(h("div", { class: "err" }, niceError(error))); desc.replaceChildren(msg); return; }
     if (!rid && ins) saved = ins.id;
     if (opCtl && (rid || saved)) {
       const v = opCtl.value();
       if (v !== opInfo.amount) {
         const r2 = await opening.setOne(opInfo.year.id, rid || saved, v);
-        if (r2.error) { save.disabled = false; await refresh(key); msg.replaceChildren(h("div", { class: "err" }, "The account is saved, but its opening balance was not: " + niceError(r2.error))); return; }
+        if (r2.error) { save.disabled = false; await refresh(key); msg.replaceChildren(h("div", { class: "err" }, "The account is saved, but its opening balance was not: " + niceError(r2.error))); desc.replaceChildren(msg); return; }
         opInfo.amount = v;
       }
     }
@@ -494,9 +503,14 @@ async function openForm(key, row, defaults, hooks) {
     // the list opens again with the new row
     if (hooks && hooks.onDone) { box.remove(); await done(); } else { close(); render(); }
   } }, "Save");
-  body.append(msg, h("div", { class: "row", style: "margin-top:16px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), save));
-  box.append(body);
+  save.title = "Ctrl+S";
+  sheet.append(h("div", { class: "fw-foot" }, desc, h("button", { class: "btn sec", title: "Esc", onclick: close }, "Cancel"), save));
+  box.append(sheet);
   box.addEventListener("click", e => { if (e.target === box) close(); });
+  box.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!save.disabled) save.click(); }
+    else if (e.key === "Escape") { e.preventDefault(); close(); }
+  });
   document.body.append(box);
 }
 
@@ -514,7 +528,7 @@ function companiesPage() {
       gridList(m.cols, tree.map(x => x.c), ui, c => [canWrite(m) && rowMenu("companies", c, ui, [["Financial years", () => years.openYears(c)]].concat(state.me.role === "admin" ? [["Users who can use it", () => openCompanyUsers(c)]] : []).concat(c.company_type === "COMMON" && c.active ? [["Add branch", () => openForm("companies", null,
           { company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day })]] : []))],
         { noSort: true, indent: c => !!c.parent_id })),
-    h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "A company either gives loans (customers, loans and collections) or maintains accounts only (cash / bank books, journals and reports). Common companies always give loans. A Branch keeps its own cash / bank books and shows reports only; when a loan or collection is saved in its Common company, the branch's portion is posted to the branch automatically. The ledger master is shared by all companies."));
+    h("div", { class: "s pg-desc" }, "A company either gives loans (customers, loans and collections) or maintains accounts only (cash / bank books, journals and reports). Common companies always give loans. A Branch keeps its own cash / bank books and shows reports only; when a loan or collection is saved in its Common company, the branch's portion is posted to the branch automatically. The ledger master is shared by all companies."));
 }
 
 // ---------- company selection (shared by everyone, for info and to choose where to work) ----------
@@ -561,10 +575,10 @@ function headsPage() {
   };
   const unset = ui.data ? HEADS.filter(([k]) => !ui.data.heads.some(x => x.head_key === k)).length : 0;
   return h("div", {}, h("h2", {}, "Posting Accounts Assignment"),
-    h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "One-time setup, common for all companies (branches too). Choose which account is used for each fixed purpose when a loan, collection or cash / bank book entry is saved."),
+    h("div", { class: "s pg-desc" }, "One-time setup, common for all companies (branches too). Choose which account is used for each fixed purpose when a loan, collection or cash / bank book entry is saved."),
     ui.error && h("div", { class: "err" }, ui.error),
     ui.data && unset > 0 && h("div", { class: "warn" }, unset + " of " + HEADS.length + " heads not set yet. Add the accounts first (A/C Master), then choose them here. Loan, Interest, Document charges and Collections are needed before loans and collections can be saved."),
-    h("div", { class: "card" }, !ui.data ? "Loading..." : HEADS.map(([k, label, used], i) => {
+    h("div", { class: "card heads-grid" }, !ui.data ? "Loading..." : HEADS.map(([k, label, used], i) => {
       const cur = (ui.data.heads.find(x => x.head_key === k) || {}).ledger_id || "";
       const sel = picker.pickerField({ items: picker.ledgerItems(ui.data.ledgers), value: cur, placeholder: "Not set", title: "Choose the account for " + label, disabled: !can,
         clearLabel: "Not set", onPick: id => setHead(k, id) });
@@ -636,7 +650,7 @@ function usersPage() {
           onclick: () => upd(r, { active: !r.active }) }, r.active ? "Switch off" : "Switch on"),
         r.user_id !== state.me.user_id && h("button", { class: "btn sec", style: "width:150px", onclick: () => logins.resetPassword(r, reload) }, "Reset password"));
     })),
-    h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "admin: everything, all companies · manager: masters and entries · agent: collections and entries · viewer: read only. Everyone except the admin works only in the companies you assign."),
+    h("div", { class: "s pg-desc" }, "admin: everything, all companies · manager: masters and entries · agent: collections and entries · viewer: read only. Everyone except the admin works only in the companies you assign."),
     accessRecord(ui.log));
 }
 
@@ -805,9 +819,17 @@ function pageAllowed(p) {
   if (state.ws && !state.ws.acting && (state.ws.hidden || []).includes(p.id)) return false;   // hidden for this workspace by the owner (migration 029); shown while the owner sets it up   // branch or accounts-only company: no loans / collections / parties
   return true;
 }
+let shownPage = null;
 function render() {
   const keep = document.activeElement && document.activeElement.placeholder === "Search" ? document.activeElement.selectionStart : null;
+  // laptop: the menu and the page scroll inside themselves; keep where they were when the same page is drawn again
+  const oldMain = $app.querySelector(".main"), oldNav = $app.querySelector(".nav");
+  const st = { main: oldMain ? oldMain.scrollTop : 0, nav: oldNav ? oldNav.scrollTop : 0, page: shownPage };
   $app.replaceChildren(...build());
+  shownPage = state.page;
+  const nm = $app.querySelector(".main"), nn = $app.querySelector(".nav");
+  if (nn) nn.scrollTop = st.nav;
+  if (nm && st.page === state.page) nm.scrollTop = st.main;
   if (keep !== null) { const s = $app.querySelector('input[placeholder="Search"]'); if (s) { s.focus(); s.setSelectionRange(keep, keep); } }
 }
 function build() {
