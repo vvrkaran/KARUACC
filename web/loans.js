@@ -248,16 +248,33 @@ export function makeLoansPage(env) {
     const setPct = (id, v) => set({ pcts: { ...f.pcts, [id]: Math.max(0, Math.min(100, v)) } });
     const equal = () => { const n = branches.length, b = Math.floor(100 / n), extra = 100 - b * n; set({ pcts: Object.fromEntries(branches.map((x, i) => [x.id, b + (i < extra ? 1 : 0)])) }); };
     const remText = okShare ? "Fully allocated" : sumP < 100 ? (100 - sumP) + "% left to allocate" : (sumP - 100) + "% over-allocated";
-    const sharesBody = () => h("div", {},
-      h("div", { class: "ln2-sh ln2-shh" }, h("span", { class: "grow" }, "Branch"), h("span", { class: "c-pct" }, "Share"), h("span", { class: "c-am" }, "Loan"), h("span", { class: "c-am" }, "Interest")),
+    // each branch's part: loan, interest, documents, mediator (when shown), and what one due is for it
+    const medShow = () => showMed && f.medAmt > 0;   // showMed is set further down: read it when drawing
+    const shM = (() => {   // like the database: by % rounded, the last branch with a share takes the rest
+      const last = pctList.reduce((k, p, i) => p > 0 ? i : k, -1); let used = 0;
+      return pctList.map((p, i) => { if (p <= 0) return 0; const v = i === last ? f.medAmt - used : Math.round(f.medAmt * p / 100); used += v; return v; });
+    })();
+    const sameDues = cnt > 0 && rows0.every(r => r.amt === rows0[0].amt);
+    const shDue = cnt > 0 ? split(rows0[0].amt, pctList) : pctList.map(() => 0);
+    const dueCap = !cnt ? "Per due" : sameDues ? "Per due" : "First due";
+    // data-l = the column name, shown above each figure on a phone (no header row there)
+    const shCols = cells => { const l = ["Loan", "Interest", "Documents", "Mediator", dueCap];
+      return [0, 1, 2, 3, 4].filter(j => j !== 3 || medShow()).map(j => h("span", { class: "c-am", "data-l": l[j] }, cells[j])); };
+    const sharesBody = () => h("div", {}, h("div", { class: "ln2-shwrap" }, h("div", { class: "ln2-shin" },
+      h("div", { class: "ln2-sh ln2-shh" }, h("span", { class: "grow" }, "Branch"), h("span", { class: "c-pct" }, "Share"),
+        ...shCols(["Loan", "Interest", "Documents", "Mediator", dueCap + (cnt ? " (" + cnt + ")" : "")])),
       branches.map((b, i) => h("div", { class: "ln2-sh" },
         h("span", { class: "grow", style: "font-weight:600" }, b.name),
         h("span", { class: "c-pct" },
           h("button", { class: "ln2-pm", "aria-label": "Decrease share", disabled: !post, onclick: () => setPct(b.id, pctList[i] - 5) }, "−"),
           h("input", { "data-k": "pct" + b.id, inputmode: "numeric", "aria-label": "Share % of " + b.name, value: String(pctList[i]), disabled: !post, onchange: e => setPct(b.id, num(e.target.value)) }),
           h("button", { class: "ln2-pm", "aria-label": "Increase share", disabled: !post, onclick: () => setPct(b.id, pctList[i] + 5) }, "+")),
-        h("span", { class: "c-am" }, R(shA[i])), h("span", { class: "c-am" }, R(shI[i])))),
-      h("div", { class: "s", style: "padding:8px 12px;font-size:12px" }, "Every due is split between the branches by these shares. Amounts are whole rupees."));
+        ...shCols([R(shA[i]), R(shI[i]), R(shD[i]), R(shM[i]), R(shDue[i])]))),
+      h("div", { class: "ln2-sh ln2-sht" }, h("span", { class: "grow" }, "Total"), h("span", { class: "c-pct" }, sumP + "%"),
+        ...shCols([R(f.amount), R(f.interest), R(f.documents), R(f.medAmt), cnt ? R(rows0[0].amt) : R(0)])))),
+      h("div", { class: "s", style: "padding:8px 12px;font-size:12px" }, "Every due is split between the branches by these shares. Amounts are whole rupees."
+        + (cnt && !sameDues ? " The dues are not all equal: the column shows the first due." : "")
+        + (medShow() && !(state.ws && state.ws.mediator_post) ? " Mediator: a note only, not posted." : "")));
     const sharesTools = () => post && h("div", { class: "ln2-tools" }, h("button", { class: "ln2-btn", onclick: equal }, "Equal"));
 
     // payout

@@ -600,4 +600,14 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .ln2-netbox.sm{margin:0;padding:8px 12px;font-size:12px}.ln2-netbox.sm b{font-size:20px}
 .ln2-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-left:6px;vertical-align:middle}
 @media (max-width:760px){.ln2-det{grid-template-columns:1fr 1fr}.ln2-det > *:nth-child(-n+5){grid-column:1 / -1}.ln2-det .span2{grid-column:1 / -1}.ln2-det .ln2-netbox{grid-column:1 / -1}}
+/* loan Shares tab: all the amounts per branch; scrolls sideways on a narrow screen */
+.ln2-shwrap{overflow-x:auto}
+.ln2-shin{min-width:640px}
+.ln2-sht{font-weight:700;border-top:2px solid var(--line)}
+.ln2.phone .ln2-shin{min-width:0}
+.ln2.phone .ln2-shh{display:none}
+.ln2.phone .ln2-sh{flex-wrap:wrap;row-gap:6px}
+.ln2.phone .ln2-sh .grow{flex:1 1 calc(100% - 140px)}
+.ln2.phone .ln2-sh .c-am{flex:0 0 calc((100% - 16px) / 3);text-align:left}
+.ln2.phone .ln2-sh .c-am::before{content:attr(data-l);display:block;font-size:11px;font-weight:400;color:var(--muted)}
 
