@@ -141,7 +141,7 @@ const MASTERS = {
     ],
   },
   ledgers: {
-    title: "Ledger accounts", one: "ledger account", table: "ledger_accounts", order: "name", writeRoles: ["admin", "manager"],
+    title: "A/C Master", one: "account", table: "ledger_accounts", order: "name", writeRoles: ["admin", "manager"],
     headTags: true, groupInfo: true, select: "*, account_groups(name)",
     title1: r => r.name, sub1: r => ((r.account_groups && r.account_groups.name) || r.nature),
     tags: r => (r.kind === "Bank" ? [["Bank", "bank"]] : []).concat(((cache.headTags || {})[r.id] || []).map(t => [t, "head"])),
@@ -286,7 +286,7 @@ function masterPage(key) {
     h("h2", {}, m.title + (m.scoped ? " - " + state.company.code : "")),
     m.note && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, m.note),
     key === "parties" && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Customers of " + state.company.name + " only (each company has its own customers)"),
-    m.headTags && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Common for all companies. Green badges mark the standard account heads."),
+    m.headTags && h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "Common for all companies. Green badges mark the accounts chosen in Posting Accounts Assignment."),
     h("div", { class: "card" },
       h("div", { class: "row" },
         h("div", { class: "grow" }, h("input", { placeholder: "Search", value: ui.q, oninput: e => { ui.q = e.target.value; ui.pg = 0; render(); } })),
@@ -493,10 +493,10 @@ function headsPage() {
     toast("Saved");
   };
   const unset = ui.data ? HEADS.filter(([k]) => !ui.data.heads.some(x => x.head_key === k)).length : 0;
-  return h("div", {}, h("h2", {}, "Account heads"),
-    h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "One-time setup, common for all companies (branches too). Choose which ledger account is used for each fixed purpose when a loan, collection or cash / bank book entry is saved."),
+  return h("div", {}, h("h2", {}, "Posting Accounts Assignment"),
+    h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "One-time setup, common for all companies (branches too). Choose which account is used for each fixed purpose when a loan, collection or cash / bank book entry is saved."),
     ui.error && h("div", { class: "err" }, ui.error),
-    ui.data && unset > 0 && h("div", { class: "warn" }, unset + " of " + HEADS.length + " heads not set yet. Add the ledger accounts first (Ledger accounts page), then choose them here. Loan, Interest, Document charges and Collections are needed before loans and collections can be saved."),
+    ui.data && unset > 0 && h("div", { class: "warn" }, unset + " of " + HEADS.length + " heads not set yet. Add the accounts first (A/C Master), then choose them here. Loan, Interest, Document charges and Collections are needed before loans and collections can be saved."),
     h("div", { class: "card" }, !ui.data ? "Loading..." : HEADS.map(([k, label, used], i) => {
       const cur = (ui.data.heads.find(x => x.head_key === k) || {}).ledger_id || "";
       const sel = picker.pickerField({ items: picker.ledgerItems(ui.data.ledgers), value: cur, placeholder: "Not set", title: "Choose the account for " + label, disabled: !can,
@@ -679,13 +679,13 @@ const PAGES = [
   { id: "collections", hide: true, label: "Collections", group: "Work", needsCompany: true, feature: "main", view: () => soon("Collections") },
   { id: "bankimport", hide: true, label: "Bank import", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: bankImportPage },
   { id: "reports", label: "Reports", group: "Work", needsCompany: true, view: reportsPage },
-  { id: "standing", hide: true, label: "Standing entries", group: "Masters", needsCompany: true, view: () => masterPage("standing") },
   { id: "parties", hide: true, label: "Customers", group: "Masters", needsCompany: true, feature: "main", view: () => masterPage("parties") },
-  { id: "chart", hide: true, label: "Account chart", group: "Masters", view: () => masterPage("chart") },
   { id: "groups", hide: true, label: "Account groups", group: "Masters", view: () => masterPage("groups") },
-  { id: "ledgers", label: "Ledger accounts", group: "Masters", view: () => masterPage("ledgers") },
-  { id: "heads", label: "Account heads", group: "Masters", view: headsPage },
-  { id: "companies", label: "Companies", group: "Masters", view: companiesPage },
+  { id: "ledgers", label: "A/C Master", group: "Masters", view: () => masterPage("ledgers") },
+  { id: "companies", label: "Companies", group: "Settings", view: companiesPage },
+  { id: "heads", label: "Posting Accounts Assignment", group: "Settings", view: headsPage },
+  { id: "standing", hide: true, label: "Standing entries", group: "Settings", needsCompany: true, view: () => masterPage("standing") },
+  { id: "chart", hide: true, label: "Account chart", group: "Settings", view: () => masterPage("chart") },
   { id: "prefs", label: "App settings", group: "Settings", view: () => settingsPage(h, render, calAccountField(), bankBooks.row()) },
   { id: "lock", hide: true, label: "Period lock", group: "Settings", view: lockPage },
   { id: "users", label: "Users", group: "Settings", roles: ["admin"], view: usersPage },
