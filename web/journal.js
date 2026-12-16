@@ -81,7 +81,7 @@ export function makeJournalPage(env) {
     const total = j => j.journal_lines.filter(l => l.direction === "DR").reduce((a, l) => a + Number(l.amount), 0);
     const nameOf = id => ((ui.ledgers || []).find(x => x.id === id) || {}).name || "";
     return h("div", {}, h("h2", {}, "Journals - " + co.code),
-      h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "An entry between any accounts, for example the year-end entry that closes profit and loss into Capital. The " + dcWords().dr + " total must equal the " + dcWords().cr + " total."),
+      h("div", { class: "s pg-desc" }, "An entry between any accounts, for example the year-end entry that closes profit and loss into Capital. The " + dcWords().dr + " total must equal the " + dcWords().cr + " total."),
       h("div", { class: "card" }, h("div", { class: "row" },
         h("div", { class: "grow" }, ys.length === 0 ? "No financial year yet" : (() => {
           const s = h("select", { onchange: e => { ui.year = e.target.value; ui.rows = null; ui.started = false; render(); } }, ys.map(y => h("option", { value: y.id }, "Year " + y.label)));

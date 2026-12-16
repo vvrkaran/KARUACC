@@ -447,7 +447,7 @@ export function makeLoansPage(env) {
     const z = window.appZoom || 1, foot = document.querySelector(".ln2 .ln2-foot");
     two.style.height = "auto";
     const top = two.getBoundingClientRect().top, fh = foot ? foot.getBoundingClientRect().height : 0;
-    const left = window.innerHeight - top - fh - 28 * z;
+    const left = window.innerHeight - top - fh - 34 * z;
     two.style.height = Math.max(left, 340 * z) / z + "px";
   }
   window.addEventListener("resize", () => { if (state.page === "loans") fitLoan(); });

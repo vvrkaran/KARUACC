@@ -152,9 +152,14 @@ export function settingsPage(h, render, accountField, bankRow) {
   const d = getDisplay();
   const can = canChangeSettings();
   const pick = patch => { if (!can) return; setDisplay(patch).catch(e => { alert("Could not save the setting: " + (e && e.message || e)); render(); }); render(); };
+  // laptop: the explanation of the row under the mouse (or keyboard) shows in the bottom bar
+  const footText = can ? "For the whole workspace: every user and every laptop or phone sees the same. Text size and colours (Aa) stay on each device."
+    : "Set by your administrator for the whole workspace. Text size and colours (Aa) are yours to choose on each device.";
+  const foot = h("div", { class: "s pg-desc" }, footText);
+  const tell = t => () => { foot.textContent = t || footText; };
   // one setting: label, the chosen option's explanation, and the options as a segmented control
   const row = (label, key, opts, extra) => { const cur = opts.find(o => o[0] === d[key]) || opts[0];
-    return h("div", { class: "set-row" },
+    return h("div", { class: "set-row", onmouseenter: tell(label + ": " + (cur[2] || "")), onmouseleave: tell(), onfocusin: tell(label + ": " + (cur[2] || "")) },
       h("div", { class: "set-l" }, h("b", {}, label), cur[2] && h("span", { class: "s" }, cur[2])),
       h("div", { class: "set-r" }, h("div", { class: "seg-g", role: "radiogroup", "aria-label": label }, opts.map(([id, text]) =>
         h("button", { class: d[key] === id ? "on" : "", role: "radio", "aria-checked": d[key] === id ? "true" : "false", disabled: !can && d[key] !== id ? true : null, lang: key === "words" && id === "ta" ? "ta" : null,
@@ -162,10 +167,9 @@ export function settingsPage(h, render, accountField, bankRow) {
   const card = (title, sub, ...rows) => h("section", { class: "card set-card" }, h("div", { class: "set-h" }, h("h3", {}, title), sub && h("span", { class: "s" }, sub)), ...rows);
   return h("div", { class: "set-page" },
     h("h2", {}, "Settings"),
-    h("div", { class: "s", style: "margin:-6px 0 12px" }, can
-      ? "For the whole workspace: every user and every laptop or phone sees the same. Text size and colours (Aa) stay on each device."
-      : "Set by your administrator for the whole workspace. Text size and colours (Aa) are yours to choose on each device."),
-    card("Dr / Cr words", "Every screen: Cash / Bank book, Collections, Journals, Opening balances, Dashboard and Reports. Dr always comes first.",
+    foot,
+    h("div", { class: "set-cards" },
+    card("Dr / Cr words", "Every screen; Dr always first",
       row("Words", "words", [["dc", "Dr / Cr", "Dr = money received, Cr = money paid out, on every screen."], ["en", "Rcpt / Pymt", "The Cash / Bank book says Rcpt / Pymt; the other screens Dr / Cr."], ["ta", "வரவு / பற்று", "Tamil on every screen: வரவு = received (Dr), பற்று = paid out (Cr)."]])),
     card("Dashboard", "The first screen of the app",
       row("Statements tab opens with", "start", [["bs", "Balance Sheet", "The Statements tab opens on the Balance Sheet."], ["wc", "Working Capital", "The Statements tab opens on Working Capital."], ["pl", "Profit & Loss", "The Statements tab opens on Profit & Loss."]]),
@@ -176,7 +180,7 @@ export function settingsPage(h, render, accountField, bankRow) {
       row("Books", "books", BOOKS.map(([id, label, desc]) => [id, id === "cash" ? "Cash book only" : "Cash and Bank", desc])),
       bankRow || null),
     card("Ledger and statements", "Dashboard and Reports",
-      row("Running balance in the phone ledger", "runbal", [["show", "Show", "A small grey \u201cBal\u201d under each amount."], ["hide", "Hide", "Only the amounts; the opening and closing balance still show."]]),
+      row("Phone ledger balance", "runbal", [["show", "Show", "A small grey \u201cBal\u201d under each amount."], ["hide", "Hide", "Only the amounts; the opening and closing balance still show."]]),
       row("Trial Balance columns", "tbcols", [["closing", "Closing Dr / Cr", "Only each account's closing balance, Dr or Cr."], ["full", "With movements", "Also Opening and the year's Dr and Cr movements (laptop and print)."]]),
-      row("A balance on the other side (Balance Sheet, Working Capital)", "neg", NEG.map(([id, label, desc]) => [id, id === "brackets" ? "(Brackets)" : id === "group" ? "Move group" : "Move account", desc]))));
+      row("Balance on the other side", "neg", NEG.map(([id, label, desc]) => [id, id === "brackets" ? "(Brackets)" : id === "group" ? "Move group" : "Move account", desc])))));
 }
