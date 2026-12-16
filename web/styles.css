@@ -593,3 +593,11 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .nar-pop .nar-use.hi{background:var(--accent);color:var(--on-accent)}
 .vb-keys{margin-right:auto;font-size:12px}
 @media (max-width:760px){.vb-foot{position:sticky;bottom:0;background:var(--card);padding:8px 0;margin-top:0!important;z-index:5;border-top:1px solid var(--line)}}
+/* loan details block (one order on every layout) */
+.ln2-det{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 12px;align-items:end}
+.ln2-det .span2{grid-column:span 2}
+.ln2-det select{height:44px;font-size:15px;border-radius:8px;min-width:0;flex:1}
+.ln2-netbox.sm{margin:0;padding:8px 12px;font-size:12px}.ln2-netbox.sm b{font-size:20px}
+.ln2-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-left:6px;vertical-align:middle}
+@media (max-width:760px){.ln2-det{grid-template-columns:1fr 1fr}.ln2-det > *:nth-child(-n+5){grid-column:1 / -1}.ln2-det .span2{grid-column:1 / -1}.ln2-det .ln2-netbox{grid-column:1 / -1}}
+
