@@ -1,5 +1,7 @@
-// Display settings, kept on THIS device (each laptop / phone chooses its own):
+// Display settings. On THIS device (the Aa box; each laptop / phone chooses its own):
 // text size (Auto / Normal / Large / Extra large), colour theme, and a full-screen button.
+// Everything on the Settings screen (gear button) belongs to the WORKSPACE (migration 035, workspaces.app_settings):
+// every user and device of the workspace sees the same; only the administrator changes them.
 // Auto = Large on a laptop (1100px and wider), Normal on phones and tablets.
 const KEY = "display";
 export const SIZES = [["auto", "Auto", null], ["normal", "Normal", 1], ["large", "Large", 1.15], ["xl", "Extra large", 1.3]];
@@ -18,8 +20,17 @@ export const THEMES = [
     c: { bg: "#1A1612", card: "#241E18", head: "#2F271F", ink: "#F3E9DA", line: "#6B5A47", accent: "#E3A857", on: "#1A1612" } },
 ];
 
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg"];
+let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
+const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
+// the old per-device values of the workspace settings (used once to start a workspace that has none yet)
+export const deviceWsValues = () => { const d = deviceRaw(), o = {}; WS_KEYS.forEach(k => { if (typeof d[k] === "string") o[k] = d[k]; }); return o; };
+// app.js calls this after loading the workspace: settings object, save(patch) -> Promise (null = this user may not change them)
+export function useWorkspaceSettings(settings, save) { wsSet = settings && typeof settings === "object" ? { ...settings } : null; wsSave = save || null; applyDisplay(); }
+export const canChangeSettings = () => !wsSet || !!wsSave;
 export function getDisplay() {
-  let d = {}; try { d = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) {}
+  const dev = deviceRaw(); let d = dev;
+  if (wsSet) { d = { theme: dev.theme, size: dev.size }; WS_KEYS.forEach(k => { if (k in wsSet) d[k] = wsSet[k]; }); }
   return { theme: THEMES.some(t => t.id === d.theme) ? d.theme : "standard", size: SIZES.some(s => s[0] === d.size) ? d.size : "auto",
     neg: NEG.some(n => n[0] === d.neg) ? d.neg : "brackets",
     books: BOOKS.some(b => b[0] === d.books) ? d.books : "cashbank",
@@ -92,9 +103,14 @@ export function applyDisplay() {
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t.c.accent;
 }
 export function setDisplay(patch) {
-  const d = { ...getDisplay(), ...patch };
-  try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {}
+  const dev = {}, ws = {};
+  Object.entries(patch).forEach(([k, v]) => { (wsSet && WS_KEYS.includes(k) ? ws : dev)[k] = v; });
+  if (Object.keys(dev).length) try { localStorage.setItem(KEY, JSON.stringify({ ...deviceRaw(), ...dev })); } catch (e) {}
+  let saving = null;
+  if (Object.keys(ws).length && wsSave) { const before = wsSet; wsSet = { ...wsSet, ...ws };
+    saving = wsSave(ws).then(r => { if (r && typeof r === "object") wsSet = { ...r }; }, e => { wsSet = before; applyDisplay(); throw e; }); }
   applyDisplay();
+  return saving || Promise.resolve();
 }
 // the width the screens can use, after the text size is applied
 export const viewWidth = () => window.innerWidth / (window.appZoom || 1);
@@ -127,25 +143,28 @@ export function displaySheet(h, close, render, openSettings) {
         h("div", { class: "s", style: "margin-top:6px" }, "Hides the browser bars so the app uses the whole screen. Press Esc (or F11) to leave.")]
         : h("div", { class: "s" }, "This browser cannot switch to full screen. On an iPhone or iPad: Share \u2192 Add to Home Screen, then open the app from its icon."),
       h("button", { class: "disp-more", onclick: () => { close(); openSettings(); } },
-        h("span", { class: "grow" }, h("b", {}, "\u2699 More settings"), h("span", { class: "s", style: "display:block" }, "Dashboard, calendar, Cash / Bank book, ledger and statements")), h("span", { "aria-hidden": "true" }, "\u203a"))));
+        h("span", { class: "grow" }, h("b", {}, "\u2699 More settings"), h("span", { class: "s", style: "display:block" }, "Dr / Cr words, dashboard, Cash / Bank book, ledger and statements (whole workspace)")), h("span", { "aria-hidden": "true" }, "\u203a"))));
 }
 
 // The Settings screen: every other per-device choice, grouped by screen. Each row: what it is + a segmented choice.
 // accountField: a picker for the calendar's balance account (made by app.js, which has the accounts list)
 export function settingsPage(h, render, accountField, bankRow) {
   const d = getDisplay();
-  const pick = patch => { setDisplay(patch); render(); };
+  const can = canChangeSettings();
+  const pick = patch => { if (!can) return; setDisplay(patch).catch(e => { alert("Could not save the setting: " + (e && e.message || e)); render(); }); render(); };
   // one setting: label, the chosen option's explanation, and the options as a segmented control
   const row = (label, key, opts, extra) => { const cur = opts.find(o => o[0] === d[key]) || opts[0];
     return h("div", { class: "set-row" },
       h("div", { class: "set-l" }, h("b", {}, label), cur[2] && h("span", { class: "s" }, cur[2])),
       h("div", { class: "set-r" }, h("div", { class: "seg-g", role: "radiogroup", "aria-label": label }, opts.map(([id, text]) =>
-        h("button", { class: d[key] === id ? "on" : "", role: "radio", "aria-checked": d[key] === id ? "true" : "false", lang: key === "words" && id === "ta" ? "ta" : null,
+        h("button", { class: d[key] === id ? "on" : "", role: "radio", "aria-checked": d[key] === id ? "true" : "false", disabled: !can && d[key] !== id ? true : null, lang: key === "words" && id === "ta" ? "ta" : null,
           onclick: () => pick({ [key]: id }) }, text))), extra || null)); };
   const card = (title, sub, ...rows) => h("section", { class: "card set-card" }, h("div", { class: "set-h" }, h("h3", {}, title), sub && h("span", { class: "s" }, sub)), ...rows);
   return h("div", { class: "set-page" },
     h("h2", {}, "Settings"),
-    h("div", { class: "s", style: "margin:-6px 0 12px" }, "Saved on this device only, like the text size and colours (Aa). Each laptop or phone can choose its own."),
+    h("div", { class: "s", style: "margin:-6px 0 12px" }, can
+      ? "For the whole workspace: every user and every laptop or phone sees the same. Text size and colours (Aa) stay on each device."
+      : "Set by your administrator for the whole workspace. Text size and colours (Aa) are yours to choose on each device."),
     card("Dr / Cr words", "Every screen: Cash / Bank book, Collections, Journals, Opening balances, Dashboard and Reports. Dr always comes first.",
       row("Words", "words", [["dc", "Dr / Cr", "Dr = money received, Cr = money paid out, on every screen."], ["en", "Rcpt / Pymt", "The Cash / Bank book says Rcpt / Pymt; the other screens Dr / Cr."], ["ta", "வரவு / பற்று", "Tamil on every screen: வரவு = received (Dr), பற்று = paid out (Cr)."]])),
     card("Dashboard", "The first screen of the app",

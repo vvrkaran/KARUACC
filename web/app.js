@@ -11,7 +11,7 @@ import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
 import { makeCollectionsPage } from "./collections.js";
-import { applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords } from "./display.js";
+import { applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords, useWorkspaceSettings, deviceWsValues, canChangeSettings } from "./display.js";
 import { makeImportPage } from "./import.js";
 import { makeBankImportPage } from "./bankimport.js";
 import { makeWorkspaces } from "./workspaces.js";
@@ -845,6 +845,7 @@ function build() {
 
 // Aa box: the account whose closing balance the Dashboard calendar shows (empty = the Cash head)
 function calAccountField() {
+  if (!canChangeSettings()) return null;   // set by the administrator: only the account's name is shown
   if (!state.dispLedgers) {
     if (!state.dispLedgersStarted) { state.dispLedgersStarted = true;
       sb.from("ledger_accounts").select("id,name,code,nature,account_groups(name)").eq("active", true).order("name")
@@ -854,7 +855,7 @@ function calAccountField() {
   const d = getDisplay();
   return picker.pickerField({ items: picker.ledgerItems(state.dispLedgers), value: d.calacc, placeholder: "Cash (the Cash head)", title: "Closing balance of",
     clearLabel: "Cash (the Cash head)",
-    onPick: id => { const l = state.dispLedgers.find(x => x.id === id); setDisplay({ calacc: id || "", calaccName: l ? l.name : "" }); render(); } });
+    onPick: id => { const l = state.dispLedgers.find(x => x.id === id); setDisplay({ calacc: id || "", calaccName: l ? l.name : "" }).catch(e => toast(niceError(e))); render(); } });
 }
 
 async function loadMe() {
@@ -866,6 +867,17 @@ async function loadMe() {
     const w = await sb.rpc("my_workspace");
     if (!w.error) state.ws = w.data;
     if (state.ws && state.ws.acting) state.me.role = "admin";   // the owner sets up a customer's workspace as its administrator
+    // the Settings screen's choices belong to the workspace (migration 035); only the administrator saves them
+    if (state.ws) {
+      const isAdmin = state.me.role === "admin";
+      const save = isAdmin ? async patch => { const r = await sb.rpc("set_app_settings", { p_settings: patch }); if (r.error) throw r.error; return r.data; } : null;
+      let set = state.ws.settings || {};
+      // first time: an administrator's own device choices start the workspace's settings
+      if (isAdmin && !state.ws.acting && !Object.keys(set).length && Object.keys(deviceWsValues()).length) {
+        try { set = await save(deviceWsValues()) || set; } catch (e) { console.error(e); }
+      }
+      useWorkspaceSettings(set, save);
+    } else useWorkspaceSettings(null, null);
     try {
       await loadCompanies();
       let saved = null; try { saved = localStorage.getItem(workKey()) || (state.ws && !state.ws.acting ? localStorage.getItem(WORK_KEY_BASE) : null); } catch (e) {}

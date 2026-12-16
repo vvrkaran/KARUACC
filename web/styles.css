@@ -591,6 +591,7 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .seg-g button{font:inherit;font-size:14px;font-weight:600;color:var(--ink);background:none;border:none;border-left:1px solid var(--line-strong);padding:8px 14px;cursor:pointer;white-space:nowrap;min-height:40px}
 .seg-g button:first-child{border-left:none}
 .seg-g button:hover{background:var(--hover)}
+.seg-g button:disabled{color:var(--muted);cursor:default;background:none}
 .seg-g button.on{background:var(--accent);color:var(--on-accent)}
 @media (max-width:760px){.set-row{grid-template-columns:1fr}.set-r{align-items:stretch}.seg-g{display:flex}.seg-g button{flex:1;padding:8px 6px;white-space:normal;font-size:13px}}
 .set-h{flex-wrap:wrap}
