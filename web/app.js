@@ -296,18 +296,13 @@ async function loadRows(key) {
   const m = MASTERS[key];
   let q = sb.from(m.table).select(m.select || "*");
   if (m.scoped) q = q.eq("company_id", state.company.id);
-  const { data, error } = await q.order(m.order);
+  // the list and its lookups are fetched together (one wait, not three)
+  const [{ data, error }, hd, g] = await Promise.all([q.order(m.order),
+    m.headTags ? sb.from("account_heads").select("head_key,ledger_id") : null,      // which accounts are standard heads?
+    m.groupInfo ? sb.from("account_groups").select("id,with_address") : null]);     // which groups ask for an address?
   if (error) throw error;
-  if (m.headTags) {   // which accounts are standard heads?
-    const hd = await sb.from("account_heads").select("head_key,ledger_id");
-    cache.headTags = {};
-    for (const x of hd.data || []) (cache.headTags[x.ledger_id] ||= []).push(HEAD_LABEL[x.head_key] || x.head_key);
-  }
-  if (m.groupInfo) {   // which groups ask for an address?
-    const g = await sb.from("account_groups").select("id,with_address");
-    cache.groupInfo = {};
-    for (const x of g.data || []) cache.groupInfo[x.id] = x;
-  }
+  if (hd) { cache.headTags = {}; for (const x of hd.data || []) (cache.headTags[x.ledger_id] ||= []).push(HEAD_LABEL[x.head_key] || x.head_key); }
+  if (g) { cache.groupInfo = {}; for (const x of g.data || []) cache.groupInfo[x.id] = x; }
   cache[key] = data;
   return data;
 }
@@ -411,10 +406,10 @@ async function openForm(key, row, defaults, hooks) {
   let doneId = null, doneCalled = false;
   const done = () => { if (!doneCalled && hooks && hooks.onDone) { doneCalled = true; return hooks.onDone(doneId); } };
   const vals = {}, opts = {};
-  for (const f of m.fields) {
-    vals[f.k] = row ? (row[f.k] ?? (f.type === "check" ? false : "")) : (defaults[f.k] ?? f.def ?? (f.type === "check" ? false : ""));
-    if (f.type === "ref") opts[f.k] = await refOptions(f.ref, f.refFilter, row && row.id).catch(() => []);
-  }
+  for (const f of m.fields) vals[f.k] = row ? (row[f.k] ?? (f.type === "check" ? false : "")) : (defaults[f.k] ?? f.def ?? (f.type === "check" ? false : ""));
+  // every choice list (and the account's opening balance) is fetched at the same time
+  const opPromise = key === "ledgers" && state.company ? opening.forLedger(row && row.id) : null;
+  await Promise.all(m.fields.filter(f => f.type === "ref").map(async f => { opts[f.k] = await refOptions(f.ref, f.refFilter, row && row.id).catch(() => []); }));
   const box = h("div", { class: "modal" });
   const close = () => { box.remove(); done(); };
   const msg = h("div");
@@ -463,7 +458,7 @@ async function openForm(key, row, defaults, hooks) {
   // Ledger accounts: opening balance of this account in the company being worked in (first financial year)
   let opInfo = null, opCtl = null, saved = null;
   if (key === "ledgers" && state.company) {
-    opInfo = await opening.forLedger(row && row.id);
+    opInfo = await opPromise;
     if (opInfo && opInfo.year) {
       opCtl = opening.amountControl(opInfo.amount);
       const opHint = ("Leave empty if none. Dr for assets, Cr for liabilities and capital." + (opInfo.first ? "" : " Later years start from the previous year's closing; a different figure here is stored as an adjustment and the previous year is not changed.") + " All opening balances are listed under Opening balances.");
@@ -486,7 +481,9 @@ async function openForm(key, row, defaults, hooks) {
     if (m.scoped && !row) out.company_id = state.company.id;
     save.disabled = true;
     const rid = row ? row.id : saved;
-    const q = rid ? sb.from(m.table).update(out).eq("id", rid) : sb.from(m.table).insert(out).select("id").maybeSingle();
+    // the saved row comes back in the same call, so the list shows it at once (no waiting for a full reload)
+    const sel = key === "companies" ? "id" : (m.select || "*");
+    const q = rid ? sb.from(m.table).update(out).eq("id", rid).select(sel).maybeSingle() : sb.from(m.table).insert(out).select(sel).maybeSingle();
     const { data: ins, error } = await q;
     if (error) { save.disabled = false; msg.replaceChildren(h("div", { class: "err" }, niceError(error))); desc.replaceChildren(msg); return; }
     if (!rid && ins) saved = ins.id;
@@ -498,7 +495,14 @@ async function openForm(key, row, defaults, hooks) {
         opInfo.amount = v;
       }
     }
-    doneId = rid || saved; await refresh(key);
+    doneId = rid || saved;
+    if (key === "companies" || !ins) await refresh(key);
+    else {
+      const list = cache[key];
+      if (list) { const i = list.findIndex(r => r.id === ins.id);
+        if (i >= 0) list[i] = ins; else { list.push(ins); if (m.order) list.sort((a, b) => String(a[m.order] ?? "").localeCompare(String(b[m.order] ?? ""))); } }
+      refresh(key).then(() => { if (state.page === key) render(); }).catch(() => {});   // head tags and the rest, quietly
+    }
     // opened from a list's "+ Add new": no redraw of the screen (it would rebuild the list before the new row is in it);
     // the list opens again with the new row
     if (hooks && hooks.onDone) { box.remove(); await done(); } else { close(); render(); }
@@ -820,7 +824,22 @@ function pageAllowed(p) {
   return true;
 }
 let shownPage = null;
+// Opening a screen again shows fresh figures and account lists: what was saved elsewhere since (a Cash book entry
+// made from the Dashboard, a new account in A/C Master) must show at once. Unsaved work on a screen is kept.
+function refreshOnEnter(id) {
+  const u = state.ui;
+  if (id === "dashboard" && u.dash) Object.assign(u.dash, { key: "", lkey: "", ekey: "", calKey: "" });
+  else if (id === "reports" && u.reports) Object.assign(u.reports, { key: "", ledgers: null, ledgersStarted: false });
+  else if (id === "vouchers" && u.voucher && !u.voucher.dirty) Object.assign(u.voucher, { staticStarted: false, key: "" });
+  else if (id === "collections" && u.collections && !u.collections.dirty) Object.assign(u.collections, { staticStarted: false, key: "" });
+  else if (id === "journals" && u.journal) Object.assign(u.journal, { started: false, ledgers: null });
+  else if (id === "opening" && u.opening) Object.assign(u.opening, { started: false, ledgers: null });
+  else if (id === "loans" && u.loans && u.loans.mode === "list") Object.assign(u.loans, { listStarted: false, staticStarted: false });
+  else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
+  else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") loadRows(id).then(() => { if (state.page === id) render(); }).catch(() => {});
+}
 function render() {
+  if (shownPage !== null && state.page !== shownPage) refreshOnEnter(state.page);
   const keep = document.activeElement && document.activeElement.placeholder === "Search" ? document.activeElement.selectionStart : null;
   // laptop: the menu and the page scroll inside themselves; keep where they were when the same page is drawn again
   const oldMain = $app.querySelector(".main"), oldNav = $app.querySelector(".nav");
