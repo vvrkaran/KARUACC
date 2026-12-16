@@ -1,3 +1,4 @@
+import { dcWords } from "./display.js";
 // Import from the old DOS accounts program (admin only).
 // The .DBF files are read here in the browser; nothing is uploaded anywhere except into the database
 // through the import_accounts_* functions (migrations 018, 033). Files: NEED below (COMPANY = the year, SITEMAS = the companies).
@@ -263,7 +264,7 @@ export function makeImportPage(env) {
           h("div", { class: "imp-g" }, a.groups.map(g => {
             const sel = h("select", { onchange: e => { ui.charts[g.code] = e.target.value; } }, ui.chart.map(c => h("option", { value: c.code }, c.code + " · " + c.name)));
             sel.value = ui.charts[g.code];
-            return [h("span", {}, g.name), h("span", { class: "s" }, (g.side === "DR" ? "Debit" : "Credit") + " · " + a.accounts.filter(x => x.group === g.code).length + " accounts"), sel]; }))),
+            return [h("span", {}, g.name), h("span", { class: "s" }, (g.side === "DR" ? dcWords().dr : dcWords().cr) + " · " + a.accounts.filter(x => x.group === g.code).length + " accounts"), sel]; }))),
 
         h("div", { class: "card" }, h("h3", {}, "3. Posting Accounts Assignment"),
           h("div", { class: "imp-kv" }, Object.keys(HEAD_LABEL).map(k => [h("span", {}, HEAD_LABEL[k]), h("b", {}, a.heads[k] ? a.acc[a.heads[k]].name : "— not set (can be chosen later)")]))),

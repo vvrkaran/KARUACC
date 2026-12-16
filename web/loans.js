@@ -1,3 +1,4 @@
+import { dcWords } from "./display.js";
 // Loans: the company's loan list, and the loan entry form laid out as in the owner's design
 // (web: one dense page; tablet: two panes with tabs; phone: a step-by-step wizard).
 // Interest and document charges are deducted at payout; the borrower repays the loan amount in dues.
@@ -299,15 +300,15 @@ export function makeLoansPage(env) {
     const payHead = pays0.map(p => (ledgerName(p.ledger) || "?") + " " + R(p.amt)).join(" · ");
 
     // accounting
-    const accBody = () => h("div", { class: "ln2-acct" },
-      h("div", {}, "Loan account Dr " + R(f.amount) + ", " + pays0.map(p => ledgerName(p.ledger) || "?").join(" / ") + " Cr"),
-      h("div", {}, "Cash Dr " + R(f.interest) + ", Interest Cr"),
-      h("div", {}, "Cash Dr " + R(f.documents) + ", Documents Cr"),
+    const accBody = () => { const { dr: D, cr: C } = dcWords(); return h("div", { class: "ln2-acct" },
+      h("div", {}, "Loan account " + D + " " + R(f.amount) + ", " + pays0.map(p => ledgerName(p.ledger) || "?").join(" / ") + " " + C),
+      h("div", {}, "Cash " + D + " " + R(f.interest) + ", Interest " + C),
+      h("div", {}, "Cash " + D + " " + R(f.documents) + ", Documents " + C),
       showMed && f.medAmt > 0 && (state.ws && state.ws.mediator_post
-        ? h("div", {}, "Mediator commission Dr " + R(f.medAmt) + ", Cash Cr (paid to " + (f.medName.trim() || "the mediator") + ")")
+        ? h("div", {}, "Mediator commission " + D + " " + R(f.medAmt) + ", Cash " + C + " (paid to " + (f.medName.trim() || "the mediator") + ")")
         : h("div", { class: "s" }, "Mediator " + R(f.medAmt) + ": a note only, not posted")),
       branches.length > 0 && h("div", { class: "s", style: "margin-top:4px" }, "Posted in full in " + co.name + "'s books (the customer's loan), and in each branch's books by its share (" +
-        branches.map((b, i) => pctList[i] > 0 ? b.name + " " + pctList[i] + "%" : "").filter(Boolean).join(", ") + "), so the profit or loss is shared the same way."));
+        branches.map((b, i) => pctList[i] > 0 ? b.name + " " + pctList[i] + "%" : "").filter(Boolean).join(", ") + "), so the profit or loss is shared the same way.")); };
 
     const panel = (title, st, tools, body) => h("div", { class: "card ln2-panel" },
       h("div", { class: "ln2-ph" }, h("div", { class: "ln2-pt" }, title), st, tools), body);

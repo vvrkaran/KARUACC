@@ -1,3 +1,4 @@
+import { dcWords } from "./display.js";
 // Opening balances of any financial year of a company, whatever its status (admin / manager).
 // First year: the figures typed. Later years: previous year's closing, with any correction shown as an adjustment.
 // Used by the "Opening balances" page and by the Ledger accounts form (one account at a time).
@@ -17,12 +18,12 @@ export function makeOpening(env) {
   const yearsOf = co => state.years.filter(y => y.company_id === co.id).sort((a, b) => a.start_date.localeCompare(b.start_date));
   const pickYear = co => { const t = new Date(), p = n => String(n).padStart(2, "0"), today = `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`;
     const ys = yearsOf(co); return ys.find(y => today >= y.start_date && today <= y.end_date) || ys[ys.length - 1] || null; };
-  const sideText = n => money(n) + (Number(n) > 0 ? " Dr" : Number(n) < 0 ? " Cr" : "");
+  const sideText = n => money(n) + (Number(n) > 0 ? " " + dcWords().dr : Number(n) < 0 ? " " + dcWords().cr : "");
   const plus = n => (Number(n) > 0 ? "+" : "-") + money(n);
 
   // side + amount control used by the page and by the ledger form
   function amountControl(signed) {
-    const side = h("select", { style: "width:90px" }, h("option", { value: "DR" }, "Dr"), h("option", { value: "CR" }, "Cr"));
+    const side = h("select", { style: "width:90px" }, h("option", { value: "DR" }, dcWords().dr), h("option", { value: "CR" }, dcWords().cr));
     side.value = signed < 0 ? "CR" : "DR";
     const amt = h("input", { inputmode: "decimal", placeholder: "Amount", value: signed ? String(Math.abs(signed)) : "", style: "text-align:right" });
     return { side, amt, el: h("div", { class: "row" }, side, h("div", { class: "grow" }, amt)), value: () => { const a = num(amt.value); return Math.round((side.value === "CR" ? -a : a) * 100) / 100; } };
@@ -48,7 +49,7 @@ export function makeOpening(env) {
       await ui.reload(); if (next) openLine(ctx, null); else render();
     };
     box.append(h("div", { class: "sheet" }, h("h2", {}, cur ? "Opening balance" : "Add opening balance"),
-      h("label", {}, "Account"), pickBtn, h("label", {}, "Opening balance (Dr for assets, Cr for liabilities and capital)"), ctl.el,
+      h("label", {}, "Account"), pickBtn, h("label", {}, "Opening balance (" + dcWords().dr + " for assets, " + dcWords().cr + " for liabilities and capital)"), ctl.el,
       later && cur && h("div", { class: "s", style: "margin-top:6px" }, "Previous year (" + ui.info.prev_label + ") closed at " + (Number(cur.carried) ? sideText(cur.carried) : "nil") + ". Only the difference is stored here; the previous year is not changed.",
         Number(cur.adj) ? h("button", { class: "btn sec", style: "height:34px;margin-top:6px", onclick: () => { ctl.side.value = Number(cur.carried) < 0 ? "CR" : "DR"; ctl.amt.value = Number(cur.carried) ? String(Math.abs(Number(cur.carried))) : ""; } }, "Use the previous year's closing") : null),
       msg,
@@ -105,7 +106,7 @@ export function makeOpening(env) {
         !canEnter() && h("div", { class: "warn" }, "Only the administrator or a manager can change opening balances."),
         later && adjusted.length > 0 && h("div", { class: "warn" }, adjusted.length + " account" + (adjusted.length > 1 ? "s differ" : " differs") + " from the closing balance of " + info.prev_label + " (marked Adjusted below). The previous year itself is unchanged."),
         later && adjusted.length === 0 && h("div", { class: "s", style: "margin:4px 2px" }, "Same as the closing balances of " + info.prev_label + "."),
-        h("div", { class: "card" }, h("div", { class: "t" }, "Debit " + money(dr) + " · Credit " + money(cr)),
+        h("div", { class: "card" }, h("div", { class: "t" }, dcWords().dr + " " + money(dr) + " · " + dcWords().cr + " " + money(cr)),
           diff === 0 ? h("div", { class: "s", style: "color:var(--good)" }, rows.length ? "Balanced" : "Nothing entered yet")
             : h("div", { class: "s", style: "color:var(--warn)" }, "Difference " + money(diff) + (diff > 0 ? " (debit is more)" : " (credit is more)") + ". The Balance Sheet shows any difference on its own line.")),
         rows.length > 8 && h("div", { class: "card" }, h("input", { placeholder: "Search the list", value: ui.q, oninput: e => { ui.q = e.target.value; const p = e.target.selectionStart; render(); const i = document.querySelector('input[placeholder="Search the list"]'); if (i) { i.focus(); i.setSelectionRange(p, p); } } })),
