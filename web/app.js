@@ -931,8 +931,10 @@ async function loadMe() {
       const save = isAdmin ? async patch => { const r = await sb.rpc("set_app_settings", { p_settings: patch }); if (r.error) throw r.error; return r.data; } : null;
       let set = state.ws.settings || {};
       // first time: an administrator's own device choices start the workspace's settings
-      if (isAdmin && !state.ws.acting && !Object.keys(set).length && Object.keys(deviceWsValues()).length) {
-        try { set = await save(deviceWsValues()) || set; } catch (e) { console.error(e); }
+      // (not the Dr / Cr words: an old device kept "en" only because it was the old default; the default is now Dr / Cr)
+      const seed = deviceWsValues(); delete seed.words;
+      if (isAdmin && !state.ws.acting && !Object.keys(set).length && Object.keys(seed).length) {
+        try { set = await save(seed) || set; } catch (e) { console.error(e); }
       }
       useWorkspaceSettings(set, save);
     } else useWorkspaceSettings(null, null);
