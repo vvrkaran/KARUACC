@@ -366,7 +366,10 @@ export function makeVoucherPage(env) {
     // the lines box takes the height that is left, so the heads, totals and Save stay on the screen
     fitHook = () => {
       const box = document.querySelector(".vbook .vb-lines"), card = box && box.closest(".vbook-card"); if (!box) return;
-      if (!isWide()) { box.style.maxHeight = ""; return; }   // phone: the page scrolls; the Save bar stays at the bottom
+      // a scroll bar that takes room (Windows) narrows only the lines: the heads and totals keep the same room free
+      // on the right (--sbw), so every column lines up
+      const gutter = () => box.closest(".vbook").style.setProperty("--sbw", Math.max(box.offsetWidth - box.clientWidth, 0) + "px");
+      if (!isWide()) { box.style.maxHeight = ""; gutter(); return; }   // phone: the page scrolls; the Save bar stays at the bottom
       const z = window.appZoom || 1;
       box.style.maxHeight = "none";
       const r = box.getBoundingClientRect(), below = card.getBoundingClientRect().bottom - r.bottom;
@@ -374,6 +377,7 @@ export function makeVoucherPage(env) {
       const after = Math.max(document.documentElement.scrollHeight - (card.getBoundingClientRect().bottom + window.scrollY), 0);   // page padding under the card
       const left = window.innerHeight - top - below - after;
       box.style.maxHeight = Math.max(left, 220) / z + "px";
+      gutter();
     };
     const lineRow = (l, i) => {
       const inn = l.dir === "IN";
