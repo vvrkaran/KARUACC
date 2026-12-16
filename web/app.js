@@ -868,7 +868,7 @@ async function loadMe() {
     if (!w.error) state.ws = w.data;
     if (state.ws && state.ws.acting) state.me.role = "admin";   // the owner sets up a customer's workspace as its administrator
     // the Settings screen's choices belong to the workspace (migration 035); only the administrator saves them
-    if (state.ws) {
+    if (state.ws && state.ws.settings) {   // (no settings key = database not updated yet: keep the device's own)
       const isAdmin = state.me.role === "admin";
       const save = isAdmin ? async patch => { const r = await sb.rpc("set_app_settings", { p_settings: patch }); if (r.error) throw r.error; return r.data; } : null;
       let set = state.ws.settings || {};
