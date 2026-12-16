@@ -10,6 +10,7 @@ import { makeReportsPage } from "./reports.js";
 import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
+import { makeCollectionsPage } from "./collections.js";
 import { applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay } from "./display.js";
 import { makeImportPage } from "./import.js";
 import { makeBankImportPage } from "./bankimport.js";
@@ -65,6 +66,7 @@ const voucherPage = makeVoucherPage({ h, sb, state, render, toast, niceError, ye
 const voucherDosPage = makeVoucherDosPage({ h, sb, state, render, toast, niceError, years, picker });   // test design
 const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, years, picker });
 const loansPage = makeLoansPage({ h, sb, state, render, toast, niceError, years, picker });
+const collectionsPage = makeCollectionsPage({ h, sb, state, render, toast, niceError, years, picker });
 const importPage = makeImportPage({ h, sb, state, render, niceError,
   reload: async () => { Object.keys(cache).forEach(k => delete cache[k]); const keep = state.ui.import; state.ui = { import: keep }; await loadCompanies(); } });
 // the owner opens a customer's workspace to set it up (id), or goes back to their own (null)
@@ -197,11 +199,26 @@ const MASTERS = {
       { k: "code", label: "Code (optional)" },
       { k: "phone", label: "Phone" },
       { k: "area", label: "Area" },
-      { k: "line", label: "Line" },
+      { k: "line_id", label: "Line", type: "ref", ref: "lines", none: "No line" },
       { k: "address", label: "Address", type: "area" },
       { k: "notes", label: "Notes", type: "area" },
     ],
   },
+};
+
+MASTERS.lines = {
+  title: "Line Master", one: "line", table: "lines", order: "name", writeRoles: ["admin", "manager"],
+  note: "Lines group the customers (for example a collection route or an area). Common for all companies. Choose a customer's line on the customer form.",
+  select: "*, parties(count)",
+  title1: r => r.name, sub1: r => [r.code, r.description].filter(Boolean).join(" · "), tags: r => [],
+  searchText: r => [r.name, r.code, r.description].join(" "),
+  cols: [{ label: "Code", v: r => r.code, w: "90px" }, { label: "Line name", v: r => r.name, main: true }, { label: "Description", v: r => r.description },
+    { label: "Customers", v: r => cnt(r.parties), num: true, w: "95px" }],
+  fields: [
+    { k: "name", label: "Line name", req: true },
+    { k: "code", label: "Code (optional)" },
+    { k: "description", label: "Description" },
+  ],
 };
 
 MASTERS.standing = {
@@ -416,8 +433,8 @@ async function openForm(key, row, defaults, hooks) {
         inp = h("input", { type: "hidden", value: vals[f.k] ?? "" });
         const items = (opts[f.k] || []).map(([v, t]) => ({ id: v, name: t }));
         // "+ Add new" for a list a user may add to (account group, account); not chart lines (fixed) or companies
-        const mk = { account_groups: "groups", ledger_accounts: "ledgers" }[f.ref];
-        if (mk && MASTERS[mk]) items.add = { adder: { label: mk === "groups" ? "group" : "account", can: () => canWrite(MASTERS[mk]), add: addFromPicker(mk, mk === "ledgers" ? "id,name,kind" : "id,name") },
+        const mk = { account_groups: "groups", ledger_accounts: "ledgers", lines: "lines" }[f.ref];
+        if (mk && MASTERS[mk]) items.add = { adder: { label: MASTERS[mk].one === "account group" ? "group" : MASTERS[mk].one, can: () => canWrite(MASTERS[mk]), add: addFromPicker(mk, mk === "ledgers" ? "id,name,kind" : "id,name") },
           need: f.refFilter && f.refFilter.kind === "Bank" ? picker.bankNeed : null };
         const fld = picker.pickerField({ items, value: inp.value, placeholder: f.none || "Select...", title: f.label,
           clearLabel: f.req ? null : (f.none || "None"), onPick: id => { inp.value = id || ""; inp.dispatchEvent(new Event("change")); } });
@@ -764,10 +781,11 @@ const PAGES = [
   { id: "opening", hide: true, label: "Opening balances", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: opening.page },
   { id: "journals", hide: true, label: "Journals", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: journalPage },
   { id: "loans", hide: true, label: "Loans", group: "Work", needsCompany: true, feature: "main", view: loansPage },
-  { id: "collections", hide: true, label: "Collections", group: "Work", needsCompany: true, feature: "main", view: () => soon("Collections") },
+  { id: "collections", hide: true, label: "Collections", group: "Work", needsCompany: true, feature: "main", view: collectionsPage },
   { id: "bankimport", hide: true, label: "Bank import", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: bankImportPage },
   { id: "reports", label: "Reports", group: "Work", needsCompany: true, view: reportsPage },
   { id: "parties", hide: true, label: "Customers", group: "Masters", needsCompany: true, feature: "main", view: () => masterPage("parties") },
+  { id: "lines", hide: true, label: "Line Master", group: "Masters", view: () => masterPage("lines") },
   { id: "groups", hide: true, label: "Account groups", group: "Masters", view: () => masterPage("groups") },
   { id: "ledgers", label: "A/C Master", group: "Masters", view: () => masterPage("ledgers") },
   { id: "companies", label: "Companies", group: "Settings", view: companiesPage },

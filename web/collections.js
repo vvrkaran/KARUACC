@@ -1,0 +1,375 @@
+// Collections: one day's receipts for the company you are working in, laid out like the cash book (same keys).
+// Each line: Customer -> Loan -> (Due, worked out) -> Amount -> Paid in (Cash, or a bank book) -> Narration.
+// Dues are paid oldest first; the Due column shows the due this money goes to, what is overdue and the balance left.
+// Laptop and tablet: No / Customer / Loan / Due / Amount / Paid in / Narration / …
+// Phone: No / Customer (loan and due under it) / Amount / … (Paid in and narration in the … menu).
+// Saving replaces the whole day (save_collections, migration 034): Cash / bank Dr and Collections Cr, the day's totals.
+export function makeCollectionsPage(env) {
+  const { h, sb, state, render, toast, niceError } = env;
+
+  const pad = n => String(n).padStart(2, "0");
+  const todayISO = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+  const addDays = (iso, n) => { const [y, m, d] = iso.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+  const weekday = iso => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long" });
+  const fmtD = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "";
+  const shortD = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : "";
+  const num = v => { const x = Number(String(v || "").replace(/,/g, "")); return isFinite(x) && x > 0 ? x : 0; };
+  const fig = n => Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
+  const newLine = mode => ({ party: "", loan: "", amt: "", mode: mode || "", nar: "" });
+  const isBlank = l => !l.party && !l.loan && !String(l.amt || "").trim() && !l.nar.trim();
+  const WIDE = 740;
+  const isWide = () => window.innerWidth >= 760 && window.innerWidth / (window.appZoom || 1) >= WIDE;
+  let wasWide = isWide();
+  window.addEventListener("resize", () => { const w = isWide(); if (w !== wasWide) { wasWide = w; if (state.page === "collections") render(); } });
+
+  // ---------- loading ----------
+  function loadStatic(ui) {
+    if (ui.staticStarted) return;
+    ui.staticStarted = true;
+    Promise.all([
+      sb.from("ledger_accounts").select("id,name,code,kind,nature,account_groups(name)").eq("active", true).eq("kind", "Bank").order("name"),
+      sb.from("account_heads").select("head_key,ledger_id").in("head_key", ["cash", "collections"]),
+      sb.from("parties").select("id,name,code,phone,area,line,line_id").eq("company_id", state.company.id).eq("active", true).order("name"),
+      sb.from("lines").select("id,name,code").eq("active", true).order("name"),
+    ]).then(([b, hd, p, ln]) => {
+      const er = b.error || hd.error || p.error || ln.error; if (er) ui.error = niceError(er);
+      ui.banks = b.data || [];
+      const head = k => ((hd.data || []).find(x => x.head_key === k) || {}).ledger_id || null;
+      ui.cashId = head("cash"); ui.collId = head("collections");
+      ui.parties = p.data || []; ui.lineList = ln.data || [];
+      ui.staticDone = true; render();
+    });
+  }
+  async function loadDay(ui, key) {
+    ui.loading = true; ui.error = "";
+    const { data, error } = await sb.rpc("collection_context", { p_company: state.company.id, p_date: ui.date });
+    if (ui.key !== key) return;
+    ui.loading = false;
+    if (error) { ui.error = niceError(error); ui.ctx = null; ui.lines = []; render(); return; }
+    applyCtx(ui, data);
+    await loadDues(ui, ui.lines.map(l => l.loan));
+    render();
+  }
+  function applyCtx(ui, ctx) {
+    ui.ctx = ctx;
+    ui.loans = ctx.loans || [];
+    ui.lines = (ctx.lines || []).map(l => ({ party: l.party_id, loan: l.loan_id, amt: String(Number(l.amount)), mode: l.ledger_id, nar: l.narration || "" }));
+    ui.dirty = false;
+  }
+  // the dues of the loans in use (loaded once per loan; dues are paid oldest first)
+  async function loadDues(ui, ids) {
+    ui.dues ||= {};
+    const need = [...new Set(ids.filter(id => id && !ui.dues[id]))];
+    if (!need.length) return;
+    const { data, error } = await sb.from("loan_dues").select("loan_id,due_no,due_date,amount").in("loan_id", need).order("due_no");
+    if (error) { ui.error = niceError(error); return; }
+    for (const id of need) ui.dues[id] = [];
+    for (const d of data || []) ui.dues[d.loan_id].push(d);
+  }
+
+  let keyHook = null, fitHook = null;
+  document.addEventListener("keydown", e => { if (keyHook && state.page === "collections" && !document.querySelector(".modal")) keyHook(e); });
+  window.addEventListener("resize", () => { if (fitHook && state.page === "collections") fitHook(); });
+
+  return function collectionsPage() {
+    wasWide = isWide();
+    const ui = (state.ui.collections ||= { date: todayISO(), lines: [], ctx: null, key: "", loading: false, error: "", menu: null, dirty: false, saving: false, lineF: "" });
+    const co = state.company;
+    loadStatic(ui);
+    const post = canPost();
+    const key = co.id + "|" + ui.date;
+    if (ui.staticDone && ui.key !== key) { ui.key = key; loadDay(ui, key); }
+    const ready = ui.ctx && !ui.loading && ui.key === key;
+    if (post && ready && ui.lines.length === 0) ui.lines.push(newLine(ui.cashId));
+    if (isWide() && ready && ui.focusKey !== key && ui.lines.length) { ui.focusKey = key; ui.refocus ||= { i: ui.lines.length - 1, c: "cu" }; }
+    const refs = {};
+
+    // ----- lookups -----
+    const loanOf = id => (ui.loans || []).find(x => x.id === id);
+    const partyOf = id => (ui.parties || []).find(x => x.id === id);
+    const modeName = id => id === ui.cashId ? "Cash" : ((ui.banks || []).find(b => b.id === id) || {}).name || "";
+    // money already paid on a loan before line i (other days + the lines above on this sheet)
+    const paidBefore = (i, loanId) => { const lo = loanOf(loanId); let p = lo ? Number(lo.paid) : 0;
+      ui.lines.forEach((x, j) => { if (j < i && x.loan === loanId) p += num(x.amt); }); return p; };
+    // the due this line pays into, what is overdue on the day, and the balance after this line
+    const dueInfo = i => {
+      const l = ui.lines[i], lo = loanOf(l.loan); if (!lo) return null;
+      const dues = (ui.dues || {})[l.loan]; const paid = paidBefore(i, l.loan);
+      const bal = Number(lo.loan_amount) - paid;
+      if (!dues) return { bal, after: bal - num(l.amt), loading: true };
+      let cum = 0, next = null, upto = 0;
+      for (const d of dues) { cum += Number(d.amount); if (!next && cum > paid) next = { ...d, pending: cum - paid }; if (d.due_date <= ui.date) upto = cum; }
+      return { bal, after: bal - num(l.amt), next, n: dues.length, overdue: Math.max(0, upto - paid) };
+    };
+    const lineBad = (l, i) => {
+      if (isBlank(l)) return false;
+      if (!l.party || !l.loan || !(num(l.amt) > 0) || !l.mode) return true;
+      if (num(l.amt) % 1) return true;
+      const d = dueInfo(i); return !!(d && d.after < 0);
+    };
+    const yc = env.years.check(co, ui.date);
+    const outsideYear = !!yc.msg;
+    const real = () => ui.lines.filter(l => !isBlank(l));
+    const valid = () => !outsideYear && ui.lines.every((l, i) => !lineBad(l, i));
+    const canSave = () => post && ready && !ui.saving && valid() && (real().length > 0 || ui.ctx.version > 0) && ui.dirty;
+    const totals = () => { let c = 0, b = 0, n = 0; for (const l of real()) { const a = num(l.amt); n++; if (l.mode === ui.cashId) c += a; else b += a; } return { c, b, t: c + b, n }; };
+
+    const refresh = () => {
+      const t = totals();
+      if (refs.tot) { refs.tot.textContent = fig(t.t); refs.split.textContent = t.n + (t.n === 1 ? " receipt" : " receipts") + " · Cash " + fig(t.c) + (t.b ? " · Bank " + fig(t.b) : ""); }
+      if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = real().length === 0 && ui.ctx && ui.ctx.version > 0 ? "Delete this day's collections" : "Save"; }
+      ui.lines.forEach((l, i) => { const r = refs.rows && refs.rows[i]; if (!r) return; r.classList.toggle("bad", lineBad(l, i)); if (r.dueEl) r.dueEl.replaceChildren(...dueText(i)); });
+    };
+    const touch = () => { ui.dirty = true; ui.error = ""; refresh(); };
+    const guard = fn => { if (ui.dirty && !window.confirm("Discard the changes you have not saved?")) return; fn(); };
+    const setDate = v => guard(() => { if (v) { ui.date = v; ui.menu = null; render(); } });
+
+    // ----- choosing customer / loan / paid in -----
+    const openLoans = pid => (ui.loans || []).filter(x => x.party_id === pid && (x.status === "ACTIVE" || ui.lines.some(l => l.loan === x.id)));
+    const fillAmount = (l, i) => { if (String(l.amt || "").trim()) return; const d = dueInfo(i);
+      if (d && d.next) l.amt = String(Math.min(d.next.pending, d.bal)); };
+    const pickLoan = async (l, id) => {
+      const lo = loanOf(id); if (!lo) return;
+      l.loan = id; l.party = lo.party_id; if (!l.mode) l.mode = ui.cashId;
+      await loadDues(ui, [id]);
+      const i = ui.lines.indexOf(l); fillAmount(l, i); ui.dirty = true; ui.refocus = { i, c: "amt" }; render();
+    };
+    const pickParty = (l, id) => {
+      if (l.party === id) { const i = ui.lines.indexOf(l); setTimeout(() => focusCell(i, l.loan ? "amt" : "ln"), 0); return; }
+      l.party = id; l.loan = ""; l.amt = ""; if (!l.mode) l.mode = ui.cashId;
+      const ls = openLoans(id), i = ui.lines.indexOf(l);
+      if (ls.length === 1) { pickLoan(l, ls[0].id); return; }
+      ui.dirty = true; ui.refocus = { i, c: "ln", open: ls.length > 1 }; render();
+    };
+    const partyItem = p => { const n = openLoans(p.id).length;
+      return { id: p.id, name: p.name, code: p.code || "", sub: [p.line, p.area, n ? n + (n === 1 ? " loan" : " loans") : "no open loan"].filter(Boolean).join(" · ") }; };
+    const partyField = l => {
+      // customers with an open loan (and the one already on the line), of the chosen line if a line is picked
+      const list = (ui.parties || []).filter(p => p.id === l.party || ((!ui.lineF || p.line_id === ui.lineF) && openLoans(p.id).length));
+      const b = env.picker.pickerField({ items: list.map(partyItem), value: l.party, placeholder: "Customer", title: "Customer",
+        disabled: !post, onPick: id => pickParty(l, id) });
+      b.dataset.c = "cu"; return b;
+    };
+    const loanItem = lo => { const p = partyOf(lo.party_id) || {}, bal = Number(lo.loan_amount) - Number(lo.paid);
+      return { id: lo.id, name: "Loan " + lo.loan_no + " · " + fmtD(lo.loan_date), code: String(lo.loan_no), find: p.name || "",
+        sub: [p.name, "Loan " + fig(lo.loan_amount), "balance " + fig(bal)].filter(Boolean).join(" · ") }; };
+    const loanField = l => {
+      // with a customer: that customer's open loans; without one: every open loan (type the loan number), which also sets the customer
+      const list = l.party ? openLoans(l.party) : (ui.loans || []).filter(x => x.status === "ACTIVE" && (!ui.lineF || (partyOf(x.party_id) || {}).line_id === ui.lineF));
+      const lo = loanOf(l.loan);
+      const items = list.map(loanItem);
+      const b = env.picker.pickerField({ items, value: l.loan, placeholder: l.party && !list.length ? "No open loan" : "Loan", title: "Loan: choose the loan",
+        disabled: !post, onPick: id => pickLoan(l, id) });
+      b.dataset.c = "ln";
+      if (lo) b.replaceChildren(h("span", {}, String(lo.loan_no)), h("span", { class: "chev", "aria-hidden": "true" }, "▾"));
+      return b;
+    };
+    const modeItems = () => [{ id: ui.cashId, name: "Cash", code: "", sub: "Cash in hand" }].concat((ui.banks || []).map(b => ({ id: b.id, name: b.name, code: "", find: b.code || "", sub: "Bank book" })));
+    const modeField = l => {
+      const b = env.picker.pickerField({ items: modeItems(), value: l.mode, placeholder: "Paid in", title: "Paid in: Cash or a bank book",
+        disabled: !post, onPick: id => { l.mode = id || ui.cashId; touch(); const i = ui.lines.indexOf(l); ui.refocus = { i, c: "md" }; render(); } });
+      b.dataset.c = "md"; return b;
+    };
+    // the Due column: "Due 3/10 · 15/08 · 1,000" (due 3 of 10, its date, what is still to pay on it), then overdue and the balance after this line
+    const dueText = i => {
+      const d = dueInfo(i); if (!d) return [];
+      if (d.loading) return [h("span", { class: "s" }, "…")];
+      return [h("span", { class: "cd1" }, d.next ? "Due " + d.next.due_no + "/" + d.n + " · " + shortD(d.next.due_date) + " · " + fig(d.next.pending) : "All dues paid"),
+        h("span", { class: "cd2" + (d.after < 0 ? " neg" : "") }, (d.overdue > 0 ? "Overdue " + fig(d.overdue) + " · " : "") + (d.after < 0 ? "Over the balance " + fig(d.bal) : "Bal " + fig(d.after)))];
+    };
+
+    // ----- row menu -----
+    const rowMenu = i => h("div", { class: "menuwrap" },
+      h("button", { class: "dots", "aria-label": "Line actions", disabled: !post, onclick: () => { ui.menu = i; render(); } }, "…"),
+      ui.menu === i && [
+        h("div", { class: "backdrop", onclick: () => { ui.menu = null; render(); } }),
+        h("div", { class: "menu" },
+          h("button", { onclick: () => { ui.menu = null; ui.lines.splice(i + 1, 0, newLine(ui.cashId)); ui.dirty = true; render(); } }, "Add row below"),
+          !wasWide && h("button", { onclick: () => { ui.menu = null; render(); modeField(ui.lines[i]).click(); } }, "Paid in: " + (modeName(ui.lines[i].mode) || "Cash")),
+          !wasWide && h("button", { onclick: () => { ui.menu = null; ui.narEdit = { i, text: ui.lines[i].nar }; render(); } }, ui.lines[i].nar.trim() ? "Narration: " + (ui.lines[i].nar.length > 18 ? ui.lines[i].nar.slice(0, 18) + "…" : ui.lines[i].nar) : "Add narration"),
+          h("button", { class: "danger", onclick: () => { const snap = ui.lines.map(x => ({ ...x }));
+            ui.menu = null; ui.lines.splice(i, 1); ui.dirty = true;
+            toast("Line deleted", () => { ui.lines = snap; ui.dirty = true; state.toast = null; render(); }); } }, "Delete"))]);
+
+    // ----- keyboard: the same keys as the cash book -----
+    const COLS = wasWide ? ["cu", "ln", "amt", "md", "na"] : ["cu", "ln", "amt"];
+    const cellEl = (i, c) => document.querySelector('.vbook .vb-r[data-i="' + i + '"] [data-c="' + c + '"]');
+    const focusCell = (i, c) => {
+      if (i < 0 || i >= ui.lines.length) return;
+      const el = cellEl(i, c); if (!el || el.disabled) return;
+      el.focus(); el.scrollIntoView({ block: "nearest" }); ui.cur = { i, c };
+    };
+    const addBlankAt = c => {
+      const last = ui.lines[ui.lines.length - 1];
+      if (last && isBlank(last)) { focusCell(ui.lines.length - 1, c); return; }
+      ui.lines.push(newLine(ui.cashId)); ui.refocus = { i: ui.lines.length - 1, c }; render();
+    };
+    const startEdit = (inp, clear) => { inp.dataset.edit = "1"; inp.dataset.orig = inp.value; inp.classList.add("editing");
+      if (clear) inp.value = ""; else { const n = inp.value.length; inp.setSelectionRange(n, n); } };
+    const stopEdit = inp => { delete inp.dataset.edit; inp.classList.remove("editing"); };
+    const onCellKey = e => {
+      const t = e.target, c = t.dataset && t.dataset.c; if (!c || !post) return;
+      const row = t.closest(".vb-r[data-i]"); if (!row) return;
+      const i = Number(row.dataset.i), k = COLS.indexOf(c);
+      const go = (ni, nc) => { e.preventDefault(); focusCell(ni, nc); };
+      // Enter after the amount: the next line's customer (most receipts are cash); after the narration the same
+      const next = () => { if (i + 1 < ui.lines.length) focusCell(i + 1, "cu"); else addBlankAt("cu"); };
+      if (t.tagName === "INPUT" && t.dataset.edit) {
+        if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); stopEdit(t);
+          if (e.key === "Tab" && e.shiftKey) focusCell(i, COLS[Math.max(0, k - 1)]); else if (e.key === "Tab") focusCell(i, COLS[Math.min(k + 1, COLS.length - 1)]); else next(); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); t.value = t.dataset.orig || ""; t.dispatchEvent(new Event("input")); stopEdit(t); }
+        return;
+      }
+      const plain = !e.ctrlKey && !e.altKey && !e.metaKey;
+      if (e.key === "ArrowLeft" || (e.key === "Tab" && e.shiftKey)) { if (k > 0) go(i, COLS[k - 1]); else if (e.key === "Tab" && i > 0) go(i - 1, COLS[COLS.length - 1]); else e.preventDefault(); }
+      else if (e.key === "ArrowRight" || e.key === "Tab") { if (k < COLS.length - 1) go(i, COLS[k + 1]); else if (e.key === "Tab" && i + 1 < ui.lines.length) go(i + 1, COLS[0]); else e.preventDefault(); }
+      else if (e.key === "ArrowUp" && plain) { if (i > 0) go(i - 1, c); else e.preventDefault(); }
+      else if (e.key === "ArrowDown" && plain) { e.preventDefault(); if (i + 1 < ui.lines.length) focusCell(i + 1, c); else addBlankAt(c); }
+      else if (e.key === "Home" && plain) go(i, COLS[0]);
+      else if (e.key === "End" && plain) go(i, COLS[COLS.length - 1]);
+      else if (t.tagName === "BUTTON" && e.key === "Enter") { e.preventDefault(); t.click(); }
+      else if (t.tagName === "BUTTON" && plain && e.key.length === 1 && e.key !== " ") { e.preventDefault(); if (t.openSearch) t.openSearch(e.key); }
+      else if (t.tagName === "INPUT") {
+        if (e.key === "Enter") { e.preventDefault(); startEdit(t, false); }
+        else if (plain && e.key.length === 1) startEdit(t, true);
+        else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); t.value = ""; t.dispatchEvent(new Event("input")); }
+        else if (e.key === "Escape") e.preventDefault();
+      }
+    };
+    keyHook = e => {
+      const k = (e.key || "").toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && k === "s") { e.preventDefault(); if (canSave()) save(); return; }
+      if (!post) return;
+      const at = (() => { const r = document.activeElement && document.activeElement.closest && document.activeElement.closest(".vbook .vb-r[data-i]");
+        return r ? { i: Number(r.dataset.i), c: document.activeElement.dataset.c || "cu" } : ui.cur && ui.cur.i < ui.lines.length ? ui.cur : null; })();
+      if (e.altKey && (k === "r" || e.code === "KeyR") && at) {
+        e.preventDefault();
+        const snap = ui.lines.map(x => ({ ...x }));
+        ui.lines.splice(at.i, 1); ui.dirty = true;
+        if (!ui.lines.length) ui.lines.push(newLine(ui.cashId));
+        ui.refocus = { i: Math.min(at.i, ui.lines.length - 1), c: at.c };
+        toast("Line deleted", () => { ui.lines = snap; ui.dirty = true; state.toast = null; ui.refocus = { i: at.i, c: at.c }; render(); });
+      } else if (e.altKey && (k === "i" || e.code === "KeyI")) {
+        e.preventDefault();
+        const i = at ? at.i : ui.lines.length - 1;
+        if (ui.lines[i] && isBlank(ui.lines[i])) { ui.refocus = { i, c: "cu" }; render(); return; }
+        const b = ui.lines.findIndex(isBlank);
+        const line = b >= 0 ? ui.lines.splice(b, 1)[0] : newLine(ui.cashId);
+        const j = b >= 0 && b < i ? i : i + 1;
+        ui.lines.splice(j, 0, line); ui.refocus = { i: j, c: "cu" }; render();
+      } else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault(); setDate(addDays(ui.date, e.key === "ArrowLeft" ? -1 : 1));
+      }
+    };
+    fitHook = () => {
+      const box = document.querySelector(".vbook .vb-lines"), card = box && box.closest(".vbook-card"); if (!box) return;
+      const gutter = () => box.closest(".vbook").style.setProperty("--sbw", Math.max(box.offsetWidth - box.clientWidth, 0) + "px");
+      if (!isWide()) { box.style.maxHeight = ""; gutter(); return; }
+      const z = window.appZoom || 1;
+      box.style.maxHeight = "none";
+      const r = box.getBoundingClientRect(), below = card.getBoundingClientRect().bottom - r.bottom;
+      const after = Math.max(document.documentElement.scrollHeight - (card.getBoundingClientRect().bottom + window.scrollY), 0);
+      box.style.maxHeight = Math.max(window.innerHeight - (r.top + window.scrollY) - below - after, 220) / z + "px";
+      gutter();
+    };
+
+    // ----- one line -----
+    const C = (cls, ...k) => h("div", { class: "c " + cls }, ...k);
+    const lay = wasWide ? "colap" : "conar";
+    const lineRow = (l, i) => {
+      const amtI = h("input", { class: "amt", "data-c": "amt", inputmode: "numeric", disabled: !post, value: l.amt, "aria-label": "Amount" });
+      amtI.addEventListener("input", e => { l.amt = e.target.value; touch(); });
+      amtI.addEventListener("mousedown", () => { if (!amtI.dataset.edit) startEdit(amtI, false); });
+      amtI.addEventListener("blur", () => stopEdit(amtI));
+      const dueEl = h("div", { class: "cdue" }, ...dueText(i));
+      let row;
+      if (wasWide) {
+        const narI = h("input", { class: "nar", "data-c": "na", placeholder: "Narration", value: l.nar, disabled: !post, maxlength: 120,
+          oninput: e => { l.nar = e.target.value; touch(); }, onblur: e => stopEdit(e.target),
+          onmousedown: e => { if (!e.target.dataset.edit) startEdit(e.target, false); } });
+        row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
+          C("no", String(i + 1)), C("pt", partyField(l)), C("lnc", loanField(l)), C("due", dueEl), C("dr", amtI), C("md", modeField(l)), C("na", narI), C("mn", rowMenu(i)));
+      } else {
+        const bank = l.mode && l.mode !== ui.cashId;
+        row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
+          C("no", String(i + 1)), C("pt cstack", partyField(l), h("div", { class: "crow2" }, loanField(l), dueEl)), C("dr", amtI),
+          C("mn", rowMenu(i), (l.nar.trim() || bank) && h("span", { class: "vmarks", "aria-hidden": "true" }, bank && "B", l.nar.trim() && "✎")));
+      }
+      row.dueEl = dueEl;
+      row.classList.toggle("bad", lineBad(l, i));
+      (refs.rows ||= [])[i] = row;
+      return row;
+    };
+
+    const narSheet = () => {
+      const ne = ui.narEdit; if (!ne || !ui.lines[ne.i]) return null;
+      const close = () => { ui.narEdit = null; render(); };
+      const ta = h("textarea", { rows: 3, maxlength: 120, placeholder: "Narration", disabled: !post, oninput: e => { ne.text = e.target.value; } });
+      ta.value = ne.text; setTimeout(() => { if (post) ta.focus(); }, 0);
+      return h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); } },
+        h("div", { class: "sheet" }, h("h2", {}, "Narration · line " + (ne.i + 1)), ta,
+          h("div", { class: "row", style: "justify-content:flex-end;margin-top:12px" },
+            h("button", { class: "btn sec", onclick: close }, post ? "Cancel" : "Close"),
+            post && h("button", { class: "btn", onclick: () => { const l = ui.lines[ne.i]; if (l.nar !== ne.text) { l.nar = ne.text; ui.dirty = true; } close(); } }, "Done"))));
+    };
+
+    // ----- save -----
+    const save = async () => {
+      if (!canSave()) return;
+      ui.saving = true; ui.error = ""; refresh();
+      const lines = real().map(l => ({ loan_id: l.loan, party_id: l.party, amount: num(l.amt), ledger_id: l.mode, narration: l.nar.trim() || null }));
+      const { data, error } = await sb.rpc("save_collections", { p_company: co.id, p_date: ui.date, p_lines: lines, p_version: ui.ctx.version });
+      ui.saving = false;
+      if (error) { ui.error = niceError(error); render(); return; }
+      applyCtx(ui, data);
+      if (state.ui.dash) Object.assign(state.ui.dash, { calKey: "", balKey: "" });
+      if (state.ui.voucher) state.ui.voucher.key = "";      // the cash book shows the new "Other entries"
+      if (isWide() && ui.lines.length) { ui.lines.push(newLine(ui.cashId)); ui.refocus = { i: ui.lines.length - 1, c: "cu" }; }
+      render();
+      toast(lines.length ? "Collections saved" : "Collections of the day deleted");
+    };
+
+    // ----- the page -----
+    const missing = ui.staticDone && (!ui.cashId || !ui.collId);
+    const t0 = totals();
+    const ab = txt => h("span", {}, txt);
+    const page = h("div", {},
+      h("h2", {}, "Collections - " + co.code),
+      ui.error && h("div", { class: "err" }, ui.error),
+      h("div", { class: "card" },
+        h("div", { class: "row" },
+          h("button", { class: "btn sec sq", "aria-label": "Previous day", onclick: () => setDate(addDays(ui.date, -1)) }, "‹"),
+          h("input", { type: "date", class: "dateinp", value: ui.date, onchange: e => setDate(e.target.value) }),
+          h("button", { class: "btn sec sq", "aria-label": "Next day", onclick: () => setDate(addDays(ui.date, 1)) }, "›"),
+          h("span", { class: "s grow", style: "font-size:14px" }, weekday(ui.date)),
+          (ui.lineList || []).length > 0 && h("select", { class: "cline", "aria-label": "Line", title: "Show the customers of one line in the pick lists",
+            onchange: e => { ui.lineF = e.target.value; render(); } },
+            h("option", { value: "" }, "All lines"), ui.lineList.map(x => h("option", { value: x.id, selected: ui.lineF === x.id }, x.name)))),
+        outsideYear && h("div", { class: "err" }, yc.msg),
+        !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
+        !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated collection (the date is in the future)."),
+        missing && h("div", { class: "warn" }, "The Cash and Collections accounts must be set first: Settings > Posting Accounts Assignment.")),
+      !missing && h("div", { class: "card vbook-card" },
+        !ready ? "Loading..." : [
+          h("div", { class: "vbook cbook", onkeydown: onCellKey },
+            h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Customer"), wasWide && [C("lnc", "Loan"), C("due", "Due")], C("dr", "Amount"),
+              wasWide && [C("md", "Paid in"), C("na", "Narration")], C("mn", "")),
+            h("div", { class: "vb-lines" }, ui.lines.map(lineRow),
+              post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", title: "Or press ↓ on the last line",
+                onclick: () => { const b = ui.lines.findIndex(isBlank); if (b >= 0) { ui.refocus = { i: b, c: "cu" }; render(); } else addBlankAt("cu"); } }, "+ Add line"))),
+            h("div", { class: "vb-r fx tot " + lay }, C("no", ""), C("pt", (refs.split = ab(t0.n + (t0.n === 1 ? " receipt" : " receipts") + " · Cash " + fig(t0.c) + (t0.b ? " · Bank " + fig(t0.b) : "")))),
+              wasWide && [C("lnc", ""), C("due", "Total")], C("dr", (refs.tot = ab(fig(t0.t)))), wasWide && [C("md", ""), C("na", "")], C("mn", ""))),
+          post && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
+            wasWide && h("span", { class: "s vb-keys" }, "Keys: arrows move · Enter opens a cell · a letter searches · ↓ on the last line adds one · Alt+I inserts · Alt+R deletes · Alt+←/→ day · Ctrl+S saves"),
+            (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save, title: "Save (Ctrl+S)" }, real().length === 0 && ui.ctx.version > 0 ? "Delete this day's collections" : "Save"))),
+          !post && h("div", { class: "s", style: "margin-top:8px" }, "You can view the collections but not change them (view-only access).")]),
+      narSheet());
+    setTimeout(() => {
+      if (fitHook) fitHook();
+      if (ui.refocus && !document.querySelector(".modal")) { const rf = ui.refocus; ui.refocus = null; focusCell(rf.i, rf.c);
+        if (rf.open) { const el = cellEl(rf.i, rf.c); if (el) el.click(); } }
+    }, 0);
+    return page;
+  };
+}
