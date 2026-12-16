@@ -285,6 +285,9 @@ export function makeLoansPage(env) {
       h("div", {}, "Loan account Dr " + R(f.amount) + ", " + pays0.map(p => ledgerName(p.ledger) || "?").join(" / ") + " Cr"),
       h("div", {}, "Cash Dr " + R(f.interest) + ", Interest Cr"),
       h("div", {}, "Cash Dr " + R(f.documents) + ", Documents Cr"),
+      showMed && f.medAmt > 0 && (state.ws && state.ws.mediator_post
+        ? h("div", {}, "Mediator commission Dr " + R(f.medAmt) + ", Cash Cr (paid to " + (f.medName.trim() || "the mediator") + ")")
+        : h("div", { class: "s" }, "Mediator " + R(f.medAmt) + ": a note only, not posted")),
       branches.length > 0 && h("div", { class: "s", style: "margin-top:4px" }, "Posted in each branch's books by its share."));
 
     const panel = (title, st, tools, body) => h("div", { class: "card ln2-panel" },

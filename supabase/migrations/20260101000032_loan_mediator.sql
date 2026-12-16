@@ -1,11 +1,36 @@
--- 032: Mediator on a loan, as a NOTE only (name + amount; nothing is posted to the accounts yet).
+-- 032: Mediator on a loan (name + amount).
 -- Shown on the loan screen only for companies with "Show Mediator on loans" (companies.show_mediator,
 -- set on the company). The name list offers the names used before in this workspace (mediator_names).
+-- Per WORKSPACE (workspaces.mediator_post, set on Posting Accounts Assignment by an admin):
+--   note only (default): nothing is posted;
+--   post: Mediator commission head Dr / Cash Cr on the loan date, paid separately (the customer's net payout
+--   is unchanged); a Common company's loan posts it in the branches by the loan % (whole rupees, the last
+--   branch takes the rounding), like interest and documents.
 -- loan_json and save_loan are copies of migration 016 with the two mediator fields added. Safe to re-run.
 
 alter table loans add column if not exists mediator_name text;
 alter table loans add column if not exists mediator_amount numeric(14,2) not null default 0;
 alter table companies add column if not exists show_mediator boolean not null default false;
+alter table workspaces add column if not exists mediator_post boolean not null default false;
+
+-- my_workspace() also gives the mediator posting choice
+create or replace function my_workspace() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('id', w.id, 'name', w.name, 'active', w.active, 'home', u.workspace_id,
+                            'acting', w.id <> u.workspace_id, 'owner', is_owner(),
+                            'hidden', to_jsonb(w.hidden_pages), 'mediator_post', w.mediator_post)
+    from app_users u join workspaces w on w.id = current_ws() where u.user_id = auth.uid()
+$$;
+grant execute on function my_workspace() to authenticated;
+
+-- the workspace administrator chooses: post the mediator commission, or keep it as a note
+create or replace function set_mediator_posting(p_post boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not has_role(array['admin']) then raise exception 'Only the administrator can change this' using errcode = '42501'; end if;
+  update workspaces set mediator_post = coalesce(p_post, false) where id = current_ws();
+end $$;
+grant execute on function set_mediator_posting(boolean) to authenticated;
 
 create or replace function loan_json(p_id uuid) returns jsonb
 language sql stable set search_path = public as $$
@@ -25,7 +50,7 @@ $$;
 create or replace function save_loan(p_company uuid, p_id uuid, p_loan jsonb, p_version integer) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
-  v_med text; v_medamt numeric;
+  v_med text; v_medamt numeric; v_medpost boolean; medhead uuid; bmed numeric; medused numeric := 0;
   co record; pty record; lid uuid; ver integer; old_no bigint; lno bigint; old_json jsonb;
   v_date date; v_freq text; v_every integer; v_n integer; v_cash_extra numeric; v_first date; v_amt numeric; v_int numeric; v_doc numeric; v_net numeric; v_nar text;
   heads jsonb; d jsonb; p jsonb; s jsonb; i integer; prev date; tot numeric; tot2 numeric; tot3 numeric; tot4 numeric;
@@ -54,6 +79,9 @@ begin
   v_medamt := coalesce(nullif(trim(coalesce(p_loan->>'mediator_amount','')), '')::numeric, 0);
   if v_medamt < 0 then raise exception 'The mediator amount cannot be negative'; end if;
   if v_medamt > 0 and v_med is null then raise exception 'Give the mediator name for the mediator amount'; end if;
+  select w.mediator_post into v_medpost from companies c join workspaces w on w.id = c.workspace_id where c.id = p_company;
+  v_medpost := coalesce(v_medpost, false) and v_medamt > 0;
+  if v_medpost and v_medamt <> trunc(v_medamt) then raise exception 'The mediator amount must be in whole rupees'; end if;
   if v_date is null then raise exception 'Enter the loan date'; end if;
   select * into pty from parties where id = (p_loan->>'party_id')::uuid and company_id = p_company;
   if not found then raise exception 'Choose the party'; end if;
@@ -90,6 +118,7 @@ begin
 
   -- ----- payout lines: Cash or Bank accounts, adding up to the amount paid -----
   heads := get_heads(array['cash','loan','interest','documents']);
+  if v_medpost then medhead := (get_heads(array['mediator_commission'])->>'mediator_commission')::uuid; end if;
   i := 0; tot := 0;
   for p in select * from jsonb_array_elements(coalesce(p_loan->'payouts','[]'::jsonb)) loop
     i := i + 1;
@@ -193,6 +222,10 @@ begin
     insert into _loan_lines values (p_company, (heads->>'cash')::uuid, -(v_int + v_doc), nar),
       (p_company, (heads->>'cash')::uuid, v_int, 'Interest - ' || nar), (p_company, (heads->>'interest')::uuid, -v_int, 'Interest - ' || nar),
       (p_company, (heads->>'cash')::uuid, v_doc, 'Documents - ' || nar), (p_company, (heads->>'documents')::uuid, -v_doc, 'Documents - ' || nar);
+    if v_medpost then
+      insert into _loan_lines values (p_company, medhead, v_medamt, 'Mediator commission ' || v_med || ' - ' || nar),
+        (p_company, (heads->>'cash')::uuid, -v_medamt, 'Mediator commission ' || v_med || ' - ' || nar);
+    end if;
   else
     -- each branch pays out its own share; every payment account is split in proportion to the branch's amount paid,
     -- in whole rupees; the last account of a branch and the last branch take the rounding so all totals match exactly
@@ -216,6 +249,12 @@ begin
       insert into _loan_lines values (bco, (heads->>'cash')::uuid, -(bint + bdoc), nar),
         (bco, (heads->>'cash')::uuid, bint, 'Interest - ' || nar), (bco, (heads->>'interest')::uuid, -bint, 'Interest - ' || nar),
         (bco, (heads->>'cash')::uuid, bdoc, 'Documents - ' || nar), (bco, (heads->>'documents')::uuid, -bdoc, 'Documents - ' || nar);
+      if v_medpost then
+        bmed := case when s_idx = n_shares then v_medamt - medused else round(v_medamt * (s->>'pct')::numeric / 100) end;
+        medused := medused + bmed;
+        insert into _loan_lines values (bco, medhead, bmed, 'Mediator commission ' || v_med || ' - ' || nar),
+          (bco, (heads->>'cash')::uuid, -bmed, 'Mediator commission ' || v_med || ' - ' || nar);
+      end if;
     end loop;
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('company_id', l_co, 'ledger_id', l_ledger, 'amount', l_amount, 'narration', l_nar)), '[]')
@@ -232,3 +271,19 @@ language sql stable security definer set search_path = public as $$
    order by 1
 $$;
 grant execute on function mediator_names() to authenticated;
+
+-- the "not set" message uses the screen's new name (Settings > Posting Accounts Assignment)
+create or replace function get_heads(p_keys text[]) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare k text; out jsonb := '{}'; lid uuid; missing text[] := '{}';
+begin
+  for k in select unnest(p_keys) loop
+    select ledger_id into lid from account_heads where head_key = k and workspace_id = ws_default();
+    if lid is null then missing := missing || head_label(k);
+    else out := out || jsonb_build_object(k, lid); end if;
+  end loop;
+  if array_length(missing,1) > 0 then
+    raise exception 'Posting accounts not set: %. Set them once in Settings > Posting Accounts Assignment.', array_to_string(missing, ', ');
+  end if;
+  return out;
+end $$;
