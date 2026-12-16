@@ -470,7 +470,7 @@ async function openForm(key, row, defaults, hooks) {
       const visible = !f.showIf || f.showIf(c);
       let v = f.type === "check" ? c[f.k] : String(c[f.k] ?? "").trim();
       if (!visible && f.addOnly) { out[f.k] = v || null; continue; }   // branch: dates come from its common company
-      if (!visible) { out[f.k] = f.hiddenValue ?? null; continue; }
+      if (!visible) { out[f.k] = f.hiddenValue ?? (f.type === "check" ? false : null); continue; }   // a hidden tick box is "no" (never empty)
       if (f.req && !v) { msg.replaceChildren(h("div", { class: "err" }, `${f.label} is required.`)); return; }
       out[f.k] = f.type === "check" ? v : (v === "" ? null : (f.type === "number" ? Number(v) : v));
     }
