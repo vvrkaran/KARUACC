@@ -29,4 +29,4 @@ jobs:
       - name: Apply new migrations
         run: supabase db push --remote --yes
       - name: Publish the Edge Functions (logins)
-        run: supabase functions deploy manage-login --no-verify-jwt --use-api
+        run: supabase functions deploy manage-login --no-verify-jwt --use-api --yes
