@@ -61,15 +61,17 @@ export function makeLoansPage(env) {
     if (ui.staticStarted) return;
     ui.staticStarted = true;
     const co = state.company;
-    const [p, l, hd] = await Promise.all([
+    const [p, l, hd, md] = await Promise.all([
       sb.from("parties").select("id,name,code,phone,area,line").eq("company_id", co.id).eq("active", true).order("name"),
       sb.from("ledger_accounts").select("id,name,code,kind").eq("active", true).order("name"),
       sb.from("account_heads").select("head_key,ledger_id"),
+      sb.rpc("mediator_names"),
     ]);
     const er = p.error || l.error || hd.error; if (er) ui.error = niceError(er);
     ui.parties = p.data || [];
     ui.ledgers = l.data || [];
     ui.heads = Object.fromEntries((hd.data || []).map(x => [x.head_key, x.ledger_id]));
+    ui.mediators = md.error ? [] : (md.data || []).map(x => typeof x === "string" ? x : x.mediator_names).filter(Boolean);
     ui.staticDone = true;
     render();
   }
@@ -116,7 +118,7 @@ export function makeLoansPage(env) {
   function blankForm() {
     const date = todayISO();
     return { id: null, version: 0, loanNo: null, party: "", date, first: addDays(date, 7), firstTouched: false, mode: "days", every: 7,
-      amount: 0, interest: 0, documents: 0, n: 0, edited: false, rowsE: [], payEdited: false, pays: [], pcts: {}, narration: "",
+      amount: 0, interest: 0, documents: 0, n: 0, edited: false, rowsE: [], payEdited: false, pays: [], pcts: {}, narration: "", medName: "", medAmt: 0,
       step: 0, tab: "dues", pg: 0, menu: "", sched: false, saving: false, err: "", dirty: false };
   }
   const fromSaved = l => ({ ...blankForm(), id: l.id, version: l.version, loanNo: l.loan_no, party: l.party_id, date: l.loan_date,
@@ -124,7 +126,8 @@ export function makeLoansPage(env) {
     amount: Math.round(l.loan_amount), interest: Math.round(l.interest), documents: Math.round(l.documents), n: l.n_dues,
     edited: true, rowsE: l.dues.map(d => ({ date: d.due_date, amt: Math.round(d.amount) })),
     payEdited: true, pays: l.payouts.map(p => ({ ledger: p.ledger_id, amt: Math.round(p.amount), ref: p.ref || "" })),
-    pcts: Object.fromEntries(l.shares.map(s => [s.company_id, Number(s.pct)])), narration: l.narration || "" });
+    pcts: Object.fromEntries(l.shares.map(s => [s.company_id, Number(s.pct)])), narration: l.narration || "",
+    medName: l.mediator_name || "", medAmt: Math.round(l.mediator_amount || 0) });
 
   // re-draw after a change; the field the user moved to keeps the focus
   const redraw = () => setTimeout(() => {
@@ -293,6 +296,7 @@ export function makeLoansPage(env) {
       f.saving = true; f.err = ""; render();
       const body = { party_id: f.party, loan_date: f.date, frequency: f.mode === "month" ? "MONTHLY" : "DAYS", every_days: f.mode === "month" ? null : f.every,
         n_dues: cnt, first_due: rows0[0].date, loan_amount: f.amount, interest: f.interest, documents: f.documents, narration: f.narration,
+        mediator_name: showMed ? f.medName.trim() : "", mediator_amount: showMed ? f.medAmt : 0,
         dues: rows0.map(r => ({ due_date: r.date, amount: r.amt })),
         payouts: pays0.map(p => ({ ledger_id: p.ledger, amount: p.amt, ref: p.ref })),
         shares: branches.map((b, i) => ({ company_id: b.id, pct: pctList[i], loan_amount: shA[i], interest: shI[i], documents: shD[i] })).filter(s => s.pct > 0) };
@@ -300,6 +304,7 @@ export function makeLoansPage(env) {
       f.saving = false;
       if (error) { f.err = niceError(error); render(); return; }
       toast("Loan #" + data.loan_no + " saved");
+      const mn = body.mediator_name; if (mn && !(ui.mediators || []).includes(mn)) ui.mediators = (ui.mediators || []).concat(mn).sort();
       ui.mode = "list"; ui.form = null; ui.listStarted = false; ui.rows = null; render();
     }
     async function del() {
@@ -320,6 +325,7 @@ export function makeLoansPage(env) {
       h("div", { class: "ln2-lbl" + (typeVal === "other" ? " span2" : "") }, "Loan type", typeIn()),
       lbl("Number of dues", nIn()),
       lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()),
+      showMed && medIn(), showMed && medAmtIn(),
       h("div", { class: "ln2-netbox sm" }, h("div", {}, "Net paid to the customer"), h("b", {}, R(net)), h("div", { class: "s" }, "Eff. interest " + effText)),
       h("div", { class: "span2" }, narIn()));
     // the tabs under it: Dues, Payout, Shares (Common company with branches), Accounting
@@ -342,6 +348,16 @@ export function makeLoansPage(env) {
     const delBtn = () => f.id && canDelete() && h("button", { class: "btn sec", style: "color:var(--bad)", onclick: del }, "Delete loan");
     const msgs = () => [f.err && h("div", { class: "err" }, f.err), yc.msg && h("div", { class: "err" }, yc.msg),
       !post && h("div", { class: "warn" }, "You can view loans but not change them (view-only access).")];
+    // Mediator (company setting "Show Mediator on loans", migration 032): a note only, nothing is posted
+    const showMed = !!co.show_mediator || !!f.medName || f.medAmt > 0;
+    const medIn = () => {
+      const listId = "ln2-medlist";
+      return h("label", { class: "ln2-lbl" }, "Mediator",
+        h("input", { "data-k": "med", list: listId, value: f.medName, maxlength: 80, placeholder: "Name (or choose)", disabled: !post, autocomplete: "off",
+          onchange: e => set({ medName: e.target.value }) }),
+        h("datalist", { id: listId }, (ui.mediators || []).map(n => h("option", { value: n }))));
+    };
+    const medAmtIn = () => lbl("Mediator amount", numIn("medamt", f.medAmt, v => set({ medAmt: v })));
     const narIn = () => lbl("Narration (optional)", h("input", { "data-k": "nar", value: f.narration, maxlength: 200, disabled: !post, onchange: e => set({ narration: e.target.value }) }));
     const crumbs = h("div", { class: "ln2-head" },
       h("div", {}, h("button", { class: "ln2-crumb", onclick: ui.cancel }, "Loans"), h("span", { class: "s" }, " / " + (f.id ? "Loan #" + f.loanNo : "New loan")), h("div", { class: "ln2-title" }, title)),

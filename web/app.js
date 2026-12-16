@@ -113,6 +113,8 @@ const MASTERS = {
       { k: "parent_id", label: "Parent company", type: "ref", ref: "companies", refFilter: { company_type: "COMMON", active: true }, req: true, showIf: v => v.company_type === "BRANCH" },
       { k: "begin_date", label: "First financial year begins", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
       { k: "end_date", label: "First financial year ends", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
+      { k: "show_mediator", label: "Show Mediator on loans (name and amount, a note only)", type: "check",
+        showIf: v => v.company_type === "COMMON" || (v.company_type === "INDIVIDUAL" && v.business !== "ACCOUNTS") },
       { k: "order_no", label: "Show order no.", type: "number", def: 1 },
       { k: "week_start_day", label: "Week start day (for loans and collections)", type: "select", options: WEEKDAYS, def: "Monday", hiddenValue: "Monday",
         showIf: v => v.company_type !== "BRANCH" && !(v.company_type === "INDIVIDUAL" && v.business === "ACCOUNTS") },
