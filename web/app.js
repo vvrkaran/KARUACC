@@ -113,6 +113,8 @@ const MASTERS = {
       { k: "parent_id", label: "Parent company", type: "ref", ref: "companies", refFilter: { company_type: "COMMON", active: true }, req: true, showIf: v => v.company_type === "BRANCH" },
       { k: "begin_date", label: "First financial year begins", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
       { k: "end_date", label: "First financial year ends", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
+      { k: "show_mediator", label: "Show Mediator on loans (name and amount, a note only)", type: "check",
+        showIf: v => v.company_type === "COMMON" || (v.company_type === "INDIVIDUAL" && v.business !== "ACCOUNTS") },
       { k: "order_no", label: "Show order no.", type: "number", def: 1 },
       { k: "week_start_day", label: "Week start day (for loans and collections)", type: "select", options: WEEKDAYS, def: "Monday", hiddenValue: "Monday",
         showIf: v => v.company_type !== "BRANCH" && !(v.company_type === "INDIVIDUAL" && v.business === "ACCOUNTS") },
@@ -473,7 +475,7 @@ const HEADS = [
   ["interest", "Interest account", "Loan entry: interest"],
   ["documents", "Document charges", "Loan entry: document charges"],
   ["collections", "Collections account", "Collection entry: daily collection total"],
-  ["mediator_commission", "Mediator commission", "Kept for later - no posting uses it now"],
+  ["mediator_commission", "Mediator commission", "Loan entry: mediator commission (when posting is switched on below)"],
   ["pending_loans", "Pending loans A/c", "Kept for later - no posting uses it now"],
   ["loan_writeoff", "Loan write-off", "Kept for later - no posting uses it now"]];
 const HEAD_LABEL = Object.fromEntries(HEADS.map(x => [x[0], x[1]]));
@@ -505,8 +507,25 @@ function headsPage() {
         clearLabel: "Not set", onPick: id => setHead(k, id) });
       return h("div", { class: "item", style: "flex-wrap:wrap" },
         h("span", { class: "tag" }, String(i + 1)),
-        h("div", { class: "grow", style: "min-width:150px" }, h("div", { class: "t" }, label), h("div", { class: "s" }, used)), h("div", { style: "width:min(100%,280px);flex:none" }, sel));
+        h("div", { class: "grow", style: "min-width:150px" }, h("div", { class: "t" }, label), h("div", { class: "s" }, used)), h("div", { style: "width:min(100%,280px);flex:none" }, sel),
+        k === "mediator_commission" && mediatorPosting());
     })));
+}
+
+// Mediator commission on loans: posted to the head (Dr Mediator commission / Cr Cash) or a note only; one choice per workspace (migration 032)
+function mediatorPosting() {
+  const on = !!(state.ws && state.ws.mediator_post), can = state.me.role === "admin";
+  const pick = async v => {
+    if (v === on) return;
+    const { error } = await sb.rpc("set_mediator_posting", { p_post: v });
+    if (error) return toast(niceError(error));
+    state.ws.mediator_post = v; render(); toast(v ? "Mediator commission will be posted" : "Mediator commission is a note only");
+  };
+  return h("div", { style: "flex-basis:100%;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 2px 34px" },
+    h("div", { class: "seg-g", role: "radiogroup", "aria-label": "Mediator commission on loans" },
+      [[true, "Post to accounts"], [false, "Note only"]].map(([v, t]) => h("button", { class: on === v ? "on" : "", role: "radio", "aria-checked": String(on === v), disabled: !can, onclick: () => pick(v) }, t))),
+    h("span", { class: "s" }, on ? "Saved loans post Mediator commission Dr / Cash Cr (paid separately; in a Common company's branches by the loan %)." : "The mediator name and amount are kept on the loan for information; nothing is posted."),
+    !can && h("span", { class: "s" }, "(only the administrator can change this)"));
 }
 
 function soon(title) {

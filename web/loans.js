@@ -61,15 +61,17 @@ export function makeLoansPage(env) {
     if (ui.staticStarted) return;
     ui.staticStarted = true;
     const co = state.company;
-    const [p, l, hd] = await Promise.all([
+    const [p, l, hd, md] = await Promise.all([
       sb.from("parties").select("id,name,code,phone,area,line").eq("company_id", co.id).eq("active", true).order("name"),
       sb.from("ledger_accounts").select("id,name,code,kind").eq("active", true).order("name"),
       sb.from("account_heads").select("head_key,ledger_id"),
+      sb.rpc("mediator_names"),
     ]);
     const er = p.error || l.error || hd.error; if (er) ui.error = niceError(er);
     ui.parties = p.data || [];
     ui.ledgers = l.data || [];
     ui.heads = Object.fromEntries((hd.data || []).map(x => [x.head_key, x.ledger_id]));
+    ui.mediators = md.error ? [] : (md.data || []).map(x => typeof x === "string" ? x : x.mediator_names).filter(Boolean);
     ui.staticDone = true;
     render();
   }
@@ -116,7 +118,7 @@ export function makeLoansPage(env) {
   function blankForm() {
     const date = todayISO();
     return { id: null, version: 0, loanNo: null, party: "", date, first: addDays(date, 7), firstTouched: false, mode: "days", every: 7,
-      amount: 0, interest: 0, documents: 0, n: 0, edited: false, rowsE: [], payEdited: false, pays: [], pcts: {}, narration: "",
+      amount: 0, interest: 0, documents: 0, n: 0, edited: false, rowsE: [], payEdited: false, pays: [], pcts: {}, narration: "", medName: "", medAmt: 0,
       step: 0, tab: "dues", pg: 0, menu: "", sched: false, saving: false, err: "", dirty: false };
   }
   const fromSaved = l => ({ ...blankForm(), id: l.id, version: l.version, loanNo: l.loan_no, party: l.party_id, date: l.loan_date,
@@ -124,7 +126,8 @@ export function makeLoansPage(env) {
     amount: Math.round(l.loan_amount), interest: Math.round(l.interest), documents: Math.round(l.documents), n: l.n_dues,
     edited: true, rowsE: l.dues.map(d => ({ date: d.due_date, amt: Math.round(d.amount) })),
     payEdited: true, pays: l.payouts.map(p => ({ ledger: p.ledger_id, amt: Math.round(p.amount), ref: p.ref || "" })),
-    pcts: Object.fromEntries(l.shares.map(s => [s.company_id, Number(s.pct)])), narration: l.narration || "" });
+    pcts: Object.fromEntries(l.shares.map(s => [s.company_id, Number(s.pct)])), narration: l.narration || "",
+    medName: l.mediator_name || "", medAmt: Math.round(l.mediator_amount || 0) });
 
   // re-draw after a change; the field the user moved to keeps the focus
   const redraw = () => setTimeout(() => {
@@ -167,7 +170,6 @@ export function makeLoansPage(env) {
     // ----- small builders -----
     const lbl = (text, input, cls) => h("label", { class: "ln2-lbl " + (cls || "") }, text, input);
     const numIn = (k, v, onv, attrs) => h("input", { "data-k": k, inputmode: "numeric", value: v ? String(v) : "", disabled: !post, onchange: e => onv(num(e.target.value)), ...(attrs || {}) });
-    const chip = (on, text, fn) => h("button", { class: "ln2-chip" + (on ? " on" : ""), disabled: !post, onclick: fn }, text);
     const status = (ok, text) => h("div", { class: "ln2-st " + (ok ? "ok" : "bad") }, text);
     const rowMenu = (key, onAdd, onDel) => h("span", { class: "menuwrap" },
       h("button", { class: "ln2-dots", "aria-label": "Row actions", disabled: !post, onclick: () => set({ menu: f.menu === key ? "" : key }) }, "…"),
@@ -186,11 +188,18 @@ export function makeLoansPage(env) {
 
     // repeat
     const setRepeat = patch => { const g = { ...f, ...patch }; set({ ...patch, edited: false, first: f.firstTouched ? f.first : (g.mode === "month" ? addMonths(f.date, 1) : addDays(f.date, g.every)) }); };
-    const repeatChips = () => h("div", { class: "ln2-chips" },
-      chip(f.mode === "days" && f.every === 7, "Every week", () => setRepeat({ mode: "days", every: 7 })),
-      chip(f.mode === "days" && f.every === 10, "10 days", () => setRepeat({ mode: "days", every: 10 })),
-      chip(f.mode === "days" && f.every === 15, "15 days", () => setRepeat({ mode: "days", every: 15 })),
-      chip(f.mode === "month", "Every month", () => setRepeat({ mode: "month" })));
+    // Loan type: Weekly / 10 days / 15 days / Monthly, or every N days (1-365)
+    const typeVal = f.mode === "month" ? "month" : !f.otherDays && [7, 10, 15].includes(f.every) ? "d" + f.every : "other";
+    const typeSel = () => h("select", { "data-k": "type", disabled: !post, onchange: e => {
+        const v = e.target.value;
+        if (v === "month") setRepeat({ mode: "month", otherDays: false });
+        else if (v === "other") setRepeat({ mode: "days", every: f.mode === "days" ? f.every : 30, otherDays: true });
+        else setRepeat({ mode: "days", every: Number(v.slice(1)), otherDays: false });
+      } },
+      [["d7", "Weekly"], ["d10", "Every 10 days"], ["d15", "Every 15 days"], ["month", "Monthly"], ["other", "Every N days"]]
+        .map(([v, t]) => h("option", { value: v, selected: v === typeVal }, t)));
+    const typeIn = () => h("div", { class: "row", style: "gap:6px;flex-wrap:nowrap;margin-top:4px" }, typeSel(),
+      typeVal === "other" && everyIn(), typeVal === "other" && h("span", { class: "s" }, "days"));
     const everyIn = () => h("input", { "data-k": "every", class: "ln2-every", inputmode: "numeric", "aria-label": "Days between dues", disabled: !post,
       value: f.mode === "days" ? String(f.every) : "", onchange: e => setRepeat({ mode: "days", every: Math.min(365, Math.max(1, num(e.target.value))) }) });
     const dateIn = () => h("input", { "data-k": "date", type: "date", value: f.date, disabled: !post, onchange: e => {
@@ -239,16 +248,33 @@ export function makeLoansPage(env) {
     const setPct = (id, v) => set({ pcts: { ...f.pcts, [id]: Math.max(0, Math.min(100, v)) } });
     const equal = () => { const n = branches.length, b = Math.floor(100 / n), extra = 100 - b * n; set({ pcts: Object.fromEntries(branches.map((x, i) => [x.id, b + (i < extra ? 1 : 0)])) }); };
     const remText = okShare ? "Fully allocated" : sumP < 100 ? (100 - sumP) + "% left to allocate" : (sumP - 100) + "% over-allocated";
-    const sharesBody = () => h("div", {},
-      h("div", { class: "ln2-sh ln2-shh" }, h("span", { class: "grow" }, "Branch"), h("span", { class: "c-pct" }, "Share"), h("span", { class: "c-am" }, "Loan"), h("span", { class: "c-am" }, "Interest")),
+    // each branch's part: loan, interest, documents, mediator (when shown), and what one due is for it
+    const medShow = () => showMed && f.medAmt > 0;   // showMed is set further down: read it when drawing
+    const shM = (() => {   // like the database: by % rounded, the last branch with a share takes the rest
+      const last = pctList.reduce((k, p, i) => p > 0 ? i : k, -1); let used = 0;
+      return pctList.map((p, i) => { if (p <= 0) return 0; const v = i === last ? f.medAmt - used : Math.round(f.medAmt * p / 100); used += v; return v; });
+    })();
+    const sameDues = cnt > 0 && rows0.every(r => r.amt === rows0[0].amt);
+    const shDue = cnt > 0 ? split(rows0[0].amt, pctList) : pctList.map(() => 0);
+    const dueCap = !cnt ? "Per due" : sameDues ? "Per due" : "First due";
+    // data-l = the column name, shown above each figure on a phone (no header row there)
+    const shCols = cells => { const l = ["Loan", "Interest", "Documents", "Mediator", dueCap];
+      return [0, 1, 2, 3, 4].filter(j => j !== 3 || medShow()).map(j => h("span", { class: "c-am", "data-l": l[j] }, cells[j])); };
+    const sharesBody = () => h("div", {}, h("div", { class: "ln2-shwrap" }, h("div", { class: "ln2-shin" },
+      h("div", { class: "ln2-sh ln2-shh" }, h("span", { class: "grow" }, "Branch"), h("span", { class: "c-pct" }, "Share"),
+        ...shCols(["Loan", "Interest", "Documents", "Mediator", dueCap + (cnt ? " (" + cnt + ")" : "")])),
       branches.map((b, i) => h("div", { class: "ln2-sh" },
         h("span", { class: "grow", style: "font-weight:600" }, b.name),
         h("span", { class: "c-pct" },
           h("button", { class: "ln2-pm", "aria-label": "Decrease share", disabled: !post, onclick: () => setPct(b.id, pctList[i] - 5) }, "−"),
           h("input", { "data-k": "pct" + b.id, inputmode: "numeric", "aria-label": "Share % of " + b.name, value: String(pctList[i]), disabled: !post, onchange: e => setPct(b.id, num(e.target.value)) }),
           h("button", { class: "ln2-pm", "aria-label": "Increase share", disabled: !post, onclick: () => setPct(b.id, pctList[i] + 5) }, "+")),
-        h("span", { class: "c-am" }, R(shA[i])), h("span", { class: "c-am" }, R(shI[i])))),
-      h("div", { class: "s", style: "padding:8px 12px;font-size:12px" }, "Every due is split between the branches by these shares. Amounts are whole rupees."));
+        ...shCols([R(shA[i]), R(shI[i]), R(shD[i]), R(shM[i]), R(shDue[i])]))),
+      h("div", { class: "ln2-sh ln2-sht" }, h("span", { class: "grow" }, "Total"), h("span", { class: "c-pct" }, sumP + "%"),
+        ...shCols([R(f.amount), R(f.interest), R(f.documents), R(f.medAmt), cnt ? R(rows0[0].amt) : R(0)])))),
+      h("div", { class: "s", style: "padding:8px 12px;font-size:12px" }, "Every due is split between the branches by these shares. Amounts are whole rupees."
+        + (cnt && !sameDues ? " The dues are not all equal: the column shows the first due." : "")
+        + (medShow() && !(state.ws && state.ws.mediator_post) ? " Mediator: a note only, not posted." : "")));
     const sharesTools = () => post && h("div", { class: "ln2-tools" }, h("button", { class: "ln2-btn", onclick: equal }, "Equal"));
 
     // payout
@@ -276,6 +302,9 @@ export function makeLoansPage(env) {
       h("div", {}, "Loan account Dr " + R(f.amount) + ", " + pays0.map(p => ledgerName(p.ledger) || "?").join(" / ") + " Cr"),
       h("div", {}, "Cash Dr " + R(f.interest) + ", Interest Cr"),
       h("div", {}, "Cash Dr " + R(f.documents) + ", Documents Cr"),
+      showMed && f.medAmt > 0 && (state.ws && state.ws.mediator_post
+        ? h("div", {}, "Mediator commission Dr " + R(f.medAmt) + ", Cash Cr (paid to " + (f.medName.trim() || "the mediator") + ")")
+        : h("div", { class: "s" }, "Mediator " + R(f.medAmt) + ": a note only, not posted")),
       branches.length > 0 && h("div", { class: "s", style: "margin-top:4px" }, "Posted in each branch's books by its share."));
 
     const panel = (title, st, tools, body) => h("div", { class: "card ln2-panel" },
@@ -287,6 +316,7 @@ export function makeLoansPage(env) {
       f.saving = true; f.err = ""; render();
       const body = { party_id: f.party, loan_date: f.date, frequency: f.mode === "month" ? "MONTHLY" : "DAYS", every_days: f.mode === "month" ? null : f.every,
         n_dues: cnt, first_due: rows0[0].date, loan_amount: f.amount, interest: f.interest, documents: f.documents, narration: f.narration,
+        mediator_name: showMed ? f.medName.trim() : "", mediator_amount: showMed ? f.medAmt : 0,
         dues: rows0.map(r => ({ due_date: r.date, amount: r.amt })),
         payouts: pays0.map(p => ({ ledger_id: p.ledger, amount: p.amt, ref: p.ref })),
         shares: branches.map((b, i) => ({ company_id: b.id, pct: pctList[i], loan_amount: shA[i], interest: shI[i], documents: shD[i] })).filter(s => s.pct > 0) };
@@ -294,6 +324,7 @@ export function makeLoansPage(env) {
       f.saving = false;
       if (error) { f.err = niceError(error); render(); return; }
       toast("Loan #" + data.loan_no + " saved");
+      const mn = body.mediator_name; if (mn && !(ui.mediators || []).includes(mn)) ui.mediators = (ui.mediators || []).concat(mn).sort();
       ui.mode = "list"; ui.form = null; ui.listStarted = false; ui.rows = null; render();
     }
     async function del() {
@@ -306,61 +337,62 @@ export function makeLoansPage(env) {
     ui.save = save;
     ui.cancel = () => { if (post && f.dirty && !confirm("Leave without saving?")) return; ui.mode = "list"; ui.form = null; render(); };
 
+    // the loan details: always these fields, in this order (laptop / tablet: one block on top; phone: step 1)
+    const details = () => h("div", { class: "card ln2-det" },
+      lbl("Loan date", dateIn()),
+      h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Customer"), partyBtn()),
+      lbl("First due date", firstIn()),
+      h("div", { class: "ln2-lbl" + (typeVal === "other" ? " span2" : "") }, "Loan type", typeIn()),
+      lbl("Number of dues", nIn()),
+      lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()),
+      showMed && medIn(), showMed && medAmtIn(),
+      h("div", { class: "ln2-netbox sm" }, h("div", {}, "Net paid to the customer"), h("b", {}, R(net)), h("div", { class: "s" }, "Eff. interest " + effText)),
+      h("div", { class: "span2" }, narIn()));
+    // the tabs under it: Dues, Payout, Shares (Common company with branches), Accounting
+    const tabsCard = () => {
+      const tabs = [["dues", "Dues (" + cnt + ")"], ["pay", "Payout"], branches.length && ["shares", "Shares"], ["acc", "Accounting"]].filter(Boolean);
+      const tab = tabs.some(t => t[0] === f.tab) ? f.tab : "dues";
+      const mark = k => k === "dues" ? diff === 0 && cnt > 0 : k === "pay" ? payDiff === 0 && !badPay : k === "shares" ? okShare : true;
+      return h("div", { class: "card ln2-rp" },
+        h("div", { class: "ln2-tabs" }, tabs.map(([k, t]) => h("button", { class: "ln2-tab" + (tab === k ? " on" : ""), onclick: () => set({ tab: k }) },
+          t, !mark(k) && h("span", { class: "ln2-dot", title: "Needs attention" })))),
+        tab === "dues" && [h("div", { class: "ln2-ph" }, status(diff === 0 && cnt > 0, diffText), duesTools()), duesTable()],
+        tab === "pay" && [h("div", { class: "ln2-ph" }, status(payDiff === 0, payDiffText), payTools()), payBody()],
+        tab === "shares" && [h("div", { class: "ln2-ph" }, status(okShare, remText), sharesTools()), sharesBody()],
+        tab === "acc" && h("div", { style: "padding:10px 12px" }, accBody()));
+    };
+
     const title = f.id ? "Loan #" + f.loanNo : "New loan entry";
     const chipEl = () => h("div", { class: "ln2-st " + (bad ? "bad" : "ok") }, bad ? problem : "Ready to save");
     const saveBtn = () => post && h("button", { class: "btn ln2-save", disabled: bad || f.saving, onclick: save }, f.saving ? "Saving..." : f.id ? "Save changes" : "Save loan");
     const delBtn = () => f.id && canDelete() && h("button", { class: "btn sec", style: "color:var(--bad)", onclick: del }, "Delete loan");
     const msgs = () => [f.err && h("div", { class: "err" }, f.err), yc.msg && h("div", { class: "err" }, yc.msg),
       !post && h("div", { class: "warn" }, "You can view loans but not change them (view-only access).")];
+    // Mediator (company setting "Show Mediator on loans", migration 032): a note only, nothing is posted
+    const showMed = !!co.show_mediator || !!f.medName || f.medAmt > 0;
+    const medIn = () => {
+      const listId = "ln2-medlist";
+      return h("label", { class: "ln2-lbl" }, "Mediator",
+        h("input", { "data-k": "med", list: listId, value: f.medName, maxlength: 80, placeholder: "Name (or choose)", disabled: !post, autocomplete: "off",
+          onchange: e => set({ medName: e.target.value }) }),
+        h("datalist", { id: listId }, (ui.mediators || []).map(n => h("option", { value: n }))));
+    };
+    const medAmtIn = () => lbl("Mediator amount", numIn("medamt", f.medAmt, v => set({ medAmt: v })));
     const narIn = () => lbl("Narration (optional)", h("input", { "data-k": "nar", value: f.narration, maxlength: 200, disabled: !post, onchange: e => set({ narration: e.target.value }) }));
     const crumbs = h("div", { class: "ln2-head" },
       h("div", {}, h("button", { class: "ln2-crumb", onclick: ui.cancel }, "Loans"), h("span", { class: "s" }, " / " + (f.id ? "Loan #" + f.loanNo : "New loan")), h("div", { class: "ln2-title" }, title)),
       L === "web" ? h("div", { class: "s" }, "Company: " + co.name + (yc.y ? " · Period " + yc.y.label : "")) : h("div", { class: "row" }, delBtn(), saveBtn()));
 
-    // ===== web: one dense page =====
-    if (L === "web") {
-      return h("div", { class: "ln2 web" }, crumbs, msgs(),
-        h("div", { class: "card ln2-top" },
-          h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Customer (Customer master)"), partyBtn()),
-          lbl("Loan date", dateIn()), lbl("First due date", firstIn()),
-          h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Dues repeat"),
-            h("div", { class: "row", style: "gap:6px" }, repeatChips(), h("span", { class: "s" }, "or every"), everyIn(), h("span", { class: "s" }, "days"))),
-          lbl("Loan amount", amtIn()), lbl("Number of dues", nIn()), lbl("Interest", intIn()), lbl("Documents", docIn()), h("div", { class: "span2" }, narIn())),
-        h("div", { class: "ln2-cols" },
-          h("div", { class: "ln2-left" }, panel("Dues (" + cnt + ")", status(diff === 0 && cnt > 0, diffText), duesTools(), duesTable())),
-          h("div", { class: "ln2-right" },
-            branches.length > 0 && panel("Shares", status(okShare, remText), sharesTools(), sharesBody()),
-            panel("Payout", status(payDiff === 0, payDiffText), payTools(), payBody()),
-            panel("Accounting entries on save", null, null, accBody()))),
+    // ===== laptop and tablet: the details on top, the tabs below =====
+    if (L === "web" || L === "tablet") {
+      return h("div", { class: "ln2 " + L }, crumbs, msgs(), details(), tabsCard(),
         h("div", { class: "ln2-foot" },
-          h("div", { class: "grow" }, "Net payout ", h("b", { class: "ln2-net" }, R(net)), " · " + repeatText(f) + " · " + dueHead + " · Eff. interest " + effText),
-          chipEl(), h("span", { class: "s" }, "F10 Save · Esc Cancel"), delBtn(), saveBtn()));
-    }
-
-    // ===== tablet: two panes =====
-    if (L === "tablet") {
-      const tabs = [["dues", "Dues (" + cnt + ")"], branches.length && ["shares", "Shares"], ["pay", "Payout"], ["acc", "Accounting"]].filter(Boolean);
-      const tab = tabs.some(t => t[0] === f.tab) ? f.tab : "dues";
-      return h("div", { class: "ln2 tablet" }, crumbs, msgs(),
-        h("div", { class: "ln2-panes" },
-          h("div", { class: "ln2-lp" },
-            h("div", { class: "card" }, h("div", { class: "ln2-cap" }, "Customer (Customer master)"), partyBtn(), lbl("Loan date", dateIn())),
-            h("div", { class: "card" }, h("div", { class: "ln2-cap" }, "Dues repeat"), repeatChips(),
-              h("div", { class: "row", style: "margin-top:8px;align-items:flex-end" }, lbl("Every N days", everyIn()), h("div", { class: "grow" }, lbl("First due date", firstIn())))),
-            h("div", { class: "card ln2-g2" }, lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()), lbl("Number of dues", nIn())),
-            h("div", { class: "ln2-netbox" }, h("div", {}, "Net amount paid to the customer"), h("b", {}, R(net)), h("div", { class: "s" }, "Eff. interest " + effText)),
-            h("div", { class: "card" }, narIn())),
-          h("div", { class: "card ln2-rp" },
-            h("div", { class: "ln2-tabs" }, tabs.map(([k, t]) => h("button", { class: "ln2-tab" + (tab === k ? " on" : ""), onclick: () => set({ tab: k }) }, t))),
-            tab === "dues" && [h("div", { class: "ln2-ph" }, status(diff === 0 && cnt > 0, diffText), duesTools()), duesTable()],
-            tab === "shares" && [h("div", { class: "ln2-ph" }, status(okShare, remText), sharesTools()), sharesBody()],
-            tab === "pay" && [h("div", { class: "ln2-ph" }, status(payDiff === 0, payDiffText), payTools()), payBody()],
-            tab === "acc" && accBody())),
-        h("div", { class: "ln2-foot" }, h("div", { class: "grow" }, "Net payout ", h("b", { class: "ln2-net" }, R(net)), " · " + dueHead), chipEl()));
+          h("div", { class: "grow" }, "Net payout ", h("b", { class: "ln2-net" }, R(net)), " · " + repeatText(f) + " · " + dueHead + (L === "web" ? " · Eff. interest " + effText : "")),
+          chipEl(), L === "web" && h("span", { class: "s" }, "F10 Save · Esc Cancel"), L === "web" && delBtn(), L === "web" && saveBtn()));
     }
 
     // ===== phone: wizard =====
-    const steps = [["party", "Customer and dues repeat"], ["amounts", "Amounts and dues"], branches.length && ["shares", "Shares"], ["pay", "Payout"], ["review", "Review and save"]].filter(Boolean);
+    const steps = [["party", "Loan details"], ["amounts", "Dues"], ["pay", "Payout"], branches.length && ["shares", "Shares"], ["review", "Review and save"]].filter(Boolean);
     const si = Math.min(f.step, steps.length - 1), sk = steps[si][0];
     if (f.sched) {
       return h("div", { class: "ln2 phone" },
@@ -374,13 +406,8 @@ export function makeLoansPage(env) {
       h("div", { class: "ln2-title" }, steps[si][1]),
       h("div", { class: "ln2-steps" }, steps.map((s, i) => h("span", { class: i <= si ? "on" : "" }))),
       msgs(),
-      sk === "party" && [
-        h("div", { class: "card" }, h("div", { class: "ln2-cap" }, "Customer (from Customer master)"), partyBtn(), lbl("Loan date", dateIn())),
-        h("div", { class: "card" }, h("div", { class: "ln2-cap" }, "Dues repeat"), repeatChips(),
-          h("label", { class: "row ln2-or" }, "Or every", everyIn(), "days"), lbl("First due date", firstIn()),
-          h("div", { class: "ln2-blue" }, repeatText(f)))],
+      sk === "party" && details(),
       sk === "amounts" && [
-        h("div", { class: "card ln2-g2" }, lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()), lbl("Number of dues", nIn())),
         dueNote && h("div", { class: "ln2-note " + (cnt > 100 ? "bad" : "warn") }, dueNote),
         h("div", { class: "card" }, h("div", { class: "s" }, "Dues schedule · " + repeatText(f)), h("div", { class: "ln2-big" }, dueHead),
           cnt > 0 && h("div", {}, "First due " + fmtD(rows0[0].date)), cnt > 0 && h("div", {}, "Last due " + fmtD(rows0[cnt - 1].date) + " · " + R(rows0[cnt - 1].amt)),
@@ -394,8 +421,7 @@ export function makeLoansPage(env) {
         h("div", { class: "card" }, rowKV("Customer", party ? party.name : "-"), rowKV("Loan date", fmtD(f.date)), rowKV("Loan", R(f.amount)), rowKV("Repeat", repeatText(f)),
           rowKV("Dues", dueHead), rowKV("Net payout", R(net)), rowKV("Paid by", payHead), rowKV("Eff. interest", effText),
           branches.length > 0 && rowKV("Shared with", branches.filter((b, i) => pctList[i] > 0).length + " branches")),
-        h("div", { class: "card" }, h("b", {}, "Accounting entries on save"), accBody()),
-        h("div", { class: "card" }, narIn()), delBtn()],
+        h("div", { class: "card" }, h("b", {}, "Accounting entries on save"), accBody()), delBtn()],
       h("div", { class: "ln2-pfoot" },
         h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "s" }, "Net payout"), h("b", { class: "ln2-net" }, R(net))), chipEl()),
         h("div", { class: "row", style: "margin-top:8px;flex-wrap:nowrap" },
