@@ -838,6 +838,22 @@ function refreshOnEnter(id) {
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
   else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") loadRows(id).then(() => { if (state.page === id) render(); }).catch(() => {});
 }
+// A row's "…" menu opens inside a grid that scrolls (Cash / Bank book, collections, dues, lists): it would be cut off
+// at the grid's edge (Delete hidden). Float it over everything next to its button; open it upwards when there is no
+// room below, and keep it inside the window.
+function placeMenus() {
+  const z = window.appZoom || 1;
+  $app.querySelectorAll(".menu").forEach(m => {
+    const a = m.parentElement; if (!a) return;
+    const btn = a.querySelector(".dots") || a, r = btn.getBoundingClientRect();
+    m.style.position = "fixed"; m.style.right = "auto"; m.style.bottom = "auto";
+    const mh = m.offsetHeight * z, mw = m.offsetWidth * z, vh = window.innerHeight, vw = window.innerWidth;
+    const down = r.bottom + 4 + mh <= vh - 8 || r.top - 4 - mh < 8;
+    const top = down ? Math.min(r.bottom + 4, vh - 8 - mh) : r.top - 4 - mh;
+    const left = Math.max(8, Math.min(r.right - mw, vw - 8 - mw));
+    m.style.top = Math.max(8, top) / z + "px"; m.style.left = left / z + "px";
+  });
+}
 function render() {
   if (shownPage !== null && state.page !== shownPage) refreshOnEnter(state.page);
   const keep = document.activeElement && document.activeElement.placeholder === "Search" ? document.activeElement.selectionStart : null;
@@ -849,6 +865,7 @@ function render() {
   const nm = $app.querySelector(".main"), nn = $app.querySelector(".nav");
   if (nn) nn.scrollTop = st.nav;
   if (nm && st.page === state.page) nm.scrollTop = st.main;
+  placeMenus();
   if (keep !== null) { const s = $app.querySelector('input[placeholder="Search"]'); if (s) { s.focus(); s.setSelectionRange(keep, keep); } }
 }
 function build() {
