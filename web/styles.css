@@ -624,3 +624,9 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .tb-r.tot{font-weight:700;border-top:2px solid var(--ink);border-bottom:3px double var(--ink)}
 @media (max-width:760px){.tb-r{grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px}.tb-r .w{display:none}.tb-r .am{min-width:84px}.tb-r.acc .nm,.tb-r.gtot .nm{padding-left:10px}}
 @media print{.tb-r{grid-template-columns:minmax(0,1fr) 110px 100px 100px 110px 110px;font-size:12px}.tb-r .w{display:block}}
+/* Trial Balance, App setting "Closing Dr / Cr" (default): only the two closing columns, kept close to the names */
+.tb.closing{max-width:860px}
+.tb.closing .tb-r{grid-template-columns:minmax(0,1fr) minmax(110px,170px) minmax(110px,170px)}
+.tb.closing .tb-r .w{display:none!important}
+@media (max-width:760px){.tb.closing .tb-r{grid-template-columns:minmax(0,1fr) auto auto}}
+

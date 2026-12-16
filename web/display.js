@@ -26,6 +26,7 @@ export function getDisplay() {
     groups: d.groups === "open" ? "open" : "closed",
     start: ["bs", "wc", "pl"].includes(d.start) ? d.start : "bs",   // the Statements tab's first statement (the Dashboard opens on the Calendar)
     runbal: d.runbal === "hide" ? "hide" : "show",
+    tbcols: d.tbcols === "full" ? "full" : "closing",   // Trial Balance: Closing Dr / Cr only (default) or with Opening, Debit, Credit
     calday: CALDAY.some(c => c[0] === d.calday) ? d.calday : "count",
     words: d.words === "tl" ? "dc" : WORDS.some(w => w[0] === d.words) ? d.words : "en",
     calacc: typeof d.calacc === "string" ? d.calacc : "", calaccName: typeof d.calaccName === "string" ? d.calaccName : "" };
@@ -153,5 +154,6 @@ export function settingsPage(h, render, accountField, bankRow) {
       bankRow || null),
     card("Ledger and statements", "Dashboard and Reports",
       row("Running balance in the phone ledger", "runbal", [["show", "Show", "A small grey \u201cBal\u201d under each amount."], ["hide", "Hide", "Only the amounts; the opening and closing balance still show."]]),
+      row("Trial Balance columns", "tbcols", [["closing", "Closing Dr / Cr", "Only each account's closing balance, Dr or Cr."], ["full", "With movements", "Also Opening, Debit and Credit (laptop and print)."]]),
       row("A balance on the other side (Balance Sheet, Working Capital)", "neg", NEG.map(([id, label, desc]) => [id, id === "brackets" ? "(Brackets)" : id === "group" ? "Move group" : "Move account", desc]))));
 }

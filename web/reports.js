@@ -130,8 +130,8 @@ export function makeReportsPage(env) {
 
   // ---------- trial balance ----------
   // Every account's balance as on a date (balance-sheet accounts from the start, income / expense from the year start),
-  // under its group in chart order. Laptop: Opening, Debit, Credit (this year up to the date), Closing Dr, Closing Cr.
-  // Phone: Closing Dr / Cr only. Two lines keep it honest, as in the Balance Sheet: profit or loss of earlier years not
+  // under its group in chart order. Columns Closing Dr / Closing Cr; with the App setting "Trial Balance columns" =
+  // With movements also Opening, Debit, Credit (this year up to the date) on a laptop and in print (phone: closing only). Two lines keep it honest, as in the Balance Sheet: profit or loss of earlier years not
   // yet closed to Capital, and a difference in the opening balances. Then Dr total = Cr total.
   function tbView(data, ui, drill) {
     const rows = data.rows.map(r => ({ id: r.ledger_id, name: r.ledger_name, gid: r.group_id, gname: r.group_name, chart: r.chart_code, ord: r.chart_ord,
@@ -162,7 +162,7 @@ export function makeReportsPage(env) {
     if (diff) { body.push(row("line", "Difference in opening balances", { op: null, dr: null, cr: null, cl: -diff })); if (diff > 0) tcr = r2(tcr + diff); else tdr = r2(tdr - diff); }
     const els = [];
     if (diff) els.push(h("div", { class: "warn" }, "The trial balance differs by " + moneyZ(diff) + ". This usually means the opening balances entered for the first year do not balance. The difference is shown as a separate line."));
-    els.push(h("div", { class: "card tb" },
+    els.push(h("div", { class: "card tb" + (getDisplay().tbcols === "full" ? "" : " closing") },
       h("div", { class: "tb-r head" }, h("span", { class: "nm" }, "Account"), h("span", { class: "am w" }, "Opening"), h("span", { class: "am w" }, "Debit"), h("span", { class: "am w" }, "Credit"),
         h("span", { class: "am" }, "Closing Dr"), h("span", { class: "am" }, "Closing Cr")),
       body,
