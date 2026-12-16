@@ -60,6 +60,28 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .warn{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14px}
 .item{display:flex;align-items:center;gap:10px;padding:12px 4px;border-bottom:1px solid var(--line-soft)}
 .item:last-child{border-bottom:none}
+/* every master list: a grid (app.js gridList); phone: one small card per row */
+.mgrid{display:grid;grid-template-columns:var(--mg-cols);font-size:14px}
+.mg-r{display:contents}
+.mg-r>span{padding:9px 8px;border-bottom:1px solid var(--line-soft);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:stretch;display:flex;align-items:center}
+.mg-r>span.num{justify-content:flex-end;font-variant-numeric:tabular-nums}
+.mg-r>span.main{font-weight:600}
+.mg-r.mg-h>span{font-size:12px;font-weight:700;color:var(--muted);border-bottom:2px solid var(--line-strong);position:sticky;top:0;background:var(--card);z-index:1}
+.mg-r.mg-h>span.sortable{cursor:pointer;user-select:none}.mg-r.mg-h>span.sortable:hover{color:var(--ink)}
+.mg-r>span.act{overflow:visible;justify-content:flex-end;gap:6px;padding:0 0 0 4px}
+.mg-r.off>span:not(.act){color:var(--muted)}
+.mg-r:not(.mg-h):hover>span{background:var(--line-soft)}
+@media (max-width:759px){
+  .mgrid{display:block}
+  .mg-r.mg-h{display:none}
+  .mg-r{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;padding:10px 48px 10px 4px;border-bottom:1px solid var(--line-soft);position:relative}
+  .mg-r>span{padding:0;border:none;white-space:normal;font-size:13px;color:var(--ink);display:inline}
+  .mg-r>span:empty{display:none}
+  .mg-r>span:not(.main):not(.act)::before{content:attr(data-l) " ";color:var(--muted);font-size:12px}
+  .mg-r>span.main{flex-basis:100%;font-size:15px;order:-1;padding-left:0!important}
+  .mg-r>span.act{position:absolute;right:0;top:4px;display:flex;align-items:center}
+  .mg-r:not(.mg-h):hover>span{background:none}
+}
 .item .t{font-weight:600}.item .s{font-size:13px;color:var(--muted)}
 .tag{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--line-soft);color:var(--muted)}
 .tag.bank{background:var(--accent-soft);color:var(--accent-ink)}.tag.off{background:var(--bad-soft);color:var(--bad)}
@@ -624,3 +646,9 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .tb-r.tot{font-weight:700;border-top:2px solid var(--ink);border-bottom:3px double var(--ink)}
 @media (max-width:760px){.tb-r{grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px}.tb-r .w{display:none}.tb-r .am{min-width:84px}.tb-r.acc .nm,.tb-r.gtot .nm{padding-left:10px}}
 @media print{.tb-r{grid-template-columns:minmax(0,1fr) 110px 100px 100px 110px 110px;font-size:12px}.tb-r .w{display:block}}
+/* Trial Balance, App setting "Closing Dr / Cr" (default): only the two closing columns, kept close to the names */
+.tb.closing{max-width:860px}
+.tb.closing .tb-r{grid-template-columns:minmax(0,1fr) minmax(110px,170px) minmax(110px,170px)}
+.tb.closing .tb-r .w{display:none!important}
+@media (max-width:760px){.tb.closing .tb-r{grid-template-columns:minmax(0,1fr) auto auto}}
+
