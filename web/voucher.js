@@ -473,7 +473,7 @@ export function makeVoucherPage(env) {
         outsideYear && h("div", { class: "err" }, yc.msg),
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
         !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated entry (the date is in the future)."),
-        missingHead && h("div", { class: "warn" }, "The Cash account is not set yet. Open Account heads and choose it first."),
+        missingHead && h("div", { class: "warn" }, "The Cash account is not set yet. Open Settings > Posting Accounts Assignment and choose it first."),
         noBank && h("div", { class: "warn" }, "No bank books yet. Choose the groups that hold your bank accounts in Settings > Cash / Bank book > Bank book groups."),
         ui.standing && ui.standing.key === key && ui.standing.items.length > 0 && h("div", { class: "warn" },
           ui.standing.items.length + (ui.standing.items.length === 1 ? " standing entry was" : " standing entries were") + " added at the end. Check the amounts and Save; they are then marked posted.")),

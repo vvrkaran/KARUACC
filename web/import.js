@@ -223,7 +223,7 @@ export function makeImportPage(env) {
             sel.value = ui.charts[g.code];
             return [h("span", {}, g.name), h("span", { class: "s" }, (g.side === "DR" ? "Debit" : "Credit") + " · " + a.accounts.filter(x => x.group === g.code).length + " accounts"), sel]; }))),
 
-        h("div", { class: "card" }, h("h3", {}, "3. Standard account heads"),
+        h("div", { class: "card" }, h("h3", {}, "3. Posting Accounts Assignment"),
           h("div", { class: "imp-kv" }, Object.keys(HEAD_LABEL).map(k => [h("span", {}, HEAD_LABEL[k]), h("b", {}, a.heads[k] ? a.acc[a.heads[k]].name : "— not set (can be chosen later)")]))),
 
         h("div", { class: "card imp-danger" }, h("h3", {}, "4. Clear and import"),

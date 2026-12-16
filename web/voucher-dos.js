@@ -214,7 +214,7 @@ export function makeVoucherDosPage(env) {
         outsideYear && h("div", { class: "err" }, yc.msg),
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
         !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated entry (the date is in the future)."),
-        noHeads && h("div", { class: "warn" }, "Set the Cash account in Account heads, or add a Bank account in Ledger accounts, first.")),
+        noHeads && h("div", { class: "warn" }, "Set the Cash account in Posting Accounts Assignment (Settings), or add a Bank account in A/C Master, first.")),
 
       h("div", { class: "card" },
         h("div", { class: "row", style: "justify-content:space-between" }, h("span", {}, "Opening balance"), h("b", { class: "am" }, ui.ctx ? fmt(s0.opening) : "...")),
