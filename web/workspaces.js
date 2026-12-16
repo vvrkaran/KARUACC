@@ -1,7 +1,7 @@
 // Settings > Workspaces (the owner of the service only, migration 028): every customer's workspace,
 // add one, rename, open it to set it up (until it is handed over), hand over, switch off / on.
 // Opening a workspace makes the owner its administrator until "Back to my workspace"; each visit is recorded.
-export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo, hideable }) {
+export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo, logins, hideable }) {
   const fmtD = s => (s ? String(s).slice(0, 10).split("-").reverse().join("/") : "");
   const num = n => Number(n || 0).toLocaleString("en-IN");
 
@@ -98,6 +98,7 @@ export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchT
           (r.hidden_pages || []).length ? h("div", { class: "s" }, "Hidden: " + r.hidden_pages.map(id => (hideable().find(p => p.id === id) || { label: id }).label).join(", ")) : null),
         h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" },
           !r.is_home && !r.handed_over_at && btn("Open", () => switchTo(r.id), false),
+          btn("Logins", () => logins.ownerList(r)),
           btn("Hide menu items", () => hideBox(r, ui)),
           btn("Rename", async () => { const n = await askName("Rename workspace", r.name); if (n && n !== r.name) call("owner_rename_workspace", { p_ws: r.id, p_name: n }, ui, "Renamed"); }),
           !r.is_home && !r.handed_over_at && btn("Hand over", () => {
@@ -109,7 +110,7 @@ export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchT
               call("owner_set_workspace_active", { p_ws: r.id, p_active: !r.active }, ui, r.active ? "Switched off" : "Switched on");
           }))))),
       h("div", { class: "s", style: "font-size:13px;color:var(--muted)" },
-        "A workspace can be handed over once it has the customer's administrator login. Logins by user name or mobile number come in the next update."));
+        "Logins: make the customer's administrator login (user name or mobile number + a first password), then Hand over. You can reset a forgotten password later too; that is recorded for the customer to see."));
   }
 
   // the line at the very top while the owner works inside a customer's workspace

@@ -14,6 +14,7 @@ import { applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay } from
 import { makeImportPage } from "./import.js";
 import { makeBankImportPage } from "./bankimport.js";
 import { makeWorkspaces } from "./workspaces.js";
+import { makeLogins } from "./logins.js";
 applyDisplay();
 
 const $app = document.getElementById("app");
@@ -76,7 +77,8 @@ async function switchWorkspace(id) {
   state.page = id ? "dashboard" : "workspaces";
   await loadMe(); render();
 }
-const workspaces = makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo: switchWorkspace, hideable: () => PAGES.filter(p => p.hide).map(p => ({ id: p.id, label: p.label, group: p.group })) });
+const logins = makeLogins({ h, sb, toast, niceError });
+const workspaces = makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo: switchWorkspace, logins, hideable: () => PAGES.filter(p => p.hide).map(p => ({ id: p.id, label: p.label, group: p.group })) });
 const bankImportPage = makeBankImportPage({ h, sb, state, render, toast, niceError, picker });
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
@@ -522,9 +524,10 @@ function usersPage() {
     ui.started = true;
     Promise.all([inWs(sb.from("app_users").select("*")).order("created_at"),
                  sb.from("companies").select("id,name,code,company_type,parent_id,order_no,active").order("name"),
-                 sb.from("user_companies").select("*")]).then(([u, c, a]) => {
+                 sb.from("user_companies").select("*"),
+                 sb.from("workspace_access_log").select("*").order("started_at", { ascending: false }).limit(30)]).then(([u, c, a, g]) => {
       const er = u.error || c.error || a.error; if (er) ui.error = niceError(er);
-      ui.rows = u.data || []; ui.comps = c.data || []; ui.access = a.data || []; render(); });
+      ui.rows = u.data || []; ui.comps = c.data || []; ui.access = a.data || []; ui.log = g.error ? [] : g.data || []; render(); });
   }
   const upd = async (r, patch) => {
     const { error } = await sb.from("app_users").update(patch).eq("user_id", r.user_id);
@@ -532,22 +535,39 @@ function usersPage() {
     Object.assign(r, patch); render();
   };
   const countFor = r => (ui.access || []).filter(x => x.user_id === r.user_id).length;
-  return h("div", {}, h("h2", {}, "Users"),
-    h("div", { class: "warn" }, "New people who sign up are inactive until you approve them here, give them a role and choose their companies."),
+  const reload = () => { ui.rows = null; ui.started = false; render(); };
+  return h("div", {}, h("div", { class: "row", style: "align-items:center;gap:8px;flex-wrap:wrap" }, h("h2", { class: "grow", style: "margin:0" }, "Users"),
+      h("button", { class: "btn", onclick: () => logins.newLogin(state.ws && state.ws.id, reload) }, "+ New login")),
+    h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin:6px 0 10px" }, "Make a login for each person: a user name and / or mobile number and a first password (no email needed). Then give them a role and, except admins, their companies."),
     ui.error && h("div", { class: "err" }, ui.error),
     h("div", { class: "card" }, !ui.rows ? "Loading..." : ui.rows.length === 0 ? h("div", { class: "s" }, "No users in this workspace yet.") : ui.rows.map(r => {
       const n = countFor(r);
       return h("div", { class: "item", style: "flex-wrap:wrap" },
-        h("div", { class: "grow", style: "min-width:200px" }, h("div", { class: "t" }, r.email), h("div", { class: "s" }, r.active ? "Active" : "Waiting for approval"),
+        h("div", { class: "grow", style: "min-width:200px" }, h("div", { class: "t" }, r.name && (r.login_name || r.mobile) ? r.name : logins.signInText(r)),
+          h("div", { class: "s" }, (r.name && (r.login_name || r.mobile) ? logins.signInText(r) + " · " : "") + (r.active ? "Active" : "Switched off") + (r.must_change_pw ? " · has not chosen own password yet" : "")),
           r.role === "admin" ? h("div", { class: "s" }, "All companies") :
           h("div", { class: "s", style: n === 0 && r.active ? "color:var(--warn)" : "" }, n === 0 ? "No companies assigned" : n + (n === 1 ? " company" : " companies"))),
         h("select", { style: "width:120px", onchange: e => upd(r, { role: e.target.value }), value: r.role },
           ["admin", "manager", "agent", "viewer"].map(x => h("option", { value: x, selected: x === r.role }, x))),
         r.role !== "admin" && h("button", { class: "btn sec", style: "width:130px", onclick: () => openUserCompanies(r, ui) }, "Companies"),
         h("button", { class: r.active ? "btn sec" : "btn", style: "width:110px", disabled: r.user_id === state.me.user_id,
-          onclick: () => upd(r, { active: !r.active }) }, r.active ? "Deactivate" : "Approve"));
+          onclick: () => upd(r, { active: !r.active }) }, r.active ? "Switch off" : "Switch on"),
+        r.user_id !== state.me.user_id && h("button", { class: "btn sec", style: "width:150px", onclick: () => logins.resetPassword(r, reload) }, "Reset password"));
     })),
-    h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "admin: everything, all companies · manager: masters and entries · agent: collections and entries · viewer: read only. Everyone except the admin works only in the companies you assign."));
+    h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "admin: everything, all companies · manager: masters and entries · agent: collections and entries · viewer: read only. Everyone except the admin works only in the companies you assign."),
+    accessRecord(ui.log));
+}
+
+// Users: every visit by the service owner (setting up / support), every login made and password reset (migrations 028, 030)
+function accessRecord(log) {
+  if (!log || !log.length) return null;
+  const dt = s => { const d = new Date(s); return d.toLocaleDateString("en-GB") + " " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); };
+  const what = r => r.kind === "setup" ? "Visit by the service owner (setting up)" + (r.ended_at ? " until " + dt(r.ended_at) : " · still inside")
+    : r.kind === "support" ? "Support visit" + (r.ended_at ? " until " + dt(r.ended_at) : " · still inside") : r.note || r.kind;
+  return h("div", {}, h("h3", { style: "margin:18px 0 6px" }, "Access record"),
+    h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin-bottom:6px" }, "Visits by the service owner, logins made and passwords reset in this workspace (latest 30)."),
+    h("div", { class: "card" }, log.map(r => h("div", { class: "item" },
+      h("div", { class: "grow" }, h("div", { class: "t", style: "font-size:15px" }, what(r)), h("div", { class: "s" }, dt(r.started_at) + (r.email ? (/@login\.invalid$/.test(r.email) ? " · by your administrator" : " · by " + r.email) : "")))))));
 }
 
 function openUserCompanies(user, ui) {
@@ -562,7 +582,7 @@ function openUserCompanies(user, ui) {
   const close = () => box.remove();
   const boxes = {};
   const msg = h("div");
-  const body = h("div", { class: "sheet" }, h("h2", {}, "Companies for " + user.email),
+  const body = h("div", { class: "sheet" }, h("h2", {}, "Companies for " + logins.person(user)),
     h("div", { class: "s", style: "margin:-6px 0 8px;font-size:13px;color:var(--muted)" }, "Ticking a Common company also ticks its branches (you can untick any of them)."),
     h("div", { class: "row", style: "margin-bottom:6px" },
       h("button", { class: "btn sec", style: "height:36px", onclick: () => Object.values(boxes).forEach(b => b.checked = true) }, "Select all"),
@@ -591,7 +611,7 @@ function openUserCompanies(user, ui) {
 
 // who may work in one company (administrator): the same setting as Users > Companies, seen from the company side
 async function openCompanyUsers(c) {
-  const [u, a] = await Promise.all([inWs(sb.from("app_users").select("user_id,email,role,active")).order("email"),
+  const [u, a] = await Promise.all([inWs(sb.from("app_users").select("user_id,email,name,login_name,mobile,role,active")).order("email"),
                                     sb.from("user_companies").select("user_id").eq("company_id", c.id)]);
   if (u.error || a.error) return toast(niceError(u.error || a.error));
   const chosen = new Set((a.data || []).map(x => x.user_id));
@@ -603,7 +623,7 @@ async function openCompanyUsers(c) {
   for (const p of people) {
     const cb = h("input", { type: "checkbox", style: "width:22px;height:22px", checked: chosen.has(p.user_id) });
     boxes[p.user_id] = cb;
-    body.append(h("label", { class: "item", style: "margin:0;color:var(--ink);font-size:16px" }, cb, h("span", { class: "grow" }, p.email), h("span", { class: "tag" }, p.role)));
+    body.append(h("label", { class: "item", style: "margin:0;color:var(--ink);font-size:16px" }, cb, h("span", { class: "grow" }, logins.person(p)), h("span", { class: "tag" }, p.role)));
   }
   const save = h("button", { class: "btn", disabled: people.length === 0, onclick: async () => {
     save.disabled = true;
@@ -645,27 +665,30 @@ function lockPage() {
 }
 
 // ---------- login ----------
+// sign in with a user name, a mobile number or an email (migration 030 login_lookup finds the account);
+// logins are made by the owner or the workspace administrator (Users), there is no sign-up here
 function loginPage() {
   const msg = h("div");
-  const email = h("input", { type: "email", autocomplete: "username", placeholder: "you@example.com" });
-  const pass = h("input", { type: "password", autocomplete: "current-password", placeholder: "Password (6+ characters)" });
-  const go = async mode => {
+  const who = h("input", { autocomplete: "username", autocapitalize: "off", spellcheck: false, placeholder: "User name or mobile number" });
+  const pass = h("input", { type: "password", autocomplete: "current-password", placeholder: "Password" });
+  const go = async e => {
     msg.replaceChildren();
-    if (!email.value || pass.value.length < 6) return msg.replaceChildren(h("div", { class: "err" }, "Enter your email and a password of at least 6 characters."));
-    const fn = mode === "in" ? sb.auth.signInWithPassword({ email: email.value.trim(), password: pass.value })
-                              : sb.auth.signUp({ email: email.value.trim(), password: pass.value });
-    const { data, error } = await fn;
-    if (error) return msg.replaceChildren(h("div", { class: "err" }, niceError(error)));
-    if (mode === "up" && !data.session) return msg.replaceChildren(h("div", { class: "ok" }, "Account created. Check your email to confirm, then sign in."));
+    if (!who.value.trim() || !pass.value) return msg.replaceChildren(h("div", { class: "err" }, "Enter your user name (or mobile number) and password."));
+    const btn = e && e.target && e.target.tagName === "BUTTON" ? e.target : null; if (btn) btn.disabled = true;
+    const l = await sb.rpc("login_lookup", { p_login: who.value.trim() });
+    const email = l.error ? who.value.trim() : l.data;
+    const { error } = await sb.auth.signInWithPassword({ email, password: pass.value });
+    if (btn) btn.disabled = false;
+    if (error) return msg.replaceChildren(h("div", { class: "err" }, /invalid login|invalid_credentials/i.test(error.message) ? "The user name / mobile number or the password is wrong." : niceError(error)));
   };
+  [who, pass].forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter") go(); }));
   return h("div", { class: "login" },
     h("h2", {}, "Loan & Accounts"),
     h("div", { class: "card" },
-      h("label", {}, "Email"), email, h("label", {}, "Password"), pass, msg,
+      h("label", {}, "User name or mobile number"), who, h("label", {}, "Password"), pass, msg,
       h("div", { class: "row", style: "margin-top:14px" },
-        h("button", { class: "btn grow", onclick: () => go("in") }, "Sign in"),
-        h("button", { class: "btn sec grow", onclick: () => go("up") }, "Create account"))),
-    h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "The first account created becomes the administrator."));
+        h("button", { class: "btn grow", onclick: go }, "Sign in"))),
+    h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "No login yet, or forgot the password? Ask your administrator."));
 }
 
 // ---------- shell ----------
@@ -708,6 +731,7 @@ function build() {
   if (!configured) return [h("div", { class: "login" }, h("h2", {}, "Almost there"), h("div", { class: "warn" }, "Open web/config.js and paste your Supabase project URL and anon key, then upload the file again."))];
   if (!state.session) return [loginPage()];
   if (!state.me) return [h("p", { style: "padding:24px" }, "Loading...")];
+  if (state.me.active && state.me.must_change_pw) return [logins.changePasswordPage(async () => { await loadMe(); render(); })];
   if (!state.me.active) return [h("div", { class: "login" }, h("h2", {}, "Waiting for approval"),
     h("div", { class: "warn" }, "Your account is created but not active yet. Ask the administrator to approve you."),
     h("button", { class: "btn sec", onclick: () => sb.auth.signOut() }, "Sign out"))];
@@ -726,7 +750,7 @@ function build() {
     workspaces.banner(),
     h("div", { class: "top" }, h("h1", {}, "Loan & Accounts"),
       h("button", { class: "chip", onclick: () => { state.picking = true; render(); } }, state.company ? state.company.code + (isBranch() ? " (branch)" : "") + " ▾" : "Select company ▾"),
-      h("span", { class: "who" }, (state.ws ? state.ws.name + " · " : "") + state.me.email + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
+      h("span", { class: "who" }, (state.ws ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
       h("button", { class: "disp-btn", title: "Display: text size, colours, full screen", "aria-label": "Display: text size, colours, full screen", onclick: () => { state.display = true; render(); } }, "Aa"),
       h("button", { class: "disp-btn", title: "Settings", "aria-label": "Settings", onclick: () => { state.page = "prefs"; render(); } }, "\u2699"),
       h("button", { class: "btn sec", style: "height:36px", onclick: () => sb.auth.signOut() }, "Sign out")),
