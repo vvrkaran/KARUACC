@@ -1,6 +1,10 @@
 // Import from the old DOS accounts program (admin only).
 // The .DBF files are read here in the browser; nothing is uploaded anywhere except into the database
-// through the import_accounts_* functions (migration 018). Files: GROUP, ACMAST, ACBAL, LEDGER (+ COMPANY for the year).
+// through the import_accounts_* functions (migrations 018, 033). Files: NEED below (COMPANY = the year, SITEMAS = the companies).
+// A file saved as a copy ("ACMAST (2).DBF") is left out, so two copies can never be mixed.
+// SITEMAS: CODE = the old site, PARENTCOMP = the site it is a branch of (a site with branches = Common company; "I" or empty
+// = a company on its own). New companies get the app's own codes: Common C1, its branches C1B1, C1B2 ... (old site order),
+// companies on their own I1, I2 ...; the old site code is kept in companies.old_code.
 // Old layout: ACBAL / LEDGER rows carry a SITE = the company. LEDGER: ACCODE = the cash / bank book, ACC = the other account,
 // TRTYPE 1 = the other account is debited (money paid out of the book), 2 = credited (money received).
 export function makeImportPage(env) {
@@ -54,9 +58,14 @@ export function makeImportPage(env) {
   const HEAD_LABEL = { cash: "Cash", loan: "Loan", interest: "Interest", documents: "Document charges", collections: "Collections",
     mediator_commission: "Mediator commission", pending_loans: "Pending loans", loan_writeoff: "Loan write-off" };
 
+  // the files this import reads (shown on the screen); the loans files come with the loans import
+  const NEED = [["COMPANY", "the financial year"], ["SITEMAS", "companies: Common, its branches, companies on their own"],
+    ["GROUP", "account groups"], ["ACMAST", "accounts"], ["ACBAL", "opening and closing balances"], ["LEDGER", "cash and bank book entries"]];
+  const TYPE_LABEL = { COMMON: "Common company", BRANCH: "Branch", INDIVIDUAL: "Company on its own" };
+
   // ---------- understand the files ----------
   function analyse(files) {
-    const need = ["GROUP", "ACMAST", "ACBAL", "LEDGER"], miss = need.filter(k => !files[k]);
+    const need = NEED.map(x => x[0]), miss = need.filter(k => !files[k]);
     if (miss.length) return { error: "Choose these files too: " + miss.map(m => m + ".DBF").join(", ") };
     const groups = files.GROUP.map(g => ({ code: code(g.CODE), name: (g.G_NAME || "").trim(), side: g.CR === 1 && g.DR !== 1 ? "CR" : "DR",
       type: g.TYPE, schedule: g.SCHEDULE === 1, address: g.WADD === 1 })).filter(g => g.code && g.name);
@@ -91,7 +100,23 @@ export function makeImportPage(env) {
       if (r.TRDATE && (!minD || r.TRDATE < minD)) minD = r.TRDATE;
       if (r.TRDATE && (!maxD || r.TRDATE > maxD)) maxD = r.TRDATE;
     });
-    const list = Object.values(sites).sort((a, b) => a.site.localeCompare(b.site));
+    // companies from SITEMAS: a site with branches is COMMON, a site whose PARENTCOMP is another site is its BRANCH
+    const sm = files.SITEMAS.map(x => ({ site: String(x.CODE || "").trim(), name: (x.NAME || "").trim(), parent: String(x.PARENTCOMP || "").trim(), ord: x.ORD || 0 })).filter(x => x.site);
+    const smap = Object.fromEntries(sm.map(x => [x.site, x]));
+    for (const x of Object.keys(sites)) if (!smap[x]) problems.push("Site " + x + " has entries or balances but is not in SITEMAS.DBF");
+    for (const x of sm) {
+      const s = site(x.site); s.name = x.name; s.ord = x.ord;
+      s.parentSite = x.parent && x.parent !== x.site && smap[x.parent] ? x.parent : "";
+    }
+    for (const s of Object.values(sites)) {
+      s.ord = s.ord || 0;
+      s.type = s.parentSite ? "BRANCH" : Object.values(sites).some(b => b.parentSite === s.site) ? "COMMON" : "INDIVIDUAL";
+      if (s.parentSite && smap[s.parentSite].parent && smap[smap[s.parentSite].parent]) problems.push("Site " + s.site + " is a branch of site " + s.parentSite + ", which is itself a branch");
+    }
+    const bySite = (a, b) => (a.ord - b.ord) || (a.site.length - b.site.length) || a.site.localeCompare(b.site);
+    const all = Object.values(sites), list = [];
+    for (const c of all.filter(s => s.type === "COMMON").sort(bySite)) list.push(c, ...all.filter(s => s.parentSite === c.site).sort(bySite));
+    list.push(...all.filter(s => s.type === "INDIVIDUAL").sort(bySite));
     for (const s of list) {
       const codes = new Set([...Object.keys(s.closing), ...Object.keys(s.moves)]);
       s.check = [...codes].map(c => ({ code: c, name: acc[c] ? acc[c].name : "?", open: s.opening[c] || 0, moves: s.moves[c] || 0, close: s.closing[c] || 0 }))
@@ -116,7 +141,8 @@ export function makeImportPage(env) {
     try {
       log("Clearing old accounts data and creating groups, accounts, companies and opening balances...");
       const companies = a.sites.map(s => { const m = ui.map[s.site];
-        return { site: s.site, id: m.id || null, name: m.name, code: m.code, opening: Object.entries(s.opening).map(([c, v]) => ({ code: c, amount: v })) }; });
+        return { site: s.site, id: m.id || null, name: m.name, code: m.code, type: s.type, parent_site: s.parentSite || null,
+          business: s.type === "INDIVIDUAL" ? m.business : "LOANS", opening: Object.entries(s.opening).map(([c, v]) => ({ code: c, amount: v })) }; });
       const { data: st, error: e1 } = await sb.rpc("import_accounts_start", { p: { confirm: ui.confirm.trim(), year: ui.year, heads: a.heads,
         groups: a.groups.map(g => ({ code: g.code, name: g.name, side: g.side, schedule: g.schedule, address: g.address, chart: ui.charts[g.code] })),
         accounts: a.accounts.map(({ code, name, group, kind, add1, add2, add3, phone, cell, pincode }) => ({ code, name, group, kind, add1, add2, add3, phone, cell, pincode })),
@@ -155,12 +181,13 @@ export function makeImportPage(env) {
 
   // ---------- page ----------
   return function importPage() {
-    const ui = (state.ui.import ||= { files: {}, names: [], a: null, map: {}, charts: {}, year: null, confirm: "", busy: false, log: [], result: null, err: "" });
+    const ui = (state.ui.import ||= { files: {}, names: [], skipped: [], a: null, map: {}, charts: {}, year: null, confirm: "", busy: false, log: [], result: null, err: "" });
     if (state.me.role !== "admin") return h("div", { class: "card" }, "Only the administrator can import.");
     if (!ui.chart) { ui.chart = []; sb.from("chart_lines").select("code,name,ord").order("ord").then(({ data }) => { ui.chart = data || []; render(); }); }
     const pick = h("input", { type: "file", multiple: true, accept: ".dbf,.DBF", onchange: async e => {
       ui.err = ""; ui.result = null; ui.log = [];
       for (const f of e.target.files) {
+        if (/\(\d+\)\.DBF$/i.test(f.name) || /\s/.test(f.name.trim())) { if (!ui.skipped.includes(f.name)) ui.skipped.push(f.name); continue; }   // "LOAN (2).DBF": a copy, left out
         const k = f.name.toUpperCase().replace(/\.DBF$/, "");
         try { ui.files[k] = readDbf(await f.arrayBuffer()); if (!ui.names.includes(f.name)) ui.names.push(f.name); } catch (er) { ui.err = f.name + " could not be read"; }
       }
@@ -168,12 +195,18 @@ export function makeImportPage(env) {
       if (!ui.a.error) {
         ui.year = ui.year || { start: ui.a.year.start || "", end: ui.a.year.end || "" };
         ui.a.groups.forEach(g => { if (!ui.charts[g.code]) ui.charts[g.code] = g.chart; });
-        ui.a.sites.forEach(s => { if (!ui.map[s.site]) ui.map[s.site] = { id: "", name: "Company " + s.site, code: "S" + s.site }; });
+        // the app's own codes: C1 (Common), C1B1, C1B2 ... (its branches), I1 ... (on its own); skip codes already used
+        const used = new Set((state.companies || []).map(c => String(c.code || "").toUpperCase()));
+        Object.values(ui.map).forEach(m => used.add(m.code.toUpperCase()));
+        const next = pre => { let n = 1; while (used.has(pre + n)) n++; used.add(pre + n); return pre + n; };
+        ui.a.sites.forEach(s => { if (ui.map[s.site]) return;
+          const code = s.type === "COMMON" ? next("C") : s.type === "BRANCH" ? next(ui.map[s.parentSite].code + "B") : next("I");
+          ui.map[s.site] = { id: "", name: s.name || "Company " + s.site, code, business: "ACCOUNTS" }; });
       }
       render();
     } });
     const a = ui.a && !ui.a.error ? ui.a : null;
-    const cos = (state.companies || []).filter(c => c.company_type !== "BRANCH");
+    const cos = state.companies || [];
     const badCheck = a ? a.sites.reduce((n, s) => n + s.check.filter(x => !x.ok).length, 0) : 0;
     const namesOk = a && a.sites.every(s => { const m = ui.map[s.site]; return m.id || (m.name.trim() && m.code.trim()); });
     const codesOk = a && new Set(a.sites.map(s => ui.map[s.site].id || ui.map[s.site].code.trim().toUpperCase())).size === a.sites.length;
@@ -183,10 +216,13 @@ export function makeImportPage(env) {
     return h("div", { class: "imp" },
       h("h2", {}, "Import from the old DOS program"),
       h("div", { class: "card" },
-        h("div", {}, "Choose the files from the old accounts folder: ", h("b", {}, "GROUP.DBF, ACMAST.DBF, ACBAL.DBF, LEDGER.DBF"), " and ", h("b", {}, "COMPANY.DBF"), " (for the year). You can select them all at once."),
+        h("div", {}, "Choose these files from ONE folder of the old program (one year), all at once:"),
+        h("div", { class: "imp-kv", style: "margin:6px 0" }, NEED.map(([k, t]) => [h("b", { style: ui.files[k] ? "color:var(--good)" : "" }, (ui.files[k] ? "✓ " : "") + k + ".DBF"), h("span", { class: "s" }, t)])),
+        h("div", { class: "s" }, "Copies such as \u201cACMAST (2).DBF\u201d are left out. Copy the files after closing the old program."),
         h("div", { class: "s", style: "margin:6px 0 10px" }, "The files are read on this computer only. Nothing is imported until you press the button at the end."),
         pick,
         ui.names.length > 0 && h("div", { class: "s", style: "margin-top:8px" }, "Read: " + ui.names.join(", ")),
+        ui.skipped.length > 0 && h("div", { class: "s", style: "margin-top:4px" }, "Left out (copies): " + ui.skipped.join(", ")),
         ui.a && ui.a.error && h("div", { class: "warn" }, ui.a.error),
         ui.err && h("div", { class: "err" }, ui.err)),
 
@@ -195,22 +231,28 @@ export function makeImportPage(env) {
           h("div", { class: "imp-kv" },
             h("span", {}, "Account groups"), h("b", {}, String(a.groups.length)),
             h("span", {}, "Accounts"), h("b", {}, String(a.accounts.length) + " (" + a.accounts.filter(x => x.kind === "Bank").length + " cash/bank books)"),
-            h("span", {}, "Companies (sites)"), h("b", {}, a.sites.map(s => s.site).join(", ")),
+            h("span", {}, "Companies (sites)"), h("b", {}, a.sites.map(s => s.site + " " + (s.type === "COMMON" ? "Common" : s.type === "BRANCH" ? "branch" : "own")).join(", ")),
             h("span", {}, "Entries"), h("b", {}, a.sites.reduce((n, s) => n + s.entries.length, 0) + " lines in " + a.sites.reduce((n, s) => n + s.vouchers, 0) + " day-vouchers, " + fmtD(a.minD) + " to " + fmtD(a.maxD)),
             h("span", {}, "Old balances check"), h("b", { style: badCheck ? "color:var(--bad)" : "color:var(--good)" },
               badCheck ? badCheck + " account balance(s) do not add up in the old files" : "Every opening balance + entries = the old closing balance")),
           a.problems.length > 0 && h("div", { class: "err" }, h("b", {}, "Please fix these in the old program first:"), a.problems.slice(0, 15).map(p => h("div", {}, "• " + p)))),
 
         h("div", { class: "card" }, h("h3", {}, "1. Companies"),
-          h("div", { class: "s" }, "Each SITE in the old files is one company. Choose an existing company or create a new one (accounts only)."),
-          a.sites.map(s => { const m = ui.map[s.site];
-            const sel = h("select", { onchange: e => { m.id = e.target.value; render(); } }, h("option", { value: "" }, "New company"), cos.map(c => h("option", { value: c.id }, c.name + " (" + c.code + ")")));
+          h("div", { class: "s" }, "From SITEMAS.DBF: each old SITE is one company. New companies get the app's own short codes (you may change them). A Common company's loans are kept in full in its own books and shared by its branches."),
+          a.sites.map(s => { const m = ui.map[s.site], pm = s.parentSite ? ui.map[s.parentSite] : null;
+            const choices = cos.filter(c => c.company_type === s.type && (s.type !== "BRANCH" || (pm && pm.id && c.parent_id === pm.id)));
+            if (m.id && !choices.some(c => c.id === m.id)) m.id = "";
+            const sel = h("select", { onchange: e => { m.id = e.target.value; render(); } }, h("option", { value: "" }, "New company"), choices.map(c => h("option", { value: c.id }, c.name + " (" + c.code + ")")));
             sel.value = m.id;
-            return h("div", { class: "imp-co" }, h("b", {}, "Site " + s.site),
-              h("span", { class: "s" }, s.entries.length + " entries · opening total " + fmt(s.openTotal)),
+            const biz = s.type === "INDIVIDUAL" && !m.id && h("select", { onchange: e => { m.business = e.target.value; } },
+              h("option", { value: "ACCOUNTS" }, "Accounts only"), h("option", { value: "LOANS" }, "Gives loans"));
+            if (biz) biz.value = m.business;
+            return h("div", { class: "imp-co" + (s.type === "BRANCH" ? " imp-br" : "") }, h("b", {}, "Site " + s.site),
+              h("span", { class: "s" }, TYPE_LABEL[s.type] + (s.parentSite ? " of site " + s.parentSite : "") + " · " + s.entries.length + " entries · opening total " + fmt(s.openTotal)),
               sel,
               h("input", { placeholder: "Company name", value: m.name, oninput: e => { m.name = e.target.value; } , onchange: () => render() }),
-              !m.id && h("input", { placeholder: "Short code", value: m.code, maxlength: 6, style: "max-width:120px", oninput: e => { m.code = e.target.value; }, onchange: () => render() })); }),
+              !m.id && h("input", { placeholder: "Short code", value: m.code, maxlength: 6, style: "max-width:120px", oninput: e => { m.code = e.target.value; }, onchange: () => render() }),
+              biz); }),
           !codesOk && h("div", { class: "warn" }, "Each company needs its own short code."),
           h("div", { class: "row", style: "margin-top:10px" }, h("span", {}, "Financial year"),
             h("input", { type: "date", class: "dateinp", value: ui.year.start, onchange: e => { ui.year.start = e.target.value; render(); } }), h("span", {}, "to"),

@@ -1,15 +1,14 @@
 -- 033: Import from the old program reads SITEMAS.DBF, and a Common company may keep a full copy of each loan.
 -- 1. companies.old_code: the old SITE code of an imported company (kept for matching the old reports and the loans import).
--- 2. companies.full_copy (Common companies, "Keep a full copy of each loan in this company"): like the old DOS program,
---    a loan of the Common company is posted in full in the Common company's own books AND in each branch by its share.
---    Off (default) = the earlier rule, the Common company keeps nothing. Imported Common companies get it switched on.
+-- 2. A Common company's loan is now posted in full in the Common company's own books (the customer's view: the whole
+--    loan) AND in each branch by its share (who shares the profit or loss), like the old DOS program. Always, no setting.
+--    (Before this, the Common company kept nothing and only the branches were posted.)
 -- 3. import_accounts_start: re-created from migration 027; a company in the list may be COMMON, BRANCH (with parent_site)
 --    or INDIVIDUAL (business LOANS or ACCOUNTS); the old site code is stored in old_code.
 -- 4. save_loan: a copy of migration 032 with the full copy lines added.
 -- Safe to re-run.
 
 alter table companies add column if not exists old_code text;
-alter table companies add column if not exists full_copy boolean not null default false;
 
 create or replace function import_accounts_start(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -98,11 +97,11 @@ begin
       if exists (select 1 from companies where workspace_id = w and upper(code) = upper(trim(c->>'code'))) then
         raise exception 'A company with the code % already exists. Choose it in the list for site % instead of "New company", or use another code.', upper(trim(c->>'code')), c->>'site';
       end if;
-      insert into companies (code, name, company_type, business, parent_id, begin_date, end_date, old_code, full_copy, show_mediator)
+      insert into companies (code, name, company_type, business, parent_id, begin_date, end_date, old_code, show_mediator)
         values (upper(trim(c->>'code')), trim(c->>'name'), ctype,
                 case when ctype = 'INDIVIDUAL' and c->>'business' = 'LOANS' then 'LOANS' when ctype = 'INDIVIDUAL' then 'ACCOUNTS' else 'LOANS' end,
                 pid, case when ctype = 'BRANCH' then null else ys end, case when ctype = 'BRANCH' then null else ye end,
-                nullif(trim(c->>'site'),''), ctype = 'COMMON', ctype = 'COMMON' or (ctype = 'INDIVIDUAL' and c->>'business' = 'LOANS'))
+                nullif(trim(c->>'site'),''), ctype = 'COMMON' or (ctype = 'INDIVIDUAL' and coalesce(c->>'business','') = 'LOANS'))
         returning id into cid;
     end if;
     select id into yid from financial_years where company_id = cid and start_date = ys and end_date = ye;
@@ -339,20 +338,18 @@ begin
           (bco, (heads->>'cash')::uuid, -bmed, 'Mediator commission ' || v_med || ' - ' || nar);
       end if;
     end loop;
-    -- a Common company with "Keep a full copy of each loan" (companies.full_copy, like the old DOS program)
-    -- also holds the whole loan in its own books, besides the branches' shares
-    if co.full_copy then
-      insert into _loan_lines values (p_company, (heads->>'loan')::uuid, v_amt, nar);
-      for k in 1 .. array_length(pay_ids, 1) loop
-        insert into _loan_lines values (p_company, pay_ids[k], -pay_amts[k], coalesce(nullif(trim(coalesce(p_loan->'payouts'->(k-1)->>'ref','')),'') || ' - ', '') || nar);
-      end loop;
-      insert into _loan_lines values (p_company, (heads->>'cash')::uuid, -(v_int + v_doc), nar),
-        (p_company, (heads->>'cash')::uuid, v_int, 'Interest - ' || nar), (p_company, (heads->>'interest')::uuid, -v_int, 'Interest - ' || nar),
-        (p_company, (heads->>'cash')::uuid, v_doc, 'Documents - ' || nar), (p_company, (heads->>'documents')::uuid, -v_doc, 'Documents - ' || nar);
-      if v_medpost then
-        insert into _loan_lines values (p_company, medhead, v_medamt, 'Mediator commission ' || v_med || ' - ' || nar),
-          (p_company, (heads->>'cash')::uuid, -v_medamt, 'Mediator commission ' || v_med || ' - ' || nar);
-      end if;
+    -- the Common company itself holds the whole loan (the customer's view); the branches above hold their shares
+    -- (who shares the profit or loss). Same lines as an Individual company's loan.
+    insert into _loan_lines values (p_company, (heads->>'loan')::uuid, v_amt, nar);
+    for k in 1 .. array_length(pay_ids, 1) loop
+      insert into _loan_lines values (p_company, pay_ids[k], -pay_amts[k], coalesce(nullif(trim(coalesce(p_loan->'payouts'->(k-1)->>'ref','')),'') || ' - ', '') || nar);
+    end loop;
+    insert into _loan_lines values (p_company, (heads->>'cash')::uuid, -(v_int + v_doc), nar),
+      (p_company, (heads->>'cash')::uuid, v_int, 'Interest - ' || nar), (p_company, (heads->>'interest')::uuid, -v_int, 'Interest - ' || nar),
+      (p_company, (heads->>'cash')::uuid, v_doc, 'Documents - ' || nar), (p_company, (heads->>'documents')::uuid, -v_doc, 'Documents - ' || nar);
+    if v_medpost then
+      insert into _loan_lines values (p_company, medhead, v_medamt, 'Mediator commission ' || v_med || ' - ' || nar),
+        (p_company, (heads->>'cash')::uuid, -v_medamt, 'Mediator commission ' || v_med || ' - ' || nar);
     end if;
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('company_id', l_co, 'ledger_id', l_ledger, 'amount', l_amount, 'narration', l_nar)), '[]')

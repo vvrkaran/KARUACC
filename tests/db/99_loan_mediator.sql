@@ -46,7 +46,7 @@ select l.code, sum(p.amount) from postings p join ledger_accounts l on l.id = p.
  where p.source_type = 'loan' and p.source_id = (select id from m2) and p.narration like 'Mediator commission%' group by l.code order by 1;
 \echo == part rupees are refused when posting (expect ERROR whole rupees)
 select save_loan((select id from companies where code = 'SF'), null, pg_temp.body('2026-07-06', 'Raman', 300.5), null);
-\echo == Common company: split to the branches by loan % 60 / 40 of 501 (expect BR1 EXP 301 CASH -301 | BR2 EXP 200 CASH -200)
+\echo == Common company: split to the branches by loan % 60 / 40 of 501 (expect BR1 EXP 301 CASH -301 | BR2 EXP 200 CASH -200 | MAIN, the Common company, the whole 501)
 create temp table m3 as select (save_loan((select id from companies where code = 'MAIN'), null,
   jsonb_set(jsonb_set(jsonb_set(jsonb_set(pg_temp.body('2026-07-07', 'Kumar', 501), '{party_id}',
     to_jsonb((select id from parties where code = 'P001' and company_id = (select id from companies where code = 'MAIN')))),
