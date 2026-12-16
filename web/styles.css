@@ -612,3 +612,14 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .ln2.phone .ln2-sh .c-am{flex:0 0 calc((100% - 16px) / 3);text-align:left}
 .ln2.phone .ln2-sh .c-am::before{content:attr(data-l);display:block;font-size:11px;font-weight:400;color:var(--muted)}
 
+/* Trial Balance (reports.js tbView): laptop Account | Opening | Debit | Credit | Closing Dr | Closing Cr; phone: Account | Dr | Cr */
+.tb-r{display:grid;grid-template-columns:minmax(150px,2fr) repeat(5,minmax(96px,1fr));gap:8px;padding:6px 4px;border-bottom:1px solid var(--head);align-items:baseline}
+.tb-r .am{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tb-r.head{font-size:12px;font-weight:700;color:var(--muted);border-bottom:2px solid var(--ink)}
+.tb-r.grp{font-weight:700;margin-top:6px;border-bottom:none}.tb-r.grp1{font-weight:600}
+.tb-r.acc .nm{padding-left:16px}.tb-r.click{cursor:pointer}.tb-r.click:hover{background:var(--head-soft)}
+.tb-r.gtot{font-weight:600;color:var(--muted)}.tb-r.gtot .nm{padding-left:16px}
+.tb-r.line{font-style:italic}
+.tb-r.tot{font-weight:700;border-top:2px solid var(--ink);border-bottom:3px double var(--ink)}
+@media (max-width:760px){.tb-r{grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px}.tb-r .w{display:none}.tb-r .am{min-width:84px}.tb-r.acc .nm,.tb-r.gtot .nm{padding-left:10px}}
+@media print{.tb-r{grid-template-columns:minmax(0,1fr) 110px 100px 100px 110px 110px;font-size:12px}.tb-r .w{display:block}}
