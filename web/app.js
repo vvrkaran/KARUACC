@@ -932,7 +932,12 @@ async function start() {
     const { data } = await sb.auth.getSession();
     state.session = data.session;
     if (state.session) await loadMe();
-    sb.auth.onAuthStateChange(async (_e, session) => {
+    sb.auth.onAuthStateChange(async (ev, session) => {
+      // The sign-in is renewed by itself: every hour (TOKEN_REFRESHED) and each time the browser tab or window is
+      // shown again (supabase-js reports SIGNED_IN then). The same person stays signed in, so keep the screen as it
+      // is (open ledger, report, unsaved entries); only a sign-out or another person starts afresh.
+      const sameUser = session && state.session && state.session.user && session.user && session.user.id === state.session.user.id;
+      if (sameUser && ev !== "SIGNED_OUT" && ev !== "USER_DELETED") { state.session = session; return; }
       state.session = session; state.me = null; state.ui = {}; state.company = null; state.companies = []; state.picking = false;
       Object.keys(cache).forEach(k => delete cache[k]);
       if (session) await loadMe();
