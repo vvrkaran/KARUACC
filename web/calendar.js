@@ -5,7 +5,7 @@
 // Launch pad: tap a day to pick it (raised box; today is picked at first), then the one "+ Add entry" button above the calendar
 // (or "Add an entry" under a day's books) -> choose the book -> the Vouchers screen on that date.
 // Figures: rpt_voucher_days (migration 021), rpt_day_balances (migration 023); the voucher itself is shown by the Dashboard (rpt_entry).
-import { getDisplay } from "./display.js";
+import { getDisplay, dcWords, bookWords } from "./display.js";
 
 export function makeCalendar(env) {
   const { h, sb, render, niceError } = env;
@@ -28,7 +28,7 @@ export function makeCalendar(env) {
   const showCount = () => getDisplay().calday !== "balance";
   const showBal = () => getDisplay().calday !== "count";
   // a balance: figure + Dr / Cr; short form for the small phone cells (1.25L, 45.3K)
-  const drcr = n => (r2(n) === 0 ? "0.00" : fig(n) + (n > 0 ? " Dr" : " Cr"));
+  const drcr = n => (r2(n) === 0 ? "0.00" : fig(n) + (n > 0 ? " " + dcWords().dr : " " + dcWords().cr));
   const short = n => { const a = Math.abs(r2(n));
     return a >= 1e7 ? (a / 1e7).toFixed(2) + "Cr" : a >= 1e5 ? (a / 1e5).toFixed(2) + "L" : a >= 1e3 ? (a / 1e3).toFixed(1) + "K" : String(Math.round(a)); };
 
@@ -126,7 +126,7 @@ export function makeCalendar(env) {
     const groups = [];
     for (const r of rows) { const k = r.mode + "|" + (r.bank_id || ""); let g = groups.find(x => x.k === k);
       if (!g) groups.push(g = { k, mode: r.mode, bank: r.bank_id, rows: [] }); g.rows.push(r); }
-    const amt = r => (r.direction === "IN" ? "Rcpt " : "Pymt ") + fig(r.amount);
+    const amt = r => (r.direction === "IN" ? bookWords().rcpt + " " : bookWords().pay + " ") + fig(r.amount);
     const post = g => { const items = g.rows.filter(open); ui.dueDay = null;
       env.openVoucher(iso, g.mode, g.bank, { lines: items.map(r => ({ dir: r.direction, ledger: r.ledger_id, amt: Number(r.amount), nar: r.narration })),
         standing: items.map(r => ({ id: r.standing_id, date: r.due_date })) });
@@ -196,7 +196,7 @@ export function makeCalendar(env) {
         canAdd() && h("button", { class: "btn cal-addbtn noprint", title: "Add an entry on " + fmtD(sel), onclick: () => addVoucher(ui, sel) },
           "+ Add entry", h("span", { class: "cal-addd" }, " · " + Number(sel.slice(8)) + " " + MONTHS[Number(sel.slice(5, 7)) - 1].slice(0, 3)))),
       sbal && h("div", { class: "s cal-legend" }, ui.balErr ? h("span", { class: "neg" }, ui.balErr)
-        : "Balance at the end of each day with entries: " + accName(ui) + " (green Dr, red Cr). Change it in Aa."),
+        : "Balance at the end of each day with entries: " + accName(ui) + " (green " + dcWords().dr + ", red " + dcWords().cr + "). Change it in Settings."),
       canAdd() && h("div", { class: "s cal-legend noprint" }, "Tap a day to pick it, then + Add entry. Tap a number to see that day's entries."),
       (() => { const prev = shift(m, -1), late = (ui.due || []).filter(r => open(r) && r.due_date.slice(0, 7) === prev && r.due_date < today).length;
         return late ? h("div", { class: "warn cal-legend" }, late + (late === 1 ? " standing entry" : " standing entries") + " not posted in " + monthName(prev) + ". Tap ‹ to see " + (late === 1 ? "it." : "them.")) : null; })(),
@@ -214,7 +214,7 @@ export function makeCalendar(env) {
     const t = books.reduce((a, b) => ({ n: a.n + b.lines, i: a.i + b.inn, o: a.o + b.out }), { n: 0, i: 0, o: 0 });
     return h("div", { class: "card" },
       h("div", { class: "cal-sub" }, h("b", {}, scopeText(ui, top.day)), h("span", { class: "s" }, " · " + plural(t.n) + " in " + books.length + (books.length === 1 ? " book" : " books"))),
-      h("div", { class: "cal-row bk head" }, h("span", {}, "Type"), h("span", { class: "nm" }, "Book"), h("span", { class: "ct" }, h("span", { class: "full" }, "Entries"), h("span", { class: "short" }, "No.")), h("span", { class: "am" }, "Dr (received)"), h("span", { class: "am" }, "Cr (paid)")),
+      h("div", { class: "cal-row bk head" }, h("span", {}, "Type"), h("span", { class: "nm" }, "Book"), h("span", { class: "ct" }, h("span", { class: "full" }, "Entries"), h("span", { class: "short" }, "No.")), h("span", { class: "am" }, dcWords().dr + " (received)"), h("span", { class: "am" }, dcWords().cr + " (paid)")),
       books.map(b => h("div", { class: "cal-row bk click", role: "button", onclick: () => openBook(ui, b.r, top.day, openEntry) },
         h("span", {}, h("span", { class: "cal-type " + (isBank(b.r) ? "bank" : "cash") }, bookType(b.r))),
         h("span", { class: "nm" }, h("span", { class: "lnk" }, b.r.book_name), ui.branches ? h("span", { class: "s" }, " · " + b.r.company_code) : null),
@@ -236,7 +236,7 @@ export function makeCalendar(env) {
     return h("div", { class: "card" },
       vs[0] && h("div", { class: "cal-sub" }, h("span", { class: "cal-type " + (isBank(vs[0]) ? "bank" : "cash") }, bookType(vs[0])), " ", h("b", {}, top.label),
         h("span", { class: "s" }, " · " + scopeText(ui, top.day) + " · " + plural(n))),
-      h("div", { class: "cal-row head" }, h("span", { class: "nm" }, "Date"), h("span", { class: "ct" }, h("span", { class: "full" }, "Entries"), h("span", { class: "short" }, "No.")), h("span", { class: "am" }, "Dr (received)"), h("span", { class: "am" }, "Cr (paid)")),
+      h("div", { class: "cal-row head" }, h("span", { class: "nm" }, "Date"), h("span", { class: "ct" }, h("span", { class: "full" }, "Entries"), h("span", { class: "short" }, "No.")), h("span", { class: "am" }, dcWords().dr + " (received)"), h("span", { class: "am" }, dcWords().cr + " (paid)")),
       rows.length ? rows : h("div", { class: "s", style: "padding:8px 0" }, "No entries."),
       rows.length > 1 && h("div", { class: "cal-row tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "ct" }, n), h("span", { class: "am" }, fig(i)), h("span", { class: "am" }, fig(o))),
       h("div", { class: "s noprint", style: "margin-top:8px" }, "Tap a date to see the entries."));

@@ -1,7 +1,7 @@
 // Reports: Day book, Ledger, Trial Balance, Profit & Loss (with Trading), Balance Sheet, Working Capital.
 // The database does the adding up (rpt_* functions, which also check the user may see the company);
 // this file lays the figures out: two-sided statements on a wide screen, stacked on a phone.
-import { getDisplay, arrangeNegatives, ledgerLine, voucherName } from "./display.js";
+import { getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords } from "./display.js";
 export function makeReportsPage(env) {
   const { h, sb, state, render, niceError, years, picker } = env;
   const KINDS = [["ledger", "Ledger"], ["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["daybook", "Day book"]];
@@ -11,7 +11,7 @@ export function makeReportsPage(env) {
   const r2 = n => Math.round(Number(n || 0) * 100) / 100;
   const money = n => { const v = r2(n); return v === 0 ? "" : Math.abs(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
   const moneyZ = n => Math.abs(r2(n)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const drcr = n => { const v = r2(n); return v === 0 ? "0.00" : moneyZ(v) + (v > 0 ? " Dr" : " Cr"); };
+  const drcr = n => { const v = r2(n); return v === 0 ? "0.00" : moneyZ(v) + (v > 0 ? " " + dcWords().dr : " " + dcWords().cr); };
 
   // ---------- figures -> two sides ----------
   // rows: [{ id, name, group_id, group_name, show_schedule, chart_code, chart_name, amt }]  (amt already signed for its side)
@@ -75,13 +75,13 @@ export function makeReportsPage(env) {
       gp = r2(R.total - L.total);
       if (gp >= 0) L.rows.push(line("Gross Profit c/d", gp)); else R.rows.push(line("Gross Loss c/d", -gp));
       if (gp >= 0) L.total = r2(L.total + gp); else R.total = r2(R.total - gp);
-      els.push(block("Dr", "Cr", L, R, drill, "Trading Account"));
+      els.push(block(dcWords().dr, dcWords().cr, L, R, drill, "Trading Account"));
     }
     const L = side(sideRows(pl, 1), ui.mode), R = side(sideRows(pl, -1), ui.mode);
     if (hasT) { if (gp >= 0) { R.rows.unshift(line("Gross Profit b/d", gp)); R.total = r2(R.total + gp); } else { L.rows.unshift(line("Gross Loss b/d", -gp)); L.total = r2(L.total - gp); } }
     const np = r2(R.total - L.total);
     balance(L, R, "Net Profit", "Net Loss");
-    els.push(block("Dr", "Cr", L, R, drill, hasT ? "Profit & Loss Account" : null));
+    els.push(block(dcWords().dr, dcWords().cr, L, R, drill, hasT ? "Profit & Loss Account" : null));
     els.push(h("div", { class: "card " + (np >= 0 ? "ok" : "warn"), style: "font-weight:700" }, (np >= 0 ? "Net profit " : "Net loss ") + moneyZ(np) + " for the period"));
     if (!trade.length && !pl.length) return [h("div", { class: "card s" }, "No income or expense entries in this period.")];
     return els;
@@ -141,7 +141,7 @@ export function makeReportsPage(env) {
     for (const r of rows) { let g = groups.find(x => x.id === r.gid); if (!g) groups.push(g = { id: r.gid, name: r.gname, rows: [] }); g.rows.push(r); }
     const sum = (list, k) => r2(list.reduce((a, r) => a + r[k], 0));
     const sd = v => r2(v) > 0 ? money(v) : "", sc = v => r2(v) < 0 ? money(v) : "";
-    const opT = v => r2(v) === 0 ? "" : moneyZ(v) + (v > 0 ? " Dr" : " Cr");
+    const opT = v => r2(v) === 0 ? "" : moneyZ(v) + (v > 0 ? " " + dcWords().dr : " " + dcWords().cr);
     const row = (cls, name, x, onclick) => h("div", { class: "tb-r " + cls + (onclick ? " click" : ""), onclick, role: onclick ? "button" : null },
       h("span", { class: "nm" }, name), h("span", { class: "am w" }, x.op == null ? "" : opT(x.op)), h("span", { class: "am w" }, x.dr == null ? "" : money(x.dr)),
       h("span", { class: "am w" }, x.cr == null ? "" : money(x.cr)), h("span", { class: "am" }, sd(x.cl)), h("span", { class: "am" }, sc(x.cl)));
@@ -163,12 +163,12 @@ export function makeReportsPage(env) {
     const els = [];
     if (diff) els.push(h("div", { class: "warn" }, "The trial balance differs by " + moneyZ(diff) + ". This usually means the opening balances entered for the first year do not balance. The difference is shown as a separate line."));
     els.push(h("div", { class: "card tb" + (getDisplay().tbcols === "full" ? "" : " closing") },
-      h("div", { class: "tb-r head" }, h("span", { class: "nm" }, "Account"), h("span", { class: "am w" }, "Opening"), h("span", { class: "am w" }, "Debit"), h("span", { class: "am w" }, "Credit"),
-        h("span", { class: "am" }, "Closing Dr"), h("span", { class: "am" }, "Closing Cr")),
+      h("div", { class: "tb-r head" }, h("span", { class: "nm" }, "Account"), h("span", { class: "am w" }, "Opening"), h("span", { class: "am w" }, dcWords().dr), h("span", { class: "am w" }, dcWords().cr),
+        h("span", { class: "am" }, "Closing " + dcWords().dr), h("span", { class: "am" }, "Closing " + dcWords().cr)),
       body,
       h("div", { class: "tb-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am w" }, ""), h("span", { class: "am w" }, moneyZ(sum(rows, "dr"))), h("span", { class: "am w" }, moneyZ(sum(rows, "cr"))),
         h("span", { class: "am" }, moneyZ(tdr)), h("span", { class: "am" }, moneyZ(tcr)))));
-    els.push(h("div", { class: "card " + (r2(tdr - tcr) === 0 ? "ok" : "warn"), style: "font-weight:700" }, r2(tdr - tcr) === 0 ? "Debit total = Credit total: " + moneyZ(tdr) : "Debit and Credit totals differ"));
+    els.push(h("div", { class: "card " + (r2(tdr - tcr) === 0 ? "ok" : "warn"), style: "font-weight:700" }, r2(tdr - tcr) === 0 ? dcWords().dr + " total = " + dcWords().cr + " total: " + moneyZ(tdr) : dcWords().dr + " and " + dcWords().cr + " totals differ"));
     return els;
   }
 
@@ -187,12 +187,12 @@ export function makeReportsPage(env) {
     }
     let tdr = 0, tcr = 0;
     const out = days.map(d => { tdr += d.dr; tcr += d.cr;
-      return h("div", { class: "card" }, h("div", { class: "db-day" }, h("span", {}, fmtD(d.date)), h("span", { class: "s" }, "Dr " + moneyZ(d.dr) + " · Cr " + moneyZ(d.cr))),
+      return h("div", { class: "card" }, h("div", { class: "db-day" }, h("span", {}, fmtD(d.date)), h("span", { class: "s" }, dcWords().dr + " " + moneyZ(d.dr) + " · " + dcWords().cr + " " + moneyZ(d.cr))),
         d.entries.map(e => h("div", { class: "db-entry" }, h("div", { class: "db-ref" }, /^[cb]v · /.test(e.ref) ? [h("span", { class: "vtag lc" }, e.ref.slice(0, 2)), " ", e.ref.slice(5)] : e.ref, ui.branches ? " · " + e.co : ""),
           e.lines.map(l => h("div", { class: "db-line click", onclick: () => drill(l.ledger_id), role: "button" },
             h("span", { class: "nm" }, l.ledger_name, l.narration && h("span", { class: "s", style: "display:block" }, l.narration)),
             h("span", { class: "am dr" }, money(l.dr)), h("span", { class: "am cr" }, money(l.cr))))))); });
-    out.push(h("div", { class: "card", style: "font-weight:700" }, "Total  Dr " + moneyZ(tdr) + " · Cr " + moneyZ(tcr)));
+    out.push(h("div", { class: "card", style: "font-weight:700" }, "Total  " + dcWords().dr + " " + moneyZ(tdr) + " · " + dcWords().cr + " " + moneyZ(tcr)));
     if (rows.length >= 5000) out.push(h("div", { class: "warn" }, "Only the first 5000 lines are shown. Choose a shorter period."));
     return out;
   }
@@ -203,14 +203,14 @@ export function makeReportsPage(env) {
         (() => { const L = ledgerLine(r); return h("span", { class: "ds" }, L.main, L.tag && h("span", { class: "vtag" }, L.tag),
           r.narration && h("span", { class: "s", style: "display:block" }, r.narration)); })(),
         h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr)),
-        h("span", { class: "am n " + (Number(r.dr) ? "dr" : "cr") }, (Number(r.dr) ? "Dr " + moneyZ(r.dr) : "Cr " + moneyZ(r.cr))),
+        h("span", { class: "am n " + (Number(r.dr) ? "dr" : "cr") }, (Number(r.dr) ? dcWords().dr + " " + moneyZ(r.dr) : dcWords().cr + " " + moneyZ(r.cr))),
         h("span", { class: "am bl" }, drcr(bal))); });
     return h("div", { class: "card lg" },
       h("div", { class: "lg-h" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, (d.ledger.group || ""))),
-      h("div", { class: "lg-r head" }, h("span", { class: "dt" }, "Date"), h("span", { class: "ds" }, "Particulars"), h("span", { class: "am w" }, "Debit"), h("span", { class: "am w" }, "Credit"), h("span", { class: "am n" }, "Amount"), h("span", { class: "am bl" }, "Balance")),
+      h("div", { class: "lg-r head" }, h("span", { class: "dt" }, "Date"), h("span", { class: "ds" }, "Particulars"), h("span", { class: "am w" }, dcWords().dr), h("span", { class: "am w" }, dcWords().cr), h("span", { class: "am n" }, "Amount"), h("span", { class: "am bl" }, "Balance")),
       h("div", { class: "lg-r" }, h("span", { class: "dt" }), h("span", { class: "ds" }, h("b", {}, "Opening balance")), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.opening))),
       body.length ? body : h("div", { class: "s", style: "padding:10px 4px" }, "No entries in this period."),
-      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), h("span", { class: "am dr w" }, moneyZ(d.dr)), h("span", { class: "am cr w" }, moneyZ(d.cr)), h("span", { class: "am n" }, "Dr " + moneyZ(d.dr) + " · Cr " + moneyZ(d.cr)), h("span", { class: "am bl" }, "")),
+      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), h("span", { class: "am dr w" }, moneyZ(d.dr)), h("span", { class: "am cr w" }, moneyZ(d.cr)), h("span", { class: "am n" }, dcWords().dr + " " + moneyZ(d.dr) + " · " + dcWords().cr + " " + moneyZ(d.cr)), h("span", { class: "am bl" }, "")),
       h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Closing balance"), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.closing))));
   }
 

@@ -11,7 +11,7 @@ import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
 import { makeCollectionsPage } from "./collections.js";
-import { applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay } from "./display.js";
+import { applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords } from "./display.js";
 import { makeImportPage } from "./import.js";
 import { makeBankImportPage } from "./bankimport.js";
 import { makeWorkspaces } from "./workspaces.js";
@@ -149,16 +149,16 @@ const MASTERS = {
     title: "Account groups", one: "account group", table: "account_groups", order: "name", writeRoles: ["admin", "manager"],
     select: "*, chart_lines(name, report_type, subtype), ledger_accounts(count), bank_book_groups(group_id)",
     cols: [{ label: "Group name", v: r => r.name, main: true }, { label: "Chart line", v: r => r.chart_lines && r.chart_lines.name },
-      { label: "Report", v: r => r.chart_lines && lab(REPORTS, r.chart_lines.report_type) }, { label: "Comes in", v: r => r.normal_side === "DR" ? "Debit" : "Credit", w: "90px" },
+      { label: "Report", v: r => r.chart_lines && lab(REPORTS, r.chart_lines.report_type) }, { label: "Comes in", v: r => r.normal_side === "DR" ? dcWords().dr : dcWords().cr, w: "90px" },
       { label: "Bank book", v: r => yes(Array.isArray(r.bank_book_groups) ? r.bank_book_groups.length : r.bank_book_groups), w: "90px" }, { label: "Schedule", v: r => yes(r.show_schedule), w: "85px" },
       { label: "Address", v: r => yes(r.with_address), w: "80px" }, { label: "Accounts", v: r => cnt(r.ledger_accounts), num: true, w: "85px" }],
     title1: r => r.name,
-    sub1: r => (STATEMENTS.find(x => x[0] === r.statement) || [, r.statement])[1] + " · " + (r.normal_side === "DR" ? "Debit" : "Credit") + (r.chart_lines ? " · " + r.chart_lines.name : ""),
+    sub1: r => (STATEMENTS.find(x => x[0] === r.statement) || [, r.statement])[1] + " · " + (r.normal_side === "DR" ? dcWords().dr : dcWords().cr) + (r.chart_lines ? " · " + r.chart_lines.name : ""),
     tags: r => (r.with_address ? [["Address", "head"]] : []).concat(r.show_schedule ? [["Schedule", "head"]] : []),
     searchText: r => [r.name, r.chart_lines && r.chart_lines.name].join(" "),
     fields: [
       { k: "name", label: "Group name", req: true },
-      { k: "normal_side", label: "Should come in", type: "select", options: [["DR", "Debit"], ["CR", "Credit"]], def: "DR" },
+      { k: "normal_side", label: "Should come in", type: "select", get options() { return [["DR", dcWords().dr], ["CR", dcWords().cr]]; }, def: "DR" },
       { k: "show_schedule", label: "Show as a schedule with a heading", type: "check" },
       { k: "with_address", label: "Ask address details for accounts in this group", type: "check" },
       { k: "chart_line_id", label: "Account chart line (decides the report: Balance Sheet, Trading P&L or Profit & Loss)", type: "ref", ref: "chart_lines", req: true },
@@ -225,14 +225,14 @@ MASTERS.standing = {
   title: "Standing entries", one: "standing entry", table: "standing_entries", order: "name", writeRoles: ["admin", "manager"], scoped: true,
   note: "Fixed entries that fall due again and again (rent, EMI ...). On the due date the Dashboard calendar shows \u201cdue\u201d; tap it to put the entry in the Cash / Bank book, check it and Save.",
   title1: r => r.name,
-  sub1: r => [(r.direction === "IN" ? "Rcpt " : "Pymt ") + Number(r.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 }),
+  sub1: r => [(r.direction === "IN" ? bookWords().rcpt + " " : bookWords().pay + " ") + Number(r.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 }),
     r.freq === "DAYS" ? "every " + r.every_days + " days" : "every month on day " + (r.day_of_month || Number(String(r.start_date).slice(8, 10))),
     r.mode === "BANK" ? "Bank book" : "Cash book", "from " + fmtD(r.start_date) + (r.end_date ? " to " + fmtD(r.end_date) : "")].join(" · "),
   tags: r => [],
   searchText: r => [r.name, r.narration, r.acc && r.acc.name].join(" "),
   select: "*, acc:ledger_accounts!standing_entries_ledger_id_fkey(name), bank:ledger_accounts!standing_entries_bank_id_fkey(name)",
   cols: [{ label: "Name", v: r => r.name, main: true }, { label: "Book", v: r => r.mode === "BANK" ? (r.bank ? r.bank.name : "Bank book") : "Cash book" },
-    { label: "Account", v: r => r.acc && r.acc.name }, { label: "Pymt / Rcpt", v: r => r.direction === "IN" ? "Rcpt" : "Pymt", w: "95px" },
+    { label: "Account", v: r => r.acc && r.acc.name }, { get label() { return bookWords().ty; }, v: r => r.direction === "IN" ? bookWords().rcpt : bookWords().pay, w: "95px" },
     { label: "Amount", v: r => Number(r.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 }), sort: r => Number(r.amount), num: true },
     { label: "Falls due", v: r => r.freq === "DAYS" ? "every " + r.every_days + " days" : "monthly, day " + (r.day_of_month || Number(String(r.start_date).slice(8, 10))) },
     { label: "From", v: r => fmtD(r.start_date), sort: r => r.start_date, w: "100px" }, { label: "To", v: r => fmtD(r.end_date), sort: r => r.end_date || "", w: "100px" }],
@@ -241,7 +241,7 @@ MASTERS.standing = {
     { k: "mode", label: "Book", type: "select", options: [["CASH", "Cash book"], ["BANK", "Bank book"]], def: "CASH" },
     { k: "bank_id", label: "Bank book", type: "ref", ref: "ledger_accounts", refFilter: { active: true, kind: "Bank" }, req: true, showIf: v => v.mode === "BANK" },
     { k: "ledger_id", label: "Particulars (the account)", type: "ref", ref: "ledger_accounts", req: true },
-    { k: "direction", label: "Pymt / Rcpt", type: "select", options: [["OUT", "Pymt - money paid out"], ["IN", "Rcpt - money received"]], def: "OUT" },
+    { k: "direction", get label() { return bookWords().ty; }, type: "select", get options() { const W = bookWords(); return [["IN", W.rcpt + " - money received"], ["OUT", W.pay + " - money paid out"]]; }, def: "OUT" },
     { k: "amount", label: "Amount", type: "number", req: true },
     { k: "narration", label: "Narration ({month} becomes the month: Rent for {month} -> Rent for December 2026)" },
     { k: "freq", label: "Falls due", type: "select", options: [["MONTHLY", "Every month"], ["DAYS", "Every few days"]], def: "MONTHLY" },

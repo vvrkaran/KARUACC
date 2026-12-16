@@ -1,3 +1,4 @@
+import { dcWords } from "./display.js";
 // Journal: an entry between any accounts (year-end closing of profit and loss, corrections). Admin and manager only.
 export function makeJournalPage(env) {
   const { h, sb, state, render, toast, niceError, years } = env;
@@ -22,13 +23,13 @@ export function makeJournalPage(env) {
       let dr = 0, cr = 0;
       for (const l of lines) { if (l.dir === "DR") dr += num(l.amt); else cr += num(l.amt); }
       const diff = Math.round((dr - cr) * 100) / 100;
-      tot.textContent = `Debit ${money(dr)} · Credit ${money(cr)} · ` + (diff === 0 ? "balanced" : "difference " + money(Math.abs(diff)));
+      tot.textContent = `${dcWords().dr} ${money(dr)} · ${dcWords().cr} ${money(cr)} · ` + (diff === 0 ? "balanced" : "difference " + money(Math.abs(diff)));
       tot.style.color = diff === 0 && dr > 0 ? "var(--good)" : "var(--warn)";
       if (saveBtn) saveBtn.disabled = !(diff === 0 && dr > 0 && lines.length >= 2 && lines.every(l => num(l.amt) > 0 && l.ledger));
     };
     const drawLines = () => {
       list.replaceChildren(...lines.map((l, i) => {
-        const dir = h("select", { style: "width:78px", onchange: e => { l.dir = e.target.value; upd(); } }, h("option", { value: "DR" }, "Dr"), h("option", { value: "CR" }, "Cr"));
+        const dir = h("select", { style: "width:78px", onchange: e => { l.dir = e.target.value; upd(); } }, h("option", { value: "DR" }, dcWords().dr), h("option", { value: "CR" }, dcWords().cr));
         dir.value = l.dir;
         const led = h("div", { class: "grow", style: "min-width:150px" }, env.picker.pickerField({ items: env.picker.ledgerItems(ui.ledgers), value: l.ledger, placeholder: "Account...", title: "Choose the account",
           onPick: id => { l.ledger = id; upd(); } }));
@@ -80,7 +81,7 @@ export function makeJournalPage(env) {
     const total = j => j.journal_lines.filter(l => l.direction === "DR").reduce((a, l) => a + Number(l.amount), 0);
     const nameOf = id => ((ui.ledgers || []).find(x => x.id === id) || {}).name || "";
     return h("div", {}, h("h2", {}, "Journals - " + co.code),
-      h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "An entry between any accounts, for example the year-end entry that closes profit and loss into Capital. Debits must equal credits."),
+      h("div", { class: "s", style: "margin:-6px 0 10px;font-size:13px;color:var(--muted)" }, "An entry between any accounts, for example the year-end entry that closes profit and loss into Capital. The " + dcWords().dr + " total must equal the " + dcWords().cr + " total."),
       h("div", { class: "card" }, h("div", { class: "row" },
         h("div", { class: "grow" }, ys.length === 0 ? "No financial year yet" : (() => {
           const s = h("select", { onchange: e => { ui.year = e.target.value; ui.rows = null; ui.started = false; render(); } }, ys.map(y => h("option", { value: y.id }, "Year " + y.label)));
@@ -90,7 +91,7 @@ export function makeJournalPage(env) {
       h("div", { class: "card" }, !ui.rows ? "Loading..." : ui.rows.length === 0 ? h("div", { class: "s" }, "No journals in this year.") :
         ui.rows.map(j => h("button", { class: "pick", onclick: () => openEditor(ui, j) },
           h("span", { class: "grow" }, h("span", { class: "t" }, "Journal " + j.jno + " · " + fmtD(j.jdate)),
-            h("span", { class: "s", style: "display:block" }, (j.narration ? j.narration + " · " : "") + j.journal_lines.map(l => (l.direction === "DR" ? "Dr " : "Cr ") + nameOf(l.ledger_id)).join(", "))),
+            h("span", { class: "s", style: "display:block" }, (j.narration ? j.narration + " · " : "") + j.journal_lines.map(l => (l.direction === "DR" ? dcWords().dr + " " : dcWords().cr + " ") + nameOf(l.ledger_id)).join(", "))),
           h("span", { class: "code" }, money(total(j)))))));
   };
 }

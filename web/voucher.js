@@ -125,7 +125,7 @@ export function makeVoucherPage(env) {
       Object.assign(ui, { date: pv.date, mode: pv.mode, bank: pv.mode === "BANK" ? pv.bookId : ui.bank, key: "", pendingAdd: pv.add || null, standing: null }); }
     const co = state.company;
     const bookWord = ui.mode === "BANK" ? "Bank book" : "Cash book";
-    const W = bookWords();                                  // Pymt / Rcpt, or பற்று / வரவு (Aa setting "words")
+    const W = bookWords();                                  // Rcpt / Pymt, Dr / Cr or வரவு / பற்று (Settings "Dr / Cr words")
     loadStatic(ui);
     const refs = {};
     const post = canPost();

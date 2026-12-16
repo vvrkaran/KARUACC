@@ -2,7 +2,7 @@
 // Each statement shows its GROUPS (closed); tap a group to open its accounts (A/C heads); tap an account to see
 // its ledger; tap a ledger line to see the whole voucher / journal behind it. A path at the top goes back.
 // The database adds up (rpt_balances, rpt_prior_pl, rpt_ledger, rpt_entry); this file only lays it out.
-import { getDisplay, arrangeNegatives, ledgerLine, voucherName } from "./display.js";
+import { getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords } from "./display.js";
 import { makeCalendar } from "./calendar.js";
 export function makeDashboardPage(env) {
   const { h, sb, state, render, niceError, years } = env;
@@ -13,7 +13,7 @@ export function makeDashboardPage(env) {
   const fig = n => Math.abs(r2(n)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const money = n => (r2(n) === 0 ? "" : fig(n));
   const signed = n => (r2(n) < 0 ? "(" + fig(n) + ")" : fig(n));
-  const drcr = n => { const v = r2(n); return v === 0 ? "0.00" : fig(v) + (v > 0 ? " Dr" : " Cr"); };
+  const drcr = n => { const v = r2(n); return v === 0 ? "0.00" : fig(v) + (v > 0 ? " " + dcWords().dr : " " + dcWords().cr); };
   const VIEWS = { bs: "Balance Sheet", wc: "Working Capital", pl: "Profit & Loss", cal: "Calendar" };
   const cal = makeCalendar({ h, sb, render, niceError, canAdd: () => env.canOpenVouchers() && state.me && ["admin", "manager", "agent"].includes(state.me.role), openVoucher: (d, m, id, add) => env.openVoucher(d, m, id, add) });
 
@@ -75,13 +75,13 @@ export function makeDashboardPage(env) {
     if (trade.length) {
       const L = dr(trade), R = cr(trade); gp = r2(R.total - L.total);
       if (gp >= 0) addLine(L, "Gross Profit c/d", gp, "pl"); else addLine(R, "Gross Loss c/d", -gp, "pl");
-      out.push({ title: "Trading Account", left: ["Dr", L], right: ["Cr", R] });
+      out.push({ title: "Trading Account", left: [dcWords().dr, L], right: [dcWords().cr, R] });
     }
     const L = dr(pl), R = cr(pl);
     if (trade.length) { if (gp >= 0) addLine(R, "Gross Profit b/d", gp, "pl"); else addLine(L, "Gross Loss b/d", -gp, "pl"); }
     const np = r2(R.total - L.total);
     if (np >= 0) addLine(L, "Net Profit", np, "pl"); else addLine(R, "Net Loss", -np, "pl");
-    out.push({ title: trade.length ? "Profit & Loss Account" : "", left: ["Dr (Expenses)", L], right: ["Cr (Income)", R] });
+    out.push({ title: trade.length ? "Profit & Loss Account" : "", left: [dcWords().dr + " (Expenses)", L], right: [dcWords().cr + " (Income)", R] });
     return { blocks: out, np, empty: !all.length };
   }
 
@@ -128,14 +128,14 @@ export function makeDashboardPage(env) {
         h("span", { class: "dt" }, fmtD(r.date)),
         h("span", { class: "ds" }, L.main, L.tag && h("span", { class: "vtag" }, L.tag), r.narration && h("span", { class: "s", style: "display:block" }, r.narration)),
         h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr)),
-        h("span", { class: "am n " + (Number(r.dr) ? "dr" : "cr") }, (Number(r.dr) ? "Dr " + fig(r.dr) : "Cr " + fig(r.cr))),
+        h("span", { class: "am n " + (Number(r.dr) ? "dr" : "cr") }, (Number(r.dr) ? dcWords().dr + " " + fig(r.dr) : dcWords().cr + " " + fig(r.cr))),
         h("span", { class: "am bl" }, drcr(bal))); });
     return h("div", { class: "card lg" },
       h("div", { class: "lg-h" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, (d.ledger.group ? d.ledger.group + " · " : "") + fmtD(ui.from) + " to " + fmtD(ui.asof))),
-      h("div", { class: "lg-r head" }, h("span", { class: "dt" }, "Date"), h("span", { class: "ds" }, "Particulars"), h("span", { class: "am w" }, "Debit"), h("span", { class: "am w" }, "Credit"), h("span", { class: "am n" }, "Amount"), h("span", { class: "am bl" }, "Balance")),
+      h("div", { class: "lg-r head" }, h("span", { class: "dt" }, "Date"), h("span", { class: "ds" }, "Particulars"), h("span", { class: "am w" }, dcWords().dr), h("span", { class: "am w" }, dcWords().cr), h("span", { class: "am n" }, "Amount"), h("span", { class: "am bl" }, "Balance")),
       h("div", { class: "lg-r" }, h("span", { class: "dt" }), h("span", { class: "ds" }, h("b", {}, "Opening balance")), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.opening))),
       body.length ? body : h("div", { class: "s", style: "padding:10px 4px" }, "No entries in this period."),
-      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), h("span", { class: "am dr w" }, fig(d.dr)), h("span", { class: "am cr w" }, fig(d.cr)), h("span", { class: "am n" }, "Dr " + fig(d.dr) + " · Cr " + fig(d.cr)), h("span", { class: "am bl" }, "")),
+      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), h("span", { class: "am dr w" }, fig(d.dr)), h("span", { class: "am cr w" }, fig(d.cr)), h("span", { class: "am n" }, dcWords().dr + " " + fig(d.dr) + " · " + dcWords().cr + " " + fig(d.cr)), h("span", { class: "am bl" }, "")),
       h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Closing balance"), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.closing))),
       body.length ? h("div", { class: "s noprint", style: "margin-top:8px" }, "Tap a line to see the whole entry.") : null);
   }
@@ -161,7 +161,7 @@ export function makeDashboardPage(env) {
       const canOpen = v.company_id === state.company.id && env.canOpenVouchers();
       els.push(h("div", { class: "card" },
         h("div", { class: "lg-h" }, h("b", {}, (v.book_kind === "Bank" ? "Bank book - " : "Cash book - ") + v.book, getDisplay().books !== "cash" && h("span", { class: "vtag" }, v.book_kind === "Bank" ? "bv" : "cv")), h("span", { class: "s" }, fmtD(v.date) + (ui.branches ? " · " + v.company : ""))),
-        h("div", { class: "dsh-v head" }, h("span", { class: "no" }, "No"), h("span", { class: "nm" }, "Particulars"), h("span", { class: "am" }, "Dr (received)"), h("span", { class: "am" }, "Cr (paid)"), h("span", { class: "bl" }, "")),
+        h("div", { class: "dsh-v head" }, h("span", { class: "no" }, "No"), h("span", { class: "nm" }, "Particulars"), h("span", { class: "am" }, dcWords().dr + " (received)"), h("span", { class: "am" }, dcWords().cr + " (paid)"), h("span", { class: "bl" }, "")),
         lines,
         h("div", { class: "dsh-v tot" }, h("span", { class: "no" }), h("span", { class: "nm" }, "Total of this entry"), h("span", { class: "am" }, fig(i)), h("span", { class: "am" }, fig(o)), h("span", { class: "bl" })),
         canOpen && h("div", { class: "row noprint", style: "margin-top:10px" }, h("button", { class: "btn sec", onclick: () => env.openVoucher(v.date, v.book_kind === "Bank" ? "BANK" : "CASH", v.book_id) }, "Open in the Cash / Bank book"))));
@@ -177,7 +177,7 @@ export function makeDashboardPage(env) {
         h("span", { class: "am" }, money(r.dr)), h("span", { class: "am" }, money(r.cr))); });
     els.push(h("div", { class: "card" },
       h("div", { class: "lg-h" }, h("b", {}, e.ref), h("span", { class: "s" }, e.rows.length ? fmtD(e.rows[0].date) : "", e.narration ? " · " + e.narration : "")),
-      h("div", { class: "dsh-p head" }, h("span", { class: "nm" }, "Account"), h("span", { class: "am" }, "Debit"), h("span", { class: "am" }, "Credit")),
+      h("div", { class: "dsh-p head" }, h("span", { class: "nm" }, "Account"), h("span", { class: "am" }, dcWords().dr), h("span", { class: "am" }, dcWords().cr)),
       rows,
       h("div", { class: "dsh-p tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, fig(dr)), h("span", { class: "am" }, fig(cr))),
       h("div", { class: "s noprint", style: "margin-top:8px" }, "Tap an account to see its ledger.")));
