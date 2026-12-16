@@ -214,7 +214,7 @@ export function makeLoansPage(env) {
     const nIn = () => numIn("n", f.n, v => set({ n: v, edited: false }));
 
     // dues table
-    const PS = L === "web" ? 10 : 8, pages = Math.max(1, Math.ceil(cnt / PS)), pg = Math.min(f.pg, pages - 1);
+    const PS = L === "phone" ? 8 : 1000, pages = Math.max(1, Math.ceil(cnt / PS)), pg = Math.min(f.pg, pages - 1);
     const setRows = rows => set({ edited: true, rowsE: rows });
     const diffText = diff === 0 ? "Dues total " + R(total) + " · matches the loan" : diff > 0 ? R(diff) + " still to schedule" : R(-diff) + " over the loan amount";
     const dueNote = cnt > 100 ? "More than 100 dues is not allowed. Delete some dues." : cnt > 50 ? "More than 50 dues. Please check before saving." : "";
@@ -345,9 +345,9 @@ export function makeLoansPage(env) {
       h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Customer"), partyBtn()),
       lbl("First due date", firstIn()),
       h("div", { class: "ln2-lbl" + (typeVal === "other" ? " span2" : "") }, "Loan type", typeIn()),
-      lbl("Number of dues", nIn()),
       lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()),
       showMed && medIn(), showMed && medAmtIn(),
+      lbl("Number of dues", nIn()),
       h("div", { class: "ln2-netbox sm" }, h("div", {}, "Net paid to the customer"), h("b", {}, R(net)), h("div", { class: "s" }, "Eff. interest " + effText)),
       h("div", { class: "span2" }, narIn()));
     // the tabs under it: Dues, Payout, Shares (Common company with branches), Accounting
@@ -358,15 +358,15 @@ export function makeLoansPage(env) {
       return h("div", { class: "card ln2-rp" },
         h("div", { class: "ln2-tabs" }, tabs.map(([k, t]) => h("button", { class: "ln2-tab" + (tab === k ? " on" : ""), onclick: () => set({ tab: k }) },
           t, !mark(k) && h("span", { class: "ln2-dot", title: "Needs attention" })))),
-        tab === "dues" && [h("div", { class: "ln2-ph" }, status(diff === 0 && cnt > 0, diffText), duesTools()), duesTable()],
-        tab === "pay" && [h("div", { class: "ln2-ph" }, status(payDiff === 0, payDiffText), payTools()), payBody()],
-        tab === "shares" && [h("div", { class: "ln2-ph" }, status(okShare, remText), sharesTools()), sharesBody()],
-        tab === "acc" && h("div", { style: "padding:10px 12px" }, accBody()));
+        tab === "dues" && [h("div", { class: "ln2-ph" }, status(diff === 0 && cnt > 0, diffText), duesTools()), h("div", { class: "ln2-body" }, duesTable())],
+        tab === "pay" && [h("div", { class: "ln2-ph" }, status(payDiff === 0, payDiffText), payTools()), h("div", { class: "ln2-body" }, payBody())],
+        tab === "shares" && [h("div", { class: "ln2-ph" }, status(okShare, remText), sharesTools()), h("div", { class: "ln2-body" }, sharesBody())],
+        tab === "acc" && h("div", { class: "ln2-body", style: "padding:10px 12px" }, accBody()));
     };
 
     const title = f.id ? "Loan #" + f.loanNo : "New loan entry";
     const chipEl = () => h("div", { class: "ln2-st " + (bad ? "bad" : "ok") }, bad ? problem : "Ready to save");
-    const saveBtn = () => post && h("button", { class: "btn ln2-save", disabled: bad || f.saving, onclick: save }, f.saving ? "Saving..." : f.id ? "Save changes" : "Save loan");
+    const saveBtn = () => post && h("button", { class: "btn ln2-save", title: "F10 saves · Esc cancels", disabled: bad || f.saving, onclick: save }, f.saving ? "Saving..." : f.id ? "Save changes" : "Save loan");
     const delBtn = () => f.id && canDelete() && h("button", { class: "btn sec", style: "color:var(--bad)", onclick: del }, "Delete loan");
     const msgs = () => [f.err && h("div", { class: "err" }, f.err), yc.msg && h("div", { class: "err" }, yc.msg),
       !post && h("div", { class: "warn" }, "You can view loans but not change them (view-only access).")];
@@ -385,12 +385,13 @@ export function makeLoansPage(env) {
       h("div", {}, h("button", { class: "ln2-crumb", onclick: ui.cancel }, "Loans"), h("span", { class: "s" }, " / " + (f.id ? "Loan #" + f.loanNo : "New loan")), h("div", { class: "ln2-title" }, title)),
       L === "web" ? h("div", { class: "s" }, "Company: " + co.name + (yc.y ? " · Period " + yc.y.label : "")) : h("div", { class: "row" }, delBtn(), saveBtn()));
 
-    // ===== laptop and tablet: the details on top, the tabs below =====
+    // ===== laptop and tablet: the details down the left, the tabs on the right; both fit the window (only the lists scroll) =====
     if (L === "web" || L === "tablet") {
-      return h("div", { class: "ln2 " + L }, crumbs, msgs(), details(), tabsCard(),
+      setTimeout(fitLoan, 0);
+      return h("div", { class: "ln2 " + L }, crumbs, msgs(), h("div", { class: "ln2-two" }, details(), tabsCard()),
         h("div", { class: "ln2-foot" },
           h("div", { class: "grow" }, "Net payout ", h("b", { class: "ln2-net" }, R(net)), " · " + repeatText(f) + " · " + dueHead + (L === "web" ? " · Eff. interest " + effText : "")),
-          chipEl(), L === "web" && h("span", { class: "s" }, "F10 Save · Esc Cancel"), L === "web" && delBtn(), L === "web" && saveBtn()));
+          chipEl(), L === "web" && delBtn(), L === "web" && saveBtn()));
     }
 
     // ===== phone: wizard =====
@@ -439,6 +440,16 @@ export function makeLoansPage(env) {
     if (e.key === "F10") { e.preventDefault(); ui.save && ui.save(); }
     else if (e.key === "Escape") { if (ui.form.menu) { ui.form.menu = ""; render(); } else ui.cancel && ui.cancel(); }
   });
+  // laptop / tablet: the two panes take the height left between the title and the footer
+  function fitLoan() {
+    const two = document.querySelector(".ln2 .ln2-two"); if (!two) return;
+    const z = window.appZoom || 1, foot = document.querySelector(".ln2 .ln2-foot");
+    two.style.height = "auto";
+    const top = two.getBoundingClientRect().top, fh = foot ? foot.getBoundingClientRect().height : 0;
+    const left = window.innerHeight - top - fh - 28 * z;
+    two.style.height = Math.max(left, 340 * z) / z + "px";
+  }
+  window.addEventListener("resize", () => { if (state.page === "loans") fitLoan(); });
   let lastLayout = layout();
   window.addEventListener("resize", () => { const l = layout(); if (l !== lastLayout) { lastLayout = l; if (state.page === "loans") render(); } });
 
