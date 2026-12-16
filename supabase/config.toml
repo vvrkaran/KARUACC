@@ -1,2 +1,6 @@
 # Minimal Supabase CLI settings (used by the GitHub Action to apply migrations).
 project_id = "loan-app"
+
+# The Edge Function checks the caller's sign-in itself (works with the newer Supabase keys too)
+[functions.manage-login]
+verify_jwt = false

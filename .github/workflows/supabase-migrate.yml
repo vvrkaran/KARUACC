@@ -1,4 +1,5 @@
-# Applies new database migrations (supabase/migrations) to your Supabase project
+# Applies new database migrations (supabase/migrations) to your Supabase project and publishes the Edge
+# Functions (supabase/functions)
 # whenever they are merged into the main branch. You can also run it by hand:
 # GitHub > Actions > "Apply database migrations" > Run workflow.
 name: Apply database migrations
@@ -6,7 +7,7 @@ name: Apply database migrations
 on:
   push:
     branches: [main]
-    paths: ["supabase/migrations/**", ".github/workflows/supabase-migrate.yml"]
+    paths: ["supabase/migrations/**", "supabase/functions/**", "supabase/config.toml", ".github/workflows/supabase-migrate.yml"]
   workflow_dispatch:
 
 jobs:
@@ -27,4 +28,5 @@ jobs:
         run: supabase link --project-ref "$SUPABASE_PROJECT_ID"
       - name: Apply new migrations
         run: supabase db push --remote --yes
-        
+      - name: Publish the Edge Functions (logins)
+        run: supabase functions deploy manage-login --no-verify-jwt --use-api
