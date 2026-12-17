@@ -127,7 +127,8 @@ export function makeDashboardPage(env) {
     const body = d.rows.map(r => { bal = r2(bal + Number(r.dr) - Number(r.cr));
       const L = ledgerLine(r);
       const label = (r.type === "voucher" ? voucherName(r.book, r.vtype === "bv") : r.type === "journal" ? "Journal " + (r.jno || "") : r.ref) + " · " + fmtD(r.date);
-      const go = r.source_id ? () => openEntry(ui, r.type, r.source_id, label) : null;
+      // a Cash / Bank book line opens its book day; a GROUP entry (loan, journal, collection ...) only with the setting "Drill down"
+      const go = r.source_id && (r.type === "voucher" || getDisplay().grpdrill === "on") ? () => openEntry(ui, r.type, r.source_id, label) : null;
       return h("div", { class: "lg-r ent" + (go ? " click" : ""), role: go ? "button" : null, onclick: go },
         h("span", { class: "dt" }, fmtD(r.date)),
         h("span", { class: "ds" }, L.main, L.tag && h("span", { class: "vtag" }, L.tag), r.narration && h("span", { class: "s", style: "display:block" }, r.narration)),
@@ -141,7 +142,7 @@ export function makeDashboardPage(env) {
       body.length ? body : h("div", { class: "s", style: "padding:10px 4px" }, "No entries in this period."),
       h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), h("span", { class: "am dr w" }, fig(d.dr)), h("span", { class: "am cr w" }, fig(d.cr)), h("span", { class: "am n" }, dcWords().dr + " " + fig(d.dr) + " · " + dcWords().cr + " " + fig(d.cr)), h("span", { class: "am bl" }, "")),
       h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Closing balance"), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.closing))),
-      body.length ? h("div", { class: "s noprint", style: "margin-top:8px" }, "Tap a line to see the whole entry.") : null);
+      body.length ? h("div", { class: "s noprint", style: "margin-top:8px" }, getDisplay().grpdrill === "on" ? "Tap a line to see the whole entry." : "Tap a Cash / Bank book line to see that day's entry.") : null);
   }
 
   async function openBill(path) {
