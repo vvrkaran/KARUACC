@@ -20,7 +20,7 @@ export const THEMES = [
     c: { bg: "#1A1612", card: "#241E18", head: "#2F271F", ink: "#F3E9DA", line: "#6B5A47", accent: "#E3A857", on: "#1A1612" } },
 ];
 
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -34,6 +34,7 @@ export function getDisplay() {
   return { theme: THEMES.some(t => t.id === d.theme) ? d.theme : "standard", size: SIZES.some(s => s[0] === d.size) ? d.size : "auto",
     neg: NEG.some(n => n[0] === d.neg) ? d.neg : "brackets",
     books: BOOKS.some(b => b[0] === d.books) ? d.books : "cashbank",
+    bookcols: d.bookcols === "dc" ? "dc" : "dos",   // Cash / Bank book: Payments first like the old DOS book (default) or Dr first
     groups: d.groups === "open" ? "open" : "closed",
     start: ["bs", "wc", "pl"].includes(d.start) ? d.start : "bs",   // the Statements tab's first statement (the Dashboard opens on the Calendar)
     runbal: d.runbal === "hide" ? "hide" : "show",
@@ -58,7 +59,14 @@ const WORD_SETS = {
   ta: { pay: "பற்று", rcpt: "வரவு", payS: "ப", rcptS: "வ", ty: "வரவு / பற்று", tyS: "வ/ப", dr: "வரவு ₹", cr: "பற்று ₹", drS: "வரவு", crS: "பற்று", payL: "பற்று (Payment)", rcptL: "வரவு (Receipt)" },
   dc: { pay: "Cr", rcpt: "Dr", payS: "Cr", rcptS: "Dr", ty: "Dr / Cr", tyS: "Dr/Cr", dr: "Dr ₹", cr: "Cr ₹", drS: "Dr", crS: "Cr", payL: "Cr (paid out)", rcptL: "Dr (received)" },
 };
-export const bookWords = () => WORD_SETS[getDisplay().words] || WORD_SETS.dc;
+// the old DOS book's words (Settings > Cash / Bank book > Columns "Payments first"): Type Pymts / Rcpts, Payments ₹ / Receipts ₹
+const DOS_SET = { pay: "Pymts", rcpt: "Rcpts", payS: "P", rcptS: "R", ty: "Type", tyS: "P/R", dr: "Receipts ₹", cr: "Payments ₹", drS: "Rcpt", crS: "Pymt", payL: "Payment", rcptL: "Receipt", pt: "A/C Head" };
+const TA_DOS = { ...WORD_SETS.ta, ty: "பற்று / வரவு", tyS: "ப/வ", pt: "A/C Head" };
+export const bookWords = () => { const d = getDisplay();
+  if (d.bookcols === "dos") return d.words === "ta" ? TA_DOS : DOS_SET;
+  return { pt: "Particulars", ...(WORD_SETS[d.words] || WORD_SETS.dc) }; };
+// Payments column first (the old DOS book) or the Dr (receipts) column first
+export const payFirst = () => getDisplay().bookcols === "dos";
 // the Dr / Cr words for every other screen (reports, dashboard, journals, openings): Dr / Cr, or வரவு / பற்று in Tamil
 export const dcWords = () => getDisplay().words === "ta" ? { dr: "வரவு", cr: "பற்று" } : { dr: "Dr", cr: "Cr" };
 // how a ledger line is described: main text (the other account), a small mark (cv / bv / jv 12) and the narration
@@ -171,7 +179,7 @@ export function settingsPage(h, render, accountField, bankRow, done) {
       done && h("button", { class: "btn", onclick: done }, "Done")),
     foot,
     h("div", { class: "set-cards" },
-    card("Dr / Cr words", "Every screen; Dr always first",
+    card("Dr / Cr words", "Every screen",
       row("Words", "words", [["dc", "Dr / Cr", "Dr = money received, Cr = money paid out, on every screen."], ["en", "Rcpt / Pymt", "The Cash / Bank book says Rcpt / Pymt; the other screens Dr / Cr."], ["ta", "வரவு / பற்று", "Tamil on every screen: வரவு = received (Dr), பற்று = paid out (Cr)."]])),
     card("Dashboard", "The first screen of the app",
       row("Statements tab opens with", "start", [["bs", "Balance Sheet", "The Statements tab opens on the Balance Sheet."], ["wc", "Working Capital", "The Statements tab opens on Working Capital."], ["pl", "Profit & Loss", "The Statements tab opens on Profit & Loss."]]),
@@ -180,6 +188,8 @@ export function settingsPage(h, render, accountField, bankRow, done) {
       row("Statement groups", "groups", [["closed", "Closed", "Only the group totals. Tap a group to see its accounts."], ["open", "Open", "Every group shows its accounts. Tap a group to close it."]])),
     card("Cash / Bank book", null,
       row("Books", "books", BOOKS.map(([id, label, desc]) => [id, id === "cash" ? "Cash book only" : "Cash and Bank", desc])),
+      row("Columns", "bookcols", [["dos", "Payments first", "Like the old DOS book: Type Pymts / Rcpts, the Payments column, then Receipts (Tamil: பற்று, then வரவு). The ledger still shows Dr, then Cr."],
+        ["dc", "Receipts first", "The Dr column (money received) first, then Cr (money paid out), like the ledger and reports."]]),
       bankRow || null),
     card("Ledger and statements", "Dashboard and Reports",
       row("Phone ledger balance", "runbal", [["show", "Show", "A small grey \u201cBal\u201d under each amount."], ["hide", "Hide", "Only the amounts; the opening and closing balance still show."]]),

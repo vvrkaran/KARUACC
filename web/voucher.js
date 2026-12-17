@@ -6,7 +6,7 @@
 // Laptop and tablet (760px and wider): No / Pymt-Rcpt / Particulars / Dr / Cr / Narration / Bill / ….
 // Phone: No / P-R / Particulars / Dr / Cr / … ; the … column holds the narration and the bill (small ✎ / 📎 marks show they exist).
 // Each line may carry one bill (photo or PDF) kept in the private storage bucket "bills" as "<company id>/<file>".
-import { getDisplay, bookWords } from "./display.js";
+import { getDisplay, bookWords, payFirst } from "./display.js";
 export function makeVoucherPage(env) {
   const { h, sb, state, render, toast, niceError } = env;
 
@@ -256,7 +256,7 @@ export function makeVoucherPage(env) {
       : l.bill ? h("button", { class: "vbill has", "data-c": "bl", title: "View the bill", "aria-label": "View the bill", onclick: () => viewBill(l.bill) }, "📎")
       : h("button", { class: "vbill", "data-c": "bl", disabled: !post, title: "Attach a bill (photo or PDF)", "aria-label": "Attach a bill", onclick: () => attachBill(ui, l) }, "📎");
     const C = (cls, ...k) => h("div", { class: "c " + cls }, ...k);
-    const lay = wasWide ? "lap" : "nar";
+    const lay = (wasWide ? "lap" : "nar") + (payFirst() ? " dos" : "");
 
 
     // ----- keyboard (a cell has the frame; Enter opens it; typing starts in it) -----
@@ -381,6 +381,9 @@ export function makeVoucherPage(env) {
       box.style.maxHeight = Math.max(left, 220) / z + "px";
       gutter();
     };
+    // the two amount columns: Payments (Cr) first like the old DOS book, or Dr (receipts) first (Settings > Cash / Bank book > Columns)
+    const pf = payFirst();
+    const amts = (drC, crC) => (pf ? [crC, drC] : [drC, crC]);
     const lineRow = (l, i) => {
       const inn = l.dir === "IN";
       const amtI = h("input", { class: "amt", "data-c": "amt", inputmode: "decimal", disabled: !post, value: l.amt, "aria-label": (inn ? "Receipt" : "Payment") + " amount" });
@@ -399,11 +402,11 @@ export function makeVoucherPage(env) {
       let row;
       if (wasWide) {
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
-          C("no", String(i + 1)), C("ty", tyB), C("pt", cellPt(l)), drC, crC, C("na", narInp(l)), C("bl", billBtn(l)), C("mn", rowMenu(i)));
+          C("no", String(i + 1)), C("ty", tyB), C("pt", cellPt(l)), amts(drC, crC), C("na", narInp(l)), C("bl", billBtn(l)), C("mn", rowMenu(i)));
       } else {
         // phone: narration and bill live in the … column (marks show they are there)
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
-          C("no", String(i + 1)), C("ty", tyB), C("pt", cellPt(l)), drC, crC,
+          C("no", String(i + 1)), C("ty", tyB), C("pt", cellPt(l)), amts(drC, crC),
           C("mn", rowMenu(i), (l.nar.trim() || l.bill || l.up) && h("span", { class: "vmarks", "aria-hidden": "true" }, l.nar.trim() && "✎", l.up ? "…" : l.bill && "📎")));
       }
       row.classList.toggle("bad", lineBad(l));
@@ -412,7 +415,7 @@ export function makeVoucherPage(env) {
     };
     // a fixed line of the book (b/d, other entries, c/d, total)
     const fixedRow = (cls, label, dr, cr) => h("div", { class: "vb-r fx " + lay + " " + cls },
-      C("no", ""), C("ty", ""), C("pt", label), C("dr", dr), C("cr", cr), wasWide && [C("na", ""), C("bl", "")], C("mn", ""));
+      C("no", ""), C("ty", ""), C("pt", label), amts(C("dr", dr), C("cr", cr)), wasWide && [C("na", ""), C("bl", "")], C("mn", ""));
 
     // phone / tablet: narration in a small sheet opened from the line
     const narSheet = () => {
@@ -489,8 +492,8 @@ export function makeVoucherPage(env) {
         return h("div", { class: "card vbook-card" },
           ui.loading || !ui.ctx ? "Loading..." : [
             h("div", { class: "vbook", onkeydown: onCellKey },
-              h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("ty", wasWide ? W.ty : W.tyS), C("pt", "Particulars"),
-                C("dr", wasWide ? W.dr : W.drS), C("cr", wasWide ? W.cr : W.crS), wasWide && [C("na", "Narration"), C("bl", "Bill")], C("mn", "")),
+              h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("ty", wasWide ? W.ty : W.tyS), C("pt", W.pt),
+                amts(C("dr", wasWide ? W.dr : W.drS), C("cr", wasWide ? W.cr : W.crS)), wasWide && [C("na", "Narration"), C("bl", "Bill")], C("mn", "")),
               fixedRow("bd", "Opening balance b/d", am(b0.oDr), am(b0.oCr)),
               b0.other !== 0 && fixedRow("ot", "Other entries (loans, collections)", am(b0.xDr), am(b0.xCr)),
               // only the lines scroll; the heads above and the totals and Save below stay in sight
