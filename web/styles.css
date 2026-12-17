@@ -890,3 +890,5 @@ select.cline{height:40px;border:1px solid var(--line-strong);border-radius:10px;
 .seg-g button:has(.cs-opt){padding:4px 8px;height:auto}
 @container (min-width:900px){.set-cards .set-row{padding:7px 14px}.set-cards .set-h{padding:7px 14px}}
 @media (max-width:760px){.seg-g:has(.cs-opt){display:grid;grid-template-columns:repeat(3,1fr)}.seg-g button:has(.cs-opt){border-radius:0}}
+.vb-hdrow{gap:10px;align-items:center;margin-bottom:6px}.vb-hdrow h2{margin:0}
+.vb-back{height:36px;padding:0 12px}
