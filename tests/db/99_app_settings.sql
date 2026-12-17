@@ -15,3 +15,7 @@ select set_app_settings('"x"');
 set app.uid = '22222222-2222-2222-2222-222222222222';
 select my_workspace()->'settings';
 select set_app_settings('{"words":"en"}');
+
+\echo == the Cash / Bank book columns setting is kept (migration 038) (expect dos)
+set role authenticated; set app.uid = '11111111-1111-1111-1111-111111111111';
+select set_app_settings('{"bookcols":"dos"}')->>'bookcols' bookcols;
