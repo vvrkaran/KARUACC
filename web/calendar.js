@@ -178,8 +178,9 @@ export function makeCalendar(env) {
   }
 
   // a day's marks: number of entries (tap: that day's book or books), standing entries due, the account's balance
-  function marks(ui, iso, rows, today) {
-    const c = count(rows), sc = showCount(), sbal = showBal(), bal = sbal && ui.bal ? ui.bal[iso] : undefined;
+  // wk (Week view): only "N due" - each book's card shows its entries and its own balance (இருப்பு)
+  function marks(ui, iso, rows, today, wk) {
+    const c = count(rows), sc = showCount() && !wk, sbal = showBal() && !wk, bal = sbal && ui.bal ? ui.bal[iso] : undefined;
     return h("div", { class: "cal-marks" },
       sc && ui.cal && c ? h("button", { class: "cal-chip", title: plural(c) + " on " + fmtD(iso) + ". Tap to open the book.", onclick: e => { e.stopPropagation(); ui.calSel = iso; openBooks(ui, iso); } },
         h("span", { class: "sym", "aria-hidden": "true" }), h("b", {}, c), h("span", { class: "w" }, c === 1 ? " entry" : " entries")) : null,
@@ -260,21 +261,39 @@ export function makeCalendar(env) {
           h("span", { class: "cal-wk-wd" }, DAYS[i]), h("span", { class: "cal-n" }, Number(iso.slice(8))),
           h("span", { class: "cal-wk-mo" }, MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3)), iso === today ? h("span", { class: "cal-tdy" }, "Today") : null),
         h("div", { class: "cal-wk-body" },
-          marks(ui, iso, rows, today),
+          marks(ui, iso, rows, today, true),
           books.length > 0 && h("div", { class: "cal-wk-books" }, books.map(b => h("button", { class: "cal-wk-bk " + (isBank(b.r) ? "bank" : "cash"), title: "Open " + bookType(b.r) + " " + b.r.book_name + " on " + fmtD(iso),
               onclick: e => { e.stopPropagation(); ui.calSel = iso; openBook(ui, b.r, iso, openEntry); } },
             h("span", { class: "nm" }, b.r.book_name, ui.branches ? " · " + b.r.company_code : ""),
             h("span", { class: "s" }, plural(b.lines)),
-            h("span", { class: "am" }, b.inn ? h("span", { class: "dr" }, dcWords().dr + " " + fig(b.inn)) : null, b.out ? h("span", { class: "cr" }, dcWords().cr + " " + fig(b.out)) : null)))),
+            h("span", { class: "am" }, b.inn ? h("span", { class: "dr" }, dcWords().dr + " " + fig(b.inn)) : null, b.out ? h("span", { class: "cr" }, dcWords().cr + " " + fig(b.out)) : null),
+            iruppu(ui, b.r.book_id, iso)))),
           !rows.length && h("div", { class: "s cal-wk-none" }, "No entries")));
     });
+    loadBookBals(ui, days[0], days[6]);
     return h("div", { class: "card cal" },
       headBar(ui, weekText(ui), go, sel, "week"),
-      balLegend(ui),
       canAdd() && h("div", { class: "s cal-legend cal-hint noprint" }, "Tap a day to pick it, then + Add entry. Tap a book to open it on that day."),
       addSheet(ui), dueSheet(ui, today),
       h("div", { class: "cal-wk cal-s-" + getDisplay().calstyle }, cells, (setTimeout(fitWeek, 0), null)));
   }
+  // Week view: each book's balance at the end of each day (rpt_day_balances, one call per book of the week);
+  // not with "Include branches" (a book of several companies)
+  function loadBookBals(ui, from, to) {
+    if (!ui.cal || ui.branches) return;
+    const ids = [...new Set(ui.cal.map(r => r.book_id))].sort(), key = JSON.stringify([ui.calKey, ids]);
+    if (ui.bkKey === key) return;
+    ui.bkKey = key; ui.bkBal = {};
+    const co = ui.coId;
+    Promise.all(ids.map(id => sb.rpc("rpt_day_balances", { p_company: co, p_ledger: id, p_from: from, p_to: to, p_branches: false })
+      .then(({ data }) => [id, Object.fromEntries((data || []).map(r => [String(r.day).slice(0, 10), Number(r.closing)]))])))
+      .then(list => { if (ui.bkKey !== key) return; ui.bkBal = Object.fromEntries(list); render(); });
+  }
+  // இருப்பு (balance in hand) of a book at the end of the day; below zero in red with the Cr word
+  const iruppu = (ui, id, iso) => { const v = ui.bkBal && ui.bkBal[id] ? ui.bkBal[id][iso] : undefined;
+    if (v === undefined) return null;
+    return h("span", { class: "cal-wk-bal" + (r2(v) < 0 ? " neg" : ""), title: "Balance at the end of " + fmtD(iso) },
+      (getDisplay().words === "ta" ? "இருப்பு" : "Balance") + " ", h("b", {}, fig(v) + (r2(v) < 0 ? " " + dcWords().cr : ""))); };
   // laptop / tablet: the week fills the height left in the window
   function fitWeek() {
     const g = document.querySelector(".cal-wk"); if (!g) return;
