@@ -18,6 +18,7 @@ import { makeStmtAnalyserPage } from "./stmtanalyser.js";
 import { makeWorkspaces } from "./workspaces.js";
 import { makeLogins } from "./logins.js";
 import { makeLedgerEditPage } from "./ledgeredit.js";
+import { makeLayout, GROUPS } from "./layout.js";
 applyDisplay();
 
 const $app = document.getElementById("app");
@@ -89,8 +90,17 @@ const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
 const ledgerEditPage = makeLedgerEditPage({ h, sb, state, render, toast, niceError, picker, years });
 // Dashboard -> "Open in the Cash / Bank book": show that book on that date
+// Menu & Dashboard layout (migration 045): one for all workspaces, set by the owner
+const layout = makeLayout({ h, sb, state, render, toast, niceError, pages: () => PAGES });
 const dashboardPage = makeDashboardPage({ h, sb, state, render, niceError, years,
   canOpenVouchers: () => pageAllowed(PAGES.find(p => p.id === "vouchers")),
+  // the Dashboard tabs this person may see, in the owner's order (Statements also needs the workspace's dashstmts "show")
+  dashTabs: () => {
+    const t = layout.dashIds().map(id => id === "cal" ? { id, label: "Calendar" } : (p => p && { id, label: p.label, page: p })(PAGES.find(p => p.id === id)))
+      .filter(t => t && (!t.page || (pageAllowed(t.page) && !(t.id === "statements" && getDisplay().dashstmts === "hide"))));
+    return t.length ? t : [{ id: "cal", label: "Calendar" }];
+  },
+  refreshPage: id => refreshOnEnter(id),
   // add (optional): { lines, standing } - standing entries to add to that day's book, then mark posted on Save
   openVoucher: (date, mode, bookId, add, back) => {
     const v = state.ui.voucher;
@@ -507,7 +517,7 @@ async function openForm(key, row, defaults, hooks) {
       const list = cache[key];
       if (list) { const i = list.findIndex(r => r.id === ins.id);
         if (i >= 0) list[i] = ins; else { list.push(ins); if (m.order) list.sort((a, b) => String(a[m.order] ?? "").localeCompare(String(b[m.order] ?? ""))); } }
-      refresh(key).then(() => { if (state.page === key) render(); }).catch(() => {});   // head tags and the rest, quietly
+      refresh(key).then(() => { if (state.view === key) render(); }).catch(() => {});   // head tags and the rest, quietly
     }
     // opened from a list's "+ Add new": no redraw of the screen (it would rebuild the list before the new row is in it);
     // the list opens again with the new row
@@ -799,7 +809,9 @@ function loginPage() {
 
 // ---------- shell ----------
 const PAGES = [
-  { id: "dashboard", label: "Dashboard", group: "Work", needsCompany: true, view: dashboardPage },
+  { id: "dashboard", label: "Dashboard", group: "Work", needsCompany: true, view: () => dashboardPage() },
+  // the Balance Sheet / Working Capital / Profit & Loss of the Dashboard as a screen of its own (standard: Under Dev)
+  { id: "statements", hide: true, label: "Statements", group: "Work", needsCompany: true, view: () => dashboardPage("fin") },
   { id: "vouchers", get label() { return getDisplay().books === "cash" ? "Cash book" : "Cash / Bank book"; }, group: "Work", needsCompany: true, view: voucherPage },
   { id: "vouchers_dos", hide: true, label: "Cash / Bank book (table - test)", group: "Work", needsCompany: true, view: voucherDosPage },
   { id: "opening", hide: true, label: "Opening balances", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: opening.page },
@@ -823,8 +835,10 @@ const PAGES = [
   { id: "users", label: "Users", group: "Settings", roles: ["admin"], view: usersPage },
   { id: "import", hide: true, label: "Import (old DOS)", group: "Settings", roles: ["admin"], view: importPage },
   { id: "workspaces", label: "Workspaces", group: "Settings", owner: true, view: () => workspaces.page() },
+  { id: "layout", label: "Menu & Dashboard", group: "Settings", owner: true, view: () => layout.page() },
 ];
 function pageAllowed(p) {
+  if (!layout.devOk(p)) return false;                 // Under Dev (owner's Menu & Dashboard): only the owner, in every workspace
   if (p.owner && !(state.ws && state.ws.owner && !state.ws.acting)) return false;   // the owner, in their own workspace
   if (p.roles && !p.roles.includes(state.ws && state.ws.acting ? "admin" : state.me.role)) return false;
   if (p.feature === "main" && !loansAllowed(state.company)) return false;
@@ -841,7 +855,10 @@ function closeSettings() {
 }
 function refreshOnEnter(id) {
   const u = state.ui;
-  if (id === "dashboard" && u.dash) Object.assign(u.dash, { key: "", lkey: "", ekey: "", calKey: "" });
+  if (id === "dashboard" && u.dash) { Object.assign(u.dash, { key: "", lkey: "", ekey: "", calKey: "" });
+    if (u.dash.tab && u.dash.tab !== "cal" && u.dash.tab !== "statements") refreshOnEnter(u.dash.tab); }   // a screen shown as a Dashboard tab
+  else if (id === "statements" && u.stmts) Object.assign(u.stmts, { key: "", lkey: "", ekey: "" });
+  else if (id === "layout") layout.refresh();
   else if (id === "reports" && u.reports) Object.assign(u.reports, { key: "", ledgers: null, ledgersStarted: false });
   else if (id === "vouchers" && u.voucher && !u.voucher.dirty) Object.assign(u.voucher, { staticStarted: false, key: "" });
   else if (id === "collections" && u.collections && !u.collections.dirty) Object.assign(u.collections, { staticStarted: false, key: "" });
@@ -852,7 +869,7 @@ function refreshOnEnter(id) {
   else if (id === "workspaces" && u.workspaces) u.workspaces.setWs = null;
   else if (id === "stmtan" && u.stmtan) stmtAnalyserPage.refresh(u.stmtan);
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
-  else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") loadRows(id).then(() => { if (state.page === id) render(); }).catch(() => {});
+  else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") loadRows(id).then(() => { if (state.view === id) render(); }).catch(() => {});
 }
 // A row's "…" menu opens inside a grid that scrolls (Cash / Bank book, collections, dues, lists): it would be cut off
 // at the grid's edge (Delete hidden). Float it over everything next to its button; open it upwards when there is no
@@ -872,6 +889,7 @@ function placeMenus() {
 }
 function render() {
   if (shownPage !== null && state.page !== shownPage) refreshOnEnter(state.page);
+  state.view = state.page;                            // the screen drawn: the Dashboard sets it to the screen shown in its tab
   const keep = document.activeElement && document.activeElement.placeholder === "Search" ? document.activeElement.selectionStart : null;
   // laptop: the menu and the page scroll inside themselves; keep where they were when the same page is drawn again
   const oldMain = $app.querySelector(".main"), oldNav = $app.querySelector(".nav");
@@ -897,12 +915,11 @@ function build() {
   const pages = PAGES.filter(pageAllowed);
   let cur = pages.find(p => p.id === state.page) || pages[0];
   if (state.picking || (cur.needsCompany && !state.company)) return [workspaces.banner(), selectCompanyPage()].filter(Boolean);
-  const groups = ["Work", "Masters", "Settings"];
   const nav = [];
-  for (const g of groups) {
-    const ps = pages.filter(p => p.group === g);
+  for (const [g, label] of GROUPS) {                  // the groups and order the owner chose (Settings > Menu & Dashboard)
+    const ps = layout.sorted(pages.filter(p => layout.groupOf(p) === g));
     if (!ps.length) continue;
-    nav.push(h("div", { class: "sub" }, g));
+    nav.push(h("div", { class: "sub" + (g === "dev" ? " dev" : "") }, label, g === "dev" ? h("span", { class: "lay-only" }, "only you") : null));
     ps.forEach(p => nav.push(h("button", { class: p.id === cur.id ? "on" : "", onclick: () => { state.page = p.id; render(); } }, p.label)));
   }
   return [
@@ -940,8 +957,9 @@ async function loadMe() {
   if (error) console.error(error);
   state.ws = null;
   if (state.me.active) {
-    const w = await sb.rpc("my_workspace");
+    const [w, lay] = await Promise.all([sb.rpc("my_workspace"), sb.rpc("ui_layout")]);
     if (!w.error) state.ws = w.data;
+    state.layout = lay.error ? {} : lay.data || {};     // (database not updated yet: the standard layout)
     if (state.ws && state.ws.acting) state.me.role = "admin";   // the owner sets up a customer's workspace as its administrator
     // the Settings screen's choices belong to the workspace (migration 035); only the administrator saves them
     if (state.ws && state.ws.settings) {   // (no settings key = database not updated yet: keep the device's own)

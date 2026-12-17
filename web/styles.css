@@ -990,3 +990,26 @@ select.cline{height:40px;border:1px solid var(--line-strong);border-radius:10px;
 .le-bill .lnk{background:none;border:none;cursor:pointer;color:var(--accent);font:inherit;padding:2px}
 .le-tbl tr.bad td,.le-card.bad{background:var(--bad-soft)}
 @media (max-width:760px){.rc-grid{grid-template-columns:1fr;gap:12px}.le-amts{flex-wrap:nowrap}.le-amts .le-d{flex:1 1 50%}}
+/* MENU & DASHBOARD LAYOUT (owner, web/layout.js): Under Dev marked with the warn colours */
+.lay-only{display:inline-block;margin-left:6px;padding:0 6px;border-radius:9px;font-size:11px;font-weight:600;background:var(--warn-soft);color:var(--warn);vertical-align:middle}
+.nav .sub.dev{color:var(--warn)}
+.lay-top{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}.lay-top h2{margin:0}.lay-top .grow{flex:1;text-align:right;font-size:12px;color:var(--muted)}.lay-top .lay-dirty{color:var(--warn);font-weight:600}.lay-top .btn{height:32px;font-size:13px;padding:0 12px}
+.lay-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:8px;align-items:start}
+.lay-card{margin:0 0 6px}
+.lay-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:4px}.lay-h .s{font-size:12px;color:var(--muted)}
+.lay-cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.lay-col{border:1px solid var(--line);border-radius:8px;padding:2px 6px 4px;min-width:0}
+.lay-col.dev{border-color:var(--warn);background:var(--warn-soft)}
+.lay-gh{font-weight:700;font-size:13px;padding:2px 0 3px;border-bottom:1px solid var(--line)}
+.lay-it{display:flex;align-items:center;gap:3px;padding:1px 0;border-bottom:1px solid var(--line-soft);font-size:13px}
+.lay-it .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lay-it .nm .s{font-size:11px;color:var(--muted)}
+.lay-it .mini{padding:0;width:22px;height:20px;font-size:10px;flex:none}
+.lay-it select.mini.lay-g{width:24px;height:20px;padding:0;font-size:13px;text-align:center;text-align-last:center;appearance:none;-webkit-appearance:none;background:var(--card);cursor:pointer}
+.lay-it.dev .nm{color:var(--warn)}
+.lay-n{display:inline-flex;width:18px;height:18px;border-radius:9px;align-items:center;justify-content:center;font-size:11px;background:var(--accent-soft);color:var(--accent-ink);flex:none;margin-right:4px}
+.lay-add{margin-top:4px;width:100%;height:28px;font-size:13px}
+.lay-tip{margin-top:4px;font-size:11px;color:var(--muted)}.lay-empty{padding:4px 0;color:var(--muted)}
+.lay-pw{font-weight:700;font-size:13px}.lay-pg{margin-top:2px;font-size:12px;line-height:1.35}.lay-pgh{color:var(--muted);font-weight:600}
+@media (max-width:760px){.lay-grid,.lay-cols{grid-template-columns:1fr}.lay-top .grow{flex-basis:100%;text-align:left}.lay-it select.mini.lay-g{width:44px}}
+.dsh-tabs{overflow-x:auto;scrollbar-width:none}.dsh-tabs::-webkit-scrollbar{display:none}.dsh-tab{white-space:nowrap;flex:none}

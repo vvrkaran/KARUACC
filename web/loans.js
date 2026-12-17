@@ -437,7 +437,7 @@ export function makeLoansPage(env) {
   // keys on the loan form: F10 saves, Esc goes back (not while a list or menu is open)
   document.addEventListener("keydown", e => {
     const ui = state.ui.loans;
-    if (state.page !== "loans" || !ui || ui.mode !== "form" || !ui.form || document.querySelector(".modal")) return;
+    if (state.view !== "loans" || !ui || ui.mode !== "form" || !ui.form || document.querySelector(".modal")) return;
     if (e.key === "F10") { e.preventDefault(); ui.save && ui.save(); }
     else if (e.key === "Escape") { if (ui.form.menu) { ui.form.menu = ""; render(); } else ui.cancel && ui.cancel(); }
   });
@@ -450,9 +450,9 @@ export function makeLoansPage(env) {
     const left = window.innerHeight - top - fh - 34 * z;
     two.style.height = Math.max(left, 340 * z) / z + "px";
   }
-  window.addEventListener("resize", () => { if (state.page === "loans") fitLoan(); });
+  window.addEventListener("resize", () => { if (state.view === "loans") fitLoan(); });
   let lastLayout = layout();
-  window.addEventListener("resize", () => { const l = layout(); if (l !== lastLayout) { lastLayout = l; if (state.page === "loans") render(); } });
+  window.addEventListener("resize", () => { const l = layout(); if (l !== lastLayout) { lastLayout = l; if (state.view === "loans") render(); } });
 
   // ---------- the page ----------
   return function loansPage() {

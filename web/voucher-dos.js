@@ -182,7 +182,7 @@ export function makeVoucherDosPage(env) {
     // ----- page-level keys (Insert, F10); removed again when the page is left -----
     if (env.vdKeys) document.removeEventListener("keydown", env.vdKeys);
     env.vdKeys = e => {
-      if (state.page !== "vouchers_dos" || document.querySelector(".modal")) return;
+      if (state.view !== "vouchers_dos" || document.querySelector(".modal")) return;
       if (e.key === "F10") { e.preventDefault(); save(); }
       else if (e.key === "Insert" && post && ui.ctx) { e.preventDefault(); addLine(ui.lines.length ? ui.cur + 1 : 0, (ui.lines[ui.cur] || {}).dir); }
     };
