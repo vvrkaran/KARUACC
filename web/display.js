@@ -40,7 +40,7 @@ export function getDisplay() {
     runbal: d.runbal === "hide" ? "hide" : "show",
     tbcols: d.tbcols === "full" ? "full" : "closing",   // Trial Balance: Closing Dr / Cr only (default) or with Opening, Debit, Credit
     calday: CALDAY.some(c => c[0] === d.calday) ? d.calday : "count",
-    words: d.words === "tl" ? "dc" : WORDS.some(w => w[0] === d.words) ? d.words : "dc",   // default Dr / Cr
+    words: d.words === "tl" ? "dc" : WORDS.some(w => w[0] === d.words) ? d.words : "en",   // default Payments / Receipts in the book (other screens Dr / Cr)
     calacc: typeof d.calacc === "string" ? d.calacc : "", calaccName: typeof d.calaccName === "string" ? d.calaccName : "" };
 }
 // Dashboard calendar: what each day shows (calacc = the account whose closing balance is shown; empty = the Cash head)
@@ -53,7 +53,7 @@ export const BOOKS = [["cash", "Cash book only", "Every entry is in the Cash boo
   ["cashbank", "Cash and Bank books", "Choose the Cash book or a Bank book. The ledger marks each line cv (cash book) or bv (bank book)."]];
 // Dr / Cr words (ALL screens; Dr always before Cr): Dr / Cr (default), English Rcpt / Pymt in the Cash / Bank book (Dr / Cr elsewhere),
 // or the traditional Tamil வரவு (received, Dr) / பற்று (paid out, Cr)
-export const WORDS = [["dc", "Dr / Cr", "Dr / Cr"], ["en", "English", "Rcpt / Pymt, Dr / Cr"], ["ta", "தமிழ்", "வரவு / பற்று"]];
+export const WORDS = [["en", "Payments / Receipts", "Pymts / Rcpts in the book, Dr / Cr elsewhere"], ["ta", "தமிழ்", "பற்று / வரவு"], ["dc", "Dr / Cr", "Dr / Cr"]];
 const WORD_SETS = {
   en: { pay: "Pymt", rcpt: "Rcpt", payS: "P", rcptS: "R", ty: "Rcpt / Pymt", tyS: "R/P", dr: "Dr ₹ (Rcpt)", cr: "Cr ₹ (Pymt)", drS: "Dr", crS: "Cr", payL: "Payment", rcptL: "Receipt" },
   ta: { pay: "பற்று", rcpt: "வரவு", payS: "ப", rcptS: "வ", ty: "வரவு / பற்று", tyS: "வ/ப", dr: "வரவு ₹", cr: "பற்று ₹", drS: "வரவு", crS: "பற்று", payL: "பற்று (Payment)", rcptL: "வரவு (Receipt)" },
@@ -62,8 +62,10 @@ const WORD_SETS = {
 // the old DOS book's words (Settings > Cash / Bank book > Columns "Payments first"): Type Pymts / Rcpts, Payments ₹ / Receipts ₹
 const DOS_SET = { pay: "Pymts", rcpt: "Rcpts", payS: "P", rcptS: "R", ty: "Type", tyS: "P/R", dr: "Receipts ₹", cr: "Payments ₹", drS: "Rcpt", crS: "Pymt", payL: "Payment", rcptL: "Receipt", pt: "A/C Head" };
 const TA_DOS = { ...WORD_SETS.ta, ty: "பற்று / வரவு", tyS: "ப/வ", pt: "A/C Head" };
+const DC_DOS = { ...WORD_SETS.dc, ty: "Cr / Dr", tyS: "Cr/Dr", pt: "A/C Head" };
+// the book follows the Words setting (Payments / Receipts, Tamil or Dr / Cr) in both column orders
 export const bookWords = () => { const d = getDisplay();
-  if (d.bookcols === "dos") return d.words === "ta" ? TA_DOS : DOS_SET;
+  if (d.bookcols === "dos") return d.words === "ta" ? TA_DOS : d.words === "dc" ? DC_DOS : DOS_SET;
   return { pt: "Particulars", ...(WORD_SETS[d.words] || WORD_SETS.dc) }; };
 // Payments column first (the old DOS book) or the Dr (receipts) column first
 export const payFirst = () => getDisplay().bookcols === "dos";
@@ -179,8 +181,10 @@ export function settingsPage(h, render, accountField, bankRow, done) {
       done && h("button", { class: "btn", onclick: done }, "Done")),
     foot,
     h("div", { class: "set-cards" },
-    card("Dr / Cr words", "Every screen",
-      row("Words", "words", [["dc", "Dr / Cr", "Dr = money received, Cr = money paid out, on every screen."], ["en", "Rcpt / Pymt", "The Cash / Bank book says Rcpt / Pymt; the other screens Dr / Cr."], ["ta", "வரவு / பற்று", "Tamil on every screen: வரவு = received (Dr), பற்று = paid out (Cr)."]])),
+    card("Words on screen", "Every screen",
+      row("Words", "words", [["en", "Payments / Receipts", "The Cash / Bank book says Pymts / Rcpts (columns Payments / Receipts); reports and other screens say Dr / Cr."],
+        ["ta", "பற்று / வரவு", "Tamil on every screen: பற்று = paid out (Cr), வரவு = received (Dr)."],
+        ["dc", "Dr / Cr", "Dr / Cr on every screen, the Cash / Bank book too: Cr = paid out, Dr = received."]])),
     card("Dashboard", "The first screen of the app",
       row("Statements tab opens with", "start", [["bs", "Balance Sheet", "The Statements tab opens on the Balance Sheet."], ["wc", "Working Capital", "The Statements tab opens on Working Capital."], ["pl", "Profit & Loss", "The Statements tab opens on Profit & Loss."]]),
       row("Calendar: each day shows", "calday", CALDAY.map(([id, label, desc]) => [id, label === "Number of entries" ? "Entries" : label === "Closing balance" ? "Balance" : label, desc]),
