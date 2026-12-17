@@ -282,7 +282,8 @@ export function makeDashboardPage(env) {
           h("span", { class: "grow" }), h("button", { class: "mini", onclick: () => window.print() }, "Print"))),
       !isCal && tiles,
       h("div", { class: "dsh-bar" + (isCal && !ui.stack.length ? " root" : "") },
-        ui.stack.length ? h("button", { class: "mini noprint dsh-back", "aria-label": "Back one step", onclick: () => { ui.stack.pop(); render(); } }, "‹ Back") : null,
+        ui.stack.length ? h("button", { class: "mini noprint dsh-back back-btn", "aria-label": "Back one step", onclick: () => { ui.stack.pop(); render(); } },
+          "‹ Back to " + (ui.stack.length > 1 ? (s => (s.t === "ledger" ? s.name : s.label))(ui.stack[ui.stack.length - 2]) : rootName)) : null,
         h("div", { class: "crumbs" }, crumbs, h("span", { class: "s when" }, " · " + co.name + (ui.branches ? " (with branches)" : "") +
           (isCal ? "" : " · " + (ui.view === "pl" || ui.stack.length ? fmtD(ui.from) + " to " + fmtD(ui.asof) : "as on " + fmtD(ui.asof))))),
       ),
