@@ -92,9 +92,10 @@ const ledgerEditPage = makeLedgerEditPage({ h, sb, state, render, toast, niceErr
 const dashboardPage = makeDashboardPage({ h, sb, state, render, niceError, years,
   canOpenVouchers: () => pageAllowed(PAGES.find(p => p.id === "vouchers")),
   // add (optional): { lines, standing } - standing entries to add to that day's book, then mark posted on Save
-  openVoucher: (date, mode, bookId, add) => {
+  openVoucher: (date, mode, bookId, add, back) => {
     const v = state.ui.voucher;
     if (v && v.dirty && !confirm("The Cash / Bank book has changes that are not saved. Leave them and open this one?")) return;
+    state.bookBack = back ? { label: back } : null;     // the book shows "‹ Back to ..." (the Dashboard step it came from)
     if (v) Object.assign(v, { date, mode, bank: mode === "BANK" ? bookId : v.bank, key: "", dirty: false, menu: null, pendingAdd: add || null, standing: null });
     else state.pendingVoucher = { date, mode, bookId, add };
     state.page = "vouchers"; render();
@@ -878,6 +879,7 @@ function render() {
   $app.replaceChildren(...build());
   if (shownPage && shownPage !== state.page && shownPage !== "prefs") state.prevPage = shownPage;   // Settings > Done goes back there
   shownPage = state.page;
+  if (state.page !== "vouchers" && state.page !== "prefs") state.bookBack = null;   // left the book another way: no Back button next time
   const nm = $app.querySelector(".main"), nn = $app.querySelector(".nav");
   if (nn) nn.scrollTop = st.nav;
   if (nm && st.page === state.page) nm.scrollTop = st.main;

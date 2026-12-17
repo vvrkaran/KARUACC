@@ -464,8 +464,13 @@ export function makeVoucherPage(env) {
     const missingHead = ui.staticDone && ui.mode === "CASH" && !ui.cashId;
     const noBank = ui.staticDone && ui.mode === "BANK" && banks.length === 0;
 
+    // opened from the Dashboard (calendar / day card / an entry): a clear way back to that step
+    const back = state.bookBack && h("button", { class: "btn sec vb-back noprint", onclick: () => {
+      if (ui.dirty && !confirm("The " + bookWord + " has changes that are not saved. Leave them and go back?")) return;
+      if (ui.dirty) Object.assign(ui, { dirty: false, key: "" });
+      state.bookBack = null; state.page = "dashboard"; render(); } }, "‹ Back to " + state.bookBack.label);
     const page = h("div", {},
-      h("h2", {}, bookWord + " - " + co.code),
+      back ? h("div", { class: "row vb-hdrow" }, back, h("h2", {}, bookWord + " - " + co.code)) : h("h2", {}, bookWord + " - " + co.code),
       ui.error && h("div", { class: "err" }, ui.error),
       h("div", { class: "card" },
         h("div", { class: "row" },
