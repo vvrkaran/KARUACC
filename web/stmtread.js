@@ -79,9 +79,32 @@ export function guess(rows, hr) {
     in: find(/deposit|credit|\bcr\b|paid in/, /balance|\/|type/), amt: -1, type: find(/dr ?\/ ?cr|cr ?\/ ?dr|type|debit ?\/ ?credit/), bal: find(/balance/) };
   if (m.date < 0) m.date = find(/date/);
   const n = find(/narration|description|particular|details|remark/); if (n >= 0) m.nar = [n];
-  if (m.out < 0 || m.in < 0 || m.out === m.in) { m.out = -1; m.in = -1; m.amt = find(/amount/, /balance/); }
+  if (m.out < 0 || m.in < 0 || m.out === m.in) {
+    m.out = -1; m.in = -1;
+    // several "Amount" columns (e.g. "Amount" in the card's currency, often empty, and "Amount(AED)"): take the one with the most figures
+    const amts = hd.map((x, i) => (/amount/.test(x) && !/balance/.test(x) ? i : -1)).filter(i => i >= 0);
+    const filled = i => rows.slice(hr + 1, hr + 200).filter(r => parseDate((r || [])[m.date]) && parseAmt((r || [])[i])).length;
+    m.amt = amts.length ? amts.reduce((b, i) => (filled(i) > filled(b) ? i : b), amts[0]) : -1;
+  }
   if (m.type === m.amt) m.type = -1;
+  markGuess(rows, hr, m, rows.pdf);
   return m;
+}
+
+// One amount column and some amounts say "CR" while none say "DR": a CREDIT CARD statement. Two kinds:
+//  - spends plain, payments "CR" (most card PDFs): an amount with no mark is money OUT (m.plain "OUT");
+//  - spends "Cr", payments plain (some card CSVs): an amount marked Cr is money OUT (m.plain "CR").
+// Which one: the lines that say PAYMENT / RECEIVED / THANK YOU are the card payments (money in); else the more common kind is the spends
+// (a PDF with no such words stays "no mark = money out", as before).
+const PAYWORDS = /PAYMENT|RECD|RECEIVED|THANK ?YOU|REFUND|REVERSAL|CASHBACK/i;
+export function markGuess(rows, hr, m, pdf) {
+  if (m.amt < 0 || m.type >= 0) return;
+  const lines = rows.slice(hr + 1).filter(r => parseDate((r || [])[m.date]) && parseAmt((r || [])[m.amt]))
+    .map(r => ({ a: text(r[m.amt]), n: m.nar.map(c => text(r[c])).join(" ") }));
+  const cr = lines.filter(l => /CR\.?$/i.test(l.a)), plain = lines.filter(l => !/^\s*[-(]|(CR|DR)\.?\s*$|-\s*$/i.test(l.a));
+  if (!cr.length || lines.some(l => /DR\.?$/i.test(l.a)) || !plain.length) return;
+  const pay = ls => ls.filter(l => PAYWORDS.test(l.n)).length / ls.length;
+  m.plain = pay(plain) > pay(cr) ? "CR" : pay(cr) > pay(plain) ? "OUT" : !pdf && cr.length > plain.length ? "CR" : "OUT";
 }
 
 // a PDF statement: the posting date (the card's own balance follows it); amounts with no mark are money OUT
@@ -91,7 +114,7 @@ export function pdfGuess(rows, hr, m) {
   const p = hd.findIndex(x => /post/.test(x) && /date/.test(x)); if (p >= 0) m.date = p;
   if (m.amt < 0) return;
   const col = rows.slice(hr + 1).map(r => text(r[m.amt])).filter(Boolean);
-  if (col.some(x => /CR\.?$/i.test(x)) && !col.some(x => /DR\.?$/i.test(x))) m.plain = "OUT";
+  if (col.some(x => /CR\.?$/i.test(x)) && !col.some(x => /DR\.?$/i.test(x))) { m.plain = "OUT"; markGuess(rows, hr, m, true); }
 }
 
 // statement rows -> lines {date, dir, amt, nar, ref, bal}
@@ -104,7 +127,8 @@ export function buildLines(rows, hr, m) {
       const a = parseAmt(row[m.amt]); if (!a) continue;
       const t = m.type >= 0 ? text(row[m.type]).toUpperCase() : "";
       const marked = typeof row[m.amt] === "number" ? a < 0 : /^\s*[-(]|(CR|DR)\.?\s*$|-\s*$/i.test(text(row[m.amt]));   // has a minus / brackets / Cr / Dr
-      dir = t ? (/^(D|W)|DEBIT|WITHDRAW/.test(t) ? "OUT" : "IN") : !marked && m.plain === "OUT" ? "OUT" : (a < 0 ? "OUT" : "IN"); amt = Math.abs(a);
+      dir = t ? (/^(D|W)|DEBIT|WITHDRAW/.test(t) ? "OUT" : "IN") : m.plain === "CR" ? (/CR\.?\s*$/i.test(text(row[m.amt])) || a < 0 ? "OUT" : "IN")
+        : !marked && m.plain === "OUT" ? "OUT" : (a < 0 ? "OUT" : "IN"); amt = Math.abs(a);
     } else {
       const o = Math.abs(parseAmt(row[m.out]) || 0), i = Math.abs(parseAmt(row[m.in]) || 0);
       if (o && !i) { dir = "OUT"; amt = o; } else if (i && !o) { dir = "IN"; amt = i; } else continue;
@@ -153,8 +177,9 @@ export function mapCard(env, ui, onUse, useLabel) {
           : [field("Amount", "amt"), field("Dr / Cr column", "type", "None: minus = money out"),
              ui.map.type < 0 && h("div", { class: "bi-map" }, h("label", {}, "An amount with no minus, Cr or Dr is"),
                h("div", { class: "row" },
-                 h("button", { class: "seg" + (ui.map.plain !== "OUT" ? " on" : ""), onclick: () => { ui.map.plain = "IN"; render(); } }, "Money in"),
-                 h("button", { class: "seg" + (ui.map.plain === "OUT" ? " on" : ""), onclick: () => { ui.map.plain = "OUT"; render(); } }, "Money out (card spends)")))],
+                 h("button", { class: "seg" + (ui.map.plain !== "OUT" && ui.map.plain !== "CR" ? " on" : ""), onclick: () => { ui.map.plain = "IN"; render(); } }, "Money in"),
+                 h("button", { class: "seg" + (ui.map.plain === "OUT" ? " on" : ""), onclick: () => { ui.map.plain = "OUT"; render(); } }, "Money out (card spends)"),
+                 h("button", { class: "seg" + (ui.map.plain === "CR" ? " on" : ""), onclick: () => { ui.map.plain = "CR"; render(); } }, "Money in, and Cr = card spends")))],
       field("Balance", "bal", "None")),
     h("h3", { style: "margin-top:12px" }, "First lines read this way"),
     sample.length ? h("div", { class: "bi-sample" }, sample.map(l => h("div", {}, h("span", {}, fmtD(l.date)), h("span", { class: "grow" }, l.nar || "—"),
