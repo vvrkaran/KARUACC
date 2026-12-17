@@ -46,18 +46,18 @@ button,input,select,textarea{font:inherit;color:inherit}
   .nav button{white-space:nowrap;flex:none}
   .nav .sub{display:none}
 }
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .grow{flex:1}
 input,select,textarea{width:100%;height:44px;border:1px solid var(--line-strong);border-radius:10px;padding:0 12px;background:var(--card)}
 textarea{height:80px;padding:10px 12px}
-label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+label{display:block;font-size:12px;color:var(--muted);margin:4px 0 2px}
 .btn{height:44px;padding:0 18px;border:none;border-radius:10px;background:var(--accent);color:var(--on-accent);font-weight:600;cursor:pointer}
-.btn.sec{background:var(--card);color:var(--ink);border:1px solid var(--line-strong)}
+.btn.sec{background:var(--card);color:var(--ink);border:1px solid var(--line-strong);height:34px;padding:0 12px;font-size:13px}
 .btn:disabled{background:var(--disabled);cursor:default}
-.err{background:var(--bad-soft);color:var(--bad);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14px}
-.ok{background:var(--good-soft);color:var(--good);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14px}
-.warn{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14px}
+.err{background:var(--bad-soft);color:var(--bad);border-radius:8px;padding:5px 10px;margin:6px 0;font-size:13px}
+.ok{background:var(--good-soft);color:var(--good);border-radius:8px;padding:5px 10px;margin:6px 0;font-size:13px}
+.warn{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:5px 10px;margin:6px 0;font-size:13px}
 .item{display:flex;align-items:center;gap:10px;padding:12px 4px;border-bottom:1px solid var(--line-soft)}
 .item:last-child{border-bottom:none}
 /* every master list: a grid (app.js gridList); phone: one small card per row */
@@ -99,7 +99,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:20px;z-index:50;background:var(--ink);color:var(--on-accent);border-radius:12px;padding:10px 14px;display:flex;gap:14px;align-items:center}
 .toast button{background:none;border:none;color:var(--accent-line);font-weight:700;cursor:pointer}
 .login{max-width:380px;margin:12vh auto;padding:0 16px}
-h2{margin:4px 0 12px;font-size:20px}
+h2{margin:0 0 8px;font-size:18px}
 .chip{height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent-ink);font-weight:700;cursor:pointer}
 .pick{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:none;border-bottom:1px solid var(--line-soft);background:var(--card);padding:12px 8px;cursor:pointer;min-height:56px}
 .pick:last-child{border-bottom:none}.pick.cur{background:var(--accent-soft)}.pick .t{font-weight:600}.pick .s{font-size:12px;color:var(--muted)}
@@ -110,7 +110,7 @@ h2{margin:4px 0 12px;font-size:20px}
 /* vouchers */
 .sq{width:44px;padding:0;font-size:22px}
 .dateinp{width:170px}
-.seg{height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line-strong);background:var(--card);font-weight:600;cursor:pointer}
+.seg{height:32px;padding:0 12px;font-size:13px;border-radius:999px;border:1px solid var(--line-strong);background:var(--card);font-weight:600;cursor:pointer}
 .seg.on{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
 .seg.on.in{border-color:var(--good);background:var(--good)}.seg.on.out{border-color:var(--bad);background:var(--bad)}
 .wide-seg{min-width:96px}
@@ -944,3 +944,28 @@ select.cline{height:40px;border:1px solid var(--line-strong);border-radius:10px;
 .cal-grid.cal-s-shaded .cal-d{gap:0;padding:3px 5px}
 .cal-grid.cal-s-shaded .cal-n,.cal-grid.cal-s-shaded .cal-d.sel .cal-n{font-size:20px}
 .cal-grid.cal-s-shaded .cal-bal{line-height:1.1}
+/* ===== COMPACT (owner): no wasted space on any screen; titles, tabs, filters and rarely used buttons small;
+   notes short, small and red; the report / book itself keeps the text size from the Aa setting ===== */
+.note-bad{color:var(--bad);font-size:12px;margin:0 2px 6px}
+.rep-title{margin:0 2px 6px}.rep-title span{font-size:12px}
+.rp-top{gap:6px 14px;margin-bottom:8px}.rp-top h2{margin:0}
+.rp-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.rp-ctl .row{gap:8px 12px}
+.rp-ctl label{margin-top:0}
+.rp-ctl .chk{margin:0 0 8px;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink)}
+@media (min-width:761px){
+  .rp-ctl input,.rp-ctl select,.rp-ctl .pickfld{height:34px;font-size:14px}
+  .rp-ctl .row>div{min-width:0}
+}
+@media print{.note-bad{font-size:10px}}
+/* "‹ Back to ..." after a drill-down (Reports, Dashboard): clear, in the accent colour */
+.back-btn{border-color:var(--accent);color:var(--accent);font-weight:700;margin:0 0 6px}
+.dsh-bar .back-btn{margin:0}
+.rp-ctl .rp-print{margin-bottom:2px}
+@media (max-width:760px){
+  .rp-top{flex-wrap:nowrap;align-items:center}
+  .rp-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .rp-tabs .seg{flex:none}
+  .rp-ctl .row>div{flex:1 1 140px}
+  .rp-ctl input,.rp-ctl select,.rp-ctl .pickfld{height:38px}
+}

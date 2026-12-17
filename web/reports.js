@@ -110,7 +110,7 @@ export function makeReportsPage(env) {
     const diff = r2(sA.total - sL.total);
     if (diff !== 0) { if (diff > 0) { sL.rows.push(line("Difference in opening balances", diff)); sL.total = r2(sL.total + diff); } else { sA.rows.push(line("Difference in opening balances", -diff)); sA.total = r2(sA.total - diff); } }
     const els = [];
-    if (diff !== 0) els.push(h("div", { class: "warn" }, "The two sides differ by " + moneyZ(diff) + ". This usually means the opening balances entered for the first year do not balance. The difference is shown as a separate line."));
+    if (diff !== 0) els.push(h("div", { class: "note-bad" }, "Sides differ by " + moneyZ(diff) + " (opening balances; shown as a separate line)"));
     els.push(block("Liabilities", "Assets", sL, sA, drill));
     return { els, diff };
   }
@@ -161,7 +161,7 @@ export function makeReportsPage(env) {
     const diff = r2(tdr - tcr);
     if (diff) { body.push(row("line", "Difference in opening balances", { op: null, dr: null, cr: null, cl: -diff })); if (diff > 0) tcr = r2(tcr + diff); else tdr = r2(tdr - diff); }
     const els = [];
-    if (diff) els.push(h("div", { class: "warn" }, "The trial balance differs by " + moneyZ(diff) + ". This usually means the opening balances entered for the first year do not balance. The difference is shown as a separate line."));
+    if (diff) els.push(h("div", { class: "note-bad" }, "Differs by " + moneyZ(diff) + " (opening balances; shown as a separate line)"));
     els.push(h("div", { class: "card tb" + (getDisplay().tbcols === "full" ? "" : " closing") },
       h("div", { class: "tb-r head" }, h("span", { class: "nm" }, "Account"), h("span", { class: "am w" }, "Opening"), h("span", { class: "am w" }, dcWords().dr), h("span", { class: "am w" }, dcWords().cr),
         h("span", { class: "am" }, "Closing " + dcWords().dr), h("span", { class: "am" }, "Closing " + dcWords().cr)),
@@ -241,7 +241,11 @@ export function makeReportsPage(env) {
     const canBranches = co.company_type === "COMMON";
     const isStm = ["pl", "bs", "wc"].includes(ui.kind);
     const set = (k, v) => { ui[k] = v; ui.key = ""; render(); };
-    const drill = id => { ui.ledger = id; if (ui.kind === "bs" || ui.kind === "wc" || ui.kind === "tb") { const y = years.yearFor(co.id, ui.asof); if (y) ui.from = y.start_date; ui.to = ui.asof; } else if (ui.kind === "pl") { /* keep period */ } ui.kind = "ledger"; ui.key = ""; ui.data = null; render(); };
+    // laptop: .main scrolls; phone: the page
+    const scroller = () => { const m = document.querySelector(".main"); return m && m.scrollHeight > m.clientHeight + 1 && getComputedStyle(m).overflowY !== "visible" ? m : document.scrollingElement; };
+    // a drill-down from a report to a ledger remembers where it came from: "‹ Back to Trial Balance" returns there
+    const drill = id => { ui.back = { kind: ui.kind, from: ui.from, to: ui.to, ledger: ui.ledger, y: scroller().scrollTop }; ui.ledger = id; if (ui.kind === "bs" || ui.kind === "wc" || ui.kind === "tb") { const y = years.yearFor(co.id, ui.asof); if (y) ui.from = y.start_date; ui.to = ui.asof; } else if (ui.kind === "pl") { /* keep period */ } ui.kind = "ledger"; ui.key = ""; ui.data = null; render();
+      scroller().scrollTop = 0; };
 
     // what to fetch
     let params = null, run = null;
@@ -255,7 +259,8 @@ export function makeReportsPage(env) {
     if (!params) { ui.data = null; ui.error = ui.kind === "ledger" ? "" : ((isStm || ui.kind === "tb") && !bsFrom() ? "No financial year of " + co.name + " covers " + fmtD(ui.asof) + ". Add the year under Companies > Financial years." : ""); }
     else if (key !== ui.key) {
       ui.key = key; ui.loading = true; ui.error = "";
-      run().then(({ data, error }) => { if (ui.key !== key) return; ui.loading = false; ui.error = error ? niceError(error) : ""; ui.data = error ? null : data; ui.dataKind = ui.kind; render(); });
+      run().then(({ data, error }) => { if (ui.key !== key) return; ui.loading = false; ui.error = error ? niceError(error) : ""; ui.data = error ? null : data; ui.dataKind = ui.kind; render();
+        if (ui.restoreY != null) { scroller().scrollTop = ui.restoreY; ui.restoreY = null; } });
     }
 
     // controls
@@ -284,14 +289,17 @@ export function makeReportsPage(env) {
     else if (ui.kind === "tb") body = tbView(ui.data, ui, drill);
     else body = wcView(ui.data, ui, drill);
 
+    const titleOf2 = k => ({ daybook: "Day book", tb: "Trial Balance", pl: "Profit & Loss", bs: "Balance Sheet", wc: "Working Capital" }[k] || "the report");
     const titleOf = { daybook: "Day book", ledger: "Ledger", tb: "Trial Balance", pl: "Profit & Loss", bs: "Balance Sheet", wc: "Working Capital" }[ui.kind];
     const period = (isStm && ui.kind !== "pl") || ui.kind === "tb" ? "as on " + fmtD(ui.asof) : fmtD(ui[FK]) + (ui[TK] !== ui[FK] ? " to " + fmtD(ui[TK]) : "");
-    return h("div", {}, h("h2", { class: "noprint" }, "Reports - " + co.code),
-      h("div", { class: "row noprint", style: "margin-bottom:10px;gap:8px" }, KINDS.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.key = ""; ui.data = null; render(); } }, t))),
-      h("div", { class: "card noprint" }, h("div", { class: "row", style: "align-items:flex-end;flex-wrap:wrap" }, ctr),
-        h("div", { class: "row", style: "margin-top:10px" },
-          canBranches && h("label", { class: "chk" }, h("input", { type: "checkbox", checked: ui.branches, style: "width:20px;height:20px", onchange: e => set("branches", e.target.checked) }), " Include branches"),
-          h("span", { class: "grow" }), h("button", { class: "btn sec", onclick: () => window.print() }, "Print"))),
+    return h("div", {}, h("div", { class: "row noprint rp-top" }, h("h2", {}, "Reports - " + co.code),
+        h("div", { class: "rp-tabs" }, KINDS.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.back = null; ui.key = ""; ui.data = null; render(); } }, t)))),
+      h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row", style: "align-items:flex-end;flex-wrap:wrap" }, ctr,
+          canBranches && h("label", { class: "chk" }, h("input", { type: "checkbox", checked: ui.branches, style: "width:18px;height:18px", onchange: e => set("branches", e.target.checked) }), " Include branches"),
+          h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print"))),
+      ui.back && ui.kind === "ledger" && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null;
+        Object.assign(ui, { kind: b.kind, from: b.from, to: b.to, ledger: b.ledger, key: "", data: null, restoreY: b.y }); render(); } },
+        "‹ Back to " + titleOf2(ui.back.kind)),
       h("div", { class: "rep-title" }, h("b", {}, co.name + (ui.branches ? " (with branches)" : "")), h("span", {}, titleOf + " · " + period)),
       body);
   };
