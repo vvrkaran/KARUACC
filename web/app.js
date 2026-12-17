@@ -14,6 +14,7 @@ import { makeCollectionsPage } from "./collections.js";
 import { applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords, useWorkspaceSettings, deviceWsValues, canChangeSettings } from "./display.js";
 import { makeImportPage } from "./import.js";
 import { makeBankImportPage } from "./bankimport.js";
+import { makeStmtAnalyserPage } from "./stmtanalyser.js";
 import { makeWorkspaces } from "./workspaces.js";
 import { makeLogins } from "./logins.js";
 import { makeLedgerEditPage } from "./ledgeredit.js";
@@ -82,6 +83,7 @@ async function switchWorkspace(id) {
 const logins = makeLogins({ h, sb, toast, niceError });
 const workspaces = makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo: switchWorkspace, logins, hideable: () => PAGES.filter(p => p.hide).map(p => ({ id: p.id, label: p.label, group: p.group })) });
 const bankImportPage = makeBankImportPage({ h, sb, state, render, toast, niceError, picker });
+const stmtAnalyserPage = makeStmtAnalyserPage({ h, sb, state, render, toast, niceError, picker });
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
 const ledgerEditPage = makeLedgerEditPage({ h, sb, state, render, toast, niceError, picker, years });
@@ -803,6 +805,7 @@ const PAGES = [
   { id: "loans", hide: true, label: "Loans", group: "Work", needsCompany: true, feature: "main", view: loansPage },
   { id: "collections", hide: true, label: "Collections", group: "Work", needsCompany: true, feature: "main", view: collectionsPage },
   { id: "bankimport", hide: true, label: "Bank import", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: bankImportPage },
+  { id: "stmtan", hide: true, label: "Statement Analyser", group: "Work", needsCompany: true, view: stmtAnalyserPage },
   { id: "ledgeredit", hide: true, label: "Ledger lines", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: ledgerEditPage },
   { id: "reports", label: "Reports", group: "Work", needsCompany: true, view: reportsPage },
   { id: "parties", hide: true, label: "Customers", group: "Masters", needsCompany: true, feature: "main", view: () => masterPage("parties") },
@@ -844,6 +847,7 @@ function refreshOnEnter(id) {
   else if (id === "opening" && u.opening) Object.assign(u.opening, { started: false, ledgers: null });
   else if (id === "loans" && u.loans && u.loans.mode === "list") Object.assign(u.loans, { listStarted: false, staticStarted: false });
   else if (id === "ledgeredit" && u.ledgeredit) ledgerEditPage.refresh(u.ledgeredit);
+  else if (id === "stmtan" && u.stmtan) stmtAnalyserPage.refresh(u.stmtan);
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
   else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") loadRows(id).then(() => { if (state.page === id) render(); }).catch(() => {});
 }
