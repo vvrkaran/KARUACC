@@ -73,12 +73,19 @@ export function makeCalendar(env) {
   const scopeText = (ui, day) => (day ? fmtD(day) + " " + weekday(day) : monthName(ui.calMonth));
 
   // ----- drilling (pushes onto the Dashboard's path) -----
+  // the Cash / Bank book screen itself (own company only, so not with "Include branches"); viewers see it read-only
+  const canOpenBook = ui => !ui.branches && !!(env.canOpen && env.canOpen() && env.openVoucher);
+  const openBookScreen = (r, day) => env.openVoucher(day, isBank(r) ? "BANK" : "CASH", isBank(r) ? r.book_id : null);
   function openBooks(ui, day) {
     if (!inScope(ui, day).length) return;
+    // a day with entries in ONE book (always so with "Cash book only"): straight into that book on that date
+    if (day && canOpenBook(ui)) { const ids = [...new Set(inScope(ui, day).map(r => r.book_id))];
+      if (ids.length === 1) return openBookScreen(inScope(ui, day)[0], day); }
     ui.stack = [{ t: "books", day, label: day ? scopeText(ui, day) : "Whole month" }];
     window.scrollTo(0, 0); render();
   }
   function openBook(ui, b, day, openEntry) {
+    if (day && canOpenBook(ui)) return openBookScreen(b, day);   // a day's book: open it to see / change its entries
     const vs = inScope(ui, day).filter(x => x.book_id === b.book_id && x.company_code === b.company_code);
     if (vs.length === 1) return openEntry(ui, "voucher", vs[0].voucher_id, entryLabel(ui, vs[0]));
     ui.stack = ui.stack.concat([{ t: "vlist", book: b.book_id, co: b.company_code, day, label: b.book_name + (ui.branches ? " · " + b.company_code : "") }]);
@@ -175,7 +182,7 @@ export function makeCalendar(env) {
           onclick: () => pick(iso), onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(iso); } } },
         h("div", { class: "cal-top" }, h("span", { class: "cal-n" }, d), iso === today ? h("span", { class: "cal-tdy" }, "Today") : null),
         h("div", { class: "cal-marks" },
-          sc && ui.cal && c ? h("button", { class: "cal-chip", title: plural(c) + " on " + fmtD(iso) + ". Tap to see the books.", onclick: e => { e.stopPropagation(); ui.calSel = iso; openBooks(ui, iso); } },
+          sc && ui.cal && c ? h("button", { class: "cal-chip", title: plural(c) + " on " + fmtD(iso) + ". Tap to open the book.", onclick: e => { e.stopPropagation(); ui.calSel = iso; openBooks(ui, iso); } },
             h("b", {}, c), h("span", { class: "w" }, c === 1 ? " entry" : " entries")) : null,
           (() => { const d = dueOn(ui, iso).filter(open); return d.length ? h("button", { class: "cal-due" + (iso < today ? " over" : ""),
               title: d.length + " standing " + (d.length === 1 ? "entry" : "entries") + " due" + (iso < today ? " (overdue)" : "") + ". Tap to post.",
@@ -234,7 +241,7 @@ export function makeCalendar(env) {
         h("span", { class: "nm" }, h("span", { class: "lnk" }, b.r.book_name), ui.branches ? h("span", { class: "s" }, " · " + b.r.company_code) : null),
         h("span", { class: "ct" }, b.lines), h("span", { class: "am" }, money(b.inn)), h("span", { class: "am" }, money(b.out)))),
       books.length > 1 && h("div", { class: "cal-row bk tot" }, h("span", {}), h("span", { class: "nm" }, "Total"), h("span", { class: "ct" }, t.n), h("span", { class: "am" }, fig(t.i)), h("span", { class: "am" }, fig(t.o))),
-      h("div", { class: "s noprint", style: "margin-top:8px" }, top.day ? "Tap a book to see its entries." : "Tap a book to see its days."),
+      h("div", { class: "s noprint", style: "margin-top:8px" }, top.day ? (canOpenBook(ui) ? "Tap a book to open it on this date." : "Tap a book to see its entries.") : "Tap a book to see its days."),
       top.day && canAdd() && h("div", { class: "row noprint", style: "margin-top:10px" }, h("button", { class: "btn sec", onclick: () => addVoucher(ui, top.day) }, "+ Add an entry on " + fmtD(top.day))),
       addSheet(ui));
   }
@@ -244,7 +251,7 @@ export function makeCalendar(env) {
     const vs = inScope(ui, top.day).filter(x => x.book_id === top.book && x.company_code === top.co);
     let n = 0, i = 0, o = 0;
     const rows = vs.map(v => { n += Number(v.lines); i += Number(v.received); o += Number(v.paid);
-      return h("div", { class: "cal-row click", role: "button", onclick: () => openEntry(ui, "voucher", v.voucher_id, entryLabel(ui, v)) },
+      return h("div", { class: "cal-row click", role: "button", onclick: () => canOpenBook(ui) ? openBookScreen(v, v.vdate) : openEntry(ui, "voucher", v.voucher_id, entryLabel(ui, v)) },
         h("span", { class: "nm" }, h("span", { class: "lnk" }, fmtD(v.vdate)), h("span", { class: "s" }, " " + weekday(v.vdate))),
         h("span", { class: "ct" }, v.lines), h("span", { class: "am" }, money(v.received)), h("span", { class: "am" }, money(v.paid))); });
     return h("div", { class: "card" },
@@ -253,7 +260,7 @@ export function makeCalendar(env) {
       h("div", { class: "cal-row head" }, h("span", { class: "nm" }, "Date"), h("span", { class: "ct" }, h("span", { class: "full" }, "Entries"), h("span", { class: "short" }, "No.")), h("span", { class: "am" }, dcWords().dr + " (received)"), h("span", { class: "am" }, dcWords().cr + " (paid)")),
       rows.length ? rows : h("div", { class: "s", style: "padding:8px 0" }, "No entries."),
       rows.length > 1 && h("div", { class: "cal-row tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "ct" }, n), h("span", { class: "am" }, fig(i)), h("span", { class: "am" }, fig(o))),
-      h("div", { class: "s noprint", style: "margin-top:8px" }, "Tap a date to see the entries."));
+      h("div", { class: "s noprint", style: "margin-top:8px" }, canOpenBook(ui) ? "Tap a date to open the book on that date." : "Tap a date to see the entries."));
   }
 
   return { load, tile, monthView, booksView, vlistView, rootLabel: ui => "Calendar · " + monthName(ui.calMonth) };
