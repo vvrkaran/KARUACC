@@ -892,3 +892,55 @@ select.cline{height:40px;border:1px solid var(--line-strong);border-radius:10px;
 @media (max-width:760px){.seg-g:has(.cs-opt){display:grid;grid-template-columns:repeat(3,1fr)}.seg-g button:has(.cs-opt){border-radius:0}}
 .vb-hdrow{gap:10px;align-items:center;margin-bottom:6px}.vb-hdrow h2{margin:0}
 .vb-back{height:36px;padding:0 12px}
+
+/* Month / Week switch in the calendar header */
+.cal-view{display:inline-flex;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden;margin-left:6px}
+.cal-view button{border:none;background:var(--card);color:var(--ink);font:inherit;font-size:13px;font-weight:600;padding:4px 10px;cursor:pointer}
+.cal-view button+button{border-left:1px solid var(--line-strong)}
+.cal-view button.on{background:var(--accent);color:var(--on-accent)}
+/* Shaded look: the date big, the number of entries normal */
+.cal-s-shaded .cal-n,.cal-s-shaded .cal-d.sel .cal-n{font-size:21px;font-weight:800;color:var(--ink);line-height:1}
+.cal-s-shaded .cal-d.lv3 .cal-n{color:var(--on-accent)}
+.cal-s-shaded .cal-chip{font-size:15px;font-weight:700;line-height:1.15}
+.cal-s-shaded .cal-marks{gap:1px}
+.cal-wk.cal-s-shaded .cal-chip .w{display:inline;font-weight:600}
+.cal-mini.cal-s-shaded .cal-n{font-size:13px}.cal-mini.cal-s-shaded .cal-chip{font-size:10px}.cal-mini.cal-s-shaded .cal-chip .w{display:none}
+@media (max-width:760px){.cal-s-shaded .cal-n,.cal-s-shaded .cal-d.sel .cal-n{font-size:16px}.cal-s-shaded .cal-chip{font-size:12px}.cal-s-shaded .cal-chip .w{display:none}}
+/* Week view: seven tall days (laptop: side by side, filling the window; phone: one under the other) */
+.cal-wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:6px}
+.cal-wk .cal-wk-d{min-height:var(--wk-h,300px);gap:6px;padding:6px}
+.cal-wk .cal-wk-d.other .cal-wk-mo{color:var(--accent-ink);font-weight:700}
+.cal-wk-top{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.cal-wk-wd{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;width:100%}
+.cal-wk .cal-n,.cal-wk .cal-d.sel .cal-n{font-size:28px;font-weight:800;line-height:1}
+.cal-wk-mo{font-size:13px;color:var(--muted)}
+.cal-wk .cal-tdy{margin-left:auto}
+.cal-wk-body{display:flex;flex-direction:column;gap:6px;min-width:0}
+.cal-wk .cal-marks{flex:none!important;align-items:flex-start!important;justify-content:flex-start!important}
+.cal-wk-books{display:flex;flex-direction:column;gap:4px}
+.cal-wk-bk{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;text-align:left;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit;font-size:13px;padding:4px 6px;cursor:pointer}
+.cal-wk-bk:hover{border-color:var(--accent);background:var(--accent-soft)}
+.cal-wk-bk .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.cal-wk-bk .cal-type{font-size:10px;padding:0 4px}
+.cal-wk-bk .am{display:flex;flex-wrap:wrap;gap:0 8px;font-variant-numeric:tabular-nums;font-size:12px}
+.cal-wk-bk .dr{color:var(--good)}.cal-wk-bk .cr{color:var(--bad)}
+.cal-wk-none{font-size:12px}
+.cal-wk.cal-s-ledger .cal-wk-d{min-height:var(--wk-h,300px)}
+.cal-wk.cal-s-shaded .cal-wk-bk{background:var(--card)}
+.cal-wk .cal-d.sel{transform:none}
+@media (max-width:760px){
+  .cal-view{margin-left:auto}
+  .cal-wk{grid-template-columns:1fr;gap:4px}
+  .cal-wk .cal-wk-d{min-height:0;flex-direction:row;align-items:flex-start;gap:10px}
+  .cal-wk-top{flex-direction:column;align-items:center;gap:0;width:52px;flex:none}
+  .cal-wk-wd{width:auto;font-size:11px}
+  .cal-wk .cal-n,.cal-wk .cal-d.sel .cal-n{font-size:24px}
+  .cal-wk .cal-tdy{display:inline;margin:0;font-size:9px}
+  .cal-wk-body{flex:1}
+  .cal-wk .cal-chip .w{display:inline}
+  .cal-wk .cal-bal .full{display:inline}.cal-wk .cal-bal .short{display:none}
+}
+.cal-wk-bk.cash{border-left:4px solid var(--good)}.cal-wk-bk.bank{border-left:4px solid var(--accent)}
+.cal-grid.cal-s-shaded .cal-d{gap:0;padding:3px 5px}
+.cal-grid.cal-s-shaded .cal-n,.cal-grid.cal-s-shaded .cal-d.sel .cal-n{font-size:20px}
+.cal-grid.cal-s-shaded .cal-bal{line-height:1.1}
