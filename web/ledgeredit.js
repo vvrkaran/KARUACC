@@ -1,9 +1,13 @@
-// Ledger lines (migration 037, Work > Ledger lines): load ONE account's ledger for a period and, on the same screen, change
-// the head (the line's account) and / or the narration of single Cash / Bank book lines. Used to tidy imported lines while
-// reconciling (bank statement next to it). Save sends the changed lines, one call per book day (edit_voucher_lines ->
-// save_voucher, so every Cash / Bank book rule applies: role, access, period lock, financial year). The rest of that day
-// stays as it is. Journals, loans, collections and openings are shown read-only (change them on their own screens).
+// RECONCILIATION (Work > Reconciliation; replaces "Ledger lines"; migrations 037 + 043).
+// Step 1, the summary: As on a date, or a Period From - To. The balance sheet split into Working Capital, the Rest of the
+// balance sheet and the Net Profit (income and expenses of the period); each opens to its groups and accounts.
+// An account (tapped there, or chosen straight from the A/C picker at the top) opens step 2: its LEDGER, where every
+// Cash / Bank book line can be changed on the spot: A/C particulars (the line's head), Dr / Cr amount (typing in the other
+// column moves the line to that side), Narration and the Bill (attach / open / remove). Save sends the changed lines, one
+// call per book day (edit_voucher_lines -> save_voucher, so every Cash / Bank book rule applies: role, access, period lock,
+// financial year, the bill belongs to the company). Journals, loans, collections and openings are read-only here.
 import { dcWords } from "./display.js";
+import { pickAndUpload, openBill } from "./bills.js";
 
 export function makeLedgerEditPage(env) {
   const { h, sb, state, render, toast, niceError, picker, years } = env;
@@ -18,27 +22,58 @@ export function makeLedgerEditPage(env) {
   const canEdit = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
   const keyOf = r => r.voucher_id + ":" + r.line_no;
   const bal = (v, w) => (r2(v) === 0 ? "0.00" : moneyZ(v) + " " + (v > 0 ? w.dr : w.cr));
+  const num = s => { const v = Number(String(s == null ? "" : s).replace(/,/g, "").trim()); return isFinite(v) ? v : NaN; };
 
-  // what is changed on a line compared with the database (null = nothing)
+  // the period of the screen: As on = the financial year start .. the date
+  const period = ui => {
+    if (ui.mode === "period") return { from: ui.from, to: ui.to };
+    const y = years.yearFor(state.company.id, ui.asof);
+    return { from: y ? y.start_date : ui.asof.slice(0, 4) + "-04-01", to: ui.asof };
+  };
+
+  // ---------- step 2: the ledger lines ----------
+  const sideOf = r => (Number(r.dr) ? "dr" : "cr");
+  const amtOf = r => Number(r.dr) || Number(r.cr);
+  // what is changed on a line compared with the database (null = nothing); bad = an amount that cannot be saved
   const changeOf = (ui, r) => {
     const e = ui.edits[keyOf(r)]; if (!e) return null;
     const c = {};
     if (e.head && e.head !== r.head_id) c.ledger_id = e.head;
     if (e.nar != null && e.nar !== (r.narration || "")) c.narration = e.nar;
+    if (e.amt != null) { const a = num(e.amt); if (r2(a) !== r2(amtOf(r))) c.amount = r2(a); }
+    if (e.side && e.side !== sideOf(r)) c.direction = (e.side === "dr") === !!r.own ? "IN" : "OUT";
+    if (e.bill !== undefined && (e.bill || null) !== (r.bill_path || null)) c.bill_path = e.bill || null;
     return Object.keys(c).length ? c : null;
   };
+  const badAmt = (ui, r) => { const e = ui.edits[keyOf(r)]; if (!e || e.amt == null) return false; const a = num(e.amt); return !(a > 0) || r2(a) !== a; };
   const changed = ui => (ui.rows || []).filter(r => r.kind === "voucher" && changeOf(ui, r));
+  const anyBad = ui => (ui.rows || []).some(r => r.kind === "voucher" && badAmt(ui, r));
 
-  function load(ui) {
-    if (!ui.ledger) return;
-    const k = [state.company.id, ui.ledger, ui.from, ui.to].join("|");
+  function loadLedger(ui) {
+    if (!ui.ledger || ui.step !== "led") return;
+    const p = period(ui), k = [state.company.id, ui.ledger, p.from, p.to].join("|");
     if (ui.key === k) return;
     ui.key = k; ui.loading = true; ui.error = "";
-    sb.rpc("ledger_edit_lines", { p_company: state.company.id, p_ledger: ui.ledger, p_from: ui.from, p_to: ui.to }).then(({ data, error }) => {
+    sb.rpc("ledger_edit_lines", { p_company: state.company.id, p_ledger: ui.ledger, p_from: p.from, p_to: p.to }).then(({ data, error }) => {
       if (ui.key !== k) return;
       ui.loading = false;
       if (error) { ui.error = niceError(error); ui.rows = null; }
       else { ui.rows = data.rows || []; ui.opening = Number(data.opening || 0); ui.edits = {}; }
+      render();
+    });
+  }
+  // ---------- step 1: the summary ----------
+  function loadSum(ui) {
+    if (ui.step !== "sum") return;
+    const p = period(ui), k = [state.company.id, p.from, p.to].join("|");
+    if (ui.skey === k) return;
+    ui.skey = k; ui.sloading = true; ui.serror = "";
+    Promise.all([sb.rpc("rpt_balances", { p_company: state.company.id, p_from: p.from, p_to: p.to, p_branches: false }),
+      sb.rpc("rpt_prior_pl", { p_company: state.company.id, p_asof: p.to, p_branches: false })]).then(([a, b]) => {
+      if (ui.skey !== k) return;
+      ui.sloading = false;
+      const err = a.error || b.error;
+      if (err) { ui.serror = niceError(err); ui.sum = null; } else ui.sum = { rows: a.data || [], prior: Number(b.data || 0) };
       render();
     });
   }
@@ -48,12 +83,26 @@ export function makeLedgerEditPage(env) {
     sb.from("ledger_accounts").select("id,name,code,nature,kind,account_groups(name)").eq("active", true).order("name")
       .then(({ data, error }) => { if (error) ui.error = niceError(error); ui.ledgers = data || []; render(); });
   }
-  // leaving unsaved changes behind (another account / period) is asked first
+  // leaving unsaved changes behind (another account / period / the summary) is asked first
   const okToLeave = ui => !changed(ui).length || confirm(changed(ui).length + " changed line(s) are not saved. Leave them?");
+  const openLedger = (ui, id, fromSum) => {
+    if (ui.step === "led" && id === ui.ledger) return;
+    if (!okToLeave(ui)) return;
+    if (fromSum) { const m = document.querySelector(".main"); ui.sumY = m ? m.scrollTop : 0; }
+    if (ui.step === "sum" && !fromSum) { const m = document.querySelector(".main"); ui.sumY = m ? m.scrollTop : 0; }
+    Object.assign(ui, { ledger: id, step: "led", rows: null, edits: {}, key: "", q: "" });
+    render(); const m = document.querySelector(".main"); if (m) m.scrollTop = 0;
+  };
+  const backToSum = ui => {
+    if (!okToLeave(ui)) return;
+    Object.assign(ui, { step: "sum", rows: null, edits: {}, key: "" }); render();
+    const y = ui.sumY || 0; requestAnimationFrame(() => { const m = document.querySelector(".main"); if (m) m.scrollTop = y; });
+  };
 
   async function save(ui) {
     const list = changed(ui);
     if (!list.length || ui.saving) return;
+    if (anyBad(ui)) { ui.error = "An amount must be more than 0 (at most 2 decimals)."; render(); return; }
     ui.saving = true; ui.error = ""; render();
     const byV = new Map();
     for (const r of list) { if (!byV.has(r.voucher_id)) byV.set(r.voucher_id, { version: r.version, date: r.date, book: r.book, ch: [] });
@@ -64,69 +113,112 @@ export function makeLedgerEditPage(env) {
       if (error) errs.push(fmtD(v.date) + " " + v.book + ": " + niceError(error)); else ok += v.ch.length;
     }
     ui.saving = false;
-    // reload: saved lines show their new head / narration (a line moved to another account leaves this ledger)
-    const keep = ui.edits; ui.key = ""; load(ui);
+    // reload: saved lines show their new values (a line moved to another account leaves this ledger)
+    const keep = ui.edits; ui.key = ""; ui.skey = ""; loadLedger(ui);
     if (errs.length) { ui.error = errs.join(" · "); ui.keepAfterLoad = keep; }
     if (ok) toast(ok + " line(s) saved");
     render();
   }
 
-  // keys in the narration boxes: Up / Down / Enter move between lines, Esc puts the old text back
-  function narKeys(e, ui, r) {
-    const all = [...document.querySelectorAll(".le-nar")];
+  // keys in the boxes of a line: Up / Down / Enter move to the same box of the next line, Esc puts the old value back
+  function boxKeys(e, cls, old) {
+    const all = [...document.querySelectorAll("." + cls)].filter(x => !x.disabled);
     const i = all.indexOf(e.target);
     if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); const n = all[i + 1]; if (n) { n.focus(); n.select(); } }
     else if (e.key === "ArrowUp") { e.preventDefault(); const n = all[i - 1]; if (n) { n.focus(); n.select(); } }
-    else if (e.key === "Escape") { e.preventDefault(); e.target.value = r.narration || ""; e.target.dispatchEvent(new Event("input")); }
+    else if (e.key === "Escape") { e.preventDefault(); e.target.value = old; e.target.dispatchEvent(new Event("input")); }
   }
 
-  // opening the screen again: fresh lines and accounts, unless there are unsaved changes
-  view.refresh = ui => { if (!changed(ui).length) Object.assign(ui, { key: "", ledgers: null, ledgersStarted: false }); };
+  // opening the screen again: fresh figures and accounts, unless there are unsaved changes
+  view.refresh = ui => { if (!changed(ui).length) Object.assign(ui, { key: "", skey: "", ledgers: null, ledgersStarted: false }); };
   return view;
 
   function view() {
     const co = state.company;
-    const ui = (state.ui.ledgeredit ||= { ledger: null, rows: null, edits: {}, q: "", key: "", error: "" });
-    if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, from: null, to: null, rows: null, edits: {}, key: "", error: "" });
-    if (!ui.from) {
+    const ui = (state.ui.ledgeredit ||= { mode: "asof", step: "sum", ledger: null, rows: null, edits: {}, q: "", key: "", skey: "", error: "", open: {} });
+    if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, asof: null, from: null, to: null, step: "sum", rows: null, sum: null, edits: {}, key: "", skey: "", error: "", open: {} });
+    if (!ui.asof) {
       const cy = years.currentYear(co.id), t = todayISO(), s = cy ? cy.start_date : t.slice(0, 4) + "-04-01", e = cy ? cy.end_date : t;
-      ui.from = s; ui.to = t < s ? s : (t > e ? e : t);
+      ui.from = s; ui.to = ui.asof = t < s ? s : (t > e ? e : t);
     }
-    loadLedgers(ui); load(ui);
+    ui.mode ||= "asof"; ui.step ||= "sum"; ui.open ||= {};
+    loadLedgers(ui); loadSum(ui); loadLedger(ui);
     if (ui.keepAfterLoad && ui.rows && !ui.loading) {     // a day that failed to save keeps its typed changes
       const k = ui.keepAfterLoad; ui.keepAfterLoad = null;
       for (const r of ui.rows) if (r.kind === "voucher" && k[keyOf(r)]) ui.edits[keyOf(r)] = k[keyOf(r)];
     }
-    const w = dcWords(), edit = canEdit();
-    const items = picker.ledgerItems(ui.ledgers || []);
+    const w = dcWords(), edit = canEdit(), led = ui.step === "led";
 
-    const acc = picker.pickerField({ items, value: ui.ledger, placeholder: "Choose the account", title: "Account",
-      onPick: id => { if (id === ui.ledger || !okToLeave(ui)) return; ui.ledger = id; ui.rows = null; ui.edits = {}; render(); } });
-    const date = k => h("input", { type: "date", value: ui[k], "aria-label": k === "from" ? "From" : "To",
-      onchange: e => { if (!e.target.value) return; if (!okToLeave(ui)) { e.target.value = ui[k]; return; } ui[k] = e.target.value; render(); } });
-    const search = h("input", { type: "search", class: "le-q", placeholder: "Find in narration, head, amount", value: ui.q,
-      oninput: e => { ui.q = e.target.value; clearTimeout(ui.qt); ui.qt = setTimeout(() => { render(); const s = document.querySelector(".le-q"); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 250); } });
-    const top = h("div", { class: "le-top" },
-      h("h2", {}, "Ledger lines"),
+    // ---------- the top bar: As on / Period, the dates, any account ----------
+    const setDate = k => e => { if (!e.target.value) return; if (!okToLeave(ui)) { e.target.value = ui[k]; return; } ui[k] = e.target.value; ui.key = ""; render(); };
+    const date = (k, label) => h("label", { class: "le-d" }, label, h("input", { type: "date", value: ui[k], onchange: setDate(k) }));
+    const mode = h("div", { class: "seg-g rc-mode" },
+      ["asof", "period"].map(m => h("button", { class: ui.mode === m ? "on" : "", onclick: () => { if (ui.mode === m || !okToLeave(ui)) return; ui.mode = m; ui.key = ""; render(); } }, m === "asof" ? "As on" : "Period")));
+    const acc = picker.pickerField({ items: picker.ledgerItems(ui.ledgers || []), value: led ? ui.ledger : "", placeholder: "Open an account (A/C Master)", title: "Account",
+      onPick: id => id && openLedger(ui, id, false) });
+    const top = h("div", { class: "le-top" }, h("h2", {}, "Reconciliation"), mode,
+      ui.mode === "asof" ? date("asof", "As on") : [date("from", "From"), date("to", "To")],
       h("div", { class: "le-acc" }, acc),
-      h("label", { class: "le-d" }, "From", date("from")), h("label", { class: "le-d" }, "To", date("to")),
-      search);
+      led && h("input", { type: "search", class: "le-q", placeholder: "Find in narration, particulars, amount", value: ui.q,
+        oninput: e => { ui.q = e.target.value; clearTimeout(ui.qt); ui.qt = setTimeout(() => { render(); const s = document.querySelector(".le-q"); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 250); } }));
 
+    if (!led) return summaryView(ui, w, top);
+    return ledgerView(ui, w, edit, top);
+  }
+
+  // ---------- step 1 ----------
+  function summaryView(ui, w, top) {
+    const root = h("div", { class: "rc" }, top);
+    if (ui.serror) { root.append(h("div", { class: "err" }, ui.serror)); return root; }
+    if (!ui.sum) { root.append(h("div", { class: "card s" }, "Loading…")); return root; }
+    const isPL = r => r.report_type !== "BS" || r.nature === "Income" || r.nature === "Expense";
+    const p = period(ui), rows = ui.sum.rows;
+    const secs = [
+      { k: "wc", t: "Working Capital", d: "Current assets less current liabilities, as on " + fmtD(p.to), rows: rows.filter(r => !isPL(r) && r.subtype === "WC"), v: r => Number(r.closing) },
+      { k: "rest", t: "Rest of the Balance Sheet", d: "Fixed assets, loans taken, capital ..., as on " + fmtD(p.to), rows: rows.filter(r => !isPL(r) && r.subtype !== "WC"), v: r => Number(r.closing) },
+      { k: "pl", t: "Net Profit", d: "Income and expenses " + fmtD(p.from) + " to " + fmtD(p.to), rows: rows.filter(isPL), v: r => Number(r.dr) - Number(r.cr) }];
+    const diff = r2(rows.reduce((a, r) => a + Number(r.closing), 0) + ui.sum.prior);
+    const tog = k => () => { ui.open[k] = !ui.open[k]; render(); };
+    const amtEl = (v, pl) => h("span", { class: "am" }, pl ? moneyZ(v) : bal(v, w));
+    const cards = secs.map(s => {
+      const total = r2(s.rows.reduce((a, r) => a + s.v(r), 0));
+      const pl = s.k === "pl", head = pl ? (total <= 0 ? "Net Profit" : "Net Loss") : s.t;
+      const groups = [];
+      for (const r of s.rows) { let g = groups.find(x => x.id === r.group_id); if (!g) groups.push(g = { id: r.group_id, name: r.group_name, rows: [] }); g.rows.push(r); }
+      const list = [];
+      for (const g of groups) {
+        const gk = s.k + ":" + g.id, gt = r2(g.rows.reduce((a, r) => a + s.v(r), 0)), op = !!ui.open[gk];
+        list.push(h("div", { class: "rc-r grp click", role: "button", onclick: tog(gk) }, h("span", { class: "nm" }, (op ? "▾ " : "▸ ") + g.name), amtEl(gt)));
+        if (op) for (const r of g.rows) list.push(h("div", { class: "rc-r acc click", role: "button", title: "Open the ledger", onclick: () => openLedger(ui, r.ledger_id, true) },
+          h("span", { class: "nm" }, r.ledger_name), amtEl(s.v(r))));
+      }
+      return h("div", { class: "card rc-sec" },
+        h("div", { class: "rc-h" }, h("b", {}, head), h("b", { class: "am" }, pl ? moneyZ(total) : bal(total, w))),
+        h("div", { class: "s rc-d" }, s.d),
+        list.length ? list : h("div", { class: "s" }, "No entries."));
+    });
+    root.append(...[diff ? h("div", { class: "note-bad" }, "Books differ by " + moneyZ(diff) + " (opening balances)") : null,
+      h("div", { class: "rc-grid" }, cards),
+      h("div", { class: "pg-desc" }, "Tap a group for its accounts, an account for its ledger. In the ledger, change a Cash / Bank book line's particulars, amount, Dr / Cr, narration or bill, then Save.")].filter(Boolean));
+    return root;
+  }
+
+  // ---------- step 2 ----------
+  function ledgerView(ui, w, edit, top) {
     const foot = h("div", { class: "le-foot" });
     const paintFoot = () => {
-      const n = changed(ui).length;
+      const n = changed(ui).length, bad = anyBad(ui);
       foot.replaceChildren(...[
         h("span", { class: "grow s" }, ui.error ? h("span", { class: "err" }, ui.error)
-          : n ? n + " line(s) changed, not saved yet. Ctrl+S saves." : phone() ? "" : "Change a line's Head or Narration, then Save. Only that line changes; journals, loans and collections are read-only here."),
-        n > 0 && h("button", { class: "btn sec", disabled: !!ui.saving, onclick: () => { ui.edits = {}; render(); } }, "Undo changes"),
-        h("button", { class: "btn", disabled: !n || !!ui.saving || !edit, onclick: () => save(ui) }, ui.saving ? "Saving…" : "Save " + (n || ""))].filter(Boolean));
+          : bad ? h("span", { class: "err" }, "An amount must be more than 0 (at most 2 decimals).")
+          : n ? n + " line(s) changed, not saved yet. Ctrl+S saves." : phone() ? "" : "Change particulars, Dr / Cr, narration or the bill of a Cash / Bank book line, then Save. Journals, loans and collections are read-only here."),
+        n > 0 && h("button", { class: "btn sec", disabled: !!ui.saving, onclick: () => { ui.edits = {}; ui.error = ""; render(); } }, "Undo changes"),
+        h("button", { class: "btn", disabled: !n || bad || !!ui.saving || !edit, onclick: () => save(ui) }, ui.saving ? "Saving…" : "Save " + (n || ""))].filter(Boolean));
     };
     paintFoot();
+    const back = h("button", { class: "mini back-btn", onclick: () => backToSum(ui) }, "‹ Back to Reconciliation");
     const root = h("div", { class: "le", onkeydown: e => { if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) { e.preventDefault(); save(ui); } } }, top);
-
-    if (!ui.ledger) { root.append(h("div", { class: "card s" }, "Choose an account to see its lines.")); root.append(foot); return root; }
-    if (ui.loading && !ui.rows) { root.append(h("div", { class: "card s" }, "Loading…")); root.append(foot); return root; }
-    if (!ui.rows) { root.append(foot); return root; }
+    if (!ui.rows) { root.append(...[back, h("div", { class: "card s" }, ui.error || "Loading…"), foot].filter(Boolean)); return root; }
 
     // running balance over ALL lines; the search only hides lines
     let run = ui.opening, tdr = 0, tcr = 0;
@@ -143,37 +235,63 @@ export function makeLedgerEditPage(env) {
 
     const lineEl = ({ r, run }) => {
       const vo = r.kind === "voucher", k = vo ? keyOf(r) : null, e = vo ? (ui.edits[k] ||= {}) : {};
-      const mark = el => el.classList.toggle("chg", !!changeOf(ui, r));
-      let rowEl;
-      const head = vo && edit
-        ? picker.pickerField({ items: picker.ledgerItems(ui.ledgers || [], null), value: e.head || r.head_id, title: "Head for: " + (e.nar ?? r.narration ?? money(r.dr || r.cr)),
-            onPick: id => { if (!id) return; e.head = id; mark(rowEl); paintFoot(); } })
+      const can = vo && edit;
+      let rowEl, drIn, crIn;
+      const mark = () => { rowEl.classList.toggle("chg", !!changeOf(ui, r)); rowEl.classList.toggle("bad", badAmt(ui, r)); paintFoot(); };
+      const head = can
+        ? picker.pickerField({ items: picker.ledgerItems(ui.ledgers || [], null), value: e.head || r.head_id, title: "A/C particulars for: " + (e.nar ?? r.narration ?? money(amtOf(r))),
+            onPick: id => { if (!id) return; e.head = id; mark(); } })
         : h("span", { class: "le-ro" }, r.head || "");
-      const nar = vo && edit
+      const side = e.side || sideOf(r), amt = e.amt != null ? e.amt : String(amtOf(r));
+      // one amount per line: typing in the other column moves the line to that side
+      const amtBox = s => {
+        const box = h("input", { class: "le-amt le-amt-" + s, inputmode: "decimal", value: side === s ? amt : "", "aria-label": s === "dr" ? w.dr : w.cr,
+          onfocus: ev => ev.target.select(),
+          oninput: ev => { const v = ev.target.value; if (v.trim() !== "") { e.side = s; e.amt = v; const o = s === "dr" ? crIn : drIn; if (o) o.value = ""; }
+            else if (e.side === s || (!e.side && sideOf(r) === s)) e.amt = ""; mark(); },
+          onkeydown: ev => boxKeys(ev, "le-amt-" + s, side === s ? String(amtOf(r)) : "") });
+        return box;
+      };
+      if (can) { drIn = amtBox("dr"); crIn = amtBox("cr"); }
+      const nar = can
         ? h("input", { class: "le-nar", value: e.nar ?? r.narration ?? "", "aria-label": "Narration",
-            oninput: ev => { e.nar = ev.target.value; mark(rowEl); paintFoot(); }, onkeydown: ev => narKeys(ev, ui, r) })
+            oninput: ev => { e.nar = ev.target.value; mark(); }, onkeydown: ev => boxKeys(ev, "le-nar", r.narration || "") })
         : h("span", { class: "le-ro" }, r.narration || "");
+      const billPath = e.bill !== undefined ? e.bill : r.bill_path;
+      const billEl = !vo ? h("span") : h("span", { class: "le-bill" },
+        billPath && h("button", { class: "lnk", title: "Open the bill", onclick: () => openBill(sb, billPath, toast) }, "📎"),
+        billPath && can && h("button", { class: "lnk s", title: "Remove the bill", onclick: () => { e.bill = null; render(); } }, "✕"),
+        !billPath && can && h("button", { class: "lnk s", title: "Attach a bill (photo or PDF)", disabled: !!e.up, onclick: async () => {
+          e.up = true; render();
+          const res = await pickAndUpload(sb, state.company.id, r.date); e.up = false;
+          if (res && res.error) toast(res.error); else if (res) { e.bill = res.path; toast("Bill attached. Save to keep it."); }
+          render(); } }, e.up ? "…" : "+ Bill"));
       const book = vo ? (r.vtype + " · " + r.book) : r.book;
       if (phone()) {
+        const amtRow = can ? h("div", { class: "row le-amts" }, h("label", { class: "le-d" }, w.dr, drIn), h("label", { class: "le-d" }, w.cr, crIn))
+          : h("b", { class: "am " + (Number(r.dr) ? "dr" : "cr") }, Number(r.dr) ? w.dr + " " + moneyZ(r.dr) : w.cr + " " + moneyZ(r.cr));
         rowEl = h("div", { class: "le-card" + (vo ? "" : " ro") },
-          h("div", { class: "row" }, h("b", {}, fmtD(r.date)), h("span", { class: "s grow" }, book),
-            h("b", { class: "am " + (Number(r.dr) ? "dr" : "cr") }, Number(r.dr) ? w.dr + " " + moneyZ(r.dr) : w.cr + " " + moneyZ(r.cr))),
-          h("div", { class: "le-pk" }, head), nar, h("div", { class: "s" }, "Bal " + bal(run, w)));
+          h("div", { class: "row" }, h("b", {}, fmtD(r.date)), h("span", { class: "s grow" }, book), billEl),
+          h("div", { class: "le-pk" }, head), amtRow, nar, h("div", { class: "s" }, "Bal " + bal(run, w)));
       } else {
         rowEl = h("tr", { class: vo ? "" : "ro" }, h("td", { class: "nw" }, fmtD(r.date)), h("td", { class: "le-bk" }, book), h("td", { class: "le-hd" }, head),
-          h("td", { class: "am dr" }, money(r.dr)), h("td", { class: "am cr" }, money(r.cr)), h("td", { class: "am nw s" }, bal(run, w)), h("td", { class: "le-nc" }, nar));
+          h("td", { class: "am dr" }, can ? drIn : money(r.dr)), h("td", { class: "am cr" }, can ? crIn : money(r.cr)),
+          h("td", { class: "le-nc" }, nar), h("td", { class: "le-bl" }, billEl), h("td", { class: "am nw s" }, bal(run, w)));
       }
-      mark(rowEl);
+      rowEl.classList.toggle("chg", !!(vo && changeOf(ui, r))); rowEl.classList.toggle("bad", !!(vo && badAmt(ui, r)));
       return rowEl;
     };
     const L = ui.ledgers && (ui.ledgers.find(l => l.id === ui.ledger) || {}).name;
-    const sum = h("div", { class: "le-sum s" }, (L || "") + " · Opening " + bal(ui.opening, w) + " · " + w.dr + " " + moneyZ(tdr) + " · " + w.cr + " " + moneyZ(tcr) +
+    const p = period(ui);
+    const sum = h("div", { class: "le-sum s" }, h("b", {}, L || ""), " · " + fmtD(p.from) + " to " + fmtD(p.to) + " · Opening " + bal(ui.opening, w) + " · " + w.dr + " " + moneyZ(tdr) + " · " + w.cr + " " + moneyZ(tcr) +
       " · Closing " + bal(ui.opening + tdr - tcr, w) + (words.length ? " · showing " + lines.length + " of " + ui.rows.length + " lines" : " · " + ui.rows.length + " lines"));
     const list = phone() ? h("div", { class: "le-list" }, lines.map(lineEl))
       : h("div", { class: "le-list card" }, h("table", { class: "bi-tbl le-tbl" },
-          h("thead", {}, h("tr", {}, h("th", {}, "Date"), h("th", {}, "Book"), h("th", {}, "Head"), h("th", { class: "am" }, w.dr), h("th", { class: "am" }, w.cr), h("th", { class: "am" }, "Balance"), h("th", {}, "Narration"))),
+          h("thead", {}, h("tr", {}, h("th", {}, "Date"), h("th", {}, "Book"), h("th", {}, "A/C particulars"), h("th", { class: "am" }, w.dr), h("th", { class: "am" }, w.cr),
+            h("th", {}, "Narration"), h("th", {}, "Bill"), h("th", { class: "am" }, "Balance"))),
           h("tbody", {}, lines.map(lineEl))));
-    root.append(sum, lines.length ? list : h("div", { class: "card s" }, ui.rows.length ? "No line matches the search." : "No entries in this period."), foot);
+    root.append(...[back ? h("div", { class: "row le-bar" }, back, sum) : sum,
+      lines.length ? list : h("div", { class: "card s" }, ui.rows.length ? "No line matches the search." : "No entries in this period."), foot].filter(Boolean));
     return root;
   }
 }
