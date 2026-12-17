@@ -177,19 +177,20 @@ export function makeCalendar(env) {
     for (let d = 1; d <= n; d++) {
       const iso = m + "-" + pad(d), rows = inScope(ui, iso), c = count(rows);
       const bal = sbal && ui.bal ? ui.bal[iso] : undefined;
-      cells.push(h("div", { class: "cal-d" + (iso === today ? " today" : "") + (rows.length ? " has" : "") + (iso === sel ? " sel" : ""),
+      cells.push(h("div", { class: "cal-d" + (iso === today ? " today" : "") + (rows.length ? " has lv" + (c >= 10 ? 3 : c >= 4 ? 2 : 1) : "") + (iso === sel ? " sel" : ""),
           role: "button", tabindex: "0", "aria-pressed": iso === sel ? "true" : "false", title: "Pick " + fmtD(iso),
           onclick: () => pick(iso), onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(iso); } } },
         h("div", { class: "cal-top" }, h("span", { class: "cal-n" }, d), iso === today ? h("span", { class: "cal-tdy" }, "Today") : null),
         h("div", { class: "cal-marks" },
           sc && ui.cal && c ? h("button", { class: "cal-chip", title: plural(c) + " on " + fmtD(iso) + ". Tap to open the book.", onclick: e => { e.stopPropagation(); ui.calSel = iso; openBooks(ui, iso); } },
-            h("b", {}, c), h("span", { class: "w" }, c === 1 ? " entry" : " entries")) : null,
+            h("span", { class: "sym", "aria-hidden": "true" }), h("b", {}, c), h("span", { class: "w" }, c === 1 ? " entry" : " entries")) : null,
           (() => { const d = dueOn(ui, iso).filter(open); return d.length ? h("button", { class: "cal-due" + (iso < today ? " over" : ""),
               title: d.length + " standing " + (d.length === 1 ? "entry" : "entries") + " due" + (iso < today ? " (overdue)" : "") + ". Tap to post.",
               onclick: e => { e.stopPropagation(); ui.calSel = iso; ui.dueDay = iso; render(); } }, d.length + " due") : null; })(),
           bal !== undefined && iso <= today && rows.length ? h("span", { class: "cal-bal " + (r2(bal) > 0 ? "dr" : r2(bal) < 0 ? "cr" : ""), title: accName(ui) + " at the end of " + fmtD(iso) + ": " + drcr(bal) },
             h("span", { class: "full" }, drcr(bal)), h("span", { class: "short" }, r2(bal) ? short(bal) : "0")) : null)));
     }
+    while (cells.length % 7) cells.push(h("div", { class: "cal-d out" }));   // the last week complete (the Ledger look rules every box)
     const go = k => { ui.calMonth = shift(m, k); render(); };
     const total = ui.cal ? count(ui.cal) : 0;
     return h("div", { class: "card cal" },
@@ -208,7 +209,7 @@ export function makeCalendar(env) {
       (() => { const prev = shift(m, -1), late = (ui.due || []).filter(r => open(r) && r.due_date.slice(0, 7) === prev && r.due_date < today).length;
         return late ? h("div", { class: "warn cal-legend" }, late + (late === 1 ? " standing entry" : " standing entries") + " not posted in " + monthName(prev) + ". Tap ‹ to see " + (late === 1 ? "it." : "them.")) : null; })(),
       addSheet(ui), dueSheet(ui, today),
-      h("div", { class: "cal-grid", style: "--weeks:" + Math.ceil(cells.length / 7), title: canAdd() ? "Tap a day to pick it, then + Add entry. Tap a number to see that day's entries." : null },
+      h("div", { class: "cal-grid cal-s-" + getDisplay().calstyle, style: "--weeks:" + Math.ceil(cells.length / 7), title: canAdd() ? "Tap a day to pick it, then + Add entry. Tap a number to see that day's entries." : null },
         DAYS.map(d => h("div", { class: "cal-wd" }, d)), cells, (setTimeout(fitCal, 0), null)),
       ui.cal && !ui.cal.length ? h("div", { class: "s", style: "margin-top:8px" }, "No entries in " + monthName(m) + ".") : null);
   }

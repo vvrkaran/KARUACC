@@ -35,3 +35,7 @@ select my_workspace()->'settings'->>'bookcols', my_workspace()->'settings'->>'da
 set app.uid = '22222222-2222-2222-2222-222222222222';
 select owner_app_settings((select id from ow));
 select owner_set_app_settings((select id from ow), '{"words":"en"}');
+
+\echo == the calendar look setting is kept (migration 042) (expect ledger)
+set app.uid = '11111111-1111-1111-1111-111111111111';
+select set_app_settings('{"calstyle":"ledger"}')->>'calstyle' calstyle;
