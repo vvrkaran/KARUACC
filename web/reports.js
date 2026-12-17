@@ -173,28 +173,34 @@ export function makeReportsPage(env) {
   }
 
   // ---------- day book / ledger ----------
-  // "Voucher - HDFC" -> "bv · HDFC" (cash and bank books) or "HDFC" (cash book only)
-  const bankNames = () => new Set((state.ui.reports && state.ui.reports.ledgers || []).filter(l => l.kind === "Bank").map(l => l.name));
-  const dbRef = r => { if (r.source_type !== "voucher") return r.ref; const b = r.ref.replace(/^Voucher - /, ""); return voucherName(b, bankNames().has(b)); };
-  function daybookView(rows, ui, drill) {
-    if (!rows.length) return h("div", { class: "card s" }, "No entries in this period.");
-    const days = [];
-    for (const r of rows) {
-      let d = days.find(x => x.date === r.post_date); if (!d) days.push(d = { date: r.post_date, entries: [], dr: 0, cr: 0 });
-      const key = r.source_type + "|" + r.source_id + "|" + r.company_code;
-      let e = d.entries.find(x => x.key === key); if (!e) d.entries.push(e = { key, ref: dbRef(r), co: r.company_code, lines: [] });
-      e.lines.push(r); d.dr += Number(r.dr); d.cr += Number(r.cr);
-    }
-    let tdr = 0, tcr = 0;
-    const out = days.map(d => { tdr += d.dr; tcr += d.cr;
-      return h("div", { class: "card" }, h("div", { class: "db-day" }, h("span", {}, fmtD(d.date)), h("span", { class: "s" }, dcWords().dr + " " + moneyZ(d.dr) + " · " + dcWords().cr + " " + moneyZ(d.cr))),
-        d.entries.map(e => h("div", { class: "db-entry" }, h("div", { class: "db-ref" }, /^[cb]v · /.test(e.ref) ? [h("span", { class: "vtag lc" }, e.ref.slice(0, 2)), " ", e.ref.slice(5)] : e.ref, ui.branches ? " · " + e.co : ""),
-          e.lines.map(l => h("div", { class: "db-line click", onclick: () => drill(l.ledger_id), role: "button" },
-            h("span", { class: "nm" }, l.ledger_name, l.narration && h("span", { class: "s", style: "display:block" }, l.narration)),
-            h("span", { class: "am dr" }, money(l.dr)), h("span", { class: "am cr" }, money(l.cr))))))); });
-    out.push(h("div", { class: "card", style: "font-weight:700" }, "Total  " + dcWords().dr + " " + moneyZ(tdr) + " · " + dcWords().cr + " " + moneyZ(tcr)));
-    if (rows.length >= 5000) out.push(h("div", { class: "warn" }, "Only the first 5000 lines are shown. Choose a shorter period."));
-    return out;
+  // Day book laid out like the old DOS DAY BOOK (migration 039 rpt_daybook_dos): Date / Particulars / Dr / Cr.
+  // Each day: Opening Balance (Cash at the start of the day; money in hand stands in the Cr column), the entries as
+  // "To X" (Dr) / "By Y" (Cr) with the narration under the first line of an entry and the amount on its last line,
+  // then the day's totals between a single and a double rule (Cr total - Dr total = Cash at the end of the day).
+  function daybookView(data, ui, drill) {
+    const days = (data && data.days) || [];
+    if (!days.length) return h("div", { class: "card s" }, "No entries in this period.");
+    const W = dcWords();
+    const amtCells = (dr, cr) => [h("span", { class: "am" }, dr), h("span", { class: "am" }, cr)];
+    const out = days.map(d => {
+      const op = Number(d.opening); let tdr = op < 0 ? -op : 0, tcr = op > 0 ? op : 0;
+      const lines = [h("div", { class: "dbk-r op" }, h("span", { class: "dt" }), h("span", { class: "pt" }, "Opening Balance"),
+        ...amtCells(op < 0 ? moneyZ(op) : "", op >= 0 ? moneyZ(op) : ""))];
+      (d.rows || []).forEach((r, i) => {
+        const a = Number(r.amount); if (r.to) tdr += a; else tcr += a;
+        lines.push(h("div", { class: "dbk-r ent click", role: "button", onclick: () => drill(r.ledger_id) },
+          h("span", { class: "dt" }, i === 0 ? fmtD(d.date) : ""),
+          h("span", { class: "pt" }, h("span", { class: "nm" }, (r.to ? "To " : "By ") + r.name), r.narration && h("span", { class: "nr" }, r.narration)),
+          ...amtCells(r.to ? moneyZ(a) : "", r.to ? "" : moneyZ(a))));
+      });
+      lines.push(h("div", { class: "dbk-r tot" }, h("span", { class: "dt" }), h("span", { class: "pt" }),
+        h("span", { class: "am" }, h("span", { class: "rule" }, moneyZ(tdr))), h("span", { class: "am" }, h("span", { class: "rule" }, moneyZ(tcr)))));
+      return h("div", { class: "dbk-day" }, lines);
+    });
+    return h("div", { class: "card dbk" },
+      h("div", { class: "dbk-r hd" }, h("span", { class: "dt" }, "Date"), h("span", { class: "pt" }, "Particulars"), h("span", { class: "am" }, W.dr), h("span", { class: "am" }, W.cr)),
+      out,
+      h("div", { class: "s dbk-note" }, "Opening Balance = " + (data.cash || "Cash") + " at the start of the day. Cr total − Dr total = " + (data.cash || "Cash") + " at the end of the day. Tap a line for that account's ledger."));
   }
   function ledgerView(d) {
     let bal = Number(d.opening);
@@ -240,7 +246,7 @@ export function makeReportsPage(env) {
     // what to fetch
     let params = null, run = null;
     const bsFrom = () => { const y = years.yearFor(co.id, ui.asof); return y ? y.start_date : null; };
-    if (ui.kind === "daybook") { params = { p_company: co.id, p_from: ui.dbFrom, p_to: ui.dbTo, p_branches: ui.branches }; run = () => sb.rpc("rpt_daybook", params); }
+    if (ui.kind === "daybook") { params = { p_company: co.id, p_from: ui.dbFrom, p_to: ui.dbTo, p_branches: ui.branches }; run = () => sb.rpc("rpt_daybook_dos", params); }
     else if (ui.kind === "ledger") { if (ui.ledger) { params = { p_company: co.id, p_ledger: ui.ledger, p_from: ui.from, p_to: ui.to, p_branches: ui.branches }; run = () => sb.rpc("rpt_ledger", params); } }
     else if (ui.kind === "pl") { params = { p_company: co.id, p_from: ui.from, p_to: ui.to, p_branches: ui.branches }; run = () => sb.rpc("rpt_balances", params); }
     else { const f = bsFrom(); if (f) { params = { p_company: co.id, p_from: f, p_to: ui.asof, p_branches: ui.branches };
