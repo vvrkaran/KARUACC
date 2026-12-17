@@ -213,11 +213,13 @@ export function makeLedgerEditPage(env) {
     if (wait(ui, root)) return root;
     const p = period(ui), rows = ui.sum.rows;
     const it = groupItems(rows.filter(r => !isPL(r) && r.subtype !== "WC"), "g", true);
-    const put = (item, v) => { if (r2(v) === 0) return; (v >= 0 ? it.R : it.L).push({ ...item, amt: Math.abs(v) }); };
+    // Working Capital and Profit & Loss always show (also at 0: e.g. a company whose accounts are all current ones has
+    // Working Capital 0, and its accounts are reached only through that line); the other lines only when not 0
+    const put = (item, v) => { if (r2(v) === 0 && !item.go) return; (v > 0 || (v === 0 && !item.zl) ? it.R : it.L).push({ ...item, amt: Math.abs(v) }); };
     const wc = sumOf(rows.filter(r => !isPL(r) && r.subtype === "WC"));
     put({ name: wc >= 0 ? "Working Capital" : "Working Capital (shortfall)", big: true, go: () => openSection(ui, "wc") }, wc);
     const pl = sumOf(rows.filter(isPL));                       // Dr = loss
-    put({ name: pl <= 0 ? "Profit & Loss (net profit)" : "Profit & Loss (net loss)", big: true, go: () => openSection(ui, "pl") }, pl);
+    put({ name: pl === 0 ? "Profit & Loss" : pl < 0 ? "Profit & Loss (net profit)" : "Profit & Loss (net loss)", big: true, zl: true, go: () => openSection(ui, "pl") }, pl);
     const prior = r2(ui.sum.prior);                            // + = earlier loss not closed
     put({ name: prior < 0 ? "Profit of earlier years (not yet closed to Capital)" : "Loss of earlier years (not yet closed to Capital)" }, prior);
     const diff = r2(rows.reduce((a, r) => a + cl(r), 0) + prior);
