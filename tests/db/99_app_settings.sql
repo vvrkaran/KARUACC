@@ -39,3 +39,8 @@ select owner_set_app_settings((select id from ow), '{"words":"en"}');
 \echo == the calendar look setting is kept (migration 042) (expect ledger)
 set app.uid = '11111111-1111-1111-1111-111111111111';
 select set_app_settings('{"calstyle":"ledger"}')->>'calstyle' calstyle;
+
+\echo == grpdrill (migration 044) is a known setting (expect on), an unknown key is dropped (expect null)
+select set_app_settings('{"grpdrill":"on","nosuchkey":"x"}')->>'grpdrill' grpdrill;
+select (my_workspace()->'settings')->>'nosuchkey' unknown;
+select set_app_settings('{"grpdrill":"off"}')->>'grpdrill' back_off;
