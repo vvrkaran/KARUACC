@@ -29,7 +29,7 @@ export function makeVoucherPage(env) {
   let wasWide = isWide();
   window.addEventListener("resize", () => {
     const w = isWide();
-    if (w !== wasWide) { wasWide = w; if (state.page === "vouchers") render(); }
+    if (w !== wasWide) { wasWide = w; if (state.view === "vouchers") render(); }
   });
 
   // ---------- loading ----------
@@ -110,9 +110,9 @@ export function makeVoucherPage(env) {
   let narPop = null;
   // keyboard (laptop / tablet): the page of the moment puts its shortcut handler here (Ctrl+S, Alt+R, Alt+I, Alt+arrows)
   let keyHook = null;
-  document.addEventListener("keydown", e => { if (keyHook && state.page === "vouchers" && !document.querySelector(".modal")) keyHook(e); });
+  document.addEventListener("keydown", e => { if (keyHook && state.view === "vouchers" && !document.querySelector(".modal")) keyHook(e); });
   let fitHook = null;
-  window.addEventListener("resize", () => { if (fitHook && state.page === "vouchers") fitHook(); });
+  window.addEventListener("resize", () => { if (fitHook && state.view === "vouchers") fitHook(); });
   const closeNarPop = () => { if (narPop) { narPop.chips.stop(); narPop.el.remove(); narPop = null; } };
 
   // ---------- the page ----------

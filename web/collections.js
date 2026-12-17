@@ -21,7 +21,7 @@ export function makeCollectionsPage(env) {
   const WIDE = 740;
   const isWide = () => window.innerWidth >= 760 && window.innerWidth / (window.appZoom || 1) >= WIDE;
   let wasWide = isWide();
-  window.addEventListener("resize", () => { const w = isWide(); if (w !== wasWide) { wasWide = w; if (state.page === "collections") render(); } });
+  window.addEventListener("resize", () => { const w = isWide(); if (w !== wasWide) { wasWide = w; if (state.view === "collections") render(); } });
 
   // ---------- loading ----------
   function loadStatic(ui) {
@@ -69,8 +69,8 @@ export function makeCollectionsPage(env) {
   }
 
   let keyHook = null, fitHook = null;
-  document.addEventListener("keydown", e => { if (keyHook && state.page === "collections" && !document.querySelector(".modal")) keyHook(e); });
-  window.addEventListener("resize", () => { if (fitHook && state.page === "collections") fitHook(); });
+  document.addEventListener("keydown", e => { if (keyHook && state.view === "collections" && !document.querySelector(".modal")) keyHook(e); });
+  window.addEventListener("resize", () => { if (fitHook && state.view === "collections") fitHook(); });
 
   return function collectionsPage() {
     wasWide = isWide();

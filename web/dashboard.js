@@ -190,19 +190,38 @@ export function makeDashboardPage(env) {
   }
 
   // ---------- page ----------
-  return function dashboardPage() {
-    const co = state.company;
-    const ui = (state.ui.dash ||= { view: "cal", fin: getDisplay().start, open: {}, stack: [], branches: false });   // always opens on the Calendar tab
+  // only = "fin": the Statements screen of its own (menu Statements): Balance Sheet / Working Capital / P&L, no tabs
+  return function dashboardPage(only) {
+    const co = state.company, fixed = only === "fin";
+    const ui = fixed ? (state.ui.stmts ||= { view: getDisplay().start || "bs", fin: getDisplay().start || "bs", open: {}, stack: [], branches: false })
+      : (state.ui.dash ||= { view: "cal", fin: getDisplay().start, open: {}, stack: [], branches: false });
     if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, asof: null, data: null, key: "", calc: null, error: "", stack: [], open: {}, branches: false, ledger: null, entry: null });
+
+    // TABS in the owner's order (Settings > Menu & Dashboard); the first opens. "cal" = Calendar, "statements" =
+    // the statements below, any other = that screen drawn inside the Dashboard (its own data and keys).
+    const tabsList = fixed ? [] : env.dashTabs();
+    if (!fixed && !tabsList.some(t => t.id === ui.tab)) { ui.tab = tabsList[0].id; ui.view = ui.tab === "cal" ? "cal" : (ui.fin || "bs"); ui.stack = []; }
+    if (!fixed && ui.tab === "cal") ui.view = "cal";
+    if (!fixed && ui.tab === "statements" && ui.view === "cal") ui.view = ui.fin || "bs";
+    if (fixed && ui.view === "cal") ui.view = ui.fin || "bs";
+    const tabBtn = t => { const on = ui.tab === t.id;
+      return h("button", { class: "dsh-tab" + (on ? " on" : ""), role: "tab", "aria-selected": on ? "true" : "false",
+        onclick: () => { if (on) return; ui.tab = t.id; ui.stack = [];
+          if (t.id === "cal") ui.view = "cal"; else if (t.id === "statements") ui.view = ui.fin || "bs"; else env.refreshPage(t.id);
+          render(); } }, t.label); };
+    const tabs = tabsList.length > 1 ? h("div", { class: "dsh-tabs noprint", role: "tablist" }, tabsList.map(tabBtn)) : null;
+    const pg = !fixed && ui.tab !== "cal" && ui.tab !== "statements" ? (tabsList.find(t => t.id === ui.tab) || {}).page : null;
+    if (pg) { state.view = pg.id;                     // the screen's keys and window-size checks work as on its own page
+      return h("div", { class: "dsh-embed" }, h("div", { class: "dsh-hd noprint" }, h("h2", {}, "Dashboard - " + co.code), tabs), pg.view()); }
     if (!ui.asof) { const t = todayISO(), cy = years.currentYear(co.id); ui.asof = cy ? (t < cy.start_date ? cy.start_date : t > cy.end_date ? cy.end_date : t) : t; }
     const y = years.yearFor(co.id, ui.asof);
     ui.from = y ? y.start_date : null;
     const canBranches = co.company_type === "COMMON";
     if (!ui.calMonth) ui.calMonth = ui.asof.slice(0, 7);
-    cal.load(ui, co.id);
+    if (!fixed) cal.load(ui, co.id);
 
-    // Settings "Statements on the Dashboard: Hide" (dashstmts): only the Calendar, no money figures at all
-    const noFin = getDisplay().dashstmts === "hide";
+    // Settings "Statements on the Dashboard: Hide" (dashstmts): no Statements tab (app.js dashTabs), no money figures
+    const noFin = !fixed && getDisplay().dashstmts === "hide";
     if (noFin && ui.view !== "cal") { ui.view = "cal"; ui.stack = []; }
     // the statements: one fetch for all three (year start .. as on); only on the Statements tab
     if (ui.view === "cal") { /* the Calendar tab does not fetch the figures */ }
@@ -245,11 +264,6 @@ export function makeDashboardPage(env) {
       tile("bs", "Balance Sheet", c ? fig(c.bs.total) : "…", c ? (c.bs.diff ? "Total · opening differs by " + fig(c.bs.diff) : "Total of each side") : "", c && c.bs.diff ? "bad" : ""),
       tile("wc", "Working Capital", c ? (c.wc.net < 0 ? "(" + fig(c.wc.net) + ")" : fig(c.wc.net)) : "…", c ? (c.wc.ratio != null ? "Current ratio " + c.wc.ratio.toFixed(2) + " : 1" : (c.wc.net < 0 ? "Shortfall" : "No current liabilities")) : "", c && c.wc.net < 0 ? "bad" : "good"),
       tile("pl", "Profit & Loss", c ? fig(c.pl.np) : "…", c ? (c.pl.np >= 0 ? "Net profit" : "Net loss") + " from " + fmtD(ui.from) : "", c && c.pl.np < 0 ? "bad" : "good"));
-    // two tabs: Calendar (where the Dashboard opens) and Statements (the money figures, kept off the first screen)
-    const tab = (k, label) => { const on = k === "cal" ? ui.view === "cal" : ui.view !== "cal";
-      return h("button", { class: "dsh-tab" + (on ? " on" : ""), role: "tab", "aria-selected": on ? "true" : "false",
-        onclick: () => { ui.view = k === "cal" ? "cal" : (ui.fin || "bs"); ui.stack = []; render(); } }, label); };
-    const tabs = h("div", { class: "dsh-tabs noprint", role: "tablist" }, tab("cal", "Calendar"), tab("fin", "Statements"));
 
     // path: Balance Sheet › account › voucher
     // each earlier step is a button that goes straight back to it; the step on screen is plain bold text
@@ -276,7 +290,7 @@ export function makeDashboardPage(env) {
 
     const dateIn = h("input", { type: "date", class: "dateinp", value: ui.asof, onchange: e => { if (e.target.value) { ui.asof = e.target.value; render(); } } });
     return h("div", {},
-      h("div", { class: "dsh-hd noprint" }, h("h2", {}, "Dashboard - " + co.code), noFin ? null : tabs,
+      h("div", { class: "dsh-hd noprint" }, h("h2", {}, (fixed ? "Statements - " : "Dashboard - ") + co.code), tabs,
         h("div", { class: "dsh-top noprint" },
           !isCal && h("label", { class: "s" }, "As on"), !isCal && dateIn,
           canBranches && h("label", { class: "chk" }, h("input", { type: "checkbox", checked: ui.branches, style: "width:18px;height:18px", onchange: e => { ui.branches = e.target.checked; render(); } }), " Include branches"),
