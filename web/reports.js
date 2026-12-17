@@ -16,7 +16,10 @@ export function makeReportsPage(env) {
   // ---------- figures -> two sides ----------
   // rows: [{ id, name, group_id, group_name, show_schedule, chart_code, chart_name, amt }]  (amt already signed for its side)
   // returns display rows [{k:'sec'|'grp'|'acc'|'line', name, amt, id}] and the total
-  function side(rows, mode) {
+  // ui.openG: groups opened by a tap (a group shown as one line opens to its accounts; tap the group again to close it)
+  function side(rows, mode, ui) {
+    const open = (ui && (ui.openG = ui.openG || new Set())) || new Set();
+    const tog = id => () => { open.has(id) ? open.delete(id) : open.add(id); render(); };
     const out = []; let total = 0;
     const secs = [];
     for (const r of rows) { let s = secs.find(x => x.code === r.chart_code); if (!s) secs.push(s = { code: r.chart_code, name: r.chart_name, rows: [] }); s.rows.push(r); }
@@ -28,10 +31,11 @@ export function makeReportsPage(env) {
       for (const g of gs) {
         const gt = r2(g.rows.reduce((a, r) => a + r.amt, 0));
         const collapse = mode === "groups" || (mode === "normal" && g.sched);
-        if (collapse) out.push({ k: "line", name: g.name, amt: gt });
+        if (collapse && !open.has(g.id)) out.push({ k: "line", name: "▸ " + g.name, amt: gt, tog: tog(g.id) });
         else {
-          if (g.rows.length > 1 || mode === "detail") out.push({ k: "grp", name: g.name, amt: g.rows.length > 1 ? gt : null });
-          for (const r of g.rows) out.push({ k: "acc", name: r.name, amt: r.amt, id: r.id, indent: g.rows.length > 1 || mode === "detail" });
+          if (collapse) out.push({ k: "grp", name: "▾ " + g.name, amt: gt, tog: tog(g.id) });
+          else if (g.rows.length > 1 || mode === "detail") out.push({ k: "grp", name: g.name, amt: g.rows.length > 1 ? gt : null });
+          for (const r of g.rows) out.push({ k: "acc", name: r.name, amt: r.amt, id: r.id, indent: collapse || g.rows.length > 1 || mode === "detail" });
         }
       }
     }
@@ -43,7 +47,7 @@ export function makeReportsPage(env) {
     return h("div", { class: "stm-side " + (cls || "") },
       h("div", { class: "stm-h" }, title),
       s.map(r => r.k === "pad" ? h("div", { class: "stm-r sp" }, " ") :
-        h("div", { class: "stm-r " + r.k + (r.bold ? " bold" : "") + (r.id ? " click" : ""), onclick: r.id ? () => onAcc(r.id) : null, role: r.id ? "button" : null },
+        h("div", { class: "stm-r " + r.k + (r.bold ? " bold" : "") + (r.id || r.tog ? " click" : ""), onclick: r.id ? () => onAcc(r.id) : r.tog || null, role: r.id || r.tog ? "button" : null },
           h("span", { class: "nm" + (r.indent ? " ind" : "") }, r.name),
           h("span", { class: "am" }, r.amt == null ? "" : (r2(r.amt) < 0 ? "(" + moneyZ(r.amt) + ")" : moneyZ(r.amt))))),
       h("div", { class: "stm-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, moneyZ(total))));
@@ -71,13 +75,13 @@ export function makeReportsPage(env) {
     const trade = rows.filter(r => r.report_type === "TPL").map(mk), pl = rows.filter(r => r.report_type !== "TPL" && r.report_type !== "BS").map(mk);
     let gp = 0, hasT = trade.length > 0;
     if (hasT) {
-      const L = side(sideRows(trade, 1), ui.mode), R = side(sideRows(trade, -1), ui.mode);
+      const L = side(sideRows(trade, 1), ui.mode, ui), R = side(sideRows(trade, -1), ui.mode, ui);
       gp = r2(R.total - L.total);
       if (gp >= 0) L.rows.push(line("Gross Profit c/d", gp)); else R.rows.push(line("Gross Loss c/d", -gp));
       if (gp >= 0) L.total = r2(L.total + gp); else R.total = r2(R.total - gp);
       els.push(block(dcWords().dr, dcWords().cr, L, R, drill, "Trading Account"));
     }
-    const L = side(sideRows(pl, 1), ui.mode), R = side(sideRows(pl, -1), ui.mode);
+    const L = side(sideRows(pl, 1), ui.mode, ui), R = side(sideRows(pl, -1), ui.mode, ui);
     if (hasT) { if (gp >= 0) { R.rows.unshift(line("Gross Profit b/d", gp)); R.total = r2(R.total + gp); } else { L.rows.unshift(line("Gross Loss b/d", -gp)); L.total = r2(L.total - gp); } }
     const np = r2(R.total - L.total);
     balance(L, R, "Net Profit", "Net Loss");
@@ -103,7 +107,7 @@ export function makeReportsPage(env) {
     const ordA = (a, b) => (a.ord - b.ord);
     const [L2, A2] = arrangeNegatives(Lb, A, getDisplay().neg);
     A2.sort(ordA); L2.sort(ordA);
-    const sA = side(A2, ui.mode), sL = side(L2, ui.mode);
+    const sA = side(A2, ui.mode, ui), sL = side(L2, ui.mode, ui);
     const addPL = (amt, labelP, labelL) => { if (r2(amt) === 0) return; if (amt > 0) { sL.rows.push(line(labelP, amt)); sL.total = r2(sL.total + amt); } else { sA.rows.push(line(labelL, -amt)); sA.total = r2(sA.total - amt); } };
     addPL(profit, "Net Profit (this year)", "Net Loss (this year)");
     addPL(prior, "Profit of earlier years (not yet closed to Capital)", "Loss of earlier years (not yet closed to Capital)");
@@ -119,7 +123,7 @@ export function makeReportsPage(env) {
     const wc = bsRows(data, r => r.subtype === "WC" && r.report_type === "BS");
     const L0 = wc.filter(x => x.chart_code === "3").map(x => ({ ...x, amt: -x.close })), A0 = wc.filter(x => x.chart_code === "1").map(x => ({ ...x, amt: x.close }));
     const [Lb, A] = arrangeNegatives(L0, A0, getDisplay().neg);
-    const sL = side(Lb, ui.mode), sA = side(A, ui.mode);
+    const sL = side(Lb, ui.mode, ui), sA = side(A, ui.mode, ui);
     const net = r2(sA.total - sL.total);
     const ca = r2(A0.reduce((a, x) => a + x.amt, 0)), cl = r2(L0.reduce((a, x) => a + x.amt, 0));     // current ratio from the true figures
     if (net >= 0) { sL.rows.push(line("- Working Capital -", net)); sL.total = r2(sL.total + net); }
@@ -177,7 +181,7 @@ export function makeReportsPage(env) {
   // Each day: Opening Balance (Cash at the start of the day; money in hand stands in the Cr column), the entries as
   // "To X" (Dr) / "By Y" (Cr) with the narration under the first line of an entry and the amount on its last line,
   // then the day's totals between a single and a double rule (Cr total - Dr total = Cash at the end of the day).
-  function daybookView(data, ui, drill) {
+  function daybookView(data, ui) {
     const days = (data && data.days) || [];
     if (!days.length) return h("div", { class: "card s" }, "No entries in this period.");
     const W = dcWords();
@@ -188,7 +192,7 @@ export function makeReportsPage(env) {
         ...amtCells(op < 0 ? moneyZ(op) : "", op >= 0 ? moneyZ(op) : ""))];
       (d.rows || []).forEach((r, i) => {
         const a = Number(r.amount); if (r.to) tdr += a; else tcr += a;
-        lines.push(h("div", { class: "dbk-r ent click", role: "button", onclick: () => drill(r.ledger_id) },
+        lines.push(h("div", { class: "dbk-r ent" },
           h("span", { class: "dt" }, i === 0 ? fmtD(d.date) : ""),
           h("span", { class: "pt" }, h("span", { class: "nm" }, (r.to ? "To " : "By ") + r.name), r.narration && h("span", { class: "nr" }, r.narration)),
           ...amtCells(r.to ? moneyZ(a) : "", r.to ? "" : moneyZ(a))));
@@ -200,7 +204,7 @@ export function makeReportsPage(env) {
     return h("div", { class: "card dbk" },
       h("div", { class: "dbk-r hd" }, h("span", { class: "dt" }, "Date"), h("span", { class: "pt" }, "Particulars"), h("span", { class: "am" }, W.dr), h("span", { class: "am" }, W.cr)),
       out,
-      h("div", { class: "s dbk-note" }, "Opening Balance = " + (data.cash || "Cash") + " at the start of the day. Cr total − Dr total = " + (data.cash || "Cash") + " at the end of the day. Tap a line for that account's ledger."));
+      h("div", { class: "s dbk-note" }, "Opening Balance = " + (data.cash || "Cash") + " at the start of the day. Cr total − Dr total = " + (data.cash || "Cash") + " at the end of the day."));
   }
   function ledgerView(d) {
     let bal = Number(d.opening);
@@ -282,7 +286,7 @@ export function makeReportsPage(env) {
     if (ui.error) body = h("div", { class: "err" }, ui.error);
     else if (ui.kind === "ledger" && !ui.ledger) body = h("div", { class: "card s" }, "Choose an account to see its ledger.");
     else if (!ui.data || ui.dataKind !== ui.kind || ui.loading) body = h("div", { class: "card s" }, "Loading...");
-    else if (ui.kind === "daybook") body = daybookView(ui.data, ui, drill);
+    else if (ui.kind === "daybook") body = daybookView(ui.data, ui);
     else if (ui.kind === "ledger") body = ledgerView(ui.data);
     else if (ui.kind === "pl") body = plView(ui.data, ui, drill);
     else if (ui.kind === "bs") body = bsView(ui.data, ui, drill).els;
