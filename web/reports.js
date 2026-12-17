@@ -185,6 +185,9 @@ export function makeReportsPage(env) {
     const days = (data && data.days) || [];
     if (!days.length) return h("div", { class: "card s" }, "No entries in this period.");
     const W = dcWords();
+    // column TITLES only: in Tamil the Day book reads from the cash side, so the left column (To ..., money paid) is
+    // பற்று and the right one (By ..., money received, the opening cash) is வரவு (owner). Every other screen keeps வரவு / பற்று.
+    const HD = getDisplay().words === "ta" ? { l: "பற்று", r: "வரவு" } : { l: W.dr, r: W.cr };
     const amtCells = (dr, cr) => [h("span", { class: "am" }, dr), h("span", { class: "am" }, cr)];
     const out = days.map(d => {
       const op = Number(d.opening); let tdr = op < 0 ? -op : 0, tcr = op > 0 ? op : 0;
@@ -202,7 +205,7 @@ export function makeReportsPage(env) {
       return h("div", { class: "dbk-day" }, lines);
     });
     return h("div", { class: "card dbk" },
-      h("div", { class: "dbk-r hd" }, h("span", { class: "dt" }, "Date"), h("span", { class: "pt" }, "Particulars"), h("span", { class: "am" }, W.dr), h("span", { class: "am" }, W.cr)),
+      h("div", { class: "dbk-r hd" }, h("span", { class: "dt" }, "Date"), h("span", { class: "pt" }, "Particulars"), h("span", { class: "am" }, HD.l), h("span", { class: "am" }, HD.r)),
       out,
       h("div", { class: "s dbk-note" }, "Opening Balance = " + (data.cash || "Cash") + " at the start of the day. Cr total − Dr total = " + (data.cash || "Cash") + " at the end of the day."));
   }
