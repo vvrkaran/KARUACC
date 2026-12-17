@@ -1,7 +1,9 @@
 // Settings > Workspaces (the owner of the service only, migration 028): every customer's workspace,
 // add one, rename, open it to set it up (until it is handed over), hand over, switch off / on.
 // Opening a workspace makes the owner its administrator until "Back to my workspace"; each visit is recorded.
-export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo, logins, hideable }) {
+import { settingsPage } from "./display.js";
+
+export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo, logins, hideable, openOwnSettings }) {
   const fmtD = s => (s ? String(s).slice(0, 10).split("-").reverse().join("/") : "");
   const num = n => Number(n || 0).toLocaleString("en-IN");
 
@@ -80,8 +82,22 @@ export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchT
     return h("span", { class: "tag warnt" }, "Setting up");
   }
 
+  // App settings of a customer's workspace (any time, also after hand-over): the same Settings screen, for that workspace
+  async function openSettings(ui, r) {
+    if (r.is_home) { openOwnSettings(); return; }   // your own workspace: the normal Settings screen
+    const { data, error } = await sb.rpc("owner_app_settings", { p_ws: r.id });
+    if (error) { toast(niceError(error)); return; }
+    ui.setWs = { id: r.id, name: r.name, settings: data || {},
+      save: patch => sb.rpc("owner_set_app_settings", { p_ws: r.id, p_settings: patch }).then(({ data, error }) => {
+        if (error) throw new Error(niceError(error));
+        if (ui.setWs && ui.setWs.id === r.id && data) ui.setWs.settings = data;
+      }) };
+    render();
+  }
+
   function page() {
     const ui = (state.ui.workspaces ||= { rows: null, error: "" });
+    if (ui.setWs) return settingsPage(h, render, null, null, () => { ui.setWs = null; render(); }, ui.setWs);
     if (!ui.rows && !ui.started) { ui.started = true; load(ui); }
     const btn = (text, onclick, sec = true) => h("button", { class: sec ? "btn sec" : "btn", style: "height:36px;padding:0 12px", onclick }, text);
     return h("div", {},
@@ -100,6 +116,7 @@ export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchT
           !r.is_home && !r.handed_over_at && btn("Open", () => switchTo(r.id), false),
           btn("Logins", () => logins.ownerList(r)),
           btn("Hide menu items", () => hideBox(r, ui)),
+          btn("App settings", () => openSettings(ui, r)),
           btn("Rename", async () => { const n = await askName("Rename workspace", r.name); if (n && n !== r.name) call("owner_rename_workspace", { p_ws: r.id, p_name: n }, ui, "Renamed"); }),
           !r.is_home && !r.handed_over_at && btn("Hand over", () => {
             if (confirm("Hand over \"" + r.name + "\" to the customer?\n\nAfter this you can no longer open it. Only the customer and the people they add work in it. (Later, the customer can give you Support access when they need help.)"))
@@ -110,7 +127,7 @@ export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchT
               call("owner_set_workspace_active", { p_ws: r.id, p_active: !r.active }, ui, r.active ? "Switched off" : "Switched on");
           }))))),
       h("div", { class: "s pg-desc" },
-        "Logins: make the customer's administrator login (user name or mobile number + a first password), then Hand over. You can reset a forgotten password later too; that is recorded for the customer to see."));
+        "Logins: make the customer's administrator login (user name or mobile number + a first password), then Hand over. You can reset a forgotten password later too; that is recorded for the customer to see. App settings: the customer's Settings screen (words, Dashboard, Cash / Bank book ...), also after hand-over."));
   }
 
   // the line at the very top while the owner works inside a customer's workspace

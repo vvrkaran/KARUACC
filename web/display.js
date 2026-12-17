@@ -20,7 +20,7 @@ export const THEMES = [
     c: { bg: "#1A1612", card: "#241E18", head: "#2F271F", ink: "#F3E9DA", line: "#6B5A47", accent: "#E3A857", on: "#1A1612" } },
 ];
 
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -31,6 +31,10 @@ export const canChangeSettings = () => !wsSet || !!wsSave;
 export function getDisplay() {
   const dev = deviceRaw(); let d = dev;
   if (wsSet) { d = { theme: dev.theme, size: dev.size }; WS_KEYS.forEach(k => { if (k in wsSet) d[k] = wsSet[k]; }); }
+  return normDisplay(d);
+}
+// raw values -> every setting with its default
+function normDisplay(d) {
   return { theme: THEMES.some(t => t.id === d.theme) ? d.theme : "standard", size: SIZES.some(s => s[0] === d.size) ? d.size : "auto",
     neg: NEG.some(n => n[0] === d.neg) ? d.neg : "brackets",
     books: BOOKS.some(b => b[0] === d.books) ? d.books : "cashbank",
@@ -38,6 +42,7 @@ export function getDisplay() {
     groups: d.groups === "open" ? "open" : "closed",
     start: ["bs", "wc", "pl"].includes(d.start) ? d.start : "bs",   // the Statements tab's first statement (the Dashboard opens on the Calendar)
     runbal: d.runbal === "hide" ? "hide" : "show",
+    dashstmts: d.dashstmts === "hide" ? "hide" : "show",   // Dashboard Statements tab (Balance Sheet / Working Capital / P&L) shown or hidden
     tbcols: d.tbcols === "full" ? "full" : "closing",   // Trial Balance: Closing Dr / Cr only (default) or with Opening, Debit, Credit
     calday: CALDAY.some(c => c[0] === d.calday) ? d.calday : "count",
     words: d.words === "tl" ? "dc" : WORDS.some(w => w[0] === d.words) ? d.words : "en",   // default Payments / Receipts in the book (other screens Dr / Cr)
@@ -158,12 +163,17 @@ export function displaySheet(h, close, render, openSettings) {
 
 // The Settings screen: every other per-device choice, grouped by screen. Each row: what it is + a segmented choice.
 // accountField: a picker for the calendar's balance account (made by app.js, which has the accounts list)
-export function settingsPage(h, render, accountField, bankRow, done) {
-  const d = getDisplay();
-  const can = canChangeSettings();
-  const pick = patch => { if (!can) return; setDisplay(patch).catch(e => { alert("Could not save the setting: " + (e && e.message || e)); render(); }); render(); };
+// other = { name, settings, save(patch) -> Promise }: the owner sets ANOTHER workspace's settings (Settings > Workspaces)
+export function settingsPage(h, render, accountField, bankRow, done, other) {
+  const d = other ? normDisplay(other.settings || {}) : getDisplay();
+  const can = other ? true : canChangeSettings();
+  const fail = e => { alert("Could not save the setting: " + (e && e.message || e)); render(); };
+  const pick = patch => { if (!can) return;
+    if (other) { other.settings = { ...other.settings, ...patch }; other.save(patch).catch(fail); render(); return; }
+    setDisplay(patch).catch(fail); render(); };
   // laptop: the explanation of the row under the mouse (or keyboard) shows in the bottom bar
-  const footText = can ? "For the whole workspace: every user and every laptop or phone sees the same. Text size and colours (Aa) stay on each device."
+  const footText = other ? "Settings of the workspace " + other.name + ": every user of it sees the same. Saved as you choose."
+    : can ? "For the whole workspace: every user and every laptop or phone sees the same. Text size and colours (Aa) stay on each device."
     : "Set by your administrator for the whole workspace. Text size and colours (Aa) are yours to choose on each device.";
   const foot = h("div", { class: "s pg-desc" }, footText);
   const tell = t => () => { foot.textContent = t || footText; };
@@ -177,7 +187,7 @@ export function settingsPage(h, render, accountField, bankRow, done) {
   const card = (title, sub, ...rows) => h("section", { class: "card set-card" }, h("div", { class: "set-h" }, h("h3", {}, title), sub && h("span", { class: "s" }, sub)), ...rows);
   return h("div", { class: "set-page" },
     // every choice is saved the moment it is tapped; Done only closes the screen (back to where you were)
-    h("div", { class: "set-hd" }, h("h2", {}, "Settings"), h("span", { class: "s set-saved" }, "Saved as you choose"),
+    h("div", { class: "set-hd" }, h("h2", {}, other ? "Settings · " + other.name : "Settings"), h("span", { class: "s set-saved" }, "Saved as you choose"),
       done && h("button", { class: "btn", onclick: done }, "Done")),
     foot,
     h("div", { class: "set-cards" },
@@ -186,15 +196,17 @@ export function settingsPage(h, render, accountField, bankRow, done) {
         ["ta", "பற்று / வரவு", "Tamil on every screen: பற்று = paid out (Cr), வரவு = received (Dr)."],
         ["dc", "Dr / Cr", "Dr / Cr on every screen, the Cash / Bank book too: Cr = paid out, Dr = received."]])),
     card("Dashboard", "The first screen of the app",
-      row("Statements tab opens with", "start", [["bs", "Balance Sheet", "The Statements tab opens on the Balance Sheet."], ["wc", "Working Capital", "The Statements tab opens on Working Capital."], ["pl", "Profit & Loss", "The Statements tab opens on Profit & Loss."]]),
+      row("Statements on the Dashboard", "dashstmts", [["show", "Show", "The Dashboard has a Statements tab: Balance Sheet, Working Capital, Profit & Loss."],
+        ["hide", "Hide", "Only the Calendar on the Dashboard; no money figures there (Reports still has the statements)."]]),
+      d.dashstmts !== "hide" && row("Statements tab opens with", "start", [["bs", "Balance Sheet", "The Statements tab opens on the Balance Sheet."], ["wc", "Working Capital", "The Statements tab opens on Working Capital."], ["pl", "Profit & Loss", "The Statements tab opens on Profit & Loss."]]),
       row("Calendar: each day shows", "calday", CALDAY.map(([id, label, desc]) => [id, label === "Number of entries" ? "Entries" : label === "Closing balance" ? "Balance" : label, desc]),
-        d.calday !== "count" ? h("div", { class: "disp-acc" }, h("span", { class: "s" }, "Balance of"), accountField || h("span", {}, d.calaccName || "Cash")) : null),
+        d.calday !== "count" ? h("div", { class: "disp-acc" }, h("span", { class: "s" }, "Balance of"), (!other && accountField) || h("span", {}, d.calaccName || "Cash")) : null),
       row("Statement groups", "groups", [["closed", "Closed", "Only the group totals. Tap a group to see its accounts."], ["open", "Open", "Every group shows its accounts. Tap a group to close it."]])),
     card("Cash / Bank book", null,
       row("Books", "books", BOOKS.map(([id, label, desc]) => [id, id === "cash" ? "Cash book only" : "Cash and Bank", desc])),
       row("Columns", "bookcols", [["dos", "Payments first", "Like the old DOS book: Type Pymts / Rcpts, the Payments column, then Receipts (Tamil: பற்று, then வரவு). The ledger still shows Dr, then Cr."],
         ["dc", "Receipts first", "The Dr column (money received) first, then Cr (money paid out), like the ledger and reports."]]),
-      bankRow || null),
+      (!other && bankRow) || null),
     card("Ledger and statements", "Dashboard and Reports",
       row("Phone ledger balance", "runbal", [["show", "Show", "A small grey \u201cBal\u201d under each amount."], ["hide", "Hide", "Only the amounts; the opening and closing balance still show."]]),
       row("Trial Balance columns", "tbcols", [["closing", "Closing Dr / Cr", "Only each account's closing balance, Dr or Cr."], ["full", "With movements", "Also Opening and the year's Dr and Cr movements (laptop and print)."]]),

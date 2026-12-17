@@ -196,6 +196,9 @@ export function makeDashboardPage(env) {
     if (!ui.calMonth) ui.calMonth = ui.asof.slice(0, 7);
     cal.load(ui, co.id);
 
+    // Settings "Statements on the Dashboard: Hide" (dashstmts): only the Calendar, no money figures at all
+    const noFin = getDisplay().dashstmts === "hide";
+    if (noFin && ui.view !== "cal") { ui.view = "cal"; ui.stack = []; }
     // the statements: one fetch for all three (year start .. as on); only on the Statements tab
     if (ui.view === "cal") { /* the Calendar tab does not fetch the figures */ }
     else if (!y) { ui.error = "No financial year of " + co.name + " covers " + fmtD(ui.asof) + ". Add the year under Companies > Financial years."; ui.calc = null; ui.raw = null; ui.key = ""; }
@@ -268,7 +271,7 @@ export function makeDashboardPage(env) {
 
     const dateIn = h("input", { type: "date", class: "dateinp", value: ui.asof, onchange: e => { if (e.target.value) { ui.asof = e.target.value; render(); } } });
     return h("div", {},
-      h("div", { class: "dsh-hd noprint" }, h("h2", {}, "Dashboard - " + co.code), tabs,
+      h("div", { class: "dsh-hd noprint" }, h("h2", {}, "Dashboard - " + co.code), noFin ? null : tabs,
         h("div", { class: "dsh-top noprint" },
           !isCal && h("label", { class: "s" }, "As on"), !isCal && dateIn,
           canBranches && h("label", { class: "chk" }, h("input", { type: "checkbox", checked: ui.branches, style: "width:18px;height:18px", onchange: e => { ui.branches = e.target.checked; render(); } }), " Include branches"),

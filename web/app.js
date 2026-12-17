@@ -81,7 +81,8 @@ async function switchWorkspace(id) {
   await loadMe(); render();
 }
 const logins = makeLogins({ h, sb, toast, niceError });
-const workspaces = makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo: switchWorkspace, logins, hideable: () => PAGES.filter(p => p.hide).map(p => ({ id: p.id, label: p.label, group: p.group })) });
+const workspaces = makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo: switchWorkspace, logins, hideable: () => PAGES.filter(p => p.hide).map(p => ({ id: p.id, label: p.label, group: p.group })),
+  openOwnSettings: () => { state.prevPage = state.page; state.page = "prefs"; render(); } });
 const bankImportPage = makeBankImportPage({ h, sb, state, render, toast, niceError, picker });
 const stmtAnalyserPage = makeStmtAnalyserPage({ h, sb, state, render, toast, niceError, picker });
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
@@ -847,6 +848,7 @@ function refreshOnEnter(id) {
   else if (id === "opening" && u.opening) Object.assign(u.opening, { started: false, ledgers: null });
   else if (id === "loans" && u.loans && u.loans.mode === "list") Object.assign(u.loans, { listStarted: false, staticStarted: false });
   else if (id === "ledgeredit" && u.ledgeredit) ledgerEditPage.refresh(u.ledgeredit);
+  else if (id === "workspaces" && u.workspaces) u.workspaces.setWs = null;
   else if (id === "stmtan" && u.stmtan) stmtAnalyserPage.refresh(u.stmtan);
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
   else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") loadRows(id).then(() => { if (state.page === id) render(); }).catch(() => {});
