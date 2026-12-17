@@ -971,12 +971,16 @@ select.cline{height:40px;border:1px solid var(--line-strong);border-radius:10px;
 }
 /* ===== RECONCILIATION (web/ledgeredit.js): summary in three cards, then the editable ledger ===== */
 .rc-mode button{min-height:34px;padding:4px 12px;font-size:13px}
-.rc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
+.rc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;align-items:start}
+.rc-t{margin:0 0 8px}
+.rc-r.d0{font-weight:600}.rc-r.d1 .nm{padding-left:16px}.rc-r.d2 .nm{padding-left:32px;font-weight:400}.rc-r.d1{font-weight:500}
+.rc-r.big{font-weight:700}.rc-r.bad{color:var(--bad)}
+.rc-r.tot{font-weight:800;border-top:2px solid var(--ink);border-bottom:3px double var(--ink);margin-top:4px}
+.rc-side>.rc-h{margin-bottom:2px}
 .rc-sec{margin:0}
 .rc-h{display:flex;justify-content:space-between;gap:10px;font-size:16px;border-bottom:2px solid var(--line-strong);padding-bottom:4px}
 .rc-d{margin:2px 0 6px}
 .rc-r{display:flex;justify-content:space-between;gap:10px;padding:5px 4px;border-bottom:1px solid var(--line-soft)}
-.rc-r.grp{font-weight:600}.rc-r.acc .nm{padding-left:16px}
 .rc-r.click{cursor:pointer}.rc-r.click:hover{background:var(--accent-soft)}
 .rc-r .am,.rc-h .am{white-space:nowrap;font-variant-numeric:tabular-nums}
 .le-bar{gap:10px;margin:0 0 6px;flex-wrap:wrap}.le-bar .back-btn{margin:0}.le-bar .le-sum{margin:0}
@@ -985,4 +989,4 @@ select.cline{height:40px;border:1px solid var(--line-strong);border-radius:10px;
 .le-bl{white-space:nowrap;width:70px}.le-bill{display:inline-flex;gap:6px;align-items:center}
 .le-bill .lnk{background:none;border:none;cursor:pointer;color:var(--accent);font:inherit;padding:2px}
 .le-tbl tr.bad td,.le-card.bad{background:var(--bad-soft)}
-@media (max-width:760px){.rc-grid{grid-template-columns:1fr}.le-amts{flex-wrap:nowrap}.le-amts .le-d{flex:1 1 50%}}
+@media (max-width:760px){.rc-grid{grid-template-columns:1fr;gap:12px}.le-amts{flex-wrap:nowrap}.le-amts .le-d{flex:1 1 50%}}
