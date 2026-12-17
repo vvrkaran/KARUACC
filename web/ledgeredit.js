@@ -64,7 +64,7 @@ export function makeLedgerEditPage(env) {
   }
   // ---------- step 1: the summary ----------
   function loadSum(ui) {
-    if (ui.step !== "sum") return;
+    if (ui.step === "led") return;
     const p = period(ui), k = [state.company.id, p.from, p.to].join("|");
     if (ui.skey === k) return;
     ui.skey = k; ui.sloading = true; ui.serror = "";
@@ -85,18 +85,24 @@ export function makeLedgerEditPage(env) {
   }
   // leaving unsaved changes behind (another account / period / the summary) is asked first
   const okToLeave = ui => !changed(ui).length || confirm(changed(ui).length + " changed line(s) are not saved. Leave them?");
-  const openLedger = (ui, id, fromSum) => {
+  // steps: "sum" (Balance Sheet) -> "wc" / "pl" (Working Capital / Profit & Loss report) -> "led" (a ledger).
+  // ui.via = the step a ledger was opened from (its Back goes there); ui.ys = each step's scroll position.
+  const STEP = { sum: "Reconciliation", wc: "Working Capital", pl: "Profit & Loss" };
+  const mainEl = () => document.querySelector(".main");
+  const keepY = ui => { const m = mainEl(); (ui.ys ||= {})[ui.step] = m ? m.scrollTop : 0; };
+  const goStep = (ui, step) => {
+    if (!okToLeave(ui)) return;
+    if (ui.step !== "led") keepY(ui);
+    Object.assign(ui, { step, rows: null, edits: {}, key: "" }); render();
+    const y = (ui.ys || {})[step] || 0; requestAnimationFrame(() => { const m = mainEl(); if (m) m.scrollTop = y; });
+  };
+  const openSection = (ui, k) => { keepY(ui); ui.step = k; render(); const m = mainEl(); if (m) m.scrollTop = 0; };
+  const openLedger = (ui, id) => {
     if (ui.step === "led" && id === ui.ledger) return;
     if (!okToLeave(ui)) return;
-    if (fromSum) { const m = document.querySelector(".main"); ui.sumY = m ? m.scrollTop : 0; }
-    if (ui.step === "sum" && !fromSum) { const m = document.querySelector(".main"); ui.sumY = m ? m.scrollTop : 0; }
+    if (ui.step !== "led") { keepY(ui); ui.via = ui.step; }
     Object.assign(ui, { ledger: id, step: "led", rows: null, edits: {}, key: "", q: "" });
-    render(); const m = document.querySelector(".main"); if (m) m.scrollTop = 0;
-  };
-  const backToSum = ui => {
-    if (!okToLeave(ui)) return;
-    Object.assign(ui, { step: "sum", rows: null, edits: {}, key: "" }); render();
-    const y = ui.sumY || 0; requestAnimationFrame(() => { const m = document.querySelector(".main"); if (m) m.scrollTop = y; });
+    render(); const m = mainEl(); if (m) m.scrollTop = 0;
   };
 
   async function save(ui) {
@@ -129,6 +135,37 @@ export function makeLedgerEditPage(env) {
     else if (e.key === "Escape") { e.preventDefault(); e.target.value = old; e.target.dispatchEvent(new Event("input")); }
   }
 
+  const isPL = r => r.report_type !== "BS" || r.nature === "Income" || r.nature === "Expense";
+  const cl = r => Number(r.closing);
+  const sumOf = list => r2(list.reduce((a, r) => a + cl(r), 0));
+  const byGroup = list => { const gs = []; for (const r of list) { let g = gs.find(x => x.id === r.group_id); if (!g) gs.push(g = { id: r.group_id, name: r.group_name, rows: [] }); g.rows.push(r); } return gs; };
+  // each group a line (its total on one side: Dr on the right side when drRight, else on the left), its accounts inside
+  const groupItems = (list, key, drRight) => {
+    const it = { L: [], R: [] };
+    for (const g of byGroup(list)) { const v = sumOf(g.rows);
+      const item = { key: key + ":" + g.id, name: g.name, amt: Math.abs(v), kids: g.rows.map(r => ({ name: r.ledger_name, v: cl(r), acc: r.ledger_id })) };
+      ((v >= 0) === drRight ? it.R : it.L).push(item); }
+    return it;
+  };
+  function rowEl(ui, w, it, depth) {
+    const op = it.key && ui.open[it.key], has = it.kids && it.kids.length, go = it.acc ? () => openLedger(ui, it.acc) : it.go || (has ? () => { ui.open[it.key] = !op; render(); } : null);
+    const out = [h("div", { class: "rc-r d" + depth + (it.big ? " big" : "") + (it.bad ? " bad" : "") + (go ? " click" : ""), role: go ? "button" : null,
+      title: it.acc ? "Open the ledger" : it.go ? "Open the " + it.name.replace(/ \(.*/, "") + " report" : null, onclick: go },
+      h("span", { class: "nm" }, (has ? (op ? "▾ " : "▸ ") : it.go ? "› " : "") + it.name),
+      h("span", { class: "am" }, depth === 0 ? moneyZ(it.amt) : bal(it.v, w)))];
+    if (op) for (const k of it.kids) out.push(...rowEl(ui, w, k, depth + 1));
+    return out;
+  }
+  const twoSides = (ui, w, lt, rt, L, R) => {
+    const tot = Math.max(r2(L.reduce((a, x) => a + x.amt, 0)), r2(R.reduce((a, x) => a + x.amt, 0)));
+    const side = (title, list) => h("div", { class: "rc-side" }, h("div", { class: "rc-h" }, h("b", {}, title)),
+      list.length ? list.flatMap(it => rowEl(ui, w, it, 0)) : h("div", { class: "s" }, "—"),
+      h("div", { class: "rc-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, moneyZ(tot))));
+    return h("div", { class: "rc-grid" }, side(lt, L), side(rt, R));
+  };
+  const plStart = ui => fmtD(years.yearFor(state.company.id, period(ui).to)?.start_date || period(ui).from);
+  const wait = (ui, root) => { if (ui.serror) root.append(h("div", { class: "err" }, ui.serror)); else if (!ui.sum) root.append(h("div", { class: "card s" }, "Loading…")); return !ui.sum; };
+
   // opening the screen again: fresh figures and accounts, unless there are unsaved changes
   view.refresh = ui => { if (!changed(ui).length) Object.assign(ui, { key: "", skey: "", ledgers: null, ledgersStarted: false }); };
   return view;
@@ -155,69 +192,60 @@ export function makeLedgerEditPage(env) {
     const mode = h("div", { class: "seg-g rc-mode" },
       ["asof", "period"].map(m => h("button", { class: ui.mode === m ? "on" : "", onclick: () => { if (ui.mode === m || !okToLeave(ui)) return; ui.mode = m; ui.key = ""; render(); } }, m === "asof" ? "As on" : "Period")));
     const acc = picker.pickerField({ items: picker.ledgerItems(ui.ledgers || []), value: led ? ui.ledger : "", placeholder: "Open an account (A/C Master)", title: "Account",
-      onPick: id => id && openLedger(ui, id, false) });
+      onPick: id => id && openLedger(ui, id) });
     const top = h("div", { class: "le-top" }, h("h2", {}, "Reconciliation"), mode,
       ui.mode === "asof" ? date("asof", "As on") : [date("from", "From"), date("to", "To")],
       h("div", { class: "le-acc" }, acc),
       led && h("input", { type: "search", class: "le-q", placeholder: "Find in narration, particulars, amount", value: ui.q,
         oninput: e => { ui.q = e.target.value; clearTimeout(ui.qt); ui.qt = setTimeout(() => { render(); const s = document.querySelector(".le-q"); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 250); } }));
 
+    if (ui.step === "wc" || ui.step === "pl") return sectionView(ui, w, top, ui.step);
     if (!led) return summaryView(ui, w, top);
     return ledgerView(ui, w, edit, top);
   }
 
-  // ---------- step 1 ----------
-  // the summary is a BALANCE SHEET as on the To date (Liabilities | Assets). Working Capital (all current assets and
-  // current liabilities) is ONE line and Profit & Loss (this year's income and expenses up to the To date) is ONE line;
-  // every other balance-sheet group is a line of its own. A line opens (▸ / ▾) to its groups / accounts; an account opens
-  // its ledger. Profit of earlier years not closed to Capital and a difference in the opening balances are lines too,
-  // so both sides always total the same.
+  // ---------- step 1 (Balance Sheet) and the Working Capital / Profit & Loss reports ----------
+  // the BALANCE SHEET as on the To date (Liabilities | Assets): Working Capital ONE line and Profit & Loss ONE line, each
+  // opening its own report (next screen); every other balance-sheet group a line that opens to its accounts. Profit of
+  // earlier years not closed to Capital and a difference in the opening balances are lines too, so both sides total the same.
   function summaryView(ui, w, top) {
     const root = h("div", { class: "rc" }, top);
-    if (ui.serror) { root.append(h("div", { class: "err" }, ui.serror)); return root; }
-    if (!ui.sum) { root.append(h("div", { class: "card s" }, "Loading…")); return root; }
-    const isPL = r => r.report_type !== "BS" || r.nature === "Income" || r.nature === "Expense";
-    const p = period(ui), rows = ui.sum.rows, cl = r => Number(r.closing);
-    const sumOf = list => r2(list.reduce((a, r) => a + cl(r), 0));
-    const byGroup = list => { const gs = []; for (const r of list) { let g = gs.find(x => x.id === r.group_id); if (!g) gs.push(g = { id: r.group_id, name: r.group_name, rows: [] }); g.rows.push(r); } return gs; };
-    // a group: its accounts under it; a section (WC / P&L): its groups, each with its accounts (Dr / Cr words inside)
-    const accs = list => list.map(r => ({ name: r.ledger_name, v: cl(r), acc: r.ledger_id }));
-    const grpItem = (g, key) => ({ key, name: g.name, kids: accs(g.rows) });
-    const items = { L: [], A: [] };
-    const put = (it, v) => { if (r2(v) === 0 && !it.kids?.length) return; (v >= 0 ? items.A : items.L).push({ ...it, amt: Math.abs(v) }); };
-    // other balance-sheet groups: assets (Dr) on the right, liabilities (Cr) on the left
-    for (const g of byGroup(rows.filter(r => !isPL(r) && r.subtype !== "WC"))) put(grpItem(g, "g:" + g.id), sumOf(g.rows));
-    const wcRows = rows.filter(r => !isPL(r) && r.subtype === "WC"), wc = sumOf(wcRows);
-    put({ key: "wc", name: wc >= 0 ? "Working Capital" : "Working Capital (shortfall)", big: true,
-      kids: byGroup(wcRows).map(g => ({ ...grpItem(g, "wc:" + g.id), v: sumOf(g.rows) })) }, wc);
-    const plRows = rows.filter(isPL), pl = sumOf(plRows);       // Dr = loss
-    put({ key: "pl", name: pl <= 0 ? "Profit & Loss (net profit)" : "Profit & Loss (net loss)", big: true,
-      kids: byGroup(plRows).map(g => ({ ...grpItem(g, "pl:" + g.id), v: sumOf(g.rows) })) }, pl);
-    const prior = r2(ui.sum.prior);                                     // + = earlier loss not closed
-    if (prior) put({ name: prior < 0 ? "Profit of earlier years (not yet closed to Capital)" : "Loss of earlier years (not yet closed to Capital)" }, prior);
+    if (wait(ui, root)) return root;
+    const p = period(ui), rows = ui.sum.rows;
+    const it = groupItems(rows.filter(r => !isPL(r) && r.subtype !== "WC"), "g", true);
+    const put = (item, v) => { if (r2(v) === 0) return; (v >= 0 ? it.R : it.L).push({ ...item, amt: Math.abs(v) }); };
+    const wc = sumOf(rows.filter(r => !isPL(r) && r.subtype === "WC"));
+    put({ name: wc >= 0 ? "Working Capital" : "Working Capital (shortfall)", big: true, go: () => openSection(ui, "wc") }, wc);
+    const pl = sumOf(rows.filter(isPL));                       // Dr = loss
+    put({ name: pl <= 0 ? "Profit & Loss (net profit)" : "Profit & Loss (net loss)", big: true, go: () => openSection(ui, "pl") }, pl);
+    const prior = r2(ui.sum.prior);                            // + = earlier loss not closed
+    put({ name: prior < 0 ? "Profit of earlier years (not yet closed to Capital)" : "Loss of earlier years (not yet closed to Capital)" }, prior);
     const diff = r2(rows.reduce((a, r) => a + cl(r), 0) + prior);
-    if (diff) put({ name: "Difference in opening balances", bad: true }, -diff);
-    const tot = r2(items.A.reduce((a, x) => a + x.amt, 0));
-
-    const tog = k => () => { ui.open[k] = !ui.open[k]; render(); };
-    const rowEl = (it, depth) => {
-      const op = it.key && ui.open[it.key], has = it.kids && it.kids.length;
-      const out = [h("div", { class: "rc-r d" + depth + (it.big ? " big" : "") + (it.bad ? " bad" : "") + (has || it.acc ? " click" : ""), role: has || it.acc ? "button" : null,
-        title: it.acc ? "Open the ledger" : null,
-        onclick: it.acc ? () => openLedger(ui, it.acc, true) : has ? tog(it.key) : null },
-        h("span", { class: "nm" }, (has ? (op ? "▾ " : "▸ ") : "") + it.name),
-        h("span", { class: "am" }, depth === 0 ? moneyZ(it.amt) : bal(it.v, w)))];
-      if (op) for (const k of it.kids) out.push(...rowEl(k, depth + 1));
-      return out;
-    };
-    const sideEl = (title, list) => h("div", { class: "rc-side" }, h("div", { class: "rc-h" }, h("b", {}, title)),
-      list.length ? list.flatMap(it => rowEl(it, 0)) : h("div", { class: "s" }, "—"),
-      h("div", { class: "rc-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, moneyZ(tot))));
+    put({ name: "Difference in opening balances", bad: true }, -diff);
     root.append(...[diff ? h("div", { class: "note-bad" }, "Books differ by " + moneyZ(diff) + " (opening balances)") : null,
       h("div", { class: "card rc-bs" }, h("div", { class: "rc-t" }, h("b", {}, "Balance Sheet as on " + fmtD(p.to)),
-          h("span", { class: "s" }, " · Profit & Loss " + fmtD(years.yearFor(state.company.id, p.to)?.start_date || p.from) + " to " + fmtD(p.to) + " · ledgers open " + fmtD(p.from) + " to " + fmtD(p.to))),
-        h("div", { class: "rc-grid" }, sideEl("Liabilities", items.L), sideEl("Assets", items.A))),
-      h("div", { class: "pg-desc" }, "Tap Working Capital, Profit & Loss or a group to open it, an account for its ledger. In the ledger, change a Cash / Bank book line's particulars, amount, Dr / Cr, narration or bill, then Save.")].filter(Boolean));
+          h("span", { class: "s" }, " · ledgers open " + fmtD(p.from) + " to " + fmtD(p.to))),
+        twoSides(ui, w, "Liabilities", "Assets", it.L, it.R)),
+      h("div", { class: "pg-desc" }, "Tap Working Capital or Profit & Loss for its report, a group for its accounts, an account for its ledger. In the ledger, change a Cash / Bank book line's particulars, amount, Dr / Cr, narration or bill, then Save.")].filter(Boolean));
+    return root;
+  }
+
+  // the WORKING CAPITAL report (Current Liabilities | Current Assets) or the PROFIT & LOSS report (Dr: expenses | Cr: income,
+  // the financial year start .. the To date); groups open to their accounts, an account opens its ledger.
+  function sectionView(ui, w, top, k) {
+    const root = h("div", { class: "rc" }, top, h("div", { class: "row le-bar" }, h("button", { class: "mini back-btn", onclick: () => goStep(ui, "sum") }, "‹ Back to Reconciliation")));
+    if (wait(ui, root)) return root;
+    const p = period(ui), wc = k === "wc";
+    const rows = ui.sum.rows.filter(r => wc ? !isPL(r) && r.subtype === "WC" : isPL(r));
+    const it = groupItems(rows, k, wc);                       // WC: Dr (assets) on the right; P&L: Dr (expenses) on the left
+    const net = sumOf(rows);
+    if (wc) { if (net >= 0) it.L.push({ name: "Working Capital", amt: net, big: true }); else if (net) it.R.push({ name: "Working Capital (shortfall)", amt: -net, big: true }); }
+    else { if (net < 0) it.L.push({ name: "Net Profit", amt: -net, big: true }); else if (net) it.R.push({ name: "Net Loss", amt: net, big: true }); }
+    root.append(h("div", { class: "card rc-bs" }, h("div", { class: "rc-t" },
+        h("b", {}, wc ? "Working Capital as on " + fmtD(p.to) : "Profit & Loss " + plStart(ui) + " to " + fmtD(p.to)),
+        h("span", { class: "s" }, " · ledgers open " + fmtD(p.from) + " to " + fmtD(p.to))),
+      wc ? twoSides(ui, w, "Current Liabilities", "Current Assets", it.L, it.R) : twoSides(ui, w, w.dr + " (expenses)", w.cr + " (income)", it.L, it.R)),
+      h("div", { class: "pg-desc" }, "Tap a group for its accounts, an account for its ledger."));
     return root;
   }
 
@@ -234,7 +262,8 @@ export function makeLedgerEditPage(env) {
         h("button", { class: "btn", disabled: !n || bad || !!ui.saving || !edit, onclick: () => save(ui) }, ui.saving ? "Saving…" : "Save " + (n || ""))].filter(Boolean));
     };
     paintFoot();
-    const back = h("button", { class: "mini back-btn", onclick: () => backToSum(ui) }, "‹ Back to Reconciliation");
+    const via = STEP[ui.via] ? ui.via : "sum";
+    const back = h("button", { class: "mini back-btn", onclick: () => goStep(ui, via) }, "‹ Back to " + STEP[via]);
     const root = h("div", { class: "le", onkeydown: e => { if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) { e.preventDefault(); save(ui); } } }, top);
     if (!ui.rows) { root.append(...[back, h("div", { class: "card s" }, ui.error || "Loading…"), foot].filter(Boolean)); return root; }
 
