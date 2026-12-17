@@ -20,7 +20,14 @@ export const THEMES = [
     c: { bg: "#1A1612", card: "#241E18", head: "#2F271F", ink: "#F3E9DA", line: "#6B5A47", accent: "#E3A857", on: "#1A1612" } },
 ];
 
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts"];
+// the Dashboard calendar's look (CSS .cal-s-<id> in styles.css; calendar.js adds it to the month grid)
+export const CALSTYLE = [
+  ["boxes", "Boxes", "Each day in a box with a border; the number of entries in a bordered label (“3 entries”)."],
+  ["clean", "Clean", "No borders: the days sit on the page, the number of entries in plain blue text."],
+  ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
+  ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
+  ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -42,7 +49,8 @@ function normDisplay(d) {
     groups: d.groups === "open" ? "open" : "closed",
     start: ["bs", "wc", "pl"].includes(d.start) ? d.start : "bs",   // the Statements tab's first statement (the Dashboard opens on the Calendar)
     runbal: d.runbal === "hide" ? "hide" : "show",
-    dashstmts: d.dashstmts === "hide" ? "hide" : "show",   // Dashboard Statements tab (Balance Sheet / Working Capital / P&L) shown or hidden
+    dashstmts: d.dashstmts === "hide" ? "hide" : "show",
+    calstyle: CALSTYLE.some(c => c[0] === d.calstyle) ? d.calstyle : "boxes",   // the Dashboard calendar's look   // Dashboard Statements tab (Balance Sheet / Working Capital / P&L) shown or hidden
     tbcols: d.tbcols === "full" ? "full" : "closing",   // Trial Balance: Closing Dr / Cr only (default) or with Opening, Debit, Credit
     calday: CALDAY.some(c => c[0] === d.calday) ? d.calday : "count",
     words: d.words === "tl" ? "dc" : WORDS.some(w => w[0] === d.words) ? d.words : "en",   // default Payments / Receipts in the book (other screens Dr / Cr)
@@ -161,6 +169,13 @@ export function displaySheet(h, close, render, openSettings) {
         h("span", { class: "grow" }, h("b", {}, "\u2699 More settings"), h("span", { class: "s", style: "display:block" }, "Dr / Cr words, dashboard, Cash / Bank book, ledger and statements (whole workspace)")), h("span", { "aria-hidden": "true" }, "\u203a"))));
 }
 
+// a small sample of the calendar in a style (Settings > Dashboard > Calendar look)
+function calPreview(h, st) {
+  const day = (n, c, x) => h("span", { class: "cal-d" + (c ? " has lv" + (c >= 10 ? 3 : c >= 4 ? 2 : 1) : "") + (x || "") },
+    h("span", { class: "cal-n" }, n), c ? h("span", { class: "cal-chip" }, h("span", { class: "sym" }), h("b", {}, c)) : null);
+  return h("span", { class: "cal-grid cal-mini cal-s-" + st, "aria-hidden": "true" }, day(2, 3), day(3, 12));
+}
+
 // The Settings screen: every other per-device choice, grouped by screen. Each row: what it is + a segmented choice.
 // accountField: a picker for the calendar's balance account (made by app.js, which has the accounts list)
 // other = { name, settings, save(patch) -> Promise }: the owner sets ANOTHER workspace's settings (Settings > Workspaces)
@@ -168,7 +183,10 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
   const d = other ? normDisplay(other.settings || {}) : getDisplay();
   const can = other ? true : canChangeSettings();
   const fail = e => { alert("Could not save the setting: " + (e && e.message || e)); render(); };
+  // one row for two settings: Statements tab Hide, or Show opening on a statement ("dashv" -> dashstmts + start)
+  d.dashv = d.dashstmts === "hide" ? "hide" : d.start;
   const pick = patch => { if (!can) return;
+    if ("dashv" in patch) patch = patch.dashv === "hide" ? { dashstmts: "hide" } : { dashstmts: "show", start: patch.dashv };
     if (other) { other.settings = { ...other.settings, ...patch }; other.save(patch).catch(fail); render(); return; }
     setDisplay(patch).catch(fail); render(); };
   // laptop: the explanation of the row under the mouse (or keyboard) shows in the bottom bar
@@ -196,12 +214,14 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         ["ta", "பற்று / வரவு", "Tamil on every screen: பற்று = paid out (Cr), வரவு = received (Dr)."],
         ["dc", "Dr / Cr", "Dr / Cr on every screen, the Cash / Bank book too: Cr = paid out, Dr = received."]])),
     card("Dashboard", "The first screen of the app",
-      row("Statements on the Dashboard", "dashstmts", [["show", "Show", "The Dashboard has a Statements tab: Balance Sheet, Working Capital, Profit & Loss."],
-        ["hide", "Hide", "Only the Calendar on the Dashboard; no money figures there (Reports still has the statements)."]]),
-      d.dashstmts !== "hide" && row("Statements tab opens with", "start", [["bs", "Balance Sheet", "The Statements tab opens on the Balance Sheet."], ["wc", "Working Capital", "The Statements tab opens on Working Capital."], ["pl", "Profit & Loss", "The Statements tab opens on Profit & Loss."]]),
-      row("Calendar: each day shows", "calday", CALDAY.map(([id, label, desc]) => [id, label === "Number of entries" ? "Entries" : label === "Closing balance" ? "Balance" : label, desc]),
-        d.calday !== "count" ? h("div", { class: "disp-acc" }, h("span", { class: "s" }, "Balance of"), (!other && accountField) || h("span", {}, d.calaccName || "Cash")) : null),
+      row("Statements", "dashv", [["hide", "Hide", "No Statements tab: only the Calendar on the Dashboard, no money figures there (Reports still has the statements)."],
+        ["bs", "B. Sheet", "A Statements tab (Balance Sheet, Working Capital, Profit & Loss), opening on the Balance Sheet."],
+        ["wc", "W. Capital", "A Statements tab, opening on Working Capital."], ["pl", "P & L", "A Statements tab, opening on Profit & Loss."]]),
       row("Statement groups", "groups", [["closed", "Closed", "Only the group totals. Tap a group to see its accounts."], ["open", "Open", "Every group shows its accounts. Tap a group to close it."]])),
+    card("Calendar", "Dashboard calendar",
+      row("Each day shows", "calday", CALDAY.map(([id, label, desc]) => [id, label === "Number of entries" ? "Entries" : label === "Closing balance" ? "Balance" : label, desc]),
+        d.calday !== "count" ? h("div", { class: "disp-acc" }, h("span", { class: "s" }, "Balance of"), (!other && accountField) || h("span", {}, d.calaccName || "Cash")) : null),
+      row("Look", "calstyle", CALSTYLE.map(([id, label, desc]) => [id, h("span", { class: "cs-opt" }, calPreview(h, id), label), desc]))),
     card("Cash / Bank book", null,
       row("Books", "books", BOOKS.map(([id, label, desc]) => [id, id === "cash" ? "Cash book only" : "Cash and Bank", desc])),
       row("Columns", "bookcols", [["dos", "Payments first", "Like the old DOS book: Type Pymts / Rcpts, the Payments column, then Receipts (Tamil: பற்று, then வரவு). The ledger still shows Dr, then Cr."],
