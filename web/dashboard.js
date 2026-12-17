@@ -15,7 +15,11 @@ export function makeDashboardPage(env) {
   const signed = n => (r2(n) < 0 ? "(" + fig(n) + ")" : fig(n));
   const drcr = n => { const v = r2(n); return v === 0 ? "0.00" : fig(v) + (v > 0 ? " " + dcWords().dr : " " + dcWords().cr); };
   const VIEWS = { bs: "Balance Sheet", wc: "Working Capital", pl: "Profit & Loss", cal: "Calendar" };
-  const cal = makeCalendar({ h, sb, render, niceError, canAdd: () => env.canOpenVouchers() && state.me && ["admin", "manager", "agent"].includes(state.me.role), openVoucher: (d, m, id, add) => env.openVoucher(d, m, id, add), canOpen: () => env.canOpenVouchers() });
+  const cal = makeCalendar({ h, sb, render, niceError, canAdd: () => env.canOpenVouchers() && state.me && ["admin", "manager", "agent"].includes(state.me.role), openVoucher: (d, m, id, add) => env.openVoucher(d, m, id, add, backLabel()), canOpen: () => env.canOpenVouchers() });
+  // the Cash / Bank book opened from here shows "‹ Back to <this step>" (the Dashboard keeps its path)
+  const backLabel = () => { const ui = state.ui.dash; if (!ui) return "Dashboard";
+    const top = ui.stack[ui.stack.length - 1];
+    return top ? (top.t === "books" ? (top.day ? "the books of " + top.label : top.label) : top.label) : ui.view === "cal" ? "the calendar" : "Dashboard"; };
 
   // ---------- figures -> sides of sections -> groups -> accounts ----------
   // rows: [{ id, name, code, group_id, group_name, chart_code, chart_name, ord, amt }]
@@ -164,7 +168,7 @@ export function makeDashboardPage(env) {
         h("div", { class: "dsh-v head" }, h("span", { class: "no" }, "No"), h("span", { class: "nm" }, "Particulars"), h("span", { class: "am" }, dcWords().dr + " (received)"), h("span", { class: "am" }, dcWords().cr + " (paid)"), h("span", { class: "bl" }, "")),
         lines,
         h("div", { class: "dsh-v tot" }, h("span", { class: "no" }), h("span", { class: "nm" }, "Total of this entry"), h("span", { class: "am" }, fig(i)), h("span", { class: "am" }, fig(o)), h("span", { class: "bl" })),
-        canOpen && h("div", { class: "row noprint", style: "margin-top:10px" }, h("button", { class: "btn sec", onclick: () => env.openVoucher(v.date, v.book_kind === "Bank" ? "BANK" : "CASH", v.book_id) }, "Open in the Cash / Bank book"))));
+        canOpen && h("div", { class: "row noprint", style: "margin-top:10px" }, h("button", { class: "btn sec", onclick: () => env.openVoucher(v.date, v.book_kind === "Bank" ? "BANK" : "CASH", v.book_id, null, backLabel()) }, "Open in the Cash / Bank book"))));
     }
     // a cash / bank voucher shows only the book above (no "posted to the accounts" list)
     if (e.voucher) return els;
