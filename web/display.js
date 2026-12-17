@@ -148,7 +148,7 @@ export function displaySheet(h, close, render, openSettings) {
 
 // The Settings screen: every other per-device choice, grouped by screen. Each row: what it is + a segmented choice.
 // accountField: a picker for the calendar's balance account (made by app.js, which has the accounts list)
-export function settingsPage(h, render, accountField, bankRow) {
+export function settingsPage(h, render, accountField, bankRow, done) {
   const d = getDisplay();
   const can = canChangeSettings();
   const pick = patch => { if (!can) return; setDisplay(patch).catch(e => { alert("Could not save the setting: " + (e && e.message || e)); render(); }); render(); };
@@ -166,7 +166,9 @@ export function settingsPage(h, render, accountField, bankRow) {
           onclick: () => pick({ [key]: id }) }, text))), extra || null)); };
   const card = (title, sub, ...rows) => h("section", { class: "card set-card" }, h("div", { class: "set-h" }, h("h3", {}, title), sub && h("span", { class: "s" }, sub)), ...rows);
   return h("div", { class: "set-page" },
-    h("h2", {}, "Settings"),
+    // every choice is saved the moment it is tapped; Done only closes the screen (back to where you were)
+    h("div", { class: "set-hd" }, h("h2", {}, "Settings"), h("span", { class: "s set-saved" }, "Saved as you choose"),
+      done && h("button", { class: "btn", onclick: done }, "Done")),
     foot,
     h("div", { class: "set-cards" },
     card("Dr / Cr words", "Every screen; Dr always first",

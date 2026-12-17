@@ -753,3 +753,35 @@ select.cline{height:40px;border:1px solid var(--line-strong);border-radius:10px;
 /* Posting Accounts Assignment: two columns of heads on a wide screen */
 @media (min-width:1100px){.heads-grid{display:grid;grid-template-columns:1fr 1fr;column-gap:28px;align-items:start}.heads-grid>.item{display:grid;grid-template-columns:auto minmax(0,1fr) 230px;padding:5px 4px;align-items:center}.heads-grid{padding:8px 14px}.heads-grid>.item>div:nth-child(3){width:auto!important}.heads-grid>.item>div:nth-child(n+4){grid-column:1 / -1;margin:4px 0 0 34px!important}.heads-grid>.item .s{font-size:12px}}
 @media screen and (min-width:761px){.dsh-bar.root{display:none}}
+/* Settings: title, "Saved as you choose" and Done on one line */
+.set-hd{display:flex;align-items:center;gap:12px;margin:0 0 10px}
+.set-hd h2{margin:0 !important;flex:1}
+.set-hd .btn{min-width:96px}
+@media (max-width:760px){.set-saved{display:none}}
+/* Ledger lines (web/ledgeredit.js): account, period and search on one line; only the lines scroll; a bottom bar with Save */
+.le-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.le-top h2{margin:0 8px 0 0 !important}
+.le-acc{flex:0 1 260px;min-width:160px;max-width:260px}.le-acc .pickfld{width:100%}
+.le-d{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}.le-d input{width:auto;height:40px;padding:4px 8px}
+.le-q{flex:1 1 120px;min-width:120px;height:40px}
+.le-top .pickfld{height:40px;min-height:40px}
+.le-sum{margin:0 0 6px}
+.le-tbl td{padding:3px 6px}.le-tbl th{position:sticky;top:0;background:var(--card);z-index:1}
+.le-tbl .le-bk{white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:13px}
+.le-tbl .le-hd{width:24%;min-width:180px}.le-tbl .le-hd .pickfld{width:100%;min-height:34px;height:34px}
+.le-tbl .le-nc{width:34%}
+.le-nar{width:100%;height:34px;padding:4px 8px}
+.le-tbl tr.ro td,.le-card.ro{color:var(--muted)}
+.le-tbl tr.chg td{background:var(--head)}.le-tbl tr.chg td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.le-ro{display:block;padding:0 2px}
+.le-foot{display:flex;align-items:center;gap:10px;padding:8px 0 0;border-top:1px solid var(--line);margin-top:8px}
+.le-foot .grow{flex:1;min-width:0}.le-foot .err{margin:0;padding:6px 10px}
+.le-card{border-bottom:1px solid var(--line);padding:8px 2px;display:flex;flex-direction:column;gap:6px}
+.le-card.chg{box-shadow:inset 3px 0 0 var(--accent);padding-left:8px}
+.le-pk .pickfld{width:100%}
+@media (min-width:761px){
+  .main>.le{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+  .main>.le>*{flex:none}
+  .main>.le>.le-list{flex:1 1 0;min-height:0;overflow:auto;padding:0 8px;scrollbar-width:thin}
+}
+@media (max-width:760px){.le-foot{position:sticky;bottom:0;background:var(--card);padding:8px 0}.le-acc{flex:1 1 100%}.le-d{flex:1 1 40%;min-width:0}.le-d input{flex:1;min-width:0;width:100%}.le-q{flex:1 1 100%}}

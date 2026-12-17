@@ -16,6 +16,7 @@ import { makeImportPage } from "./import.js";
 import { makeBankImportPage } from "./bankimport.js";
 import { makeWorkspaces } from "./workspaces.js";
 import { makeLogins } from "./logins.js";
+import { makeLedgerEditPage } from "./ledgeredit.js";
 applyDisplay();
 
 const $app = document.getElementById("app");
@@ -83,6 +84,7 @@ const workspaces = makeWorkspaces({ h, sb, state, render, toast, niceError, swit
 const bankImportPage = makeBankImportPage({ h, sb, state, render, toast, niceError, picker });
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
+const ledgerEditPage = makeLedgerEditPage({ h, sb, state, render, toast, niceError, picker, years });
 // Dashboard -> "Open in the Cash / Bank book": show that book on that date
 const dashboardPage = makeDashboardPage({ h, sb, state, render, niceError, years,
   canOpenVouchers: () => pageAllowed(PAGES.find(p => p.id === "vouchers")),
@@ -801,6 +803,7 @@ const PAGES = [
   { id: "loans", hide: true, label: "Loans", group: "Work", needsCompany: true, feature: "main", view: loansPage },
   { id: "collections", hide: true, label: "Collections", group: "Work", needsCompany: true, feature: "main", view: collectionsPage },
   { id: "bankimport", hide: true, label: "Bank import", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: bankImportPage },
+  { id: "ledgeredit", hide: true, label: "Ledger lines", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: ledgerEditPage },
   { id: "reports", label: "Reports", group: "Work", needsCompany: true, view: reportsPage },
   { id: "parties", hide: true, label: "Customers", group: "Masters", needsCompany: true, feature: "main", view: () => masterPage("parties") },
   { id: "lines", hide: true, label: "Line Master", group: "Masters", view: () => masterPage("lines") },
@@ -810,7 +813,7 @@ const PAGES = [
   { id: "heads", label: "Posting Accounts Assignment", group: "Settings", view: headsPage },
   { id: "standing", hide: true, label: "Standing entries", group: "Settings", needsCompany: true, view: () => masterPage("standing") },
   { id: "chart", hide: true, label: "Account chart", group: "Settings", view: () => masterPage("chart") },
-  { id: "prefs", label: "App settings", group: "Settings", view: () => settingsPage(h, render, calAccountField(), bankBooks.row()) },
+  { id: "prefs", label: "App settings", group: "Settings", view: () => settingsPage(h, render, calAccountField(), bankBooks.row(), closeSettings) },
   { id: "lock", hide: true, label: "Period lock", group: "Settings", view: lockPage },
   { id: "users", label: "Users", group: "Settings", roles: ["admin"], view: usersPage },
   { id: "import", hide: true, label: "Import (old DOS)", group: "Settings", roles: ["admin"], view: importPage },
@@ -826,6 +829,11 @@ function pageAllowed(p) {
 let shownPage = null;
 // Opening a screen again shows fresh figures and account lists: what was saved elsewhere since (a Cash book entry
 // made from the Dashboard, a new account in A/C Master) must show at once. Unsaved work on a screen is kept.
+// Settings "Done": back to the screen that was open before (else the Dashboard)
+function closeSettings() {
+  const p = state.prevPage && PAGES.find(x => x.id === state.prevPage);
+  state.page = p && pageAllowed(p) ? p.id : "dashboard"; render();
+}
 function refreshOnEnter(id) {
   const u = state.ui;
   if (id === "dashboard" && u.dash) Object.assign(u.dash, { key: "", lkey: "", ekey: "", calKey: "" });
@@ -835,6 +843,7 @@ function refreshOnEnter(id) {
   else if (id === "journals" && u.journal) Object.assign(u.journal, { started: false, ledgers: null });
   else if (id === "opening" && u.opening) Object.assign(u.opening, { started: false, ledgers: null });
   else if (id === "loans" && u.loans && u.loans.mode === "list") Object.assign(u.loans, { listStarted: false, staticStarted: false });
+  else if (id === "ledgeredit" && u.ledgeredit) ledgerEditPage.refresh(u.ledgeredit);
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
   else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") loadRows(id).then(() => { if (state.page === id) render(); }).catch(() => {});
 }
@@ -861,6 +870,7 @@ function render() {
   const oldMain = $app.querySelector(".main"), oldNav = $app.querySelector(".nav");
   const st = { main: oldMain ? oldMain.scrollTop : 0, nav: oldNav ? oldNav.scrollTop : 0, page: shownPage };
   $app.replaceChildren(...build());
+  if (shownPage && shownPage !== state.page && shownPage !== "prefs") state.prevPage = shownPage;   // Settings > Done goes back there
   shownPage = state.page;
   const nm = $app.querySelector(".main"), nn = $app.querySelector(".nav");
   if (nn) nn.scrollTop = st.nav;
