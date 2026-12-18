@@ -43,7 +43,7 @@ export function makeVoucherDosPage(env) {
   }
   function applyCtx(ui, ctx) {
     ui.ctx = ctx;
-    ui.lines = (ctx.lines || []).filter(l => !l.common_voucher).map(l => ({ dir: l.direction, ledger: l.ledger_id, amt: Number(l.amount).toFixed(2), nar: l.narration || "" }));   // lines from a Common split stay in the database (migration 058)
+    ui.lines = (ctx.lines || []).filter(l => !l.common_voucher).map(l => ({ dir: l.direction, ledger: l.ledger_id, amt: Number(l.amount).toFixed(2), nar: l.narration || "", link: l.old_link || null, splits: l.splits || null }));   // lines from a Common split stay in the database (migration 058)
     ui.cur = 0;
     ui.dirty = false;
   }
@@ -172,7 +172,7 @@ export function makeVoucherDosPage(env) {
     const save = async () => {
       if (!canSave()) return;
       ui.saving = true; ui.error = ""; refresh();
-      const lines = ui.lines.map(l => ({ direction: l.dir, ledger_id: l.ledger, amount: num(l.amt), narration: l.nar.trim() || null }));
+      const lines = ui.lines.map(l => ({ direction: l.dir, ledger_id: l.ledger, amount: num(l.amt), narration: l.nar.trim() || null, old_link: l.link || undefined, splits: l.splits || undefined }));
       const { data, error } = await sb.rpc("save_voucher", { p_company: co.id, p_date: ui.date, p_header: ui.head, p_mode: mode, p_lines: lines, p_version: ui.ctx.version });
       ui.saving = false;
       if (error) { ui.error = niceError(error); render(); return; }
