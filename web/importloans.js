@@ -13,7 +13,7 @@
 // Only the Common / own loans' receipts are imported; the branches' share receipts are compared, not imported (the app
 // works out each branch's share from its share loan).
 export function makeLoansImport(env) {
-  const { h, sb, state, render, niceError, readDbf } = env;
+  const { h, sb, state, render, niceError, readDbf, scaleFiles, mult } = env;
   const NEED = [["LINE", "lines (collection routes)"], ["LNMAS", "customers"], ["LOAN", "loans and branch share loans"], ["LNDUES", "dues of each loan"],
     ["LRECP", "collections (receipts)"]];
   const OPT = [["LNPAY", "payout lines (optional)"]];
@@ -217,10 +217,12 @@ export function makeLoansImport(env) {
     if (!ui.banks) { ui.banks = []; sb.from("ledger_accounts").select("id,name").eq("kind", "Bank").eq("active", true).order("name").then(({ data }) => { ui.banks = data || []; render(); }); }
     const reanalyse = () => {
       if (!ui.siteMap) { ui.siteMap = {}; }
-      const pre = analyse(ui.files, ui.siteMap);
+      const F = scaleFiles(ui.files); ui.aMult = mult();
+      const pre = analyse(F, ui.siteMap);
       if (!pre.error) for (const x of pre.sites) if (!(x.site in ui.siteMap)) { const c = cos.find(c => String(c.old_code || "") === x.site); ui.siteMap[x.site] = c ? c.id : ""; }
-      ui.a = analyse(ui.files, ui.siteMap); ui.cmp = null;
+      ui.a = analyse(F, ui.siteMap); ui.cmp = null;
     };
+    if (ui.a && ui.aMult !== mult()) reanalyse();
     const pick = h("input", { type: "file", multiple: true, accept: ".dbf,.DBF", onchange: async e => {
       ui.err = ""; ui.log = [];
       for (const f of e.target.files) {

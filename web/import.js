@@ -38,7 +38,15 @@ export function makeImportPage(env) {
     }
     return rows;
   }
-  const loansImport = makeLoansImport({ h, sb, state, render, niceError, readDbf });
+  // The old program kept amounts with a zero (or more) cut off: every money field of the old files is multiplied by
+  // the factor typed on the Import screen (1 = as in the files). Shared by the Accounts and the Loans tabs.
+  const MONEY = { ACBAL: ["ACOPBAL", "CLBAL"], LEDGER: ["TRAMOUNT"], LOAN: ["LAMOUNT", "INTEREST", "DAMT", "CAMOUNT", "MEDAMT", "PAIDAMT"],
+    LNDUES: ["DUE"], LNPAY: ["AMOUNT"], LRECP: ["AMOUNT"] };
+  const mult = () => { const m = Number((state.ui.import || {}).mult); return m > 0 ? m : 1; };
+  const scaleFiles = files => { const k = mult(); if (k === 1) return files;
+    return Object.fromEntries(Object.entries(files).map(([n, rows]) => [n, !MONEY[n] ? rows : rows.map(r => { const o = { ...r };
+      for (const f of MONEY[n]) if (typeof o[f] === "number") o[f] = Math.round(o[f] * k * 100) / 100; return o; })])); };
+  const loansImport = makeLoansImport({ h, sb, state, render, niceError, readDbf, scaleFiles, mult });
   const code = v => String(v == null ? "" : v).trim().replace(/^0+(?=\d)/, "");
   const r2 = x => Math.round(x * 100) / 100;
   const fmt = n => (n < 0 ? "-" : "") + Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -189,7 +197,16 @@ export function makeImportPage(env) {
     // two imports from the same old folder: the accounts (first) and the loans side
     const kindTabs = h("div", { class: "row rp-top" }, h("h2", {}, "Import from the old DOS program"),
       h("div", { class: "rp-tabs" }, [["acc", "Accounts"], ["loans", "Loans & collections"]].map(([k, t]) => h("button", { class: "seg" + ((ui.kind || "acc") === k ? " on" : ""), onclick: () => { ui.kind = k; render(); } }, t))));
-    if (ui.kind === "loans") return h("div", { class: "imp" }, kindTabs, loansImport(ui.loans ||= {}));
+    const multBox = h("div", { class: "card imp-mult" },
+      h("div", { class: "row", style: "gap:8px;flex-wrap:wrap;align-items:center" },
+        h("b", {}, "Old amounts × "),
+        h("input", { type: "number", min: "1", step: "1", value: ui.mult || 1, style: "width:80px;height:32px;padding:4px 8px", disabled: ui.busy || (ui.loans && ui.loans.busy),
+          onchange: e => { const v = Number(e.target.value); ui.mult = v > 0 ? v : 1; render(); } }),
+        [1, 10, 100].map(k => h("button", { class: "seg" + (mult() === k ? " on" : ""), disabled: ui.busy || (ui.loans && ui.loans.busy), onclick: () => { ui.mult = k; render(); } }, "× " + k)),
+        h("span", { class: "s" }, mult() === 1 ? "Amounts are taken as they are in the old files."
+          : "Every amount in the old files is multiplied by " + mult() + " (e.g. 10,000 becomes " + (10000 * mult()).toLocaleString("en-IN") + "). Use the SAME figure for Accounts and Loans.")));
+    if (ui.kind === "loans") return h("div", { class: "imp" }, kindTabs, multBox, loansImport(ui.loans ||= {}));
+    if (ui.a && !ui.a.error && ui.aMult !== mult()) { ui.a = analyse(scaleFiles(ui.files)); ui.aMult = mult(); ui.result = null; }
     if (!ui.chart) { ui.chart = []; sb.from("chart_lines").select("code,name,ord").order("ord").then(({ data }) => { ui.chart = data || []; render(); }); }
     const pick = h("input", { type: "file", multiple: true, accept: ".dbf,.DBF", onchange: async e => {
       ui.err = ""; ui.result = null; ui.log = [];
@@ -198,7 +215,7 @@ export function makeImportPage(env) {
         const k = f.name.toUpperCase().replace(/\.DBF$/, "");
         try { ui.files[k] = readDbf(await f.arrayBuffer()); if (!ui.names.includes(f.name)) ui.names.push(f.name); } catch (er) { ui.err = f.name + " could not be read"; }
       }
-      ui.a = analyse(ui.files);
+      ui.a = analyse(scaleFiles(ui.files)); ui.aMult = mult();
       if (!ui.a.error) {
         ui.year = ui.year || { start: ui.a.year.start || "", end: ui.a.year.end || "" };
         ui.a.groups.forEach(g => { if (!ui.charts[g.code]) ui.charts[g.code] = g.chart; });
@@ -221,7 +238,7 @@ export function makeImportPage(env) {
     const canRun = a && !ui.busy && namesOk && codesOk && yearOk && ui.confirm.trim() === "CLEAR ALL" && a.problems.length === 0;
 
     return h("div", { class: "imp" },
-      kindTabs,
+      kindTabs, multBox,
       h("div", { class: "card" },
         h("div", {}, "Choose these files from ONE folder of the old program (one year), all at once:"),
         h("div", { class: "imp-kv", style: "margin:6px 0" }, NEED.map(([k, t]) => [h("b", { style: ui.files[k] ? "color:var(--good)" : "" }, (ui.files[k] ? "✓ " : "") + k + ".DBF"), h("span", { class: "s" }, t)])),
