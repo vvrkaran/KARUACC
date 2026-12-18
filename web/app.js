@@ -19,6 +19,7 @@ import { makeWorkspaces } from "./workspaces.js";
 import { makeLogins } from "./logins.js";
 import { makeLedgerEditPage } from "./ledgeredit.js";
 import { makeLayout, GROUPS } from "./layout.js";
+import { focusDateBox } from "./datebox.js";
 applyDisplay();
 
 const $app = document.getElementById("app");
@@ -846,6 +847,18 @@ const PAGES = [
   { id: "workspaces", label: "Workspaces", group: "Settings", owner: true, view: () => workspaces.page() },
   { id: "layout", label: "Menu & Dashboard", group: "Settings", owner: true, view: () => layout.page() },
 ];
+// keys from any screen (laptop): Alt+C Cash / Bank book, Alt+L Loans, Alt+K Collections, Alt+D the screen's date box
+document.addEventListener("keydown", e => {
+  if (!e.altKey || e.ctrlKey || e.metaKey || !state.me || !state.company || document.querySelector(".modal")) return;
+  const k = (e.code || "").replace("Key", "").toLowerCase();
+  if (k === "d") { if (focusDateBox()) e.preventDefault(); return; }
+  const id = { c: "vouchers", l: "loans", k: "collections" }[k];
+  const p = id && PAGES.find(x => x.id === id);
+  if (!p || !pageAllowed(p)) return;
+  e.preventDefault();
+  if (id === "loans" && state.ui.loans && state.ui.loans.mode === "form" && state.page === "loans") return;   // already in a loan
+  state.page = id; render();
+});
 function pageAllowed(p) {
   if (!layout.devOk(p)) return false;                 // Under Dev (owner's Menu & Dashboard): only the owner, in every workspace
   if (p.owner && !(state.ws && state.ws.owner && !state.ws.acting)) return false;   // the owner, in their own workspace
@@ -896,6 +909,25 @@ function placeMenus() {
     m.style.top = Math.max(8, top) / z + "px"; m.style.left = left / z + "px";
   });
 }
+// a redraw (a list loaded, a message closed) must not drop the cursor: the field with the same name gets it back
+// (data-k, data-dk date boxes, data-c cells with their row data-i), with the caret where it was
+function focusKey() {
+  const a = document.activeElement;
+  if (!a || a === document.body || !$app.contains(a) || !a.dataset) return null;
+  const at = a.dataset.k ? '[data-k="' + a.dataset.k + '"]' : a.dataset.dk ? '[data-dk="' + a.dataset.dk + '"]' : a.dataset.c ? '[data-c="' + a.dataset.c + '"]' : null;
+  if (!at) return null;
+  const row = a.closest("[data-i]");
+  let s = null, e = null; try { s = a.selectionStart; e = a.selectionEnd; } catch (x) {}
+  return { q: (row ? '[data-i="' + row.dataset.i + '"] ' : "") + at, s, e };
+}
+function restoreFocus(fk) {
+  const a = document.activeElement;
+  if (a && a !== document.body && a.isConnected) return;          // something already has the cursor
+  const n = $app.querySelector(".main " + fk.q);
+  if (!n || n.disabled) return;
+  n.focus({ preventScroll: true });
+  if (fk.s != null && n.setSelectionRange) try { n.setSelectionRange(fk.s, fk.e); } catch (x) {}
+}
 function render() {
   if (shownPage !== null && state.page !== shownPage) refreshOnEnter(state.page);
   state.view = state.page;                            // the screen drawn: the Dashboard sets it to the screen shown in its tab
@@ -903,6 +935,7 @@ function render() {
   // laptop: the menu and the page scroll inside themselves; keep where they were when the same page is drawn again
   const oldMain = $app.querySelector(".main"), oldNav = $app.querySelector(".nav");
   const st = { main: oldMain ? oldMain.scrollTop : 0, nav: oldNav ? oldNav.scrollTop : 0, page: shownPage };
+  const fk = shownPage === state.page && !document.querySelector(".modal") ? focusKey() : null;
   $app.replaceChildren(...build());
   if (shownPage && shownPage !== state.page && shownPage !== "prefs") state.prevPage = shownPage;   // Settings > Done goes back there
   shownPage = state.page;
@@ -912,6 +945,7 @@ function render() {
   if (nm && st.page === state.page) nm.scrollTop = st.main;
   placeMenus();
   if (keep !== null) { const s = $app.querySelector('input[placeholder="Search"]'); if (s) { s.focus(); s.setSelectionRange(keep, keep); } }
+  else if (fk) restoreFocus(fk);
 }
 function build() {
   if (!configured) return [h("div", { class: "login" }, h("h2", {}, "Almost there"), h("div", { class: "warn" }, "Open web/config.js and paste your Supabase project URL and anon key, then upload the file again."))];

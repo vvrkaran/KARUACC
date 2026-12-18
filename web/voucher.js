@@ -7,6 +7,7 @@
 // Phone: No / P-R / Particulars / Dr / Cr / … ; the … column holds the narration and the bill (small ✎ / 📎 marks show they exist).
 // Each line may carry one bill (photo or PDF) kept in the private storage bucket "bills" as "<company id>/<file>".
 import { getDisplay, bookWords, payFirst } from "./display.js";
+import { dateBox, keysButton } from "./datebox.js";
 export function makeVoucherPage(env) {
   const { h, sb, state, render, toast, niceError } = env;
 
@@ -106,6 +107,17 @@ export function makeVoucherPage(env) {
     if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
   }
 
+  // the "⌨ Keys" list of this screen ([keys, what]; a row with one item is a heading)
+  const BOOK_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells (↑ ↓ = same cell in the line above / below)"], ["Tab", "Next cell"],
+    ["Alt+D", "To the date: type 5 · 5/11 · 05112026 · t = today, then Enter (↑ ↓ a day, PgUp PgDn a month)"], ["Alt+← / Alt+→", "Day before / after"],
+    ["Alt+B", "Switch Cash book / Bank book"],
+    ["Entering a line"], ["P / R", "On Type: Payment / Receipt (Enter or Space switches)"],
+    ["A–Z", "On A/C Head: a letter opens the list with it; ↓ and Enter choose (the cursor moves to the amount)"],
+    ["0-9", "Amount: type it, Enter (moves to Narration)"], ["Enter", "Narration: keeps it and goes to the next line (↓ ↑ pick a suggestion)"],
+    ["Esc", "Undo what was typed in the cell"], ["Delete", "Clears the cell"],
+    ["Lines"], ["Click No.", "Selects the line (then the keys below act on it)"], ["Alt+I", "A blank line below"], ["Alt+R or Delete", "Delete the line (Undo shows)"],
+    ["↓", "On the last line: adds a blank line"],
+    ["Save"], ["Ctrl+S or F10", "Save the day"]];
   // the floating narration chips (laptop); closed whenever the page is drawn again
   let narPop = null;
   // keyboard (laptop / tablet): the page of the moment puts its shortcut handler here (Ctrl+S, Alt+R, Alt+I, Alt+arrows)
@@ -139,7 +151,10 @@ export function makeVoucherPage(env) {
     // a book with no lines shows one blank line to type in (it is not a change and is left out when saving)
     if (canPost() && ui.ctx && !ui.loading && ui.key === key && ui.lines.length === 0) ui.lines.push(newLine("OUT"));
     // a day just opened (laptop / tablet): the cursor starts on the last line's account
-    if (isWide() && ui.ctx && !ui.loading && ui.key === key && ui.focusKey !== key && ui.lines.length) { ui.focusKey = key; ui.refocus ||= { i: ui.lines.length - 1, c: "pt" }; }
+    // (keyboard entry: a day with entries gets a blank line at the end to type the next one; it is left out when saving)
+    if (isWide() && ui.ctx && !ui.loading && ui.key === key && ui.focusKey !== key && ui.lines.length) { ui.focusKey = key;
+      if (canPost() && !ui.lines.some(isBlank)) ui.lines.push(newLine(lastDir(ui.lines)));
+      ui.refocus ||= { i: ui.lines.length - 1, c: "pt" }; }
 
     // ----- numbers -----
     const sums = () => {
@@ -348,7 +363,13 @@ export function makeVoucherPage(env) {
     // page shortcuts: Ctrl+S save, Alt+I a blank line below, Alt+R delete the line (with Undo), Alt+arrows the day before / after
     keyHook = e => {
       const k = (e.key || "").toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && k === "s") { e.preventDefault(); if (canSave()) save(); return; }
+      if (((e.ctrlKey || e.metaKey) && k === "s") || e.key === "F10") { e.preventDefault(); if (canSave()) save(); return; }
+      if (e.altKey && (k === "b" || e.code === "KeyB") && (getDisplay().books !== "cash" || ui.mode === "BANK")) {   // Alt+B: Cash <-> Bank book
+        e.preventDefault();
+        guard(() => { ui.mode = ui.mode === "BANK" ? "CASH" : "BANK"; render();
+          if (ui.mode === "BANK" && banks.length > 1) setTimeout(() => { const b = document.querySelector(".vb-books .pickfld"); if (b) b.click(); }, 0); });
+        return;
+      }
       if (!post) return;
       const at = (() => { const r = document.activeElement && document.activeElement.closest && document.activeElement.closest(".vbook .vb-r[data-i]");
         return r ? { i: Number(r.dataset.i), c: document.activeElement.dataset.c || "pt" } : ui.cur && ui.cur.i < ui.lines.length ? ui.cur : null; })();
@@ -481,12 +502,14 @@ export function makeVoucherPage(env) {
       if (ui.dirty) Object.assign(ui, { dirty: false, key: "" });
       state.bookBack = null; state.page = "dashboard"; render(); } }, "‹ Back to " + state.bookBack.label);
     const page = h("div", {},
-      back ? h("div", { class: "row vb-hdrow" }, back, h("h2", {}, bookWord + " - " + co.code)) : h("h2", {}, bookWord + " - " + co.code),
+      h("div", { class: "row vb-hdrow" }, back || null, h("h2", {}, bookWord + " - " + co.code), h("span", { class: "grow" }), keysButton(h, ui, render, bookWord + " - keys", BOOK_KEYS)),
       ui.error && h("div", { class: "err" }, ui.error),
       h("div", { class: "card" },
         h("div", { class: "row" },
           h("button", { class: "btn sec sq", "aria-label": "Previous day", onclick: () => setDate(addDays(ui.date, -1)) }, "‹"),
-          h("input", { type: "date", class: "dateinp", value: ui.date, onchange: e => setDate(e.target.value) }),
+          dateBox(h, { key: "vdate", value: ui.date, label: "Book date", onChange: setDate,
+            onEnter: () => { if (ui.loading) return;   // a new day: it opens with the cursor on its blank line
+              const b = ui.lines.findIndex(isBlank); focusCell(b >= 0 ? b : 0, "pt"); } }),   // the same day: on to the blank line
           h("button", { class: "btn sec sq", "aria-label": "Next day", onclick: () => setDate(addDays(ui.date, 1)) }, "›"),
           h("span", { class: "s grow", style: "font-size:14px" }, weekday(ui.date)),
         (getDisplay().books !== "cash" || ui.mode === "BANK") && h("div", { class: "row vb-books" },
@@ -494,7 +517,7 @@ export function makeVoucherPage(env) {
           seg(ui.mode === "BANK", "Bank", () => guard(() => { ui.mode = "BANK"; render(); })),
           ui.mode === "BANK" && banks.length > 0 && (() => {
             return h("div", { class: "grow", style: "min-width:160px" }, env.picker.pickerField({ items: env.picker.ledgerItems(banks, null, ui.ledgers, true), value: ui.bank, placeholder: "Bank account", title: "Choose the bank account",
-              onPick: id => guard(() => { ui.bank = id; render(); }) })); })())),
+              onPick: id => guard(() => { ui.bank = id; ui.refocus = { i: 0, c: "pt" }; render(); }) })); })())),   // then on to the first line
         outsideYear && h("div", { class: "err" }, yc.msg),
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
         !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated entry (the date is in the future)."),
@@ -520,7 +543,7 @@ export function makeVoucherPage(env) {
               fixedRow("cl", "Closing balance", (refs.cDr = ab(am(b0.cDr))), (refs.cCr = ab(am(b0.cCr))))),
             (refs.neg = h("div", { class: "warn", style: ui.mode === "CASH" && b0.close < 0 ? "" : "display:none" }, "Cash is below zero at the end of this day. Check the entries.")),
             post && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
-              wasWide && h("span", { class: "s vb-keys" }, "Keys: click a line number to select the line \u00b7 arrows move \u00b7 Enter opens a cell \u00b7 \u2193 on the last line adds one \u00b7 Alt+I inserts \u00b7 Alt+R deletes \u00b7 Ctrl+S saves"),
+              wasWide && h("span", { class: "vb-keys" }),
               (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save, title: "Save (Ctrl+S)" }, real().length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : "Save"))),
             !post && h("div", { class: "s", style: "margin-top:8px" }, "You can view the cash / bank books but not change them (view-only access).")]);
       })(),

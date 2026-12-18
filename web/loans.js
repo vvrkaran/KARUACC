@@ -1,4 +1,13 @@
 import { dcWords } from "./display.js";
+import { dateBox, keysButton } from "./datebox.js";
+// the "⌨ Keys" lists ([keys, what]; a row with one item is a heading)
+const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Customer → First due → Loan type → Amount → Interest → Documents → Mediator → Number of dues → Narration → Save)"],
+  ["Tab / Shift+Tab", "Next / previous field"],
+  ["Dates"], ["5 · 5/11 · 05112026", "Type the date (dd/mm/yyyy); t = today"], ["↑ / ↓", "In a date: one day later / earlier"], ["PgUp / PgDn", "In a date: one month later / earlier"],
+  ["Choosing"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose"], ["↑ / ↓", "On Loan type: Weekly / 10 days / 15 days / Monthly / Every N days"],
+  ["Right side"], ["Alt+1", "Dues"], ["Alt+2", "Payout (split into Cash + Bank)"], ["Alt+3", "Shares (Common company) or Accounting"], ["Alt+4", "Accounting"],
+  ["Save"], ["Ctrl+S or F10", "Save the loan"], ["Esc", "Close a list / leave the form"]];
+const LIST_KEYS = [["N", "New loan"], ["Alt+L", "Loans from any screen"], ["Enter", "On a loan: open it"]];
 // Loans: the company's loan list, and the loan entry form laid out as in the owner's design
 // (web: one dense page; tablet: two panes with tabs; phone: a step-by-step wizard).
 // Interest and document charges are deducted at payout; the borrower repays the loan amount in dues.
@@ -94,12 +103,13 @@ export function makeLoansPage(env) {
     const q = (ui.q || "").toLowerCase().split(/\s+/).filter(Boolean);
     const rows = (ui.rows || []).filter(r => !ui.day || r.loan_date === ui.day).filter(r => { const t = [r.loan_no, r.parties && r.parties.name, r.parties && r.parties.code, r.parties && r.parties.area].join(" ").toLowerCase(); return q.every(w => t.includes(w)); });
     return h("div", {},
-      h("h2", {}, "Loans - " + co.code),
+      h("div", { class: "row vb-hdrow" }, h("h2", {}, "Loans - " + co.code), h("span", { class: "grow" }), keysButton(h, ui, render, "Loans - keys", LIST_KEYS)),
       ui.error && h("div", { class: "err" }, ui.error),
       h("div", { class: "row", style: "margin-bottom:12px" },
         ui.day && h("button", { class: "mini ln-day", title: "Show all loans", onclick: () => { ui.day = null; render(); } }, "Loans on " + fmtD(ui.day) + " ✕"),   // opened from a calendar day
         h("div", { class: "grow", style: "min-width:200px" }, h("input", { placeholder: "Search", value: ui.q || "", "aria-label": "Search loans", oninput: e => { ui.q = e.target.value; render(); } })),
-        canPost() && h("button", { class: "btn", onclick: () => openForm(ui, null) }, "+ New loan")),
+        canPost() && h("button", { class: "btn ln-new", title: "New loan (N)", onclick: () => openForm(ui, null) }, "+ New loan"),
+        ui.focusNew && ui.rows && (ui.focusNew = false, setTimeout(() => { const b = document.querySelector(".ln-new"); if (b) b.focus(); }, 0), null)),   // after a save: Enter (or N) starts the next loan
       h("div", { class: "card" },
         !ui.rows ? "Loading..." : rows.length === 0 ? h("div", { class: "s" }, ui.rows.length ? "No loan matches the search." : "No loans yet.") :
         rows.map(r => h("button", { class: "item ln-item", onclick: () => openForm(ui, r.id) },
@@ -134,9 +144,9 @@ export function makeLoansPage(env) {
 
   // re-draw after a change; the field the user moved to keeps the focus
   const redraw = () => setTimeout(() => {
-    const a = document.activeElement, k = a && a.dataset ? a.dataset.k : null;
+    const a = document.activeElement, k = a && a.dataset ? a.dataset.k || a.dataset.dk : null;
     render();
-    if (k) { const e = document.querySelector('[data-k="' + k + '"]'); if (e) e.focus(); }
+    if (k) { const e = document.querySelector('[data-k="' + k + '"], .dtb-in[data-dk="' + k + '"]'); if (e) e.focus(); }
   }, 0);
 
   // ---------- the form ----------
@@ -183,9 +193,11 @@ export function makeLoansPage(env) {
     // party
     const party = ui.parties.find(p => p.id === f.party);
     const partyMeta = p => [p.code && "ID " + p.code, p.line, p.area].filter(Boolean).join(" · ");
-    const partyBtn = () => h("button", { class: "ln2-party", "data-k": "party", disabled: !post, onclick: () => env.picker.openPicker({ title: "Select customer",
-        items: env.picker.partyItems(ui.parties), value: f.party,
-        onPick: id => set({ party: id }) }) },
+    const openParty = query => env.picker.openPicker({ title: "Select customer", items: env.picker.partyItems(ui.parties), value: f.party, query,
+        onClose: () => setTimeout(() => { const b = document.querySelector('[data-k="party"]'); if (b && (!document.activeElement || document.activeElement === document.body)) b.focus(); }, 0),
+        onPick: id => { set({ party: id }); setTimeout(() => goNext("party"), 0); } });   // chosen: on to the First due date
+    const partyBtn = () => h("button", { class: "ln2-party", "data-k": "party", disabled: !post, onclick: () => openParty(),
+        onkeydown: e => { if (e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); openParty(e.key); } } },
       h("span", { class: "grow" }, party ? [h("b", {}, party.name), h("span", { class: "s" }, " · " + partyMeta(party))] : h("span", { class: "s" }, "Choose the customer")),
       h("span", { class: "ln2-link" }, party ? "Change" : "Search"));
 
@@ -205,9 +217,10 @@ export function makeLoansPage(env) {
       typeVal === "other" && everyIn(), typeVal === "other" && h("span", { class: "s" }, "days"));
     const everyIn = () => h("input", { "data-k": "every", class: "ln2-every", inputmode: "numeric", "aria-label": "Days between dues", disabled: !post,
       value: f.mode === "days" ? String(f.every) : "", onchange: e => setRepeat({ mode: "days", every: Math.min(365, Math.max(1, num(e.target.value))) }) });
-    const dateIn = () => h("input", { "data-k": "date", type: "date", value: f.date, disabled: !post, onchange: e => {
-      const d = e.target.value || f.date; set({ date: d, first: f.firstTouched ? f.first : (f.mode === "month" ? addMonths(d, 1) : addDays(d, f.every)) }); } });
-    const firstIn = () => h("input", { "data-k": "first", type: "date", value: f.first, disabled: !post, onchange: e => set({ first: e.target.value || f.first, firstTouched: true, edited: false }) });
+    const dateIn = () => dateBox(h, { key: "date", value: f.date, disabled: !post, label: "Loan date", onEnter: () => goNext("date"), onChange: d =>
+      set({ date: d, first: f.firstTouched ? f.first : (f.mode === "month" ? addMonths(d, 1) : addDays(d, f.every)) }) });
+    const firstIn = () => dateBox(h, { key: "first", value: f.first, disabled: !post, label: "First due date", onEnter: () => goNext("first"),
+      onChange: d => set({ first: d, firstTouched: true, edited: false }) });
 
     // amounts
     const amtIn = () => numIn("amount", f.amount, v => set({ amount: v }));
@@ -230,8 +243,8 @@ export function makeLoansPage(env) {
         const i = pg * PS + j;
         return h("div", { class: "ln2-dr" + ((!r.date || !r.amt || r.date < f.date || (i && r.date <= rows0[i - 1].date)) ? " bad" : "") },
           h("span", { class: "c-no" }, String(i + 1)), h("span", { class: "c-day" }, r.date ? dayName(r.date) : ""),
-          h("input", { class: "grow", type: "date", "data-k": "dd" + i, "aria-label": "Due date", value: r.date, disabled: !post,
-            onchange: e => setRows(rows0.map((x, k) => k === i ? { date: e.target.value || x.date, amt: x.amt } : x)) }),
+          dateBox(h, { key: "dd" + i, cls: "grow", value: r.date, disabled: !post, label: "Due date " + (i + 1), onEnter: () => goNext("dd" + i),
+            onChange: d => setRows(rows0.map((x, k) => k === i ? { date: d, amt: x.amt } : x)) }),
           h("input", { class: "c-amt", "data-k": "da" + i, inputmode: "numeric", "aria-label": "Due amount", value: String(r.amt), disabled: !post,
             onchange: e => setRows(rows0.map((x, k) => k === i ? { date: x.date, amt: num(e.target.value) } : x)) }),
           h("span", { class: "c-act" }, rowMenu("d" + i,
@@ -327,7 +340,7 @@ export function makeLoansPage(env) {
       const { data, error } = await sb.rpc("save_loan", { p_company: co.id, p_id: f.id, p_loan: body, p_version: f.version });
       f.saving = false;
       if (error) { f.err = niceError(error); render(); return; }
-      toast("Loan #" + data.loan_no + " saved");
+      toast("Loan #" + data.loan_no + " saved"); ui.focusNew = true;
       const mn = body.mediator_name; if (mn && !(ui.mediators || []).includes(mn)) ui.mediators = (ui.mediators || []).concat(mn).sort();
       ui.mode = "list"; ui.form = null; ui.listStarted = false; ui.rows = null; render();
     }
@@ -356,6 +369,7 @@ export function makeLoansPage(env) {
     const tabsCard = () => {
       const tabs = [["dues", "Dues (" + cnt + ")"], ["pay", "Payout"], branches.length && ["shares", "Shares"], ["acc", "Accounting"]].filter(Boolean);
       const tab = tabs.some(t => t[0] === f.tab) ? f.tab : "dues";
+      ui.tabKeys = tabs.map(t => t[0]);   // Alt+1 .. Alt+4
       const mark = k => k === "dues" ? diff === 0 && cnt > 0 : k === "pay" ? payDiff === 0 && !badPay : k === "shares" ? okShare : true;
       return h("div", { class: "card ln2-rp" },
         h("div", { class: "ln2-tabs" }, tabs.map(([k, t]) => h("button", { class: "ln2-tab" + (tab === k ? " on" : ""), onclick: () => set({ tab: k }) },
@@ -368,7 +382,7 @@ export function makeLoansPage(env) {
 
     const title = f.id ? "Loan #" + f.loanNo : "New loan entry";
     const chipEl = () => h("div", { class: "ln2-st " + (bad ? "bad" : "ok") }, bad ? problem : "Ready to save");
-    const saveBtn = () => post && h("button", { class: "btn ln2-save", title: "F10 saves · Esc cancels", disabled: bad || f.saving, onclick: save }, f.saving ? "Saving..." : f.id ? "Save changes" : "Save loan");
+    const saveBtn = () => post && h("button", { class: "btn ln2-save", "data-k": "save", title: "Ctrl+S or F10 saves · Esc cancels", disabled: bad || f.saving, onclick: save }, f.saving ? "Saving..." : f.id ? "Save changes" : "Save loan");
     const delBtn = () => f.id && canDelete() && h("button", { class: "btn sec", style: "color:var(--bad)", onclick: del }, "Delete loan");
     const msgs = () => [f.err && h("div", { class: "err" }, f.err), yc.msg && h("div", { class: "err" }, yc.msg),
       !post && h("div", { class: "warn" }, "You can view loans but not change them (view-only access).")];
@@ -385,11 +399,13 @@ export function makeLoansPage(env) {
     const narIn = () => lbl("Narration (optional)", h("input", { "data-k": "nar", value: f.narration, maxlength: 200, disabled: !post, onchange: e => set({ narration: e.target.value }) }));
     const crumbs = h("div", { class: "ln2-head" },
       h("div", {}, h("button", { class: "ln2-crumb", onclick: ui.cancel }, "Loans"), h("span", { class: "s" }, " / " + (f.id ? "Loan #" + f.loanNo : "New loan")), h("div", { class: "ln2-title" }, title)),
-      L === "web" ? h("div", { class: "s" }, "Company: " + co.name + (yc.y ? " · Period " + yc.y.label : "")) : h("div", { class: "row" }, delBtn(), saveBtn()));
+      L === "web" ? h("div", { class: "row", style: "gap:10px" }, h("span", { class: "s" }, "Company: " + co.name + (yc.y ? " · Period " + yc.y.label : "")), keysButton(h, ui, render, "Loan - keys", LOAN_KEYS))
+        : h("div", { class: "row" }, keysButton(h, ui, render, "Loan - keys", LOAN_KEYS), delBtn(), saveBtn()));
 
     // ===== laptop and tablet: the details down the left, the tabs on the right; both fit the window (only the lists scroll) =====
     if (L === "web" || L === "tablet") {
       setTimeout(fitLoan, 0);
+      if (!f.focused && post) { f.focused = true; setTimeout(() => { const d = document.querySelector('.ln2 .dtb-in[data-dk="date"]'); if (d) d.focus(); }, 0); }
       return h("div", { class: "ln2 " + L }, crumbs, msgs(), h("div", { class: "ln2-two" }, details(), tabsCard()),
         h("div", { class: "ln2-foot" },
           h("div", { class: "grow" }, "Net payout ", h("b", { class: "ln2-net" }, R(net)), " · " + repeatText(f) + " · " + dueHead + (L === "web" ? " · Eff. interest " + effText : "")),
@@ -435,12 +451,39 @@ export function makeLoansPage(env) {
             : h("button", { class: "btn grow", onclick: () => set({ step: si + 1 }) }, "Next"))));
   }
 
-  // keys on the loan form: F10 saves, Esc goes back (not while a list or menu is open)
+  // Enter = the next field, in the form's order (Loan date, Customer, First due date, Loan type, amounts, Mediator,
+  // Number of dues, Narration, then Save); in the right side the next box down. `from` = a data-k / data-dk name or an element
+  const FIELDS = ".ln2 .ln2-det .dtb-in:not([disabled]), .ln2 .ln2-det button.ln2-party:not([disabled]), .ln2 .ln2-det select:not([disabled]), "
+    + ".ln2 .ln2-det input:not([type=date]):not(.dtb-in):not(.dtb-native):not([disabled]), .ln2 .ln2-body .dtb-in:not([disabled]), .ln2 .ln2-body input:not([type=date]):not(.dtb-in):not(.dtb-native):not([disabled])";
+  function goNext(from) {
+    const el = typeof from === "string" ? document.querySelector('.ln2 [data-k="' + from + '"], .ln2 .dtb-in[data-dk="' + from + '"]') : from;
+    if (!el) return;
+    if (el.dataset.k === "nar") { const s = document.querySelector(".ln2-save:not([disabled])"); if (s) s.focus(); return; }   // the end: Save (Enter saves)
+    const all = [...document.querySelectorAll(FIELDS)], i = all.indexOf(el), n = all[i + 1];
+    if (i >= 0 && n && !(el.closest(".ln2-det") && !n.closest(".ln2-det"))) { n.focus(); if (n.select) n.select(); }
+  }
+  // keys on the loan form: Ctrl+S / F10 save, Esc goes back (not while a list or menu is open), Enter next field, Alt+1..4 the right-side tabs;
+  // on the list: N = new loan
   document.addEventListener("keydown", e => {
     const ui = state.ui.loans;
-    if (state.view !== "loans" || !ui || ui.mode !== "form" || !ui.form || document.querySelector(".modal")) return;
-    if (e.key === "F10") { e.preventDefault(); ui.save && ui.save(); }
-    else if (e.key === "Escape") { if (ui.form.menu) { ui.form.menu = ""; render(); } else ui.cancel && ui.cancel(); }
+    if (state.view !== "loans" || !ui || document.querySelector(".modal")) return;
+    if (ui.mode === "list") {
+      const t = e.target, typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
+      if ((e.key === "n" || e.key === "N") && !typing && !e.ctrlKey && !e.altKey && !e.metaKey && canPost()) { e.preventDefault(); openForm(ui, null); }
+      return;
+    }
+    if (ui.mode !== "form" || !ui.form) return;
+    if (e.key === "F10" || ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S"))) { e.preventDefault(); ui.save && ui.save(); }
+    else if (e.key === "Escape") { if (ui.form.menu) { ui.form.menu = ""; render(); } else if (ui.keysOpen) { ui.keysOpen = false; render(); } else ui.cancel && ui.cancel(); }
+    else if (e.altKey && /^[1-4]$/.test(e.key) && ui.tabKeys) { const k = ui.tabKeys[Number(e.key) - 1];
+      if (k) { e.preventDefault(); const a = document.activeElement, fk = a && a.dataset && (a.dataset.k || a.dataset.dk);
+        ui.form.tab = k; render();      // the cursor stays where it was
+        if (fk) { const n = document.querySelector('.ln2 [data-k="' + fk + '"], .ln2 .dtb-in[data-dk="' + fk + '"]'); if (n) n.focus(); } } }
+    else if (e.key === "Enter" && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      const t = e.target;
+      if (!t || !t.closest || !t.closest(".ln2") || t.tagName === "BUTTON" || t.tagName === "TEXTAREA" || t.classList.contains("dtb-in")) return;
+      e.preventDefault(); goNext(t);
+    }
   });
   // laptop / tablet: the two panes take the height left between the title and the footer
   function fitLoan() {
