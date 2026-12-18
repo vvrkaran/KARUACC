@@ -1104,3 +1104,6 @@ button.cal-lnc{cursor:pointer}button.cal-lnc:hover{background:var(--accent-soft)
 .imp-iss.bad{border-color:var(--bad)}.imp-iss.bad summary{color:var(--bad);font-weight:600}
 .imp-items{font-size:13px;padding:4px 10px 8px;max-height:260px;overflow:auto;color:var(--muted)}
 .imp-sites,.imp-sum{margin-top:6px}.imp-sites select{max-width:320px}
+
+/* calendar: fetching the next week / month (calendar.js navTo) */
+body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }

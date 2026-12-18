@@ -44,52 +44,56 @@ export function makeCalendar(env) {
   const short = n => { const a = Math.abs(r2(n));
     return a >= 1e7 ? (a / 1e7).toFixed(2) + "Cr" : a >= 1e5 ? (a / 1e5).toFixed(2) + "L" : a >= 1e3 ? (a / 1e3).toFixed(1) + "K" : String(Math.round(a)); };
 
-  // ----- data: one month at a time -----
+  // ----- data: one month (or week) at a time -----
+  // Everything the period needs (book days, loans / collections, standing entries due, the day balances and, in the Week
+  // view, each book's balance) is fetched TOGETHER and put on the screen in ONE draw, so the calendar does not flicker.
+  // While a refresh runs the old figures stay on screen; ‹ › (navTo) fetch the next period first, then switch to it.
+  const rangeKey = (ui, coId) => { const [from, to] = range(ui), d = getDisplay();
+    return JSON.stringify([coId, from, to, !!ui.branches, isWeek(), showBal() ? d.calacc || "cash" : ""]); };
+  async function fetchAll(ui, coId, key) {
+    const [from, to] = range(ui), br = !!ui.branches, d = getDisplay();
+    const args = { p_company: coId, p_from: from, p_to: to, p_branches: br };
+    let cashHead = ui.cashHead;
+    const headP = showBal() && !d.calacc && !(cashHead && cashHead.id !== undefined)
+      ? sb.from("account_heads").select("ledger_id").eq("head_key", "cash").then(async ({ data }) => {
+          const id = data && data[0] && data[0].ledger_id; if (!id) return { id: "", name: "" };
+          const l = await sb.from("ledger_accounts").select("id,name").eq("id", id);
+          return { id, name: (l.data && l.data[0] && l.data[0].name) || "Cash" }; })
+      : Promise.resolve(cashHead);
+    const [v, o, du, ln, ch] = await Promise.all([sb.rpc("rpt_voucher_days", args), sb.rpc("rpt_book_other_days", args),
+      sb.rpc("standing_due", { p_company: coId, p_from: shift(from.slice(0, 7), -1) + "-01", p_to: to }),
+      sb.rpc("rpt_loan_days", args), headP]);
+    const other = o.error ? [] : (o.data || []).map(r => ({ ...r, voucher_id: null, other: true }));
+    const cal = (v.data || []).concat(other).sort((a, b) => a.vdate < b.vdate ? -1 : a.vdate > b.vdate ? 1 : 0);
+    const p = { calKey: key, calCo: coId, cal, calErr: v.error ? niceError(v.error) : "", due: du.error ? [] : (du.data || []),
+      lns: ln.error ? {} : Object.fromEntries((ln.data || []).map(r => [String(r.day).slice(0, 10), r])), bal: null, balErr: "" };
+    if (ch !== undefined) p.cashHead = ch;
+    const acc = showBal() ? d.calacc || (ch && ch.id) : null;
+    const ids = isWeek() && !br ? [...new Set(cal.map(r => r.book_id))].sort() : [];
+    const [bl, ...bks] = await Promise.all([acc ? sb.rpc("rpt_day_balances", { ...args, p_ledger: acc }) : null,
+      ...ids.map(id => sb.rpc("rpt_day_balances", { ...args, p_ledger: id, p_branches: false }))]);
+    if (bl) { p.balErr = bl.error ? niceError(bl.error) : ""; p.bal = Object.fromEntries((bl.data || []).map(r => [String(r.day).slice(0, 10), Number(r.closing)])); }
+    if (isWeek() && !br) { p.bkKey = JSON.stringify([key, ids]);
+      p.bkBal = Object.fromEntries(ids.map((id, i) => [id, Object.fromEntries((bks[i].data || []).map(r => [String(r.day).slice(0, 10), Number(r.closing)]))])); }
+    return p;
+  }
   function load(ui, coId) {
-    const [from, to] = range(ui), key = JSON.stringify([coId, from, to, ui.branches]);
-    if (ui.calKey !== key) {
-      ui.calKey = key; ui.cal = null; ui.calErr = "";
-      // + what loans, collections and journals post to a Cash / Bank book that day (migration 047; voucher_id null),
-      // so a loan day shows the Cash book with its entries and its balance (the book screen shows them as "Other entries")
-      const args = { p_company: coId, p_from: from, p_to: to, p_branches: ui.branches };
-      Promise.all([sb.rpc("rpt_voucher_days", args), sb.rpc("rpt_book_other_days", args)])
-        .then(([v, o]) => { if (ui.calKey !== key) return; ui.calErr = v.error ? niceError(v.error) : "";
-          const other = o.error ? [] : (o.data || []).map(r => ({ ...r, voucher_id: null, other: true }));
-          ui.cal = (v.data || []).concat(other).sort((a, b) => a.vdate < b.vdate ? -1 : a.vdate > b.vdate ? 1 : 0); render(); });
-    }
-    // standing entries due: this month and the month before (so an entry not posted last month still shows)
-    const dkey = JSON.stringify([coId, from, to]);
-    if (ui.dueKey !== dkey) {
-      ui.dueKey = dkey; ui.due = null;
-      sb.rpc("standing_due", { p_company: coId, p_from: shift(from.slice(0, 7), -1) + "-01", p_to: to })
-        .then(({ data, error }) => { if (ui.dueKey !== dkey) return; ui.due = error ? [] : (data || []); render(); });
-    }
-    // loans and collections of each day (migration 046): not Cash / Bank book entries, so rpt_voucher_days does not see them
-    if (ui.lnKey !== key) {
-      ui.lnKey = key; ui.lns = null;
-      sb.rpc("rpt_loan_days", { p_company: coId, p_from: from, p_to: to, p_branches: ui.branches })
-        .then(({ data, error }) => { if (ui.lnKey !== key) return;
-          ui.lns = error ? {} : Object.fromEntries((data || []).map(r => [String(r.day).slice(0, 10), r])); render(); });
-    }
-    if (!showBal()) return;
-    const d = getDisplay();
-    if (!d.calacc && ui.cashHead === undefined) {               // no account chosen: the Cash head
-      ui.cashHead = null;
-      sb.from("account_heads").select("ledger_id").eq("head_key", "cash").then(async ({ data }) => {
-        const id = data && data[0] && data[0].ledger_id;
-        if (!id) { ui.cashHead = { id: "", name: "" }; render(); return; }
-        const l = await sb.from("ledger_accounts").select("id,name").eq("id", id);
-        ui.cashHead = { id, name: (l.data && l.data[0] && l.data[0].name) || "Cash" }; render();
-      });
-    }
-    const acc = d.calacc || (ui.cashHead && ui.cashHead.id);
-    if (!acc) return;
-    const bkey = JSON.stringify([coId, from, to, ui.branches, acc]);
-    if (ui.balKey === bkey) return;
-    ui.balKey = bkey; ui.bal = null; ui.balErr = "";
-    sb.rpc("rpt_day_balances", { p_company: coId, p_ledger: acc, p_from: from, p_to: to, p_branches: ui.branches })
-      .then(({ data, error }) => { if (ui.balKey !== bkey) return; ui.balErr = error ? niceError(error) : "";
-        ui.bal = Object.fromEntries((data || []).map(r => [String(r.day).slice(0, 10), Number(r.closing)])); render(); });
+    const key = rangeKey(ui, coId);
+    if (ui.calKey === key || ui.calWant === key) return;
+    ui.calWant = key;
+    if (ui.calCo !== coId) Object.assign(ui, { cal: null, due: null, lns: null, bal: null, bkBal: {}, calErr: "" });   // another company: no old figures
+    fetchAll(ui, coId, key).then(p => { if (ui.calWant !== key) return; ui.calWant = ""; Object.assign(ui, p); render(); },
+      e => { if (ui.calWant !== key) return; ui.calWant = ""; ui.calKey = key; ui.calErr = niceError(e); render(); });
+  }
+  // ‹ › : fetch the next period first, then show it in one draw (quick clicks add up: the next click starts from the target)
+  function navTo(ui, change) {
+    const t = Object.assign({}, ui, ui.navTo || {}); change(t); range(t);
+    const tgt = { calSel: t.calSel, calMonth: t.calMonth }, key = rangeKey(t, ui.coId);
+    ui.navTo = tgt; ui.calWant = key;
+    document.body.classList.add("cal-busy");
+    fetchAll(t, ui.coId, key).then(p => { if (ui.calWant !== key) return;
+      document.body.classList.remove("cal-busy"); ui.calWant = ""; ui.navTo = null; Object.assign(ui, tgt, p); render(); },
+      e => { if (ui.calWant !== key) return; document.body.classList.remove("cal-busy"); ui.calWant = ""; ui.navTo = null; Object.assign(ui, tgt); render(); });
   }
   const accName = ui => getDisplay().calacc ? (getDisplay().calaccName || "the chosen account") : (ui.cashHead && ui.cashHead.name) || "Cash";
   // rows of one scope: a day ("2026-12-05") or the whole month (null)
@@ -272,7 +276,7 @@ export function makeCalendar(env) {
         marks(ui, iso, rows, today)));
     }
     while (cells.length % 7) cells.push(h("div", { class: "cal-d out" }));   // the last week complete (the Ledger look rules every box)
-    const go = k => { ui.calMonth = shift(m, k); render(); };
+    const go = k => navTo(ui, t => { t.calMonth = shift(t.calMonth, k); t.calSel = null; });
     return h("div", { class: "card cal" },
       headBar(ui, monthName(m), go, sel, "month"),
       balLegend(ui),
@@ -280,7 +284,7 @@ export function makeCalendar(env) {
       (() => { const prev = shift(m, -1), late = (ui.due || []).filter(r => open(r) && r.due_date.slice(0, 7) === prev && r.due_date < today).length;
         return late ? h("div", { class: "warn cal-legend" }, late + (late === 1 ? " standing entry" : " standing entries") + " not posted in " + monthName(prev) + ". Tap ‹ to see " + (late === 1 ? "it." : "them.")) : null; })(),
       addSheet(ui), dueSheet(ui, today),
-      h("div", { class: "cal-grid cal-s-" + getDisplay().calstyle, style: "--weeks:" + Math.ceil(cells.length / 7), title: canAdd() ? "Tap a day to pick it, then + Add entry. Tap a number to see that day's entries." : null },
+      h("div", { class: "cal-grid cal-s-" + getDisplay().calstyle, style: "--weeks:" + Math.ceil(cells.length / 7) + (wide() && fitH.cal && fitH.weeks === Math.ceil(cells.length / 7) ? ";--cal-h:" + fitH.cal : ""), title: canAdd() ? "Tap a day to pick it, then + Add entry. Tap a number to see that day's entries." : null },
         DAYS.map(d => h("div", { class: "cal-wd" }, d)), cells, (setTimeout(fitCal, 0), null)),
       ui.cal && !ui.cal.length && !Object.keys(ui.lns || {}).length ? h("div", { class: "s", style: "margin-top:8px" }, "No entries in " + monthName(m) + ".") : null);
   }
@@ -289,7 +293,7 @@ export function makeCalendar(env) {
   function weekView(ui, openEntry, today) {
     ensureSel(ui);
     const sel = ui.calSel, [f] = range(ui), days = Array.from({ length: 7 }, (_, i) => addDays(f, i));
-    const go = k => { ui.calSel = addDays(ui.calSel, 7 * k); ui.calMonth = ui.calSel.slice(0, 7); render(); };
+    const go = k => navTo(ui, t => { t.calSel = addDays(t.calSel, 7 * k); t.calMonth = t.calSel.slice(0, 7); });
     const cells = days.map((iso, i) => {
       const rows = inScope(ui, iso), books = [];
       for (const r of rows) { const k = r.book_id + "|" + r.company_code; let b = books.find(x => x.k === k);
@@ -315,7 +319,7 @@ export function makeCalendar(env) {
       headBar(ui, weekText(ui), go, sel, "week"),
       canAdd() && h("div", { class: "s cal-legend cal-hint noprint" }, "Tap a day to pick it, then + Add entry. Tap a book to open it on that day."),
       addSheet(ui), dueSheet(ui, today),
-      h("div", { class: "cal-wk cal-s-" + getDisplay().calstyle }, cells, (setTimeout(fitWeek, 0), null)));
+      h("div", { class: "cal-wk cal-s-" + getDisplay().calstyle, style: wide() && fitH.wk ? "--wk-h:" + fitH.wk : null }, cells, (setTimeout(fitWeek, 0), null)));
   }
   // Week view: each book's balance at the end of each day (rpt_day_balances, one call per book of the week);
   // not with "Include branches" (a book of several companies)
@@ -334,12 +338,16 @@ export function makeCalendar(env) {
     if (v === undefined) return null;
     return h("span", { class: "cal-wk-bal" + (r2(v) < 0 ? " neg" : ""), title: "Balance at the end of " + fmtD(iso) },
       (getDisplay().words === "ta" ? "இருப்பு" : "Balance") + " ", h("b", {}, fig(v) + (r2(v) < 0 ? " " + dcWords().cr : ""))); };
+  // the last fitted heights: a redrawn grid starts with them, so it does not jump while fitWeek / fitCal measure again
+  const fitH = {};
+  const wide = () => window.innerWidth >= 761;
   // laptop / tablet: the week fills the height left in the window
   function fitWeek() {
     const g = document.querySelector(".cal-wk"); if (!g) return;
     if (window.innerWidth < 761) { g.style.removeProperty("--wk-h"); return; }
     const z = window.appZoom || 1;
-    g.style.setProperty("--wk-h", Math.max(Math.floor((window.innerHeight - g.getBoundingClientRect().top) / z) - 38, 160) + "px");
+    fitH.wk = Math.max(Math.floor((window.innerHeight - g.getBoundingClientRect().top) / z) - 38, 160) + "px";
+    g.style.setProperty("--wk-h", fitH.wk);
   }
 
   // laptop / tablet: the month fills the height left in the window (no scrolling); phone: fixed small days
@@ -349,10 +357,10 @@ export function makeCalendar(env) {
     const z = window.appZoom || 1, wd = g.querySelector(".cal-wd"), weeks = Number(getComputedStyle(g).getPropertyValue("--weeks")) || 6;
     const left = window.innerHeight - g.getBoundingClientRect().top - (wd ? wd.getBoundingClientRect().height : 0) - 30 * z;
     let ch = Math.max(Math.floor(left / weeks / z) - 4, 56);
-    g.style.setProperty("--cal-h", ch + "px");
+    g.style.setProperty("--cal-h", ch + "px"); fitH.cal = ch + "px"; fitH.weeks = weeks;
     // anything still below the window (a note under the month): take it off the days
     const mn = g.closest(".main"), over = mn ? mn.scrollHeight - mn.clientHeight : 0;
-    if (over > 0 && ch > 56) g.style.setProperty("--cal-h", Math.max(ch - Math.ceil(over / z / weeks) - 1, 56) + "px");
+    if (over > 0 && ch > 56) { fitH.cal = Math.max(ch - Math.ceil(over / z / weeks) - 1, 56) + "px"; g.style.setProperty("--cal-h", fitH.cal); }
   }
   if (!window.__calFit) { window.__calFit = true; window.addEventListener("resize", () => { fitCal(); fitWeek(); }); }
   // the books of a day (or the month): type of book, book, number of vouchers, received, paid
