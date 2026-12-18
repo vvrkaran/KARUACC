@@ -15,3 +15,12 @@ export function effPM(net, date, flows) {
 export const pmText = r => r == null ? "n/a" : (r * 100).toFixed(2) + "% PM";
 // the same rate a year (compounded), for a tip
 export const paText = r => r == null ? "" : ((Math.pow(1 + r, 12) - 1) * 100).toFixed(1) + "% a year";
+// Both rates of one loan (Loan detail chips, Loan status columns): net = loan - interest - documents paid out on `date`;
+// dues [{date, amt, left}] (left = still unpaid by `ason`, dues paid oldest first); colls [{date, amt}] up to `ason`.
+// given = by the dues as agreed; now = by the real collections, what is still to pay counted on its due date
+// (on `ason` when overdue), so late payment lowers it; for a closed loan it is what the loan earned.
+export function loanRates(net, date, dues, colls, ason) {
+  const given = effPM(net, date, dues.map(x => ({ date: x.date, amt: x.amt })));
+  const now = effPM(net, date, colls.concat(dues.filter(x => x.left > 0).map(x => ({ date: x.date < ason ? ason : x.date, amt: x.left }))));
+  return { given, now, low: given != null && now != null && now < given - 0.00005 };
+}
