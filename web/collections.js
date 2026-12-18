@@ -21,6 +21,10 @@ export function makeCollectionsPage(env) {
   const addDays = (iso, n) => { const [y, m, d] = iso.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
   const weekday = iso => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long" });
   const fmtD = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "";
+  // the loan date as 6 digits like the old DOS screen (160226) and its repeat: MLY / 7D / 14D ...
+  const d6 = iso => iso ? iso.slice(8, 10) + iso.slice(5, 7) + iso.slice(2, 4) : "";
+  const freq = lo => !lo.frequency ? "" : lo.frequency === "MONTHLY" ? "MLY" : (lo.every_days || 1) + "D";
+  const loanD = lo => (d6(lo.loan_date) + " " + freq(lo)).trim();
   const shortD = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : "";
   const num = v => { const x = Number(String(v || "").replace(/,/g, "")); return isFinite(x) && x > 0 ? x : 0; };
   const fig = n => Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
@@ -147,7 +151,8 @@ export function makeCollectionsPage(env) {
       const t = totals();
       if (refs.tot) { refs.tot.textContent = fig(t.t); refs.split.textContent = t.n + (t.n === 1 ? " receipt" : " receipts") + " · Cash " + fig(t.c) + (t.b ? " · Bank " + fig(t.b) : ""); }
       if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = real().length === 0 && ui.ctx && ui.ctx.version > 0 ? "Delete this day's collections" : "Save"; }
-      ui.lines.forEach((l, i) => { const r = refs.rows && refs.rows[i]; if (!r) return; r.classList.toggle("bad", lineBad(l, i)); if (r.dueEl) r.dueEl.replaceChildren(...dueText(i)); });
+      ui.lines.forEach((l, i) => { const r = refs.rows && refs.rows[i]; if (!r) return; r.classList.toggle("bad", lineBad(l, i)); if (r.dueEl) r.dueEl.replaceChildren(...dueText(i));
+        if (r.balEl) { r.balEl.textContent = balText(i); r.balEl.classList.toggle("neg", balBad(i)); } });
     };
     const touch = () => { ui.dirty = true; ui.error = ""; refresh(); };
     const guard = fn => { if (ui.dirty && !window.confirm("Discard the changes you have not saved?")) return; fn(); };
@@ -184,7 +189,8 @@ export function makeCollectionsPage(env) {
       b.dataset.c = "cu"; return b;
     };
     const loanItem = lo => { const p = partyOf(lo.party_id) || {}, bal = Number(lo.loan_amount) - Number(lo.paid);
-      return { id: lo.id, name: fmtD(lo.loan_date) + " · Loan " + lo.loan_no + (lo.old_no ? " (old " + lo.old_no + ")" : ""), code: String(lo.loan_no), find: [p.name, lo.old_no].filter(Boolean).join(" "),
+      return { id: lo.id, name: loanD(lo), code: "", find: [p.name, lo.loan_no, lo.old_no].filter(Boolean).join(" "),   // no loan number on screen (owner); typing it still finds the loan
+       
         sub: [p.name, "Loan " + fig(lo.loan_amount), "balance " + fig(bal)].filter(Boolean).join(" · ") }; };
     let allLoanList = null;
     const allLoanItems = () => allLoanList ||= (ui.loans || []).filter(x => x.status === "ACTIVE" && (!ui.lineF || (partyOf(x.party_id) || {}).line_id === ui.lineF)).map(loanItem);
@@ -196,9 +202,9 @@ export function makeCollectionsPage(env) {
       const b = env.picker.pickerField({ items, value: l.loan, placeholder: list && !list.length ? "No open loan" : "Loan", title: "Loan: choose the loan",
         disabled: !post, onPick: id => pickLoan(l, id) });
       b.dataset.c = "ln";
-      // laptop / tablet: the cell shows the LOAN DATE (owner); phone: the LOAN NUMBER (owner); both are in the pick list
-      if (lo) b.title = "Loan " + lo.loan_no + (lo.old_no ? " (old no " + lo.old_no + ")" : "") + " · " + fmtD(lo.loan_date);
-      if (lo) b.replaceChildren(h("span", {}, wasWide ? fmtD(lo.loan_date) : "#" + lo.loan_no), h("span", { class: "chev", "aria-hidden": "true" }, "▾"));
+      // the LOAN DATE as 6 digits and its repeat, like the old DOS screen (160226 14D); NO loan number anywhere (owner)
+      if (lo) b.title = "Loan of " + fmtD(lo.loan_date);
+      if (lo) b.replaceChildren(h("span", {}, loanD(lo)), h("span", { class: "chev", "aria-hidden": "true" }, "▾"));
       return b;
     };
     const modeItems = () => [{ id: ui.cashId, name: "Cash", code: "", sub: "Cash in hand" }].concat((ui.banks || []).map(b => ({ id: b.id, name: b.name, code: "", find: b.code || "", sub: "Bank book" })));
@@ -207,13 +213,21 @@ export function makeCollectionsPage(env) {
         disabled: !post, onPick: id => { l.mode = id || ui.cashId; touch(); const i = ui.lines.indexOf(l); ui.refocus = { i, c: "md" }; render(); } });
       b.dataset.c = "md"; return b;
     };
-    // the Due column: "Due 3/10 · 15/08 · 1,000" (due 3 of 10, its date, what is still to pay on it), then overdue and the balance after this line
+    // the Due column, kept clean (owner): "Due 3/10 · 15/08" (due 3 of 10 and its date), under it in red only what is overdue;
+    // laptop / tablet show the balance after this line in its own Balance column, the phone under the due
     const dueText = i => {
       const d = dueInfo(i); if (!d) return [];
       if (d.loading) return [h("span", { class: "s" }, "…")];
-      return [h("span", { class: "cd1" }, d.next ? "Due " + d.next.due_no + "/" + d.n + " · " + shortD(d.next.due_date) + " · " + fig(d.next.pending) : "All dues paid"),
-        h("span", { class: "cd2" + (d.after < 0 ? " neg" : "") }, (d.overdue > 0 ? "Overdue " + fig(d.overdue) + " · " : "") + (d.after < 0 ? "Over the balance " + fig(d.bal) : "Bal " + fig(d.after)))];
+      const bal = d.after < 0 ? "Over the balance " + fig(d.bal) : "Bal " + fig(d.after);
+      const due = d.next ? d.next.due_no + "/" + d.n + " · " + shortD(d.next.due_date) : "All paid";
+      // laptop / tablet: "7/20 · 03/08", the overdue under it in red (the balance is in its own column)
+      if (wasWide) return [h("span", { class: "cd1" }, due), d.overdue > 0 && h("span", { class: "cd2 neg" }, "Overdue " + fig(d.overdue))];
+      // phone (narrow): "7/20 · 03/08" or, when behind, "Overdue 1,500" in red; under it the balance
+      return [d.overdue > 0 ? h("span", { class: "cd1 neg" }, "Overdue " + fig(d.overdue)) : h("span", { class: "cd1" }, due),
+        h("span", { class: "cd2" + (d.after < 0 ? " neg" : "") }, bal)];
     };
+    const balText = i => { const d = dueInfo(i); return !d || d.loading ? "" : fig(d.after); };
+    const balBad = i => { const d = dueInfo(i); return !!(d && !d.loading && d.after < 0); };
 
     // ----- row menu -----
     const rowMenu = i => h("div", { class: "menuwrap" },
@@ -322,20 +336,21 @@ export function makeCollectionsPage(env) {
       amtI.addEventListener("mousedown", () => { if (!amtI.dataset.edit) startEdit(amtI, false); });
       amtI.addEventListener("blur", () => stopEdit(amtI));
       const dueEl = h("div", { class: "cdue" }, ...dueText(i));
-      let row;
+      let row, row_bal = null;
       if (wasWide) {
         const narI = h("input", { class: "nar", "data-c": "na", placeholder: "Narration", value: l.nar, disabled: !post, maxlength: 120,
           oninput: e => { l.nar = e.target.value; touch(); }, onblur: e => stopEdit(e.target),
           onmousedown: e => { if (!e.target.dataset.edit) startEdit(e.target, false); } });
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
-          C("no", String(i + 1)), C("pt", partyField(l)), C("lnc", loanField(l)), C("due", dueEl), C("dr", amtI), C("md", modeField(l)), C("na", narI), C("mn", rowMenu(i)));
+          C("no", String(i + 1)), C("pt", partyField(l)), C("lnc", loanField(l)), C("lam", l.loan && loanOf(l.loan) ? fig(loanOf(l.loan).loan_amount) : ""),
+          C("due", dueEl), (row_bal = C("bal" + (balBad(i) ? " neg" : ""), balText(i))), C("dr", amtI), C("md", modeField(l)), C("na", narI), C("mn", rowMenu(i)));
       } else {
         const bank = l.mode && l.mode !== ui.cashId;
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
           C("no", String(i + 1)), C("pt cstack", partyField(l), h("div", { class: "crow2" }, loanField(l), dueEl)), C("dr", amtI),
           C("mn", rowMenu(i), (l.nar.trim() || bank) && h("span", { class: "vmarks", "aria-hidden": "true" }, bank && "B", l.nar.trim() && "✎")));
       }
-      row.dueEl = dueEl;
+      row.dueEl = dueEl; row.balEl = row_bal;
       row.classList.toggle("bad", lineBad(l, i));
       (refs.rows ||= [])[i] = row;
       return row;
@@ -393,13 +408,13 @@ export function makeCollectionsPage(env) {
       !missing && h("div", { class: "card vbook-card" + (stale ? " cstale" : ""), "aria-busy": stale ? "true" : null },
         !ready && !stale ? "Loading..." : [
           h("div", { class: "vbook cbook", onkeydown: onCellKey },
-            h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Customer"), wasWide && [C("lnc", "Loan date"), C("due", "Due")], C("dr", "Amount"),
+            h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Customer"), wasWide && [C("lnc", "Loan date"), C("lam", "Loan amt"), C("due", "Due"), C("bal", "Balance")], C("dr", "Amount"),
               wasWide && [C("md", "Paid in"), C("na", "Narration")], C("mn", "")),
             h("div", { class: "vb-lines" }, ui.lines.map(lineRow),
               post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", title: "Or press ↓ on the last line",
                 onclick: () => { const b = ui.lines.findIndex(isBlank); if (b >= 0) { ui.refocus = { i: b, c: "cu" }; render(); } else addBlankAt("cu"); } }, "+ Add line"))),
             h("div", { class: "vb-r fx tot " + lay }, C("no", ""), C("pt", (refs.split = ab(t0.n + (t0.n === 1 ? " receipt" : " receipts") + " · Cash " + fig(t0.c) + (t0.b ? " · Bank " + fig(t0.b) : "")))),
-              wasWide && [C("lnc", ""), C("due", "Total")], C("dr", (refs.tot = ab(fig(t0.t)))), wasWide && [C("md", ""), C("na", "")], C("mn", ""))),
+              wasWide && [C("lnc", ""), C("lam", ""), C("due", ""), C("bal", "Total")], C("dr", (refs.tot = ab(fig(t0.t)))), wasWide && [C("md", ""), C("na", "")], C("mn", ""))),
           post && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
             wasWide && h("span", { class: "vb-keys" }),
             (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save, title: "Save (Ctrl+S)" }, real().length === 0 && ui.ctx.version > 0 ? "Delete this day's collections" : "Save"))),
