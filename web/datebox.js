@@ -40,6 +40,8 @@ export function parseDate(text, base) {
 
 // what is being typed survives a redraw of the screen (a list loading in the background rebuilds the page)
 let live = null;   // { key, text }
+// true while a date is being typed (not yet accepted with Enter / Tab): screens must not move the cursor away then
+export const dateTyping = () => !!live;
 
 // dateBox(h, { key, value, onChange(iso), onEnter(), disabled, label, cls })
 // key: a name unique on the screen (data-dk); onChange runs only with a real, changed date; onEnter after Enter.
@@ -75,6 +77,7 @@ export function dateBox(h, o) {
     if (!v) { box.classList.add("bad"); tip.hidden = false; tip.className = "dtb-tip bad"; tip.textContent = "Not a date"; inp.select(); return false; }
     tip.hidden = true;
     if (v !== value) o.onChange(v);
+    else { inp.value = showDate(value); box.classList.remove("bad"); }   // the same date typed short ("1008"): show it in full
     return true;
   };
   // a date changed by a key while staying in the box (Up / Down / PgUp / PgDn): the screen redraws, the box keeps the cursor
