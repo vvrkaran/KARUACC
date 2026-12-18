@@ -39,7 +39,7 @@ export function makeCollectionsPage(env) {
     Promise.all([
       sb.from("ledger_accounts").select("id,name,code,kind,nature,account_groups(name)").eq("active", true).eq("kind", "Bank").order("name"),
       sb.from("account_heads").select("head_key,ledger_id").in("head_key", ["cash", "collections"]),
-      sb.from("parties").select("id,name,code,phone,area,old_id,old_code,line,line_id").eq("company_id", state.company.id).eq("active", true).order("name"),
+      sb.from("parties").select("id,name,code,phone,area,old_id,old_code,line,line_id").eq("company_id", state.company.id).eq("active", true).order("name").order("id"),
       sb.from("lines").select("id,name,code").eq("active", true).order("name"),
     ]).then(([b, hd, p, ln]) => {
       const er = b.error || hd.error || p.error || ln.error; if (er) ui.error = niceError(er);

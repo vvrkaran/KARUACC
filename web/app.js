@@ -25,7 +25,40 @@ applyDisplay();
 
 const $app = document.getElementById("app");
 const configured = !SUPABASE_URL.startsWith("PASTE") && !SUPABASE_ANON_KEY.startsWith("PASTE");
-const sb = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+// ALL ROWS: the online database sends at most 1000 rows per request (Supabase "max rows"). A list read without
+// its own limit (customers, accounts, a report) that comes back FULL is read on in pages of the same size and joined,
+// so a workspace with more than 1000 customers (or a long report) is never cut short. Only list reads: table GETs and
+// function calls (RPC) whose answer is a set of rows (Content-Range "0-999/*" = 1000 rows); never inserts / updates.
+async function fetchAllRows(input, init) {
+  const res = await fetch(input, init);
+  try {
+    const url = typeof input === "string" ? input : input.url, method = ((init && init.method) || "GET").toUpperCase();
+    if (!res.ok || !/\/rest\/v1\//.test(url)) return res;
+    const isRpc = /\/rest\/v1\/rpc\//.test(url);
+    if (!(method === "GET" || (method === "POST" && isRpc))) return res;
+    if (/[?&](limit|offset)=/.test(url)) return res;                         // the screen asked for a page itself
+    const hdr = new Headers((init && init.headers) || {});
+    if (hdr.has("Range") || /vnd\.pgrst\.object/.test(hdr.get("Accept") || "")) return res;
+    const m = /^(\d+)-(\d+)\//.exec(res.headers.get("Content-Range") || "");
+    if (!m) return res;
+    const size = Number(m[2]) - Number(m[1]) + 1;
+    if (size < 1000) return res;                                              // not full: nothing more to read
+    const first = await res.clone().json();
+    if (!Array.isArray(first) || first.length !== size) return res;
+    let all = first, from = size;
+    for (let guard = 0; guard < 200; guard++) {                               // at most 200 pages
+      const r = await fetch(url + (url.includes("?") ? "&" : "?") + "offset=" + from + "&limit=" + size, init);   // (a Range header is ignored by function calls)
+      if (!r.ok) break;
+      const page = await r.json();
+      if (!Array.isArray(page) || !page.length) break;
+      all = all.concat(page); from += page.length;
+      if (page.length < size) break;
+    }
+    const out = new Headers(res.headers); out.set("Content-Range", "0-" + (all.length - 1) + "/*");
+    return new Response(JSON.stringify(all), { status: 200, statusText: res.statusText, headers: out });
+  } catch (e) { return res; }
+}
+const sb = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { global: { fetch: fetchAllRows } }) : null;
 
 // ---------- tiny helpers (text is always inserted as text, never as HTML) ----------
 function h(tag, attrs, ...kids) {

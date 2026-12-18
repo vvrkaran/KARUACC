@@ -73,7 +73,7 @@ export function makeLoansPage(env) {
     ui.staticStarted = true;
     const co = state.company;
     const [p, l, hd, md] = await Promise.all([
-      sb.from("parties").select("id,name,code,phone,area,line,old_id,old_code").eq("company_id", co.id).eq("active", true).order("name"),
+      sb.from("parties").select("id,name,code,phone,area,line,old_id,old_code").eq("company_id", co.id).eq("active", true).order("name").order("id"),
       sb.from("ledger_accounts").select("id,name,code,kind").eq("active", true).order("name"),
       sb.from("account_heads").select("head_key,ledger_id"),
       sb.rpc("mediator_names"),
@@ -89,7 +89,7 @@ export function makeLoansPage(env) {
   async function loadList(ui) {
     ui.listStarted = true;
     const { data, error } = await sb.from("loans").select("id,loan_no,loan_date,loan_amount,frequency,every_days,n_dues,status,old_no,imported,parties(name,code,area,old_id)")
-      .eq("company_id", state.company.id).is("parent_id", null).order("loan_date", { ascending: false }).order("loan_no", { ascending: false }).limit(3000);
+      .eq("company_id", state.company.id).is("parent_id", null).order("loan_date", { ascending: false }).order("loan_no", { ascending: false });
     if (error) ui.error = niceError(error);
     ui.rows = data || [];
     render();
