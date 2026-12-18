@@ -46,22 +46,32 @@ export function makeCollectionsPage(env) {
       ui.banks = b.data || [];
       const head = k => ((hd.data || []).find(x => x.head_key === k) || {}).ledger_id || null;
       ui.cashId = head("cash"); ui.collId = head("collections");
-      ui.parties = p.data || []; ui.lineList = ln.data || [];
+      ui.parties = p.data || []; ui.lineList = ln.data || []; ui.idx = null;
       ui.staticDone = true; render();
     });
   }
+  // the day's sheet, its loans and the dues of the loans on its lines come in ONE call (migration 050) and go on screen
+  // in ONE draw; the sheet shown before stays (dimmed) until then, so changing the day does not flicker (owner)
   async function loadDay(ui, key) {
     ui.loading = true; ui.error = "";
     const { data, error } = await sb.rpc("collection_context", { p_company: state.company.id, p_date: ui.date });
     if (ui.key !== key) return;
-    ui.loading = false;
-    if (error) { ui.error = niceError(error); ui.ctx = null; ui.lines = []; render(); return; }
+    if (error) { ui.loading = false; ui.error = niceError(error); ui.ctx = null; ui.lines = []; ui.shownKey = key; render(); return; }
+    if (data.dues) addDues(ui, data.dues, (data.lines || []).map(l => l.loan_id));
+    else await loadDues(ui, (data.lines || []).map(l => l.loan_id));   // an older database without dues in the answer
+    if (ui.key !== key) return;
+    ui.loading = false; ui.shownKey = key;
     applyCtx(ui, data);
-    await loadDues(ui, ui.lines.map(l => l.loan));
     render();
   }
+  function addDues(ui, rows, ids) {
+    ui.dues ||= {};
+    for (const id of ids) if (id) ui.dues[id] = [];
+    for (const d of rows) (ui.dues[d.loan_id] ||= []).push(d);
+    for (const id of ids) if (id) ui.dues[id].sort((a, b) => a.due_no - b.due_no);
+  }
   function applyCtx(ui, ctx) {
-    ui.ctx = ctx;
+    ui.ctx = ctx; ui.idx = null;
     ui.loans = ctx.loans || [];
     ui.lines = (ctx.lines || []).map(l => ({ party: l.party_id, loan: l.loan_id, amt: String(Number(l.amount)), mode: l.ledger_id, nar: l.narration || "" }));
     ui.dirty = false;
@@ -73,8 +83,7 @@ export function makeCollectionsPage(env) {
     if (!need.length) return;
     const { data, error } = await sb.from("loan_dues").select("loan_id,due_no,due_date,amount").in("loan_id", need).order("due_no");
     if (error) { ui.error = niceError(error); return; }
-    for (const id of need) ui.dues[id] = [];
-    for (const d of data || []) ui.dues[d.loan_id].push(d);
+    addDues(ui, data || [], need);
   }
 
   let keyHook = null, fitHook = null;
@@ -87,17 +96,26 @@ export function makeCollectionsPage(env) {
     if (state.collDate) { ui.date = state.collDate; state.collDate = null; }   // opened from a calendar day
     const co = state.company;
     loadStatic(ui);
-    const post = canPost();
     const key = co.id + "|" + ui.date;
-    if (ui.staticDone && ui.key !== key) { ui.key = key; loadDay(ui, key); }
-    const ready = ui.ctx && !ui.loading && ui.key === key;
+    if (ui.key !== key) { ui.key = key; loadDay(ui, key); }
+    const ready = !!(ui.staticDone && ui.ctx && !ui.loading && ui.shownKey === key);
+    // another day of the same company is on screen while this one loads: keep it, dimmed and locked (no flicker)
+    const stale = !ready && ui.staticDone && ui.ctx && ui.shownKey && ui.shownKey.split("|")[0] === co.id;
+    const post = canPost() && !stale;
     if (post && ready && ui.lines.length === 0) ui.lines.push(newLine(ui.cashId));
     if (isWide() && ready && ui.focusKey !== key && ui.lines.length) { ui.focusKey = key; ui.refocus ||= { i: ui.lines.length - 1, c: "cu" }; }
     const refs = {};
 
     // ----- lookups -----
-    const loanOf = id => (ui.loans || []).find(x => x.id === id);
-    const partyOf = id => (ui.parties || []).find(x => x.id === id);
+    // lookups through maps, built once per loaded day: with 1,500 loans and 60 lines a list search per cell took seconds
+    const ix = (ui.idx && ui.idx.loans === ui.loans && ui.idx.parties === ui.parties) ? ui.idx : (ui.idx = (() => {
+      const lm = new Map(), pm = new Map(), byP = new Map();
+      for (const x of ui.loans || []) { lm.set(x.id, x); (byP.get(x.party_id) || byP.set(x.party_id, []).get(x.party_id)).push(x); }
+      for (const x of ui.parties || []) pm.set(x.id, x);
+      return { loans: ui.loans, parties: ui.parties, lm, pm, byP };
+    })());
+    const loanOf = id => ix.lm.get(id);
+    const partyOf = id => ix.pm.get(id);
     const modeName = id => id === ui.cashId ? "Cash" : ((ui.banks || []).find(b => b.id === id) || {}).name || "";
     // money already paid on a loan before line i (other days + the lines above on this sheet)
     const paidBefore = (i, loanId) => { const lo = loanOf(loanId); let p = lo ? Number(lo.paid) : 0;
@@ -136,7 +154,7 @@ export function makeCollectionsPage(env) {
     const setDate = v => guard(() => { if (v) { ui.date = v; ui.menu = null; render(); } });
 
     // ----- choosing customer / loan / paid in -----
-    const openLoans = pid => (ui.loans || []).filter(x => x.party_id === pid && (x.status === "ACTIVE" || ui.lines.some(l => l.loan === x.id)));
+    const openLoans = pid => (ix.byP.get(pid) || []).filter(x => x.status === "ACTIVE" || ui.lines.some(l => l.loan === x.id));
     const fillAmount = (l, i) => { if (String(l.amt || "").trim()) return; const d = dueInfo(i);
       if (d && d.next) l.amt = String(Math.min(d.next.pending, d.bal)); };
     const pickLoan = async (l, id) => {
@@ -154,27 +172,33 @@ export function makeCollectionsPage(env) {
     };
     const partyItem = p => { const n = openLoans(p.id).length;
       return { id: p.id, name: p.name, code: p.code || "", sub: [p.line, p.area, n ? n + (n === 1 ? " loan" : " loans") : "no open loan"].filter(Boolean).join(" · ") }; };
+    // customers with an open loan, of the chosen line if a line is picked: ONE list per draw shared by every line
+    let custList = null;
+    const custItems = () => custList ||= (ui.parties || []).filter(p => (!ui.lineF || p.line_id === ui.lineF) && openLoans(p.id).length).map(partyItem);
     const partyField = l => {
-      // customers with an open loan (and the one already on the line), of the chosen line if a line is picked
-      const list = (ui.parties || []).filter(p => p.id === l.party || ((!ui.lineF || p.line_id === ui.lineF) && openLoans(p.id).length));
-      const b = env.picker.pickerField({ items: list.map(partyItem), value: l.party, placeholder: "Customer", title: "Customer",
+      // (the customer already on the line is in it even when not open any more)
+      let items = custItems();
+      if (l.party && !items.some(x => x.id === l.party) && partyOf(l.party)) items = [partyItem(partyOf(l.party))].concat(items);
+      const b = env.picker.pickerField({ items, value: l.party, placeholder: "Customer", title: "Customer",
         disabled: !post, onPick: id => pickParty(l, id) });
       b.dataset.c = "cu"; return b;
     };
     const loanItem = lo => { const p = partyOf(lo.party_id) || {}, bal = Number(lo.loan_amount) - Number(lo.paid);
-      return { id: lo.id, name: fmtD(lo.loan_date) + " · Loan " + lo.loan_no + (lo.old_no ? " (old " + lo.old_no + ")" : ""), code: String(lo.loan_no), find: p.name || "",
+      return { id: lo.id, name: fmtD(lo.loan_date) + " · Loan " + lo.loan_no + (lo.old_no ? " (old " + lo.old_no + ")" : ""), code: String(lo.loan_no), find: [p.name, lo.old_no].filter(Boolean).join(" "),
         sub: [p.name, "Loan " + fig(lo.loan_amount), "balance " + fig(bal)].filter(Boolean).join(" · ") }; };
+    let allLoanList = null;
+    const allLoanItems = () => allLoanList ||= (ui.loans || []).filter(x => x.status === "ACTIVE" && (!ui.lineF || (partyOf(x.party_id) || {}).line_id === ui.lineF)).map(loanItem);
     const loanField = l => {
       // with a customer: that customer's open loans; without one: every open loan (type the loan number), which also sets the customer
-      const list = l.party ? openLoans(l.party) : (ui.loans || []).filter(x => x.status === "ACTIVE" && (!ui.lineF || (partyOf(x.party_id) || {}).line_id === ui.lineF));
+      const list = l.party ? openLoans(l.party) : null;
       const lo = loanOf(l.loan);
-      const items = list.map(loanItem);
-      const b = env.picker.pickerField({ items, value: l.loan, placeholder: l.party && !list.length ? "No open loan" : "Loan", title: "Loan: choose the loan",
+      const items = list ? list.map(loanItem) : allLoanItems();
+      const b = env.picker.pickerField({ items, value: l.loan, placeholder: list && !list.length ? "No open loan" : "Loan", title: "Loan: choose the loan",
         disabled: !post, onPick: id => pickLoan(l, id) });
       b.dataset.c = "ln";
-      // the cell shows the LOAN DATE (owner); the loan number is in the pick list and still finds the loan when typed
+      // laptop / tablet: the cell shows the LOAN DATE (owner); phone: the LOAN NUMBER (owner); both are in the pick list
       if (lo) b.title = "Loan " + lo.loan_no + (lo.old_no ? " (old no " + lo.old_no + ")" : "") + " · " + fmtD(lo.loan_date);
-      if (lo) b.replaceChildren(h("span", {}, fmtD(lo.loan_date)), h("span", { class: "chev", "aria-hidden": "true" }, "▾"));
+      if (lo) b.replaceChildren(h("span", {}, wasWide ? fmtD(lo.loan_date) : "#" + lo.loan_no), h("span", { class: "chev", "aria-hidden": "true" }, "▾"));
       return b;
     };
     const modeItems = () => [{ id: ui.cashId, name: "Cash", code: "", sub: "Cash in hand" }].concat((ui.banks || []).map(b => ({ id: b.id, name: b.name, code: "", find: b.code || "", sub: "Bank book" })));
@@ -254,6 +278,7 @@ export function makeCollectionsPage(env) {
     keyHook = e => {
       const k = (e.key || "").toLowerCase();
       if (((e.ctrlKey || e.metaKey) && k === "s") || e.key === "F10") { e.preventDefault(); if (canSave()) save(); return; }
+      if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); setDate(addDays(ui.date, e.key === "ArrowLeft" ? -1 : 1)); return; }   // also while a day loads
       if (!post) return;
       const at = (() => { const r = document.activeElement && document.activeElement.closest && document.activeElement.closest(".vbook .vb-r[data-i]");
         return r ? { i: Number(r.dataset.i), c: document.activeElement.dataset.c || "cu" } : ui.cur && ui.cur.i < ui.lines.length ? ui.cur : null; })();
@@ -272,8 +297,6 @@ export function makeCollectionsPage(env) {
         const line = b >= 0 ? ui.lines.splice(b, 1)[0] : newLine(ui.cashId);
         const j = b >= 0 && b < i ? i : i + 1;
         ui.lines.splice(j, 0, line); ui.refocus = { i: j, c: "cu" }; render();
-      } else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-        e.preventDefault(); setDate(addDays(ui.date, e.key === "ArrowLeft" ? -1 : 1));
       }
     };
     fitHook = () => {
@@ -367,8 +390,8 @@ export function makeCollectionsPage(env) {
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
         !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated collection (the date is in the future)."),
         missing && h("div", { class: "warn" }, "The Cash and Collections accounts must be set first: Settings > Posting Accounts Assignment.")),
-      !missing && h("div", { class: "card vbook-card" },
-        !ready ? "Loading..." : [
+      !missing && h("div", { class: "card vbook-card" + (stale ? " cstale" : ""), "aria-busy": stale ? "true" : null },
+        !ready && !stale ? "Loading..." : [
           h("div", { class: "vbook cbook", onkeydown: onCellKey },
             h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Customer"), wasWide && [C("lnc", "Loan date"), C("due", "Due")], C("dr", "Amount"),
               wasWide && [C("md", "Paid in"), C("na", "Narration")], C("mn", "")),

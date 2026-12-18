@@ -661,7 +661,7 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 
 
 /* Collections (web/collections.js): the cash book grid with Customer / Loan / Due / Amount / Paid in / Narration */
-.vb-r.colap{grid-template-columns:36px minmax(130px,1.2fr) 80px minmax(200px,1.5fr) minmax(84px,120px) minmax(96px,.8fr) minmax(60px,.8fr) 34px}
+.vb-r.colap{grid-template-columns:36px minmax(130px,1.2fr) 136px minmax(200px,1.5fr) minmax(84px,120px) minmax(96px,.8fr) minmax(60px,.8fr) 34px}
 .vb-r.conar{grid-template-columns:24px minmax(0,1fr) 84px 32px}
 .vb-r>.c.due,.vb-r>.c.lnc,.vb-r>.c.md{min-width:0}
 .vb-r.hd>.c.due,.vb-r.fx>.c.due{padding:0 10px}
@@ -673,7 +673,7 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .vb-r>.c.cstack{flex-direction:column;align-items:stretch}
 .vb-r>.c.cstack .pickfld{height:34px}
 .crow2{display:flex;align-items:center;min-width:0;border-top:1px dashed var(--line)}
-.crow2 .pickfld{width:72px!important;flex:none;height:32px!important;font-size:13px!important}
+.crow2 .pickfld{width:auto!important;min-width:56px;max-width:96px;flex:none;height:32px!important;font-size:13px!important}
 .crow2 .cdue{padding:2px 6px;flex:1}
 .cbook .vb-r.fx>.c.pt{font-style:normal;color:var(--muted);font-size:13px}
 select.cline{height:40px;border:1px solid var(--line-strong);border-radius:10px;background:var(--card);color:var(--ink);padding:0 8px;max-width:200px}
@@ -1140,3 +1140,6 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 .ln2.tablet .ln2-two>.ln2-det{padding:8px 10px;gap:4px 8px}
 /* Loan detail: dues | collections side by side on laptop / tablet */
 @media (min-width:761px){.lr-side{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;align-items:start}.lr-side .lr-h3{margin-top:4px}}
+/* Collections: the day shown before stays, dimmed and locked, while the next day loads (no flicker) */
+.vbook-card.cstale .vbook, .vbook-card.cstale .vb-foot { pointer-events: none; animation: cdim .2s .25s forwards; }
+@keyframes cdim { to { opacity: .5; } }
