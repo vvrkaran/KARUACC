@@ -225,7 +225,9 @@ export function makeImportPage(env) {
         const next = pre => { let n = 1; while (used.has(pre + n)) n++; used.add(pre + n); return pre + n; };
         ui.a.sites.forEach(s => { if (ui.map[s.site]) return;
           const code = s.type === "COMMON" ? next("C") : s.type === "BRANCH" ? next(ui.map[s.parentSite].code + "B") : next("I");
-          ui.map[s.site] = { id: "", name: s.name || "Company " + s.site, code, business: "ACCOUNTS" }; });
+          // importing again: the company made by the last import (same old site code) is chosen, so no second company is made
+          const was = (state.companies || []).find(c => String(c.old_code || "") === s.site && c.company_type === s.type);
+          ui.map[s.site] = { id: was ? was.id : "", name: s.name || "Company " + s.site, code, business: "ACCOUNTS" }; });
       }
       render();
     } });
