@@ -1154,5 +1154,8 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 .lr-t td.lr-write{min-width:90px;border-left:1px solid var(--line)}
 @media print{.lr-t td.lr-write{min-width:120px}.lr-t tr.go{cursor:default}}
 .fig-eg{padding:6px 14px 8px;color:var(--muted)}
+.pw-wrap{position:relative}.pw-wrap>input{width:100%;padding-right:46px}
+.pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:38px;height:34px;border:0;background:transparent;color:var(--muted);font-size:18px;cursor:pointer;border-radius:8px;opacity:.55}
+.pw-eye:hover,.pw-eye.on{opacity:1;background:var(--head)}
 .lr-sub{font-size:12px}
 .lr-rate .bad{color:var(--bad);font-weight:600}

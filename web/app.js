@@ -21,6 +21,7 @@ import { makeLogins } from "./logins.js";
 import { makeLedgerEditPage } from "./ledgeredit.js";
 import { makeLayout, GROUPS } from "./layout.js";
 import { focusDateBox } from "./datebox.js";
+import { pwBox } from "./pwbox.js";
 applyDisplay();
 
 const $app = document.getElementById("app");
@@ -846,7 +847,7 @@ function loginPage() {
   return h("div", { class: "login" },
     h("h2", {}, "Loan & Accounts"),
     h("div", { class: "card" },
-      h("label", {}, "User name or mobile number"), who, h("label", {}, "Password"), pass, msg,
+      h("label", {}, "User name or mobile number"), who, h("label", {}, "Password"), pwBox(h, pass), msg,
       h("div", { class: "row", style: "margin-top:14px" },
         h("button", { class: "btn grow", onclick: go }, "Sign in"))),
     h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "No login yet, or forgot the password? Ask your administrator."));
