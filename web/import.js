@@ -46,6 +46,8 @@ export function makeImportPage(env) {
   const scaleFiles = files => { const k = mult(); if (k === 1) return files;
     return Object.fromEntries(Object.entries(files).map(([n, rows]) => [n, !MONEY[n] ? rows : rows.map(r => { const o = { ...r };
       for (const f of MONEY[n]) if (typeof o[f] === "number") o[f] = Math.round(o[f] * k * 100) / 100; return o; })])); };
+  // the name shown for a site: an existing company's own name, else the name typed for the new one
+  const coName = site => { const m = (state.ui.import || {}).map[site], c = m.id && (state.companies || []).find(x => x.id === m.id); return c ? c.name : m.name; };
   const loansImport = makeLoansImport({ h, sb, state, render, niceError, readDbf, scaleFiles, mult });
   const code = v => String(v == null ? "" : v).trim().replace(/^0+(?=\d)/, "");
   const r2 = x => Math.round(x * 100) / 100;
@@ -152,7 +154,9 @@ export function makeImportPage(env) {
     try {
       log("Clearing old accounts data and creating groups, accounts, companies and opening balances...");
       const companies = a.sites.map(s => { const m = ui.map[s.site];
-        return { site: s.site, id: m.id || null, name: m.name, code: m.code, type: s.type, parent_site: s.parentSite || null,
+        // an existing company keeps its own name and short code (the owner may have renamed them for reading)
+        const was = m.id && (state.companies || []).find(c => c.id === m.id);
+        return { site: s.site, id: m.id || null, name: was ? was.name : m.name, code: was ? was.code : m.code, type: s.type, parent_site: s.parentSite || null,
           business: s.type === "INDIVIDUAL" ? m.business : "LOANS", opening: Object.entries(s.opening).map(([c, v]) => ({ code: c, amount: v })) }; });
       const { data: st, error: e1 } = await sb.rpc("import_accounts_start", { p: { confirm: ui.confirm.trim(), year: ui.year, heads: a.heads,
         groups: a.groups.map(g => ({ code: g.code, name: g.name, side: g.side, schedule: g.schedule, address: g.address, chart: ui.charts[g.code] })),
@@ -171,7 +175,7 @@ export function makeImportPage(env) {
         for (let i = 0; i < vs.length; i += 40) {
           const { error } = await sb.rpc("import_accounts_vouchers", { p_company: cid, p_vouchers: vs.slice(i, i + 40) });
           if (error) throw error;
-          log(`${ui.map[s.site].name}: ${Math.min(i + 40, vs.length)} of ${vs.length} vouchers saved`);
+          log(`${coName(s.site)}: ${Math.min(i + 40, vs.length)} of ${vs.length} vouchers saved`);
         }
       }
       log("Checking the balances against the old closing balances...");
@@ -181,7 +185,7 @@ export function makeImportPage(env) {
         const cid = st.companies[s.site], now = {};
         for (const b of bal) if (b.company_id === cid) now[b.code] = r2(Number(b.amount));
         const rows = s.check.map(x => ({ ...x, now: now[x.code] || 0 })).map(x => ({ ...x, same: Math.abs(x.now - x.close) < 0.01 }));
-        return { name: ui.map[s.site].name, rows };
+        return { name: coName(s.site), rows };
       });
       log("Finished.");
       ui.confirm = "";                                  // so it is not run twice by accident
