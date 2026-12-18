@@ -166,10 +166,11 @@ export function makeLedgerEditPage(env) {
   };
   const sideAmt = v => (r2(v) < 0 ? "(" + moneyZ(-v) + ")" : moneyZ(v));     // a balance on the other side: (amount)
   function rowEl(ui, w, it, depth) {
-    const op = it.key && ui.open[it.key], has = it.kids && it.kids.length, go = it.acc ? () => openLedger(ui, it.acc) : it.go || (has ? () => { ui.open[it.key] = !op; render(); } : null);
-    const out = [h("div", { class: "rc-r d" + depth + (it.big ? " big" : "") + (it.bad ? " bad" : "") + (go ? " click" : ""), role: go ? "button" : null,
+    // a group starts open or closed as the Settings screen says ("Statement groups"); a tap changes it here
+    const op = it.key && (it.key in ui.open ? ui.open[it.key] : getDisplay().groups === "open"), has = it.kids && it.kids.length, go = it.acc ? () => openLedger(ui, it.acc) : it.go || (has ? () => { ui.open[it.key] = !op; render(); } : null);
+    const out = [h("div", { class: "rc-r d" + depth + (it.big ? " big" : "") + (it.link ? " link " + it.link : "") + (it.bad ? " bad" : "") + (go ? " click" : ""), role: go ? "button" : null,
       title: it.acc ? "Open the ledger" : it.go ? "Open the " + it.name.replace(/ \(.*/, "") + " report" : null, onclick: go },
-      h("span", { class: "nm" }, (has ? (op ? "▾ " : "▸ ") : it.go ? "› " : "") + it.name),
+      h("span", { class: "nm" }, (has ? (op ? "▾ " : "▸ ") : "") + it.name),
       h("span", { class: "am" }, sideAmt(it.amt)))];
     if (op) for (const k of it.kids) out.push(...rowEl(ui, w, k, depth + 1));
     return out;
@@ -234,9 +235,9 @@ export function makeLedgerEditPage(env) {
     // Working Capital 0, and its accounts are reached only through that line); the other lines only when not 0
     const put = (item, v) => { if (r2(v) === 0 && !item.go) return; (v > 0 || (v === 0 && !item.zl) ? it.R : it.L).push({ ...item, amt: Math.abs(v) }); };
     const wc = sumOf(rows.filter(r => !isPL(r) && r.subtype === "WC"));
-    put({ name: wc >= 0 ? "Working Capital" : "Working Capital (shortfall)", big: true, go: () => openSection(ui, "wc") }, wc);
+    put({ name: wc >= 0 ? "Working Capital" : "Working Capital (shortfall)", link: "wc", go: () => openSection(ui, "wc") }, wc);
     const pl = sumOf(rows.filter(isPL));                       // Dr = loss
-    put({ name: pl === 0 ? "Profit & Loss" : pl < 0 ? "Profit & Loss (net profit)" : "Profit & Loss (net loss)", big: true, zl: true, go: () => openSection(ui, "pl") }, pl);
+    put({ name: pl === 0 ? "Profit & Loss" : pl < 0 ? "Profit & Loss (net profit)" : "Profit & Loss (net loss)", link: "pl", zl: true, go: () => openSection(ui, "pl") }, pl);
     const prior = r2(ui.sum.prior);                            // + = earlier loss not closed
     put({ name: prior < 0 ? "Profit of earlier years (not yet closed to Capital)" : "Loss of earlier years (not yet closed to Capital)" }, prior);
     const diff = r2(rows.reduce((a, r) => a + cl(r), 0) + prior);
@@ -260,7 +261,7 @@ export function makeLedgerEditPage(env) {
     const tl = r2(it.L.reduce((a, x) => a + x.amt, 0)), tr = r2(it.R.reduce((a, x) => a + x.amt, 0));
     if (wc) { const net = r2(tr - tl); if (net >= 0) it.L.push({ name: "Working Capital", amt: net, big: true }); else it.R.push({ name: "Working Capital (shortfall)", amt: -net, big: true }); }
     else { const np = r2(tr - tl); if (np > 0) it.L.push({ name: "Net Profit", amt: np, big: true }); else if (np < 0) it.R.push({ name: "Net Loss", amt: -np, big: true }); }
-    root.append(h("div", { class: "card rc-bs" }, h("div", { class: "rc-t" },
+    root.append(h("div", { class: "card rc-bs rc-sec " + k }, h("div", { class: "rc-t" },
         h("b", {}, wc ? "Working Capital as on " + fmtD(p.to) : "Profit & Loss " + plStart(ui) + " to " + fmtD(p.to)),
         h("span", { class: "s" }, " · ledgers open " + fmtD(p.from) + " to " + fmtD(p.to))),
       wc ? twoSides(ui, w, "Current Liabilities", "Current Assets", it.L, it.R) : twoSides(ui, w, w.dr + " (expenses)", w.cr + " (income)", it.L, it.R)),

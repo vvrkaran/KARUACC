@@ -1015,3 +1015,11 @@ select.cline{height:40px;border:1px solid var(--line-strong);border-radius:10px;
 .dsh-tabs{overflow-x:auto;scrollbar-width:none}.dsh-tabs::-webkit-scrollbar{display:none}.dsh-tab{white-space:nowrap;flex:none}
 .cal-wk-bk .cal-wk-bal{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;border-top:1px dashed var(--line);margin-top:2px;padding-top:2px;width:100%}
 .cal-wk-bk .cal-wk-bal b{color:var(--ink)}.cal-wk-bk .cal-wk-bal.neg b{color:var(--bad)}
+/* Reconciliation: Working Capital (accent) and Profit & Loss (green) lines open their own report, shown in the same colour */
+.rc-r.link{font-weight:600}.rc-r.link .nm,.rc-r.link .am{color:var(--accent-ink)}.rc-r.link.pl .nm,.rc-r.link.pl .am{color:var(--good)}
+.rc-r.link .nm{padding-left:1.05em;text-decoration:underline;text-decoration-color:var(--accent-line);text-underline-offset:3px}
+.rc-r.link.pl .nm{text-decoration-color:var(--good)}
+.rc-sec.wc{border-top:4px solid var(--accent);background:var(--accent-soft)}
+.rc-sec.pl{border-top:4px solid var(--good);background:var(--good-soft)}
+.rc-sec .rc-t b{color:var(--accent-ink)}.rc-sec.pl .rc-t b{color:var(--good)}
+.rc-sec .rc-r.click:hover{background:var(--card)}
