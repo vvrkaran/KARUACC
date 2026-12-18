@@ -60,8 +60,11 @@ export function makeCollectionsPage(env) {
   // in ONE draw; the sheet shown before stays (dimmed) until then, so changing the day does not flicker (owner)
   async function loadDay(ui, key) {
     ui.loading = true; ui.error = "";
-    const { data, error } = await sb.rpc("collection_context", { p_company: state.company.id, p_date: ui.date });
+    // the NPA loans of the day (migration 059) come in at the same time: only a small "NPA" mark on their lines
+    const [{ data, error }, np] = await Promise.all([sb.rpc("collection_context", { p_company: state.company.id, p_date: ui.date }),
+      sb.rpc("rpt_loan_npa", { p_company: state.company.id, p_ason: ui.date })]);
     if (ui.key !== key) return;
+    ui.npa = new Set(((np && np.data) || []).filter(x => x.npa).map(x => x.loan_id));
     if (error) { ui.loading = false; ui.error = niceError(error); ui.ctx = null; ui.lines = []; ui.shownKey = key; render(); return; }
     if (data.dues) addDues(ui, data.dues, (data.lines || []).map(l => l.loan_id));
     else await loadDues(ui, (data.lines || []).map(l => l.loan_id));   // an older database without dues in the answer
@@ -221,7 +224,8 @@ export function makeCollectionsPage(env) {
       const d = dueInfo(i); if (!d) return [];
       if (d.loading) return [h("span", { class: "s" }, "…")];
       const bal = d.after < 0 ? "Over the balance " + fig(d.bal) : "Bal " + fig(d.after);
-      const due = d.next ? d.next.due_no + "/" + d.n + " · " + shortD(d.next.due_date) : "All paid";
+      const due = [ui.npa && ui.npa.has(ui.lines[i].loan) && h("span", { class: "ctag-npa", title: "NPA loan: collect whatever comes in" }, "NPA"),
+        d.next ? d.next.due_no + "/" + d.n + " · " + shortD(d.next.due_date) : "All paid"];
       // laptop / tablet: "7/20 · 03/08", the overdue under it in red (the balance is in its own column)
       if (wasWide) return [h("span", { class: "cd1" }, due), d.overdue > 0 && h("span", { class: "cd2 neg" }, "Overdue " + fig(d.overdue))];
       // phone (narrow): "7/20 · 03/08" or, when behind, "Overdue 1,500" in red; under it the balance

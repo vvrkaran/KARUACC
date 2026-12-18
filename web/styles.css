@@ -1177,3 +1177,19 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 .cv-tot.bad { color: var(--bad); }
 .vb-r.fx.cm { color: var(--muted); font-style: italic; }
 @media (max-width: 760px) { .cv-row { grid-template-columns: 1fr 1fr; } .cv-row.cv-hd { display: none; } }
+
+/* LIVE / NPA loans (migration 059) */
+.lr-tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:9px;font-size:11px;font-weight:700;line-height:17px;vertical-align:middle;white-space:nowrap}
+.lr-tag.npa{background:var(--bad-soft);color:var(--bad);border:1px solid var(--bad)}
+.lr-tag.live{background:var(--good-soft);color:var(--good);border:1px solid var(--good)}
+.lr-npastrip{display:block;width:100%;text-align:left;margin:0 0 8px;padding:6px 10px;border:1px solid var(--bad);border-radius:8px;background:var(--bad-soft);color:var(--bad);font-size:13px;cursor:pointer}
+.lr-npastrip:hover{background:var(--hover)}
+.lr-npachips{margin:0 0 8px}
+.lr-npabar{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;margin-left:6px}
+.lr-npabar .lr-tag{margin-left:0}
+.lr-npahist{font-size:12px}
+.lr-chip.npa{border-color:var(--bad);color:var(--bad)}
+.lr-t td.npa{color:var(--bad)}
+.lr-ro{display:inline-block;padding:6px 0;font-weight:700}
+.lr-npafol{margin-top:12px}
+.ctag-npa{display:inline-block;margin-right:4px;padding:0 4px;border-radius:6px;font-size:10px;font-weight:700;background:var(--bad-soft);color:var(--bad);border:1px solid var(--bad)}
