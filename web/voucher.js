@@ -315,7 +315,7 @@ export function makeVoucherPage(env) {
         return;
       }
       const plain = !e.ctrlKey && !e.altKey && !e.metaKey;
-      if (e.key === "ArrowLeft" || (e.key === "Tab" && e.shiftKey)) { if (k > 0) go(i, COLS[k - 1]); else if (e.key === "Tab" && i > 0) go(i - 1, COLS[COLS.length - 1]); else e.preventDefault(); }
+      if (e.key === "ArrowLeft" || (e.key === "Tab" && e.shiftKey)) { if (k === 0 && e.key === "ArrowLeft" && cellEl(i, "no")) go(i, "no"); else if (k > 0) go(i, COLS[k - 1]); else if (e.key === "Tab" && i > 0) go(i - 1, COLS[COLS.length - 1]); else e.preventDefault(); }
       else if (e.key === "ArrowRight" || e.key === "Tab") { if (k < COLS.length - 1) go(i, COLS[k + 1]); else if (e.key === "Tab" && i + 1 < ui.lines.length) go(i + 1, COLS[0]); else e.preventDefault(); }
       else if (e.key === "ArrowUp" && plain) { if (i > 0) go(i - 1, c); else e.preventDefault(); }
       else if (e.key === "ArrowDown" && plain) { e.preventDefault(); if (i + 1 < ui.lines.length) focusCell(i + 1, c); else addBlankAt(c); }
@@ -326,6 +326,7 @@ export function makeVoucherPage(env) {
         e.preventDefault(); const d = /[rd]/i.test(e.key) ? "IN" : "OUT";
         if (l.dir !== d) { l.dir = d; touch(); ui.refocus = { i, c: "ty" }; render(); }
       }
+      else if (c === "no" && plain && (e.key === "Delete" || e.key === "Backspace")) { e.preventDefault(); delLine({ i, c: "no" }); }
       else if (c === "pt" && e.key === "Enter") { e.preventDefault(); t.click(); }
       else if (c === "pt" && plain && e.key.length === 1 && e.key !== " ") { e.preventDefault(); t.openSearch(e.key); }
       else if (c === "bl" && e.key === "Enter") { e.preventDefault(); t.click(); }
@@ -336,6 +337,14 @@ export function makeVoucherPage(env) {
         else if (e.key === "Escape") e.preventDefault();
       }
     };
+    // delete a line (Alt+R, or Delete on a selected line number), with Undo
+    const delLine = at => {
+      const snap = ui.lines.map(x => ({ ...x }));
+      ui.lines.splice(at.i, 1); ui.dirty = true;
+      if (!ui.lines.length) ui.lines.push(newLine(snap[at.i].dir));
+      ui.refocus = { i: Math.min(at.i, ui.lines.length - 1), c: at.c };
+      toast("Line deleted", () => { ui.lines = snap; ui.dirty = true; state.toast = null; ui.refocus = { i: at.i, c: at.c }; render(); });
+    };
     // page shortcuts: Ctrl+S save, Alt+I a blank line below, Alt+R delete the line (with Undo), Alt+arrows the day before / after
     keyHook = e => {
       const k = (e.key || "").toLowerCase();
@@ -344,12 +353,7 @@ export function makeVoucherPage(env) {
       const at = (() => { const r = document.activeElement && document.activeElement.closest && document.activeElement.closest(".vbook .vb-r[data-i]");
         return r ? { i: Number(r.dataset.i), c: document.activeElement.dataset.c || "pt" } : ui.cur && ui.cur.i < ui.lines.length ? ui.cur : null; })();
       if (e.altKey && (k === "r" || e.code === "KeyR") && at) {
-        e.preventDefault();
-        const snap = ui.lines.map(x => ({ ...x }));
-        ui.lines.splice(at.i, 1); ui.dirty = true;
-        if (!ui.lines.length) ui.lines.push(newLine(snap[at.i].dir));
-        ui.refocus = { i: Math.min(at.i, ui.lines.length - 1), c: at.c };
-        toast("Line deleted", () => { ui.lines = snap; ui.dirty = true; state.toast = null; ui.refocus = { i: at.i, c: at.c }; render(); });
+        e.preventDefault(); delLine(at);
       } else if (e.altKey && (k === "i" || e.code === "KeyI")) {   // Alt+I: a blank line below this one; never more than one blank line
         e.preventDefault();
         const i = at ? at.i : ui.lines.length - 1;
@@ -384,6 +388,13 @@ export function makeVoucherPage(env) {
     // the two amount columns: Payments (Cr) first like the old DOS book, or Dr (receipts) first (Settings > Cash / Bank book > Columns)
     const pf = payFirst();
     const amts = (drC, crC) => (pf ? [crC, drC] : [drC, crC]);
+    // the LINE NUMBER selects the line without doing anything else (owner: every other cell acts on a click):
+    // the row is marked, then Alt+I inserts below, Alt+R or Delete deletes it, Up / Down move the selection
+    const noBtn = i => !post ? String(i + 1) : h("button", { class: "vno", "data-c": "no", type: "button",
+      title: "Select line " + (i + 1) + ": then Alt+I inserts a line below, Alt+R or Delete deletes it", "aria-label": "Select line " + (i + 1),
+      onmousedown: e => { e.preventDefault(); e.currentTarget.focus(); ui.cur = { i, c: "no" }; },
+      onfocus: e => { const r = e.currentTarget.closest(".vb-r"); if (r) r.classList.add("sel"); },
+      onblur: e => { const r = e.currentTarget.closest(".vb-r"); if (r) r.classList.remove("sel"); } }, String(i + 1));
     const lineRow = (l, i) => {
       const inn = l.dir === "IN";
       const amtI = h("input", { class: "amt", "data-c": "amt", inputmode: "decimal", disabled: !post, value: l.amt, "aria-label": (inn ? "Receipt" : "Payment") + " amount" });
@@ -402,7 +413,7 @@ export function makeVoucherPage(env) {
       let row;
       if (wasWide) {
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
-          C("no", String(i + 1)), C("ty", tyB), C("pt", cellPt(l)), amts(drC, crC), C("na", narInp(l)), C("bl", billBtn(l)), C("mn", rowMenu(i)));
+          C("no", noBtn(i)), C("ty", tyB), C("pt", cellPt(l)), amts(drC, crC), C("na", narInp(l)), C("bl", billBtn(l)), C("mn", rowMenu(i)));
       } else {
         // phone: narration and bill live in the … column (marks show they are there)
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
@@ -509,7 +520,7 @@ export function makeVoucherPage(env) {
               fixedRow("cl", "Closing balance", (refs.cDr = ab(am(b0.cDr))), (refs.cCr = ab(am(b0.cCr))))),
             (refs.neg = h("div", { class: "warn", style: ui.mode === "CASH" && b0.close < 0 ? "" : "display:none" }, "Cash is below zero at the end of this day. Check the entries.")),
             post && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
-              wasWide && h("span", { class: "s vb-keys" }, "Keys: arrows move \u00b7 Enter opens a cell \u00b7 \u2193 on the last line adds one \u00b7 Alt+I inserts \u00b7 Alt+R deletes \u00b7 Ctrl+S saves"),
+              wasWide && h("span", { class: "s vb-keys" }, "Keys: click a line number to select the line \u00b7 arrows move \u00b7 Enter opens a cell \u00b7 \u2193 on the last line adds one \u00b7 Alt+I inserts \u00b7 Alt+R deletes \u00b7 Ctrl+S saves"),
               (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save, title: "Save (Ctrl+S)" }, real().length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : "Save"))),
             !post && h("div", { class: "s", style: "margin-top:8px" }, "You can view the cash / bank books but not change them (view-only access).")]);
       })(),

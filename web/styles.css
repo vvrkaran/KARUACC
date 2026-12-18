@@ -316,6 +316,11 @@ h2{margin:0 0 8px;font-size:18px}
 .vb-r>.c{border-right:1px solid var(--line);display:flex;align-items:center;min-width:0;min-height:40px}
 .vb-r>.c:last-child{border-right:none}
 .vb-r>.c.no{justify-content:center;flex-direction:column;font-size:12px;color:var(--muted);gap:2px}
+/* the line number selects the line (Alt+I / Alt+R / Delete then act on it) */
+.vb-r>.c.no .vno{all:unset;box-sizing:border-box;cursor:pointer;min-width:26px;padding:3px 4px;border-radius:6px;text-align:center;font-size:12px;color:var(--muted);border:1px solid transparent}
+.vb-r>.c.no .vno:hover{border-color:var(--accent-line);color:var(--accent)}
+.vb-r>.c.no .vno:focus{background:var(--accent);color:var(--card);font-weight:700;outline:none}
+.vb-r.sel>.c{background:var(--accent-soft)}
 .vb-r>.c.dr,.vb-r>.c.cr{justify-content:flex-end;border-left:1px solid var(--line-strong)}
 .vb-r>.c.dr{border-left-width:2px}
 .vb-r>.c.na,.vb-r>.c.bl,.vb-r>.c.mn{justify-content:center}
