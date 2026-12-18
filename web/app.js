@@ -7,6 +7,7 @@ import { makeYears } from "./years.js";
 import { makePicker } from "./picker.js";
 import { makeJournalPage } from "./journal.js";
 import { makeReportsPage } from "./reports.js";
+import { makeLoanReportsPage } from "./loanreports.js";
 import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
@@ -89,6 +90,7 @@ const bankImportPage = makeBankImportPage({ h, sb, state, render, toast, niceErr
 const stmtAnalyserPage = makeStmtAnalyserPage({ h, sb, state, render, toast, niceError, picker });
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
+const loanReportsPage = makeLoanReportsPage({ h, sb, state, render, niceError, picker });
 const ledgerEditPage = makeLedgerEditPage({ h, sb, state, render, toast, niceError, picker, years });
 // Dashboard -> "Open in the Cash / Bank book": show that book on that date
 // Menu & Dashboard layout (migration 045): one for all workspaces, set by the owner
@@ -828,6 +830,7 @@ const PAGES = [
   { id: "journals", hide: true, label: "Journals", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: journalPage },
   { id: "loans", hide: true, label: "Loans", group: "Work", needsCompany: true, feature: "main", view: loansPage },
   { id: "collections", hide: true, label: "Collections", group: "Work", needsCompany: true, feature: "main", view: collectionsPage },
+  { id: "loanrep", hide: true, label: "Loan reports", group: "Work", needsCompany: true, feature: "main", view: loanReportsPage },
   { id: "bankimport", hide: true, label: "Bank import", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: bankImportPage },
   { id: "stmtan", hide: true, label: "Statement Analyser", group: "Work", needsCompany: true, view: stmtAnalyserPage },
   { id: "ledgeredit", hide: true, label: "Reconciliation", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: ledgerEditPage },
@@ -890,6 +893,7 @@ function refreshOnEnter(id) {
   else if (id === "ledgeredit" && u.ledgeredit) ledgerEditPage.refresh(u.ledgeredit);
   else if (id === "workspaces" && u.workspaces) u.workspaces.setWs = null;
   else if (id === "stmtan" && u.stmtan) stmtAnalyserPage.refresh(u.stmtan);
+  else if (id === "loanrep") loanReportsPage.refresh();
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
   else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") loadRows(id).then(() => { if (state.view === id) render(); }).catch(() => {});
 }
