@@ -4,7 +4,7 @@
 // Laptop and tablet: No / Customer / Loan / Due / Amount / Paid in / Narration / …
 // Phone: No / Customer (loan and due under it) / Amount / … (Paid in and narration in the … menu).
 // Saving replaces the whole day (save_collections, migration 034): Cash / bank Dr and Collections Cr, the day's totals.
-import { dateBox, keysButton } from "./datebox.js";
+import { dateBox, keysButton, dateTyping } from "./datebox.js";
 // the "⌨ Keys" list of this screen ([keys, what]; a row with one item is a heading)
 const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab", "Next cell"],
   ["Alt+D", "To the date: type 5 · 5/11 · 05112026 · t = today, then Enter (↑ ↓ a day, PgUp PgDn a month)"], ["Alt+← / Alt+→", "Day before / after"],
@@ -355,7 +355,7 @@ export function makeCollectionsPage(env) {
         h("div", { class: "row" },
           h("button", { class: "btn sec sq", "aria-label": "Previous day", onclick: () => setDate(addDays(ui.date, -1)) }, "‹"),
           dateBox(h, { key: "cdate", value: ui.date, label: "Collection date", onChange: setDate,
-            onEnter: () => { const b = ui.lines.findIndex(isBlank); focusCell(b >= 0 ? b : 0, "cu"); } }),   // Enter: on to the entry line
+            onEnter: () => { ui.toLines = true; const b = ui.lines.findIndex(isBlank); focusCell(b >= 0 ? b : 0, "cu"); } }),   // Enter: on to the entry line (also once the day has loaded)
           h("button", { class: "btn sec sq", "aria-label": "Next day", onclick: () => setDate(addDays(ui.date, 1)) }, "›"),
           h("span", { class: "s grow", style: "font-size:14px" }, weekday(ui.date)),
           (ui.lineList || []).length > 0 && h("select", { class: "cline", "aria-label": "Line", title: "Show the customers of one line in the pick lists",
@@ -382,7 +382,11 @@ export function makeCollectionsPage(env) {
       narSheet());
     setTimeout(() => {
       if (fitHook) fitHook();
-      if (ui.refocus && !document.querySelector(".modal")) { const rf = ui.refocus; ui.refocus = null; focusCell(rf.i, rf.c);
+      // never take the cursor away from a box the person is typing in outside the grid (the date, the Line choice):
+      // the day loads in the background, and the typed date went into the customer search (owner)
+      const a = document.activeElement, typingElsewhere = a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && !a.closest(".vb-r") && !(a.classList.contains("dtb-in") && ui.toLines && !dateTyping());
+      if (ui.refocus && typingElsewhere) ui.refocus = null;
+      if (ui.refocus && !document.querySelector(".modal")) { const rf = ui.refocus; ui.refocus = null; ui.toLines = false; focusCell(rf.i, rf.c);
         if (rf.open) { const el = cellEl(rf.i, rf.c); if (el) el.click(); } }
     }, 0);
     return page;
