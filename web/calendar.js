@@ -49,8 +49,13 @@ export function makeCalendar(env) {
     const [from, to] = range(ui), key = JSON.stringify([coId, from, to, ui.branches]);
     if (ui.calKey !== key) {
       ui.calKey = key; ui.cal = null; ui.calErr = "";
-      sb.rpc("rpt_voucher_days", { p_company: coId, p_from: from, p_to: to, p_branches: ui.branches })
-        .then(({ data, error }) => { if (ui.calKey !== key) return; ui.calErr = error ? niceError(error) : ""; ui.cal = data || []; render(); });
+      // + what loans, collections and journals post to a Cash / Bank book that day (migration 047; voucher_id null),
+      // so a loan day shows the Cash book with its entries and its balance (the book screen shows them as "Other entries")
+      const args = { p_company: coId, p_from: from, p_to: to, p_branches: ui.branches };
+      Promise.all([sb.rpc("rpt_voucher_days", args), sb.rpc("rpt_book_other_days", args)])
+        .then(([v, o]) => { if (ui.calKey !== key) return; ui.calErr = v.error ? niceError(v.error) : "";
+          const other = o.error ? [] : (o.data || []).map(r => ({ ...r, voucher_id: null, other: true }));
+          ui.cal = (v.data || []).concat(other).sort((a, b) => a.vdate < b.vdate ? -1 : a.vdate > b.vdate ? 1 : 0); render(); });
     }
     // standing entries due: this month and the month before (so an entry not posted last month still shows)
     const dkey = JSON.stringify([coId, from, to]);
@@ -105,7 +110,8 @@ export function makeCalendar(env) {
   }
   function openBook(ui, b, day, openEntry) {
     if (day && canOpenBook(ui)) return openBookScreen(b, day);   // a day's book: open it to see / change its entries
-    const vs = inScope(ui, day).filter(x => x.book_id === b.book_id && x.company_code === b.company_code);
+    const vs = inScope(ui, day).filter(x => x.book_id === b.book_id && x.company_code === b.company_code && x.voucher_id);
+    if (!vs.length) return;                                    // only loan / collection postings: nothing to drill into here
     if (vs.length === 1) return openEntry(ui, "voucher", vs[0].voucher_id, entryLabel(ui, vs[0]));
     ui.stack = ui.stack.concat([{ t: "vlist", book: b.book_id, co: b.company_code, day, label: b.book_name + (ui.branches ? " · " + b.company_code : "") }]);
     window.scrollTo(0, 0); render();
@@ -371,10 +377,16 @@ export function makeCalendar(env) {
 
   // one book in the month: its days
   function vlistView(ui, top, openEntry) {
-    const vs = inScope(ui, top.day).filter(x => x.book_id === top.book && x.company_code === top.co);
+    // one row per date: the book's own entries and the loan / collection postings of that day together
+    const vs = [];
+    for (const x of inScope(ui, top.day).filter(x => x.book_id === top.book && x.company_code === top.co)) {
+      const d = vs.find(y => y.vdate === x.vdate);
+      if (!d) vs.push({ ...x }); else { d.lines = Number(d.lines) + Number(x.lines); d.received = Number(d.received) + Number(x.received);
+        d.paid = Number(d.paid) + Number(x.paid); d.voucher_id = d.voucher_id || x.voucher_id; }
+    }
     let n = 0, i = 0, o = 0;
     const rows = vs.map(v => { n += Number(v.lines); i += Number(v.received); o += Number(v.paid);
-      return h("div", { class: "cal-row click", role: "button", onclick: () => canOpenBook(ui) ? openBookScreen(v, v.vdate) : openEntry(ui, "voucher", v.voucher_id, entryLabel(ui, v)) },
+      return h("div", { class: "cal-row click", role: "button", onclick: () => canOpenBook(ui) ? openBookScreen(v, v.vdate) : v.voucher_id && openEntry(ui, "voucher", v.voucher_id, entryLabel(ui, v)) },
         h("span", { class: "nm" }, h("span", { class: "lnk" }, fmtD(v.vdate)), h("span", { class: "s" }, " " + weekday(v.vdate))),
         h("span", { class: "ct" }, v.lines), h("span", { class: "am" }, money(v.received)), h("span", { class: "am" }, money(v.paid))); });
     return h("div", { class: "card" },

@@ -12,4 +12,16 @@ select * from rpt_loan_days((select id from companies where code = 'SF'), '2026-
 \echo == someone without access is refused (expect ERROR access)
 set app.uid = '44444444-4444-4444-4444-444444444444';
 select * from rpt_loan_days((select id from companies where code = 'SF'), '2026-08-01', '2026-08-31');
+set app.uid = '11111111-1111-1111-1111-111111111111';
+\echo == migration 047: what loans / collections post to the Cash and Bank books per day (expect 2026-08-01 Cash 3 | 300 | 3000; 2026-08-08 Cash 1 | 1000 | 0 and ICICI 1 | 500 | 0)
+select vdate, book_name, book_kind, lines, received, paid from rpt_book_other_days((select id from companies where code = 'SF'), '2026-08-01', '2026-08-31');
+\echo == BR1: its share of the collection (expect 2026-08-08 Cash 601 in)
+select vdate, book_name, lines, received, paid from rpt_book_other_days((select id from companies where code = 'BR1'), '2026-08-08', '2026-08-08');
+\echo == book entries and opening balances are not counted (expect 0)
+select count(*) from rpt_book_other_days((select id from companies where code = 'SF'), '2026-08-01', '2026-08-31') r
+ where exists (select 1 from postings p where p.post_date = r.vdate and p.source_type in ('voucher', 'opening', 'opening_adj') and p.ledger_id = r.book_id
+               and not exists (select 1 from postings q where q.post_date = r.vdate and q.ledger_id = r.book_id and q.source_type not in ('voucher', 'opening', 'opening_adj')));
+\echo == someone without access is refused (expect ERROR access)
+set app.uid = '44444444-4444-4444-4444-444444444444';
+select * from rpt_book_other_days((select id from companies where code = 'SF'), '2026-08-01', '2026-08-31');
 reset role;
