@@ -363,6 +363,12 @@ export function makeCalendar(env) {
     // anything still below the window (a note under the month): take it off the days
     const mn = g.closest(".main"), over = mn ? mn.scrollHeight - mn.clientHeight : 0;
     if (over > 0 && ch > 56) { fitH.cal = Math.max(ch - Math.ceil(over / z / weeks) - 1, 56) + "px"; g.style.setProperty("--cal-h", fitH.cal); }
+    // owner: a busy day (entries, Loans, Coll., balance) was cut off and looked scrambled: never cut a day's marks;
+    // the days grow to the busiest day and the month scrolls a little instead
+    const cur = parseFloat(fitH.cal) || ch;
+    let more = 0;
+    for (const d of g.querySelectorAll(".cal-d:not(.out)")) more = Math.max(more, d.scrollHeight - d.clientHeight);
+    if (more > 0) { fitH.cal = Math.ceil(cur + more + 2) + "px"; g.style.setProperty("--cal-h", fitH.cal); }
   }
   if (!window.__calFit) { window.__calFit = true; window.addEventListener("resize", () => { fitCal(); fitWeek(); }); }
   // the books of a day (or the month): type of book, book, number of vouchers, received, paid
