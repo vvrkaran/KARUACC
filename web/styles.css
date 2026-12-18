@@ -1153,3 +1153,4 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 /* Loan reports > Forecast > collection list: an empty Collected column to write in (wider on paper) */
 .lr-t td.lr-write{min-width:90px;border-left:1px solid var(--line)}
 @media print{.lr-t td.lr-write{min-width:120px}.lr-t tr.go{cursor:default}}
+.fig-eg{padding:6px 14px 8px;color:var(--muted)}

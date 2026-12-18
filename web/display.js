@@ -50,7 +50,7 @@ function normDisplay(d) {
     start: ["bs", "wc", "pl"].includes(d.start) ? d.start : "bs",   // the Statements tab's first statement (the Dashboard opens on the Calendar)
     runbal: d.runbal === "hide" ? "hide" : "show",
     figs: d.figs === "intl" ? "intl" : "in",          // figures: Indian 1,00,000 (default) / International 100,000
-    paise: d.paise === "always" ? "always" : "auto",  // paise: as each screen shows them (default) / always .00
+    paise: ["always", "none"].includes(d.paise) ? d.paise : "auto",  // .00: accounts only (default) / always / never on whole rupees
     units: UNITS[d.units] ? d.units : "rs",           // summary screens in rupees (default) / thousands / lakhs / crores
     grpdrill: d.grpdrill === "on" ? "on" : "off",   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
@@ -132,6 +132,7 @@ export const UNITS = { rs: [1, ""], k: [1e3, "thousands"], l: [1e5, "lakhs"], cr
 export function nf(n, o) {
   const { count, ...opt } = o || {};
   if (numCfg.paise === "always" && !count) { opt.minimumFractionDigits = 2; opt.maximumFractionDigits = 2; }
+  else if (numCfg.paise === "none" && !count) { opt.minimumFractionDigits = 0; opt.maximumFractionDigits = 2; }   // 1,500 · real paise stay: 1,500.5
   return Number(n).toLocaleString(numCfg.loc, opt);
 }
 export function nfu(n, o) {
@@ -252,10 +253,15 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       (!other && bankRow) || null),
     card("Figures", "Every screen and print",
       row("Grouping", "figs", [["in", "1,00,000", "Indian: lakh and crore commas (1,00,000 · 1,00,00,000)."], ["intl", "100,000", "International: thousand commas (100,000 · 10,000,000)."]]),
-      row("Paise", "paise", [["auto", "As each screen", "Accounts show .00; loans and collections show whole rupees."], ["always", "Always .00", "Every amount with two decimals, loans and collections too (1,00,000.00)."]]),
+      row("Paise (.00)", "paise", [["none", "No .00", "No .00 on any screen: 1,500 (an amount with paise still shows them: 1,500.50)."],
+        ["auto", "Accounts only", "Accounts screens show .00 (1,500.00); loans and collections show whole rupees (1,500)."],
+        ["always", "Always .00", "Every amount with .00, loans and collections too (1,500.00)."]]),
       row("Show in", "units", [["rs", "Rupees", "Full rupees everywhere (1,88,000)."], ["k", "1000s", "Summary screens in thousands: 1,88,000 shows as 188.00."],
         ["l", "Lakhs", "Summary screens in lakhs: 1,88,000 shows as 1.88."], ["cr", "Crores", "Summary screens in crores: 1,88,00,000 shows as 1.88."]]),
-      d.units !== "rs" && h("div", { class: "s", style: "margin-top:4px" }, "Summary screens: Dashboard, calendar totals, Trial Balance, P&L, Balance Sheet, Working Capital, Loan status, Line balances, Forecast, NPL. Entry screens, the Day book, ledgers and a single loan's dues stay in rupees.")),
+      // a live example (owner: the choices' meaning was not clear; laptop hides each row's explanation)
+      h("div", { class: "s fig-eg" }, "Looks like: Cash book " + nf(125000, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " · Loan " + nf(15000) +
+        " · Balance Sheet " + nfu(1250000, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (unitNote() ? " (" + unitNote() + ")" : "")),
+      d.units !== "rs" && h("div", { class: "s fig-eg" }, "Summary screens: Dashboard, calendar totals, Trial Balance, P&L, Balance Sheet, Working Capital, Loan status, Line balances, Forecast, NPL. Entry screens, the Day book, ledgers and a single loan's dues stay in rupees.")),
     card("Ledger and statements", "Dashboard and Reports",
       row("Phone ledger balance", "runbal", [["show", "Show", "A small grey \u201cBal\u201d under each amount."], ["hide", "Hide", "Only the amounts; the opening and closing balance still show."]]),
       row("Group entries in a ledger", "grpdrill", [["off", "No drill down", "A line of a loan, journal or collection (\u201cHead + 3 more\u201d) does nothing when tapped."], ["on", "Drill down", "Tapping such a line shows the whole group of entries tied together."]]),
