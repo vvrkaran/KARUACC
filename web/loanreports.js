@@ -9,7 +9,7 @@
 //   Closed loans    loans fully collected, when, and how early or late against the last due
 // Dues are paid OLDEST FIRST from what was collected (as on the Collections screen). Read only, every role.
 import { dateBox } from "./datebox.js";
-import { effPM, pmText, paText } from "./rate.js";
+import { pmText, paText, loanRates } from "./rate.js";
 import { nf, nfu, unitNote } from "./display.js";   // figures: Settings > Figures
 export function makeLoanReportsPage(env) {
   const { h, sb, state, render, niceError, picker } = env;
@@ -31,6 +31,8 @@ export function makeLoanReportsPage(env) {
   let U = false;
   const M = n => (U ? nfu(N(n)) : nf(Math.round(N(n))));   // whole rupees (loans and collections are whole rupees)
   const Mz = n => (Math.round(N(n)) ? M(n) : "");
+  const num2 = r => (r == null ? "n/a" : (r * 100).toFixed(2));
+  const pct2 = r => (r == null ? "" : (r * 100).toFixed(2) + "%");   // a rate per month, the column title says which
   const pct = (a, b) => (N(b) ? Math.round(N(a) * 1000 / N(b)) / 10 + "%" : "");
   const phone = () => window.innerWidth / (window.appZoom || 1) < 761;
   const typeOf = r => r.frequency === "MONTHLY" ? "Monthly" : ({ 1: "Daily", 7: "Weekly", 14: "14 days", 15: "15 days", 10: "10 days" }[r.every_days] || "Every " + r.every_days + " days");
@@ -72,6 +74,8 @@ export function makeLoanReportsPage(env) {
     if (ui.tab === "forecast") need.push(["fc", "rpt_loan_forecast", { p_company: co.id, p_ason: ui.ason, p_to: ui.fto < ui.ason ? ui.ason : ui.fto, p_step: ui.step }]);
     if (ui.tab === "forecast" && ui.fcList) { const [f, t] = fcRange(ui, ui.fcList.p); need.push(["fl", "rpt_loan_due_list", { p_company: co.id, p_ason: ui.ason, p_from: f, p_to: t }]); }
     if (ui.tab === "detail" && ui.loan) need.push(["dt", "rpt_loan_detail", { p_loan: ui.loan, p_ason: ui.ason }]);
+    // Loan status (Full): each loan's dues and collections for the Rate given / Rate now columns (migration 055)
+    if (ui.tab === "status" && (ui.fmt === "full" || ui.cond === "low")) need.push(["rf", "rpt_loan_flows", { p_company: co.id, p_ason: ui.ason }]);
     if (ui.tab === "coll") need.push(["cl", "rpt_collections", { p_company: co.id, p_from: ui.cfrom, p_to: ui.cto < ui.cfrom ? ui.cfrom : ui.cto }]);
     let loading = false;
     for (const [k, fn, args] of need) {
@@ -92,8 +96,8 @@ export function makeLoanReportsPage(env) {
     if (ui.tab !== "coll") ctl.push(lab("As on", dateBox(h, { key: "lr-ason", value: ui.ason, onChange: v => set("ason", v) })));
     if (ui.tab === "status") {
       ctl.push(lineSel(), lab("Loans", sel(ui.show, [["run", "Running"], ["all", "All"]], v => set("show", v))),
-        lab("Condition", sel(ui.cond, [["all", "All"], ["od", "Overdue days ≥"], ["dues", "Pending dues ≥"], ["amt", "Pending ₹ ≥"], ["over", "Days after last due ≥"]], v => set("cond", v))),
-        ui.cond !== "all" && lab("Value", h("input", { class: "lr-n", inputmode: "numeric", value: ui.condN, oninput: e => { ui.condN = e.target.value.replace(/[^0-9]/g, ""); clearTimeout(ui.t); ui.t = setTimeout(render, 350); } })),
+        lab("Condition", sel(ui.cond, [["all", "All"], ["od", "Overdue days ≥"], ["dues", "Pending dues ≥"], ["amt", "Pending ₹ ≥"], ["over", "Days after last due ≥"], ["low", "Rate now below given"]], v => set("cond", v))),
+        ui.cond !== "all" && ui.cond !== "low" && lab("Value", h("input", { class: "lr-n", inputmode: "numeric", value: ui.condN, oninput: e => { ui.condN = e.target.value.replace(/[^0-9]/g, ""); clearTimeout(ui.t); ui.t = setTimeout(render, 350); } })),
         lab("Format", sel(ui.fmt, [["full", "Full"], ["bal", "Balance only"]], v => set("fmt", v))));
     }
     if (ui.tab === "forecast") ctl.push(lab("Up to", dateBox(h, { key: "lr-fto", value: ui.fto, onChange: v => set("fto", v) })),
@@ -119,7 +123,7 @@ export function makeLoanReportsPage(env) {
     U = ["status", "lines", "npl"].includes(ui.tab) || (ui.tab === "forecast" && !ui.fcList);
     const wait = (k) => !ui.data[k] || ui.data[k].loading;
     if (ui.err) body = h("div", { class: "err" }, ui.err);
-    else if (ui.tab === "status") body = wait("st") ? loadingEl() : statusView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan);
+    else if (ui.tab === "status") body = wait("st") ? loadingEl() : statusView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan, ratesOf(ui));
     else if (ui.tab === "lines") body = wait("st") ? loadingEl() : linesView(ui, st, l => go("status", { line: l, show: "run", cond: "all" }));
     else if (ui.tab === "forecast" && ui.fcList) body = wait("fl") ? loadingEl() : dueListView(ui, (ui.data.fl.rows || []).filter(r => lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)), openLoan);
     else if (ui.tab === "forecast") body = wait("fc") ? loadingEl() : forecastView(ui, (ui.data.fc.rows || []).filter(r => lnOk(r)));
@@ -143,13 +147,28 @@ export function makeLoanReportsPage(env) {
   const scroller = () => { const m = document.querySelector(".main"); return m && m.scrollHeight > m.clientHeight + 1 && getComputedStyle(m).overflowY !== "visible" ? m : document.scrollingElement; };
   const empty = t => h("div", { class: "card s" }, t);
 
+  // Rate given / Rate now of every loan (rate.js loanRates, as on Loan detail), worked out once per fetch; null while loading
+  function ratesOf(ui) {
+    const f = ui.data.rf;
+    if (!f || f.loading || !f.rows) return null;
+    if (f.rates) return f.rates;
+    const st = new Map((ui.data.st && ui.data.st.rows || []).map(r => [r.loan_id, r]));
+    f.rates = new Map();
+    for (const x of f.rows) { const L = st.get(x.loan_id); if (!L) continue;
+      const net = N(L.loan_amount) - N(L.interest) - N(L.documents);
+      f.rates.set(x.loan_id, loanRates(net, L.loan_date, (x.dues || []).map(([d, a, p]) => ({ date: d, amt: N(a), left: N(a) - N(p) })),
+        (x.colls || []).map(([d, a]) => ({ date: d, amt: N(a) })), ui.ason)); }
+    return f.rates;
+  }
   // ---------- Loan status (DOS LOANS STATUS REPORT / Loan Balance Only) ----------
-  function statusView(ui, all, openLoan) {
+  function statusView(ui, all, openLoan, rates) {
+    const rt = r => (r._k ? null : rates ? rates.get(r.loan_id) || {} : undefined);   // undefined = still loading
+    const rtTip = (r, k) => { const x = rt(r); return x && x[k] != null ? paText(x[k]) : ""; };
     const n = N(ui.condN);
     const od = r => (r.oldest_unpaid ? days(r.oldest_unpaid, ui.ason) : 0);
     const over = r => (r.last_due && N(r.balance) > 0 ? Math.max(0, days(r.last_due, ui.ason)) : 0);
-    const ok = r => (ui.show === "all" || N(r.balance) > 0) && (ui.cond === "all" || !n ||
-      (ui.cond === "over" ? over(r) >= n : ui.cond === "dues" ? r.pending_dues >= n : ui.cond === "amt" ? N(r.pending) >= n : od(r) >= n));
+    const ok = r => (ui.show === "all" || N(r.balance) > 0) && (ui.cond === "all" || (!n && ui.cond !== "low") ||
+      (ui.cond === "low" ? !!(rt(r) && rt(r).low) : ui.cond === "over" ? over(r) >= n : ui.cond === "dues" ? r.pending_dues >= n : ui.cond === "amt" ? N(r.pending) >= n : od(r) >= n));
     const rows = all.filter(ok);
     if (!rows.length) return empty("No loans to show.");
     const full = ui.fmt === "full";
@@ -160,7 +179,11 @@ export function makeLoanReportsPage(env) {
       { t: "Paid", num: true, v: r => r._k === "tot" ? Mz(r.collected) : N(r.collected) ? (r.paid_dues ? r.paid_dues + " · " : "") + M(r.collected) : "", ph: false },
       { t: "Pending", num: true, v: r => r._k === "tot" ? Mz(r.pending) : r.pending_dues ? r.pending_dues + " · " + M(r.pending) : "", cls: r => N(r.pending) > 0 ? "bad" : "" },
       { t: "Balance", num: true, v: r => Mz(r.balance) },
-      { t: "Last due", v: r => r._k ? "" : fDs(r.last_due) + (over(r) ? " · " + over(r) + "d over" : ""), ph: false, cls: r => over(r) ? "bad" : "" }]
+      { t: "Last due", v: r => r._k ? "" : [fDs(r.last_due), over(r) ? h("div", { class: "lr-sub" }, over(r) + "d over") : null], ph: false, cls: r => over(r) ? "bad" : "" },
+      // effective interest % per month (owner): as agreed, and by the real collections (red when below the agreed rate)
+      { t: "Rate % PM", num: true, ph: false, v: r => { const x = rt(r); if (r._k) return ""; if (x === undefined) return "…";
+          return h("span", { class: "lr-rate", title: "Rate given " + pct2(x.given) + " a month (" + rtTip(r, "given") + ") · rate " + (N(r.balance) > 0 ? "now " : "earned ") + pct2(x.now) + " a month (" + rtTip(r, "now") + ")" },
+            num2(x.given), h("span", { class: "s" }, " → "), h("span", { class: x.low ? "bad" : "" }, num2(x.now))); } }]
       : [{ t: "#", v: r => r._i }, { t: "Customer", v: r => cust(r), cls: "nm" }, { t: "Date", v: r => fDs(r.loan_date) },
         { t: "Loan", num: true, v: r => M(r.loan_amount) }, { t: "Balance", num: true, v: r => Mz(r.balance) }, { t: "Last due", v: r => fDs(r.last_due), ph: false }];
     const tot = (rs, label) => ({ _k: "tot", _i: "", customer: label, loan_no: "", loan_amount: sum(rs, "loan_amount"), to_pay: sum(rs, "to_pay"), collected: sum(rs, "collected"), pending: sum(rs, "pending"), balance: sum(rs, "balance") });
@@ -172,7 +195,7 @@ export function makeLoanReportsPage(env) {
       if (rs.length > 1 || ui.line === "") out.push(Object.assign(tot(rs, "Line total"), { party_code: "" }));
     }
     const g = tot(rows, "Grand total · " + rows.length + " loans");
-    return h("div", {}, table(cols, out, [g]), h("div", { class: "s lr-note noprint" }, "Dues are paid oldest first. Pending = dues up to the date not yet paid. Tap a loan for its dues."));
+    return h("div", {}, table(cols, out, [g]), h("div", { class: "s lr-note noprint" }, "Dues are paid oldest first. Pending = dues up to the date not yet paid." + (full ? " Rate PM = effective interest a month: as given (by the agreed dues) → now (by the real collections; red when lower)." : "") + " Tap a loan for its dues."));
   }
 
   // ---------- Line balances ----------
@@ -298,9 +321,8 @@ export function makeLoanReportsPage(env) {
     // Given = by the dues as agreed; Now = by the real collections up to the "as on" date, what is still to pay counted on its due
     // date (an overdue amount on the "as on" date), so late payment lowers it; a closed loan shows what it earned.
     const net = N(L.loan_amount) - N(L.interest) - N(L.documents), bal = N(L.loan_amount) - collected;
-    const given = effPM(net, L.loan_date, d.dues.map(x => ({ date: x.due_date, amt: N(x.amount) })));
-    const actual = effPM(net, L.loan_date, d.collections.map(c => ({ date: c.coll_date, amt: N(c.amount) }))
-      .concat(dues.filter(x => x.left > 0).map(x => ({ date: x.due_date < ason ? ason : x.due_date, amt: x.left }))));
+    const { given, now: actual } = loanRates(net, L.loan_date, dues.map(x => ({ date: x.due_date, amt: N(x.amount), left: x.left })),
+      d.collections.map(c => ({ date: c.coll_date, amt: N(c.amount) })), ason);
     const chips = [["Loan", M(L.loan_amount)], ["Due till now", now.length + " · " + M(sum(now, "amount"))], ["Paid", M(collected)],
       ["Pending", M(sum(now, "left"))], ["Balance", M(bal)],
       ["Rate given", pmText(given), "Effective interest as agreed: " + M(net) + " paid out on " + fD(L.loan_date) + " against the dues on their dates" + (given != null ? " (" + paText(given) + ")" : "")],
