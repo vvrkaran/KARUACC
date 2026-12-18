@@ -52,6 +52,8 @@ export function makeCalendar(env) {
   // While a refresh runs the old figures stay on screen; ‹ › (navTo) fetch the next period first, then switch to it.
   const rangeKey = (ui, coId) => { const [from, to] = range(ui), d = getDisplay();
     return JSON.stringify([coId, from, to, !!ui.branches, isWeek(), showBal() ? d.calacc || "cash" : ""]); };
+  // the books whose balance the Week view shows: books with entries, and books moved only by loans / collections
+  const bookIds = (cal, lc) => [...new Set(cal.concat(lc || []).map(r => r.book_id))].sort();
   async function fetchAll(ui, coId, key) {
     const [from, to] = range(ui), br = !!ui.branches, d = getDisplay();
     const args = { p_company: coId, p_from: from, p_to: to, p_branches: br };
@@ -65,13 +67,17 @@ export function makeCalendar(env) {
     const [v, o, du, ln, ch] = await Promise.all([sb.rpc("rpt_voucher_days", args), sb.rpc("rpt_book_other_days", args),
       sb.rpc("standing_due", { p_company: coId, p_from: shift(from.slice(0, 7), -1) + "-01", p_to: to }),
       sb.rpc("rpt_loan_days", args), headP]);
-    const other = o.error ? [] : (o.data || []).map(r => ({ ...r, voucher_id: null, other: true }));
+    // owner (migration 056): book lines that come from LOANS / COLLECTIONS are not shown in the calendar (they have their
+    // own Loans / Coll. marks); only the book's balance (இருப்பு) still counts them, so their books are kept in ui.lcBooks
+    const oRows = o.error ? [] : (o.data || []);
+    const other = oRows.filter(r => !r.loancoll).map(r => ({ ...r, voucher_id: null, other: true }));
+    const lcBooks = oRows.filter(r => r.loancoll);
     const cal = (v.data || []).concat(other).sort((a, b) => a.vdate < b.vdate ? -1 : a.vdate > b.vdate ? 1 : 0);
-    const p = { calKey: key, calCo: coId, cal, calErr: v.error ? niceError(v.error) : "", due: du.error ? [] : (du.data || []),
+    const p = { calKey: key, calCo: coId, cal, lcBooks, calErr: v.error ? niceError(v.error) : "", due: du.error ? [] : (du.data || []),
       lns: ln.error ? {} : Object.fromEntries((ln.data || []).map(r => [String(r.day).slice(0, 10), r])), bal: null, balErr: "" };
     if (ch !== undefined) p.cashHead = ch;
     const acc = showBal() ? d.calacc || (ch && ch.id) : null;
-    const ids = isWeek() && !br ? [...new Set(cal.map(r => r.book_id))].sort() : [];
+    const ids = isWeek() && !br ? bookIds(cal, lcBooks) : [];
     const [bl, ...bks] = await Promise.all([acc ? sb.rpc("rpt_day_balances", { ...args, p_ledger: acc }) : null,
       ...ids.map(id => sb.rpc("rpt_day_balances", { ...args, p_ledger: id, p_branches: false }))]);
     if (bl) { p.balErr = bl.error ? niceError(bl.error) : ""; p.bal = Object.fromEntries((bl.data || []).map(r => [String(r.day).slice(0, 10), Number(r.closing)])); }
@@ -313,6 +319,12 @@ export function makeCalendar(env) {
             h("span", { class: "s" }, plural(b.lines)),
             h("span", { class: "am" }, b.inn ? h("span", { class: "dr" }, dcWords().dr + " " + fig(b.inn)) : null, b.out ? h("span", { class: "cr" }, dcWords().cr + " " + fig(b.out)) : null),
             iruppu(ui, b.r.book_id, iso)))),
+          // a book moved only by loans / collections that day: no entries, just its இருப்பு (owner)
+          (() => { const seen = new Set(books.map(b => b.r.book_id)), lc = [];
+            for (const r of ui.lcBooks || []) if (String(r.vdate).slice(0, 10) === iso && !seen.has(r.book_id) && !(ui.branches)) { seen.add(r.book_id); lc.push(r); }
+            return lc.length ? h("div", { class: "cal-wk-books" }, lc.map(r => { const bal = iruppu(ui, r.book_id, iso);
+              return bal && h("div", { class: "cal-wk-bk balonly " + (isBank(r) ? "bank" : "cash"), title: bookType(r) + " " + r.book_name + ": balance at the end of " + fmtD(iso) + " (loans / collections only)" },
+                h("span", { class: "nm" }, r.book_name), bal); })) : null; })(),
           lnOn(ui, iso) && h("div", { class: "cal-wk-books" }, lnCards(ui, iso)),
           !rows.length && !lnOn(ui, iso) && h("div", { class: "s cal-wk-none" }, "No entries")));
     });
@@ -327,7 +339,7 @@ export function makeCalendar(env) {
   // not with "Include branches" (a book of several companies)
   function loadBookBals(ui, from, to) {
     if (!ui.cal || ui.branches) return;
-    const ids = [...new Set(ui.cal.map(r => r.book_id))].sort(), key = JSON.stringify([ui.calKey, ids]);
+    const ids = bookIds(ui.cal, ui.lcBooks), key = JSON.stringify([ui.calKey, ids]);
     if (ui.bkKey === key) return;
     ui.bkKey = key; ui.bkBal = {};
     const co = ui.coId;
