@@ -113,9 +113,8 @@ export function makeLoansPage(env) {
       h("div", { class: "card" },
         !ui.rows ? "Loading..." : rows.length === 0 ? h("div", { class: "s" }, ui.rows.length ? "No loan matches the search." : "No loans yet.") :
         rows.map(r => h("button", { class: "item ln-item", onclick: () => openForm(ui, r.id) },
-          h("span", { class: "ln-no" }, "#" + r.loan_no),
           h("span", { class: "grow" }, h("span", { class: "t" }, r.parties ? r.parties.name : "?"),
-            h("span", { class: "s", style: "display:block" }, fmtD(r.loan_date) + " · " + r.n_dues + " dues · " + repeatText({ mode: r.frequency === "MONTHLY" ? "month" : "days", every: r.every_days || 1 }).toLowerCase() + (r.parties && r.parties.area ? " · " + r.parties.area : "") + (r.old_no ? " · old no " + r.old_no : "") + (r.imported ? " · imported (read only)" : ""))),
+            h("span", { class: "s", style: "display:block" }, fmtD(r.loan_date) + " · " + r.n_dues + " dues · " + repeatText({ mode: r.frequency === "MONTHLY" ? "month" : "days", every: r.every_days || 1 }).toLowerCase() + (r.parties && r.parties.area ? " · " + r.parties.area : "") + (r.imported ? " · imported (read only)" : ""))),
           h("b", { class: "am" }, R(r.loan_amount))))));
   }
 
@@ -349,15 +348,15 @@ export function makeLoansPage(env) {
       const { data, error } = await sb.rpc("save_loan", { p_company: co.id, p_id: f.id, p_loan: body, p_version: f.version });
       f.saving = false;
       if (error) { f.err = niceError(error); render(); return; }
-      toast("Loan #" + data.loan_no + " saved"); ui.focusNew = true;
+      toast("Loan saved"); ui.focusNew = true;
       const mn = body.mediator_name; if (mn && !(ui.mediators || []).includes(mn)) ui.mediators = (ui.mediators || []).concat(mn).sort();
       ui.mode = "list"; ui.form = null; ui.listStarted = false; ui.rows = null; render();
     }
     async function del() {
-      if (!confirm("Delete loan #" + f.loanNo + "? Its accounts entries are removed too.")) return;
+      if (!confirm("Delete this loan of " + fmtD(f.date) + "? Its accounts entries are removed too.")) return;
       const { error } = await sb.rpc("delete_loan", { p_id: f.id, p_version: f.version });
       if (error) { f.err = niceError(error); render(); return; }
-      toast("Loan #" + f.loanNo + " deleted");
+      toast("Loan deleted");
       ui.mode = "list"; ui.form = null; ui.listStarted = false; ui.rows = null; render();
     }
     ui.save = save;
@@ -388,7 +387,7 @@ export function makeLoansPage(env) {
         tab === "acc" && h("div", { class: "ln2-body", style: "padding:10px 12px" }, accBody()));
     };
 
-    const title = f.id ? "Loan #" + f.loanNo + (f.oldNo ? " (old no " + f.oldNo + ", imported · read only)" : "") : "New loan entry";
+    const title = f.id ? "Loan of " + fmtD(f.date) + (f.imported ? " (imported · read only)" : "") : "New loan entry";
     const chipEl = () => h("div", { class: "ln2-st " + (bad ? "bad" : "ok") }, bad ? problem : "Ready to save");
     const saveBtn = () => post && h("button", { class: "btn ln2-save", "data-k": "save", title: "Ctrl+S or F10 saves · Esc cancels", disabled: bad || f.saving, onclick: save }, f.saving ? "Saving..." : f.id ? "Save changes" : "Save loan");
     const delBtn = () => f.id && canDelete() && !f.imported && h("button", { class: "btn sec", style: "color:var(--bad)", onclick: del }, "Delete loan");
@@ -406,7 +405,7 @@ export function makeLoansPage(env) {
     const medAmtIn = () => lbl("Mediator amount", numIn("medamt", f.medAmt, v => set({ medAmt: v })));
     const narIn = () => lbl("Narration (optional)", h("input", { "data-k": "nar", value: f.narration, maxlength: 200, disabled: !post, onchange: e => set({ narration: e.target.value }) }));
     const crumbs = h("div", { class: "ln2-head" },
-      h("div", {}, h("button", { class: "ln2-crumb", onclick: ui.cancel }, "Loans"), h("span", { class: "s" }, " / " + (f.id ? "Loan #" + f.loanNo : "New loan")), h("div", { class: "ln2-title" }, title)),
+      h("div", {}, h("button", { class: "ln2-crumb", onclick: ui.cancel }, "Loans"), h("span", { class: "s" }, " / " + (f.id ? "Loan of " + fmtD(f.date) : "New loan")), h("div", { class: "ln2-title" }, title)),
       L === "web" ? h("div", { class: "row", style: "gap:10px" }, h("span", { class: "s" }, "Company: " + co.name + (yc.y ? " · Period " + yc.y.label : "")), keysButton(h, ui, render, "Loan - keys", LOAN_KEYS))
         : h("div", { class: "row" }, keysButton(h, ui, render, "Loan - keys", LOAN_KEYS), delBtn(), saveBtn()));
 
