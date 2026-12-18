@@ -2,7 +2,7 @@
 // Each statement shows its GROUPS (closed); tap a group to open its accounts (A/C heads); tap an account to see
 // its ledger; tap a ledger line to see the whole voucher / journal behind it. A path at the top goes back.
 // The database adds up (rpt_balances, rpt_prior_pl, rpt_ledger, rpt_entry); this file only lays it out.
-import { getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf } from "./display.js";
+import { getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf, nfu, unitNote } from "./display.js";
 import { makeCalendar } from "./calendar.js";
 export function makeDashboardPage(env) {
   const { h, sb, state, render, niceError, years } = env;
@@ -12,7 +12,9 @@ export function makeDashboardPage(env) {
   const r2 = n => Math.round(Number(n || 0) * 100) / 100;
   const fig = n => nf(Math.abs(r2(n)), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const money = n => (r2(n) === 0 ? "" : fig(n));
-  const signed = n => (r2(n) < 0 ? "(" + fig(n) + ")" : fig(n));
+  // the statements (sides, tiles) follow Settings > Figures > Show in (lakhs etc.); ledgers and entries stay in rupees
+  const figU = n => nfu(Math.abs(r2(n)), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const signed = n => (r2(n) < 0 ? "(" + figU(n) + ")" : figU(n));
   const drcr = n => { const v = r2(n); return v === 0 ? "0.00" : fig(v) + (v > 0 ? " " + dcWords().dr : " " + dcWords().cr); };
   const VIEWS = { bs: "Balance Sheet", wc: "Working Capital", pl: "Profit & Loss", cal: "Calendar" };
   const cal = makeCalendar({ h, sb, render, niceError, canAdd: () => env.canOpenVouchers() && state.me && ["admin", "manager", "agent"].includes(state.me.role), openVoucher: (d, m, id, add) => env.openVoucher(d, m, id, add, backLabel()), canOpen: () => env.canOpenVouchers(),
@@ -108,9 +110,9 @@ export function makeDashboardPage(env) {
       }
     }
     if (!s.secs.length) rows.push(h("div", { class: "dsh-r" }, h("span", { class: "nm s" }, "Nothing here")));
-    for (const x of s.extra) rows.push(h("div", { class: "dsh-r line " + (x.note || "") }, h("span", { class: "nm" }, x.name), h("span", { class: "am" }, fig(x.amt))));
+    for (const x of s.extra) rows.push(h("div", { class: "dsh-r line " + (x.note || "") }, h("span", { class: "nm" }, x.name), h("span", { class: "am" }, figU(x.amt))));
     return h("div", { class: "dsh-side" }, h("div", { class: "stm-h" }, title), rows,
-      h("div", { class: "dsh-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, fig(total))));
+      h("div", { class: "dsh-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, figU(total))));
   }
   function blockEl(ui, b) {
     const t = Math.max(b.left[1].total, b.right[1].total);
@@ -262,9 +264,9 @@ export function makeDashboardPage(env) {
     const tile = (k, label, main, sub, tone) => h("button", { class: "dsh-tile" + (ui.view === k && !ui.stack.length ? " on" : ""), onclick: () => { ui.view = ui.fin = k; ui.stack = []; render(); } },
       h("span", { class: "tl" }, label), h("span", { class: "tv " + (tone || "") }, main), h("span", { class: "ts" }, sub));
     const tiles = h("div", { class: "dsh-tiles noprint" },
-      tile("bs", "Balance Sheet", c ? fig(c.bs.total) : "…", c ? (c.bs.diff ? "Total · opening differs by " + fig(c.bs.diff) : "Total of each side") : "", c && c.bs.diff ? "bad" : ""),
-      tile("wc", "Working Capital", c ? (c.wc.net < 0 ? "(" + fig(c.wc.net) + ")" : fig(c.wc.net)) : "…", c ? (c.wc.ratio != null ? "Current ratio " + c.wc.ratio.toFixed(2) + " : 1" : (c.wc.net < 0 ? "Shortfall" : "No current liabilities")) : "", c && c.wc.net < 0 ? "bad" : "good"),
-      tile("pl", "Profit & Loss", c ? fig(c.pl.np) : "…", c ? (c.pl.np >= 0 ? "Net profit" : "Net loss") + " from " + fmtD(ui.from) : "", c && c.pl.np < 0 ? "bad" : "good"));
+      tile("bs", "Balance Sheet", c ? figU(c.bs.total) : "…", c ? (c.bs.diff ? "Total · opening differs by " + figU(c.bs.diff) : "Total of each side") + (unitNote() ? " · " + unitNote() : "") : "", c && c.bs.diff ? "bad" : ""),
+      tile("wc", "Working Capital", c ? (c.wc.net < 0 ? "(" + figU(c.wc.net) + ")" : figU(c.wc.net)) : "…", c ? (c.wc.ratio != null ? "Current ratio " + c.wc.ratio.toFixed(2) + " : 1" : (c.wc.net < 0 ? "Shortfall" : "No current liabilities")) : "", c && c.wc.net < 0 ? "bad" : "good"),
+      tile("pl", "Profit & Loss", c ? figU(c.pl.np) : "…", c ? (c.pl.np >= 0 ? "Net profit" : "Net loss") + " from " + fmtD(ui.from) + (unitNote() ? " · " + unitNote() : "") : "", c && c.pl.np < 0 ? "bad" : "good"));
 
     // path: Balance Sheet › account › voucher
     // each earlier step is a button that goes straight back to it; the step on screen is plain bold text

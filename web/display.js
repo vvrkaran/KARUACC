@@ -27,7 +27,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -51,6 +51,7 @@ function normDisplay(d) {
     runbal: d.runbal === "hide" ? "hide" : "show",
     figs: d.figs === "intl" ? "intl" : "in",          // figures: Indian 1,00,000 (default) / International 100,000
     paise: d.paise === "always" ? "always" : "auto",  // paise: as each screen shows them (default) / always .00
+    units: UNITS[d.units] ? d.units : "rs",           // summary screens in rupees (default) / thousands / lakhs / crores
     grpdrill: d.grpdrill === "on" ? "on" : "off",   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
     calstyle: CALSTYLE.some(c => c[0] === d.calstyle) ? d.calstyle : "boxes",   // the Dashboard calendar's look   // Dashboard Statements tab (Balance Sheet / Working Capital / P&L) shown or hidden
@@ -122,15 +123,25 @@ export function zoomOf(d) {
 // apply to the page; screens read window.appZoom to pick their layout from the width that is really left
 // EVERY figure on every screen goes through nf() (owner: Settings > Figures): Indian 1,00,000 or International 100,000,
 // paise as the screen shows them or always .00. o = toLocaleString options; o.count = a count (never gets paise).
-let numCfg = { loc: "en-IN", paise: "auto" };
+let numCfg = { loc: "en-IN", paise: "auto", units: "rs" };
+// Settings > Figures > Show in (owner): the SUMMARY screens (Dashboard, Calendar day totals, Trial Balance, P&L,
+// Balance Sheet, Working Capital, Loan reports' Loan status / Line balances / Forecast / NPL) show figures in
+// thousands, lakhs or crores with two decimals (1,88,000 = 1.88 in lakhs) through nfu(), and say so (unitNote).
+// Entry screens, Day book, ledgers, single entries and single loans' dues stay in rupees: a 150 entry would read 0.00.
+export const UNITS = { rs: [1, ""], k: [1e3, "thousands"], l: [1e5, "lakhs"], cr: [1e7, "crores"] };
 export function nf(n, o) {
   const { count, ...opt } = o || {};
   if (numCfg.paise === "always" && !count) { opt.minimumFractionDigits = 2; opt.maximumFractionDigits = 2; }
   return Number(n).toLocaleString(numCfg.loc, opt);
 }
+export function nfu(n, o) {
+  const [div] = UNITS[numCfg.units] || UNITS.rs;
+  return div === 1 ? nf(n, o) : Number(n / div).toLocaleString(numCfg.loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+export function unitNote() { const u = (UNITS[numCfg.units] || UNITS.rs)[1]; return u ? "₹ in " + u : ""; }
 export function applyDisplay() {
   const d = getDisplay(), z = zoomOf(d), t = THEMES.find(x => x.id === d.theme);
-  numCfg = { loc: d.figs === "intl" ? "en-US" : "en-IN", paise: d.paise };
+  numCfg = { loc: d.figs === "intl" ? "en-US" : "en-IN", paise: d.paise, units: d.units };
   document.documentElement.dataset.theme = d.theme;
   document.documentElement.dataset.runbal = d.runbal;      // phone ledger: running balance shown or hidden
   document.documentElement.style.setProperty("--zoom", String(z));
@@ -241,7 +252,10 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       (!other && bankRow) || null),
     card("Figures", "Every screen and print",
       row("Grouping", "figs", [["in", "1,00,000", "Indian: lakh and crore commas (1,00,000 · 1,00,00,000)."], ["intl", "100,000", "International: thousand commas (100,000 · 10,000,000)."]]),
-      row("Paise", "paise", [["auto", "As each screen", "Accounts show .00; loans and collections show whole rupees."], ["always", "Always .00", "Every amount with two decimals, loans and collections too (1,00,000.00)."]])),
+      row("Paise", "paise", [["auto", "As each screen", "Accounts show .00; loans and collections show whole rupees."], ["always", "Always .00", "Every amount with two decimals, loans and collections too (1,00,000.00)."]]),
+      row("Show in", "units", [["rs", "Rupees", "Full rupees everywhere (1,88,000)."], ["k", "1000s", "Summary screens in thousands: 1,88,000 shows as 188.00."],
+        ["l", "Lakhs", "Summary screens in lakhs: 1,88,000 shows as 1.88."], ["cr", "Crores", "Summary screens in crores: 1,88,00,000 shows as 1.88."]]),
+      d.units !== "rs" && h("div", { class: "s", style: "margin-top:4px" }, "Summary screens: Dashboard, calendar totals, Trial Balance, P&L, Balance Sheet, Working Capital, Loan status, Line balances, Forecast, NPL. Entry screens, the Day book, ledgers and a single loan's dues stay in rupees.")),
     card("Ledger and statements", "Dashboard and Reports",
       row("Phone ledger balance", "runbal", [["show", "Show", "A small grey \u201cBal\u201d under each amount."], ["hide", "Hide", "Only the amounts; the opening and closing balance still show."]]),
       row("Group entries in a ledger", "grpdrill", [["off", "No drill down", "A line of a loan, journal or collection (\u201cHead + 3 more\u201d) does nothing when tapped."], ["on", "Drill down", "Tapping such a line shows the whole group of entries tied together."]]),

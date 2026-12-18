@@ -1,7 +1,7 @@
 // Reports: Day book, Ledger, Trial Balance, Profit & Loss (with Trading), Balance Sheet, Working Capital.
 // The database does the adding up (rpt_* functions, which also check the user may see the company);
 // this file lays the figures out: two-sided statements on a wide screen, stacked on a phone.
-import { getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf } from "./display.js";
+import { getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf, nfu, unitNote } from "./display.js";
 export function makeReportsPage(env) {
   const { h, sb, state, render, niceError, years, picker } = env;
   const KINDS = [["ledger", "Ledger"], ["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["daybook", "Day book"]];
@@ -9,8 +9,11 @@ export function makeReportsPage(env) {
   const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
   const fmtD = d => (d ? d.split("-").reverse().join("/") : "");
   const r2 = n => Math.round(Number(n || 0) * 100) / 100;
-  const money = n => { const v = r2(n); return v === 0 ? "" : nf(Math.abs(v), { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-  const moneyZ = n => nf(Math.abs(r2(n)), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // U: this screen is a summary (TB, P&L, BS, WC): figures follow Settings > Figures > Show in (lakhs etc.)
+  let U = false;
+  const F = (n, o) => (U ? nfu : nf)(n, o);
+  const money = n => { const v = r2(n); return v === 0 ? "" : F(Math.abs(v), { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  const moneyZ = n => F(Math.abs(r2(n)), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const drcr = n => { const v = r2(n); return v === 0 ? "0.00" : moneyZ(v) + (v > 0 ? " " + dcWords().dr : " " + dcWords().cr); };
 
   // ---------- figures -> two sides ----------
@@ -286,6 +289,7 @@ export function makeReportsPage(env) {
       ctr.push(h("div", {}, h("label", {}, "Show"), s)); }
 
     let body;
+    U = ["tb", "pl", "bs", "wc"].includes(ui.kind);
     if (ui.error) body = h("div", { class: "err" }, ui.error);
     else if (ui.kind === "ledger" && !ui.ledger) body = h("div", { class: "card s" }, "Choose an account to see its ledger.");
     else if (!ui.data || ui.dataKind !== ui.kind || ui.loading) body = h("div", { class: "card s" }, "Loading...");
@@ -307,7 +311,7 @@ export function makeReportsPage(env) {
       ui.back && ui.kind === "ledger" && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null;
         Object.assign(ui, { kind: b.kind, from: b.from, to: b.to, ledger: b.ledger, key: "", data: null, restoreY: b.y }); render(); } },
         "‹ Back to " + titleOf2(ui.back.kind)),
-      h("div", { class: "rep-title" }, h("b", {}, co.name + (ui.branches ? " (with branches)" : "")), h("span", {}, titleOf + " · " + period)),
+      h("div", { class: "rep-title" }, h("b", {}, co.name + (ui.branches ? " (with branches)" : "")), h("span", {}, titleOf + " · " + period + (U && unitNote() ? " · " + unitNote() : ""))),
       body);
   };
 }

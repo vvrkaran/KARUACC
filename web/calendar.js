@@ -5,7 +5,7 @@
 // Launch pad: tap a day to pick it (raised box; today is picked at first), then the one "+ Add entry" button above the calendar
 // (or "Add an entry" under a day's books) -> choose the book -> the Vouchers screen on that date.
 // Figures: rpt_voucher_days (migration 021), rpt_day_balances (migration 023); the voucher itself is shown by the Dashboard (rpt_entry).
-import { getDisplay, dcWords, bookWords, nf } from "./display.js";
+import { getDisplay, dcWords, bookWords, nf, nfu, unitNote } from "./display.js";
 
 export function makeCalendar(env) {
   const { h, sb, render, niceError } = env;
@@ -13,6 +13,8 @@ export function makeCalendar(env) {
   const pad = n => String(n).padStart(2, "0");
   const r2 = n => Math.round(Number(n || 0) * 100) / 100;
   const fig = n => nf(Math.abs(r2(n)), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // the period totals in the header follow Settings > Figures > Show in (lakhs etc.); a day's figures stay in rupees
+  const figU = n => nfu(Math.abs(r2(n)), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const money = n => (Number(n) ? fig(n) : "");
   const fmtD = d => (d ? String(d).slice(0, 10).split("-").reverse().join("/") : "");
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -246,9 +248,9 @@ export function makeCalendar(env) {
       h("span", { class: "grow" }),
       !ui.cal ? h("span", { class: "s" }, "Loading...")
         : total ? h("button", { class: "cal-chip", title: "Tap to see the books of the " + unit, onclick: () => openBooks(ui, null) }, h("b", {}, total), h("span", {}, total === 1 ? " entry" : " entries")) : null,
-      (() => { const t = lnSum(ui); return t.n || t.c || t.k ? h("span", { class: "cal-lnsum", title: "Loans given and collections in this " + unit },
-        t.n ? h("span", { class: "ln" }, "Loans: ", h("b", {}, t.n), " · " + fig(t.a)) : null,
-        t.c || t.k ? h("span", { class: "co" }, "Collections: ", h("b", {}, t.c), " · " + fig(t.k)) : null) : null; })(),
+      (() => { const t = lnSum(ui); return t.n || t.c || t.k ? h("span", { class: "cal-lnsum", title: "Loans given and collections in this " + unit + (unitNote() ? " (" + unitNote() + ")" : "") },
+        t.n ? h("span", { class: "ln" }, "Loans: ", h("b", {}, t.n), " · " + figU(t.a)) : null,
+        t.c || t.k ? h("span", { class: "co" }, "Collections: ", h("b", {}, t.c), " · " + figU(t.k)) : null, unitNote() && h("span", { class: "s" }, unitNote())) : null; })(),
       canAdd() && h("button", { class: "btn cal-addbtn noprint", title: "Add an entry on " + fmtD(sel), onclick: () => addVoucher(ui, sel) },
         "+ Add entry", h("span", { class: "cal-addd" }, " · " + dm(sel))));
   }
