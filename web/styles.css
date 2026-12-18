@@ -946,6 +946,17 @@ select.cline{height:40px;border:1px solid var(--line-strong);border-radius:10px;
   .cal-wk .cal-bal .full{display:inline}.cal-wk .cal-bal .short{display:none}
 }
 .cal-wk-bk.cash{border-left:4px solid var(--good)}.cal-wk-bk.bank{border-left:4px solid var(--accent)}
+/* loans / collections of the day (migration 046): Loans orange edge, Collections green */
+.cal-wk-bk.ln{border-left:4px solid var(--warn)}.cal-wk-bk.co{border-left:4px solid var(--good)}
+.cal-lnc{display:block;border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:6px;background:var(--card);color:var(--ink);font:inherit;font-size:12px;padding:1px 4px;text-align:left;white-space:nowrap;overflow:hidden;max-width:100%;font-variant-numeric:tabular-nums}
+.cal-lnc.co{border-left-color:var(--good)}
+button.cal-lnc{cursor:pointer}button.cal-lnc:hover{background:var(--accent-soft)}
+.cal-lnc .l1,.cal-lnc .short{display:none}
+.cal-lnsum{display:inline-flex;gap:10px;font-size:13px;white-space:nowrap;color:var(--muted)}
+.cal-lnsum b{color:var(--ink)}.cal-lnsum .ln{border-left:3px solid var(--warn);padding-left:5px}.cal-lnsum .co{border-left:3px solid var(--good);padding-left:5px}
+@media (max-width:760px){.cal-lnc{font-size:10px;padding:0 1px;border-left-width:2px}.cal-lnc .w,.cal-lnc .full,.cal-lnc .cnt{display:none}.cal-lnc .l1,.cal-lnc .short{display:inline}
+  .cal-lnsum{flex-basis:100%;order:9;font-size:12px}}
+.ln-day{border-color:var(--accent);color:var(--accent-ink);background:var(--accent-soft)}
 .cal-grid.cal-s-shaded .cal-d{gap:0;padding:3px 5px}
 .cal-grid.cal-s-shaded .cal-n,.cal-grid.cal-s-shaded .cal-d.sel .cal-n{font-size:20px}
 .cal-grid.cal-s-shaded .cal-bal{line-height:1.1}

@@ -101,6 +101,15 @@ const dashboardPage = makeDashboardPage({ h, sb, state, render, niceError, years
     return t.length ? t : [{ id: "cal", label: "Calendar" }];
   },
   refreshPage: id => refreshOnEnter(id),
+  // calendar Loans / Collections marks (migration 046): open that screen on that day
+  canPage: id => pageAllowed(PAGES.find(p => p.id === id)),
+  openLoans: day => { state.ui.loans = { mode: "list", rows: null, q: "", error: "", day }; state.page = "loans"; render(); },
+  openCollections: day => {
+    const c = state.ui.collections;
+    if (c && c.dirty && !confirm("Collections has changes that are not saved. Leave them and open " + day.split("-").reverse().join("/") + "?")) return;
+    if (c) Object.assign(c, { date: day, menu: null, dirty: false, key: "" }); else state.collDate = day;
+    state.page = "collections"; render();
+  },
   // add (optional): { lines, standing } - standing entries to add to that day's book, then mark posted on Save
   openVoucher: (date, mode, bookId, add, back) => {
     const v = state.ui.voucher;
