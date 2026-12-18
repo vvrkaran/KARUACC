@@ -1,8 +1,13 @@
 import { dcWords, nf } from "./display.js";
 import { makeLoansImport } from "./importloans.js";
-// Import from the old DOS accounts program (admin only).
+// FULL import from the old DOS program (admin only; owner: one import, not Accounts and Loans apart). ONE pick of every .DBF
+// file of one folder, ONE button: everything of the workspace except the companies is cleared (import_full_start, migration 057),
+// then the accounts (this file) and the loans and collections (importloans.js runAfterAccounts).
 // The .DBF files are read here in the browser; nothing is uploaded anywhere except into the database
-// through the import_accounts_* functions (migrations 018, 033). Files: NEED below (COMPANY = the year, SITEMAS = the companies).
+// through the import_* functions (migrations 018, 033, 049, 057). Files: NEED below (COMPANY = the year, SITEMAS = the companies)
+// and the loans files (importloans.js NEED / OPT; all or none: a folder without loans imports the accounts only).
+// LEDGER VTYPE / TRNO = the old link: VTYPE 1 = a loan's lines (TRNO = the loan number), VTYPE 3 = a site's collection day
+// total; kept on each line as voucher_lines.old_link ('L:<no>' / 'C:<date>') so a later edit of that loan / day replaces them.
 // A file saved as a copy ("ACMAST (2).DBF") is left out, so two copies can never be mixed.
 // SITEMAS: CODE = the old site, PARENTCOMP = the site it is a branch of (a site with branches = Common company; "I" or empty
 // = a company on its own). New companies get the app's own codes: Common C1, its branches C1B1, C1B2 ... (old site order),
@@ -48,7 +53,7 @@ export function makeImportPage(env) {
       for (const f of MONEY[n]) if (typeof o[f] === "number") o[f] = Math.round(o[f] * k * 100) / 100; return o; })])); };
   // the name shown for a site: an existing company's own name, else the name typed for the new one
   const coName = site => { const m = (state.ui.import || {}).map[site], c = m.id && (state.companies || []).find(x => x.id === m.id); return c ? c.name : m.name; };
-  const loansImport = makeLoansImport({ h, sb, state, render, niceError, readDbf, scaleFiles, mult });
+  const loansImport = makeLoansImport({ h, sb, state, render, niceError, readDbf, scaleFiles, mult });   // the loans part
   const code = v => String(v == null ? "" : v).trim().replace(/^0+(?=\d)/, "");
   const r2 = x => Math.round(x * 100) / 100;
   const fmt = n => (n < 0 ? "-" : "") + nf(Math.abs(n), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -103,7 +108,9 @@ export function makeImportPage(env) {
     files.LEDGER.forEach((r, i) => {
       const s = site(String(r.SITE).trim()), book = code(r.ACCODE), other = code(r.ACC), amt = r2(r.TRAMOUNT || 0);
       const nar = [r.TRDESC, r.TRDESC1].map(x => (x || "").trim()).filter(Boolean).join(" ");
-      s.entries.push({ i, date: r.TRDATE, book, other, dir: r.TRTYPE === 1 ? "OUT" : "IN", amt, nar });
+      const vt = String(r.VTYPE == null ? "" : r.VTYPE).trim(), trno = String(r.TRNO == null ? "" : r.TRNO).trim();
+      const link = vt === "1" && trno ? "L:" + trno : vt === "3" && r.TRDATE ? "C:" + r.TRDATE : null;
+      s.entries.push({ i, date: r.TRDATE, book, other, dir: r.TRTYPE === 1 ? "OUT" : "IN", amt, nar, link });
       const sg = r.TRTYPE === 1 ? 1 : -1;
       s.moves[other] = r2((s.moves[other] || 0) + sg * amt); s.moves[book] = r2((s.moves[book] || 0) - sg * amt);
       if (!acc[book] || !acc[other]) problems.push("Entry " + (i + 1) + " uses an account code that is not in ACMAST.DBF");
@@ -152,13 +159,13 @@ export function makeImportPage(env) {
     const a = ui.a; ui.busy = true; ui.err = ""; ui.log = []; ui.result = null;
     const log = t => { ui.log.push(t); render(); };
     try {
-      log("Clearing old accounts data and creating groups, accounts, companies and opening balances...");
+      log("Clearing all data (except the companies) and creating groups, accounts, companies and opening balances...");
       const companies = a.sites.map(s => { const m = ui.map[s.site];
         // an existing company keeps its own name and short code (the owner may have renamed them for reading)
         const was = m.id && (state.companies || []).find(c => c.id === m.id);
         return { site: s.site, id: m.id || null, name: was ? was.name : m.name, code: was ? was.code : m.code, type: s.type, parent_site: s.parentSite || null,
           business: s.type === "INDIVIDUAL" ? m.business : "LOANS", opening: Object.entries(s.opening).map(([c, v]) => ({ code: c, amount: v })) }; });
-      const { data: st, error: e1 } = await sb.rpc("import_accounts_start", { p: { confirm: ui.confirm.trim(), year: ui.year, heads: a.heads,
+      const { data: st, error: e1 } = await sb.rpc("import_full_start", { p: { confirm: ui.confirm.trim(), year: ui.year, heads: a.heads,
         groups: a.groups.map(g => ({ code: g.code, name: g.name, side: g.side, schedule: g.schedule, address: g.address, chart: ui.charts[g.code] })),
         accounts: a.accounts.map(({ code, name, group, kind, add1, add2, add3, phone, cell, pincode }) => ({ code, name, group, kind, add1, add2, add3, phone, cell, pincode })),
         companies } });
@@ -169,7 +176,7 @@ export function makeImportPage(env) {
         for (const e of s.entries) {
           const k = e.date + "|" + e.book;
           if (!by[k]) { by[k] = { date: e.date, header: st.ledgers[e.book], mode: e.book === a.heads.cash ? "CASH" : "BANK", book: a.acc[e.book].name, lines: [] }; vs.push(by[k]); }
-          by[k].lines.push({ direction: e.dir, ledger_id: st.ledgers[e.other], amount: e.amt, narration: e.nar || null });
+          by[k].lines.push({ direction: e.dir, ledger_id: st.ledgers[e.other], amount: e.amt, narration: e.nar || null, old_link: e.link });
         }
         vs.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0);
         for (let i = 0; i < vs.length; i += 40) {
@@ -187,6 +194,7 @@ export function makeImportPage(env) {
         const rows = s.check.map(x => ({ ...x, now: now[x.code] || 0 })).map(x => ({ ...x, same: Math.abs(x.now - x.close) < 0.01 }));
         return { name: coName(s.site), rows };
       });
+      if (ui.loans.a) await loansImport.runAfterAccounts(ui.loans, st, virtualCos(ui, st.companies), log);
       log("Finished.");
       ui.confirm = "";                                  // so it is not run twice by accident
       await env.reload();
@@ -194,13 +202,26 @@ export function makeImportPage(env) {
     ui.busy = false; render();
   }
 
+  // the companies the sites go to: before the import the chosen / new ones ("new:<site>"), after it (ids) the real ones
+  function virtualCos(ui, ids) {
+    const cos = state.companies || [], idOf = site => ids ? ids[site] : (ui.map[site].id || "new:" + site);
+    return ui.a.sites.map(s => { const m = ui.map[s.site], was = m.id && cos.find(c => c.id === m.id);
+      return { id: idOf(s.site), name: was ? was.name : m.name, code: was ? was.code : m.code, company_type: s.type,
+        business: s.type === "INDIVIDUAL" ? (was ? was.business : m.business) : "LOANS", parent_id: s.parentSite ? idOf(s.parentSite) : null }; });
+  }
+  // the loans part follows the companies chosen for the sites
+  function relink(ui) {
+    ui.loans ||= {};
+    if (!ui.a || ui.a.error) { ui.loans.a = null; return; }
+    const vc = virtualCos(ui), siteMap = Object.fromEntries(ui.a.sites.map((s, i) => [s.site, vc[i].id]));
+    loansImport.prepare(ui.loans, ui.files, siteMap, vc);
+  }
+
   // ---------- page ----------
   return function importPage() {
     const ui = (state.ui.import ||= { files: {}, names: [], skipped: [], a: null, map: {}, charts: {}, year: null, confirm: "", busy: false, log: [], result: null, err: "" });
     if (state.me.role !== "admin") return h("div", { class: "card" }, "Only the administrator can import.");
-    // two imports from the same old folder: the accounts (first) and the loans side
-    const kindTabs = h("div", { class: "row rp-top" }, h("h2", {}, "Import from the old DOS program"),
-      h("div", { class: "rp-tabs" }, [["acc", "Accounts"], ["loans", "Loans & collections"]].map(([k, t]) => h("button", { class: "seg" + ((ui.kind || "acc") === k ? " on" : ""), onclick: () => { ui.kind = k; render(); } }, t))));
+    const kindTabs = h("div", { class: "row rp-top" }, h("h2", {}, "Import from the old DOS program"));
     const multBox = h("div", { class: "card imp-mult" },
       h("div", { class: "row", style: "gap:8px;flex-wrap:wrap;align-items:center" },
         h("b", {}, "Old amounts × "),
@@ -208,9 +229,8 @@ export function makeImportPage(env) {
           onchange: e => { const v = Number(e.target.value); ui.mult = v > 0 ? v : 1; render(); } }),
         [1, 10, 100].map(k => h("button", { class: "seg" + (mult() === k ? " on" : ""), disabled: ui.busy || (ui.loans && ui.loans.busy), onclick: () => { ui.mult = k; render(); } }, "× " + k)),
         h("span", { class: "s" }, mult() === 1 ? "Amounts are taken as they are in the old files."
-          : "Every amount in the old files is multiplied by " + mult() + " (e.g. 10,000 becomes " + nf((10000 * mult())) + "). Use the SAME figure for Accounts and Loans.")));
-    if (ui.kind === "loans") return h("div", { class: "imp" }, kindTabs, multBox, loansImport(ui.loans ||= {}));
-    if (ui.a && !ui.a.error && ui.aMult !== mult()) { ui.a = analyse(scaleFiles(ui.files)); ui.aMult = mult(); ui.result = null; }
+          : "Every amount in the old files is multiplied by " + mult() + " (e.g. 10,000 becomes " + nf((10000 * mult())) + ").")));
+    if (ui.a && !ui.a.error && ui.aMult !== mult()) { ui.a = analyse(scaleFiles(ui.files)); ui.aMult = mult(); ui.result = null; relink(ui); }
     if (!ui.chart) { ui.chart = []; sb.from("chart_lines").select("code,name,ord").order("ord").then(({ data }) => { ui.chart = data || []; render(); }); }
     const pick = h("input", { type: "file", multiple: true, accept: ".dbf,.DBF", onchange: async e => {
       ui.err = ""; ui.result = null; ui.log = [];
@@ -232,7 +252,11 @@ export function makeImportPage(env) {
           // importing again: the company made by the last import (same old site code) is chosen, so no second company is made
           const was = (state.companies || []).find(c => String(c.old_code || "") === s.site && c.company_type === s.type);
           ui.map[s.site] = { id: was ? was.id : "", name: s.name || "Company " + s.site, code, business: "ACCOUNTS" }; });
+        // a company on its own with loans in the files gives loans
+        const lsites = new Set(((ui.files.LOAN) || []).map(r => String(r.COMP == null ? "" : r.COMP).trim()));
+        ui.a.sites.forEach(s => { if (s.type === "INDIVIDUAL" && lsites.has(s.site) && !ui.map[s.site].id) ui.map[s.site].business = "LOANS"; });
       }
+      relink(ui);
       render();
     } });
     const a = ui.a && !ui.a.error ? ui.a : null;
@@ -241,13 +265,17 @@ export function makeImportPage(env) {
     const namesOk = a && a.sites.every(s => { const m = ui.map[s.site]; return m.id || (m.name.trim() && m.code.trim()); });
     const codesOk = a && new Set(a.sites.map(s => ui.map[s.site].id || ui.map[s.site].code.trim().toUpperCase())).size === a.sites.length;
     const yearOk = ui.year && ui.year.start && ui.year.end && ui.year.end > ui.year.start;
-    const canRun = a && !ui.busy && namesOk && codesOk && yearOk && ui.confirm.trim() === "CLEAR ALL" && a.problems.length === 0;
+    const L = ui.loans || {}, lnFiles = [...loansImport.NEED, ...loansImport.OPT];
+    const lnMiss = lnFiles.some(([k]) => ui.files[k]) ? loansImport.NEED.filter(([k]) => !ui.files[k]).map(([k]) => k + ".DBF") : [];
+    const lnStop = lnMiss.length ? "Choose these loans files too: " + lnMiss.join(", ") : loansImport.blocker(L);
+    const canRun = a && !ui.busy && namesOk && codesOk && yearOk && ui.confirm.trim() === "CLEAR ALL" && a.problems.length === 0 && !lnStop;
 
     return h("div", { class: "imp" },
       kindTabs, multBox,
       h("div", { class: "card" },
-        h("div", {}, "Choose these files from ONE folder of the old program (one year), all at once:"),
-        h("div", { class: "imp-kv", style: "margin:6px 0" }, NEED.map(([k, t]) => [h("b", { style: ui.files[k] ? "color:var(--good)" : "" }, (ui.files[k] ? "✓ " : "") + k + ".DBF"), h("span", { class: "s" }, t)])),
+        h("div", {}, "Choose ALL the files of ONE folder of the old program (one year) at once: the accounts and the loans together."),
+        h("div", { class: "imp-kv", style: "margin:6px 0" }, [...NEED, ...lnFiles].map(([k, t]) => [h("b", { style: ui.files[k] ? "color:var(--good)" : "" }, (ui.files[k] ? "✓ " : "") + k + ".DBF"), h("span", { class: "s" }, t)])),
+        h("div", { class: "s" }, "A folder with no loans files imports the accounts only."),
         h("div", { class: "s" }, "Copies such as \u201cACMAST (2).DBF\u201d are left out. Copy the files after closing the old program."),
         h("div", { class: "s", style: "margin:6px 0 10px" }, "The files are read on this computer only. Nothing is imported until you press the button at the end."),
         pick,
@@ -272,9 +300,9 @@ export function makeImportPage(env) {
           a.sites.map(s => { const m = ui.map[s.site], pm = s.parentSite ? ui.map[s.parentSite] : null;
             const choices = cos.filter(c => c.company_type === s.type && (s.type !== "BRANCH" || (pm && pm.id && c.parent_id === pm.id)));
             if (m.id && !choices.some(c => c.id === m.id)) m.id = "";
-            const sel = h("select", { onchange: e => { m.id = e.target.value; render(); } }, h("option", { value: "" }, "New company"), choices.map(c => h("option", { value: c.id }, c.name + " (" + c.code + ")")));
+            const sel = h("select", { onchange: e => { m.id = e.target.value; relink(ui); render(); } }, h("option", { value: "" }, "New company"), choices.map(c => h("option", { value: c.id }, c.name + " (" + c.code + ")")));
             sel.value = m.id;
-            const biz = s.type === "INDIVIDUAL" && !m.id && h("select", { onchange: e => { m.business = e.target.value; } },
+            const biz = s.type === "INDIVIDUAL" && !m.id && h("select", { onchange: e => { m.business = e.target.value; relink(ui); render(); } },
               h("option", { value: "ACCOUNTS" }, "Accounts only"), h("option", { value: "LOANS" }, "Gives loans"));
             if (biz) biz.value = m.business;
             return h("div", { class: "imp-co" + (s.type === "BRANCH" ? " imp-br" : "") }, h("b", {}, "Site " + s.site),
@@ -298,13 +326,17 @@ export function makeImportPage(env) {
         h("div", { class: "card" }, h("h3", {}, "3. Posting Accounts Assignment"),
           h("div", { class: "imp-kv" }, Object.keys(HEAD_LABEL).map(k => [h("span", {}, HEAD_LABEL[k]), h("b", {}, a.heads[k] ? a.acc[a.heads[k]].name : "— not set (can be chosen later)")]))),
 
-        h("div", { class: "card imp-danger" }, h("h3", {}, "4. Clear and import"),
-          h("div", {}, h("b", {}, "This removes ALL existing accounts data first: "), "every ledger account and group, vouchers, journals, loans, opening balances and their postings, in every company. Companies, customers and users stay."),
+        loansImport.cards(L, a.accounts.filter(x => x.kind === "Bank").map(x => ({ code: x.code, name: x.name }))),
+
+        h("div", { class: "card imp-danger" }, h("h3", {}, "4. Clear and import everything"),
+          h("div", {}, h("b", {}, "This removes ALL data of this workspace first, except the companies: "), "every ledger account and group, Cash / Bank book entries, journals, opening balances, loans, collections, customers, lines and standing entries, in every company. Then the accounts, the loans and the collections come in from the files, the old book lines keeping their link to their loan / collection day. Users and settings stay."),
+          lnStop && a.problems.length === 0 && h("div", { class: "warn" }, lnStop),
           h("label", {}, "Type CLEAR ALL to confirm"),
           h("input", { value: ui.confirm, style: "max-width:240px", oninput: e => { const was = ui.confirm.trim() === "CLEAR ALL"; ui.confirm = e.target.value; if (was !== (ui.confirm.trim() === "CLEAR ALL")) render(); } }),
-          h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "btn danger-btn", disabled: !canRun, onclick: () => run(ui) }, ui.busy ? "Importing..." : "Clear and import")),
+          h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "btn danger-btn", disabled: !canRun, onclick: () => run(ui) }, ui.busy ? "Importing..." : "Clear and import everything")),
           ui.log.length > 0 && h("div", { class: "imp-log" }, ui.log.map(t => h("div", {}, t))),
-          ui.err && h("div", { class: "err" }, ui.err)),
+          ui.err && h("div", { class: "err" }, ui.err),
+          L.err && h("div", { class: "err" }, L.err)),
 
         ui.result && h("div", { class: "card" }, h("h3", {}, "Result: closing balances, old program vs new app"),
           ui.result.map(r => { const bad = r.rows.filter(x => !x.same);
