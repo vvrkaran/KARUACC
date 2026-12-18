@@ -10,7 +10,7 @@
 // Dues are paid OLDEST FIRST from what was collected (as on the Collections screen). Read only, every role.
 import { dateBox } from "./datebox.js";
 import { effPM, pmText, paText } from "./rate.js";
-import { nf } from "./display.js";   // figures: Settings > Figures
+import { nf, nfu, unitNote } from "./display.js";   // figures: Settings > Figures
 export function makeLoanReportsPage(env) {
   const { h, sb, state, render, niceError, picker } = env;
   const TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "Overdue (NPL)"], ["detail", "Loan detail"], ["coll", "Collections"], ["closed", "Closed loans"]];
@@ -26,7 +26,10 @@ export function makeLoanReportsPage(env) {
   const mon = s => P(s).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
   const dm = s => P(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const N = v => Number(v) || 0;
-  const M = n => nf(Math.round(N(n)));             // whole rupees (loans and collections are whole rupees)
+  // U: a summary tab (Loan status, Line balances, Forecast, NPL): figures follow Settings > Figures > Show in
+  // (lakhs etc.); Loan detail, Collections, Closed loans and the collection list stay in rupees
+  let U = false;
+  const M = n => (U ? nfu(N(n)) : nf(Math.round(N(n))));   // whole rupees (loans and collections are whole rupees)
   const Mz = n => (Math.round(N(n)) ? M(n) : "");
   const pct = (a, b) => (N(b) ? Math.round(N(a) * 1000 / N(b)) / 10 + "%" : "");
   const phone = () => window.innerWidth / (window.appZoom || 1) < 761;
@@ -113,6 +116,7 @@ export function makeLoanReportsPage(env) {
     const lnOk = r => !ui.line || lineOf(r) === ui.line;
 
     let body;
+    U = ["status", "lines", "npl"].includes(ui.tab) || (ui.tab === "forecast" && !ui.fcList);
     const wait = (k) => !ui.data[k] || ui.data[k].loading;
     if (ui.err) body = h("div", { class: "err" }, ui.err);
     else if (ui.tab === "status") body = wait("st") ? loadingEl() : statusView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan);
@@ -132,7 +136,7 @@ export function makeLoanReportsPage(env) {
         h("div", { class: "rp-tabs" }, TABS.map(([k, t]) => h("button", { class: "seg" + (ui.tab === k ? " on" : ""), onclick: () => { ui.back = null; ui.bucket = null; ui.fcList = null; set("tab", k); } }, t)))),
       h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row lr-ctl" }, ctl, h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print"))),
       ui.back && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null; ui.tab = b.tab; render(); scroller().scrollTop = b.y; } }, "‹ Back to " + ui.back.label),
-      h("div", { class: "rep-title" }, h("b", {}, co.name), h("span", {}, tabName + listOf + (ui.line && ui.tab !== "detail" ? " · " + ui.line : "") + " · " + period)),
+      h("div", { class: "rep-title" }, h("b", {}, co.name), h("span", {}, tabName + listOf + (ui.line && ui.tab !== "detail" ? " · " + ui.line : "") + " · " + period + (U && unitNote() ? " · " + unitNote() : ""))),
       body);
   }
   const loadingEl = () => h("div", { class: "card s" }, "Loading...");
