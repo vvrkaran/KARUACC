@@ -186,7 +186,7 @@ export function makeLoansImport(env) {
       if (eh) throw eh;
       const byCo = {};
       for (const x of a.loans) for (const r of x.rs) (byCo[x.c.id] ||= []).push({ loan_id: ids[x.old_no], date: r.date, amount: r.amt,
-        ledger_id: r.pmode === "2" ? hd.cash : ui.bank, narration: r.nar || null, _k: r.date + "|" + r.pmode + "|" + String(r.slno).padStart(5, "0") });
+        ledger_id: r.pmode === "2" || ui.bank === "cash" ? hd.cash : ui.bank, narration: r.nar || null, _k: r.date + "|" + r.pmode + "|" + String(r.slno).padStart(5, "0") });
       let done = 0;
       for (const [cid, rows] of Object.entries(byCo)) {
         rows.sort((p, q) => (p._k < q._k ? -1 : p._k > q._k ? 1 : 0)).forEach(r => delete r._k);
@@ -275,9 +275,9 @@ export function makeLoansImport(env) {
           a.warn.length > 0 && h("div", { class: "s", style: "margin:8px 0 4px" }, "For your information (the import goes ahead; open each to see the loans):"),
           a.warn.map(g => group(g, false))),
 
-        h("div", { class: "card" }, h("h3", {}, "3. Bank collections"),
+        h("div", { class: "card" }, h("h3", {}, "3. Where the bank receipts go"),
           needBank ? [h("div", { class: "s" }, a.bankRc + " receipts were paid into the bank (PMODE 3). The old files do not say which bank: choose the bank book they go to."),
-            (() => { const sel = h("select", { onchange: e => { ui.bank = e.target.value; render(); } }, h("option", { value: "" }, "— choose the bank book —"), ui.banks.map(b => h("option", { value: b.id }, b.name)));
+            (() => { const sel = h("select", { onchange: e => { ui.bank = e.target.value; render(); } }, h("option", { value: "" }, "— choose Cash or a bank book —"), h("option", { value: "cash" }, "Cash (put every receipt in the Cash book)"), ui.banks.map(b => h("option", { value: b.id }, b.name)));
               sel.value = ui.bank || ""; return sel; })()]
             : h("div", { class: "s" }, "All receipts were paid in cash.")),
 
