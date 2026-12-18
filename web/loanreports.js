@@ -48,7 +48,8 @@ export function makeLoanReportsPage(env) {
   const npaTag = r => { const x = NP.get(r.loan_id); if (!x) return null;
     return x.npa ? h("span", { class: "lr-tag npa", title: x.hand === "NPA" ? "Marked NPA by hand" : "Oldest unpaid due more than " + x.npa_days + " days late" }, x.hand === "NPA" ? "NPA ✋" : "NPA")
       : x.hand === "LIVE" ? h("span", { class: "lr-tag live", title: "Kept live by hand" }, "Live ✋") : null; };
-  const canMark = () => state.me && ["admin", "manager"].includes(state.me.role);
+  // a branch only reads its share; NPA marks are set in the Common company (migration 061)
+  const canMark = () => state.me && ["admin", "manager"].includes(state.me.role) && state.company && state.company.company_type !== "BRANCH";
 
   // ---------- table ----------
   // cols: [{ t, v(row), num, ph: false = hidden on a phone, cls }]; rows: data rows (row._k: 'grp' heading / 'tot' total; row._go: tap)
@@ -85,7 +86,7 @@ export function makeLoanReportsPage(env) {
     if (ui.tab === "detail" && ui.loan) need.push(["nh", "loan_npa_history", { p_loan: ui.loan }]);
     if (ui.tab === "forecast") need.push(["fc", "rpt_loan_forecast", { p_company: co.id, p_ason: ui.ason, p_to: ui.fto < ui.ason ? ui.ason : ui.fto, p_step: ui.step }]);
     if (ui.tab === "forecast" && ui.fcList) { const [f, t] = fcRange(ui, ui.fcList.p); need.push(["fl", "rpt_loan_due_list", { p_company: co.id, p_ason: ui.ason, p_from: f, p_to: t }]); }
-    if (ui.tab === "detail" && ui.loan) need.push(["dt", "rpt_loan_detail", { p_loan: ui.loan, p_ason: ui.ason }]);
+    if (ui.tab === "detail" && ui.loan) need.push(["dt", "rpt_loan_detail", { p_loan: ui.loan, p_ason: ui.ason, p_company: co.id }]);
     // Loan status (Full): each loan's dues and collections for the Rate given / Rate now columns (migration 055)
     if (ui.tab === "status" && (ui.fmt === "full" || ui.cond === "low")) need.push(["rf", "rpt_loan_flows", { p_company: co.id, p_ason: ui.ason }]);
     if (ui.tab === "coll") need.push(["cl", "rpt_collections", { p_company: co.id, p_from: ui.cfrom, p_to: ui.cto < ui.cfrom ? ui.cfrom : ui.cto }]);
@@ -160,7 +161,7 @@ export function makeLoanReportsPage(env) {
         h("div", { class: "rp-tabs" }, TABS.map(([k, t]) => h("button", { class: "seg" + (ui.tab === k ? " on" : ""), onclick: () => { ui.back = null; ui.bucket = null; ui.fcList = null; set("tab", k); } }, t)))),
       h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row lr-ctl" }, ctl, h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print"))),
       ui.back && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null; ui.tab = b.tab; render(); scroller().scrollTop = b.y; } }, "‹ Back to " + ui.back.label),
-      h("div", { class: "rep-title" }, h("b", {}, co.name), h("span", {}, tabName + listOf + (ui.line && ui.tab !== "detail" ? " · " + ui.line : "") + " · " + period + (U && unitNote() ? " · " + unitNote() : ""))),
+      h("div", { class: "rep-title" }, h("b", {}, co.name), h("span", {}, (co.company_type === "BRANCH" ? "Branch share · " : "") + tabName + listOf + (ui.line && ui.tab !== "detail" ? " · " + ui.line : "") + " · " + period + (U && unitNote() ? " · " + unitNote() : ""))),
       body);
   }
   const loadingEl = () => h("div", { class: "card s" }, "Loading...");
@@ -396,7 +397,8 @@ export function makeLoanReportsPage(env) {
     const net = N(L.loan_amount) - N(L.interest) - N(L.documents), bal = N(L.loan_amount) - collected;
     const { given, now: actual } = loanRates(net, L.loan_date, dues.map(x => ({ date: x.due_date, amt: N(x.amount), left: x.left })),
       d.collections.map(c => ({ date: c.coll_date, amt: N(c.amount) })), ason);
-    const chips = [["Loan", M(L.loan_amount)], ["Due till now", now.length + " · " + M(sum(now, "amount"))], ["Paid", M(collected)],
+    const chips = [["Loan", M(L.loan_amount), L.share != null ? "This branch's share: " + L.share + "% of the Common loan of " + M(L.full_amount) : ""],
+      ...(L.share != null ? [["Branch share", L.share + "% of " + M(L.full_amount)]] : []), ["Due till now", now.length + " · " + M(sum(now, "amount"))], ["Paid", M(collected)],
       ["Pending", M(sum(now, "left"))], ["Balance", M(bal)],
       ["Rate given", pmText(given), "Effective interest as agreed: " + M(net) + " paid out on " + fD(L.loan_date) + " against the dues on their dates" + (given != null ? " (" + paText(given) + ")" : "")],
       [bal > 0 ? "Rate now" : "Rate earned", pmText(actual), (bal > 0 ? "Effective interest by the real collections up to " + fD(ason) + "; what is still to pay is counted on its due date (overdue on " + fD(ason) + ")"

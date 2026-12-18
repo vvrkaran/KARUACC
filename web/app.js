@@ -864,7 +864,7 @@ const PAGES = [
   { id: "journals", hide: true, label: "Journals", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: journalPage },
   { id: "loans", hide: true, label: "Loans", group: "Work", needsCompany: true, feature: "main", view: loansPage },
   { id: "collections", hide: true, label: "Collections", group: "Work", needsCompany: true, feature: "main", view: collectionsPage },
-  { id: "loanrep", hide: true, label: "Loan reports", group: "Work", needsCompany: true, feature: "main", view: loanReportsPage },
+  { id: "loanrep", hide: true, label: "Loan reports", group: "Work", needsCompany: true, feature: "loanrep", view: loanReportsPage },
   { id: "bankimport", hide: true, label: "Bank import", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: bankImportPage },
   { id: "stmtan", hide: true, label: "Statement Analyser", group: "Work", needsCompany: true, view: stmtAnalyserPage },
   { id: "ledgeredit", hide: true, label: "Reconciliation", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: ledgerEditPage },
@@ -901,6 +901,8 @@ function pageAllowed(p) {
   if (p.owner && !(state.ws && state.ws.owner && !state.ws.acting)) return false;   // the owner, in their own workspace
   if (p.roles && !p.roles.includes(state.ws && state.ws.acting ? "admin" : state.me.role)) return false;
   if (p.feature === "main" && !loansAllowed(state.company)) return false;
+  // Loan reports: loan companies, and a branch (its share of the Common company's loans, migration 061)
+  if (p.feature === "loanrep" && !(loansAllowed(state.company) || (state.company && state.company.company_type === "BRANCH" && state.company.business !== "ACCOUNTS"))) return false;
   if (state.ws && !state.ws.acting && (state.ws.hidden || []).includes(p.id)) return false;   // hidden for this workspace by the owner (migration 029); shown while the owner sets it up   // branch or accounts-only company: no loans / collections / parties
   return true;
 }
