@@ -9,6 +9,7 @@
 //   Closed loans    loans fully collected, when, and how early or late against the last due
 // Dues are paid OLDEST FIRST from what was collected (as on the Collections screen). Read only, every role.
 import { dateBox } from "./datebox.js";
+import { effPM, pmText, paText } from "./rate.js";
 export function makeLoanReportsPage(env) {
   const { h, sb, state, render, niceError, picker } = env;
   const TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "Overdue (NPL)"], ["detail", "Loan detail"], ["coll", "Collections"], ["closed", "Closed loans"]];
@@ -245,13 +246,24 @@ export function makeLoanReportsPage(env) {
       return Object.assign({}, x, { left, st, _cls: cls }); });
     const now = dues.filter(x => x.due_date <= ason);
     const collected = sum(d.collections, "amount");
+    // EFFECTIVE INTEREST (owner): what was paid out on the loan date (loan - interest - documents) against the money back.
+    // Given = by the dues as agreed; Now = by the real collections up to the "as on" date, what is still to pay counted on its due
+    // date (an overdue amount on the "as on" date), so late payment lowers it; a closed loan shows what it earned.
+    const net = N(L.loan_amount) - N(L.interest) - N(L.documents), bal = N(L.loan_amount) - collected;
+    const given = effPM(net, L.loan_date, d.dues.map(x => ({ date: x.due_date, amt: N(x.amount) })));
+    const actual = effPM(net, L.loan_date, d.collections.map(c => ({ date: c.coll_date, amt: N(c.amount) }))
+      .concat(dues.filter(x => x.left > 0).map(x => ({ date: x.due_date < ason ? ason : x.due_date, amt: x.left }))));
     const chips = [["Loan", M(L.loan_amount)], ["Due till now", now.length + " · " + M(sum(now, "amount"))], ["Paid", M(collected)],
-      ["Pending", M(sum(now, "left"))], ["Balance", M(N(L.loan_amount) - collected)]];
+      ["Pending", M(sum(now, "left"))], ["Balance", M(bal)],
+      ["Rate given", pmText(given), "Effective interest as agreed: " + M(net) + " paid out on " + fD(L.loan_date) + " against the dues on their dates" + (given != null ? " (" + paText(given) + ")" : "")],
+      [bal > 0 ? "Rate now" : "Rate earned", pmText(actual), (bal > 0 ? "Effective interest by the real collections up to " + fD(ason) + "; what is still to pay is counted on its due date (overdue on " + fD(ason) + ")"
+        : "Effective interest the loan really earned, by the dates the money came in") + (actual != null ? " (" + paText(actual) + ")" : ""),
+        given != null && actual != null && actual < given - 0.00005 ? "bad" : ""]];
     return h("div", {},
       h("div", { class: "card lr-head" },
         h("div", {}, h("b", {}, cust(L)), h("span", { class: "s" }, " · " + (L.line_name || NOLINE))),
         h("div", { class: "s" }, "Loan of " + fD(L.loan_date) + " · " + typeOf(L) + " · " + L.n_dues + " dues · Interest " + M(L.interest) + " · Documents " + M(L.documents) + (L.narration ? " · " + L.narration : "")),
-        h("div", { class: "lr-chips" }, chips.map(([t, v]) => h("span", { class: "lr-chip" + (t === "Pending" && v !== "0" ? " bad" : "") }, h("small", {}, t), v)))),
+        h("div", { class: "lr-chips" }, chips.map(([t, v, tip, cls]) => h("span", { class: "lr-chip" + ((t === "Pending" && v !== "0") || cls === "bad" ? " bad" : ""), title: tip || null }, h("small", {}, t), v)))),
       // laptop / tablet: the dues and the real collections SIDE BY SIDE (owner); phone: one under the other
       h("div", { class: "lr-side" }, h("div", {}, h("h3", { class: "lr-h3" }, "Dues"),
       table([{ t: "Due", v: r => r.due_no }, { t: "Date", v: r => fDs(r.due_date) }, { t: "Amount", num: true, v: r => M(r.amount) },
