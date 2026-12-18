@@ -5,14 +5,14 @@
 // Launch pad: tap a day to pick it (raised box; today is picked at first), then the one "+ Add entry" button above the calendar
 // (or "Add an entry" under a day's books) -> choose the book -> the Vouchers screen on that date.
 // Figures: rpt_voucher_days (migration 021), rpt_day_balances (migration 023); the voucher itself is shown by the Dashboard (rpt_entry).
-import { getDisplay, dcWords, bookWords } from "./display.js";
+import { getDisplay, dcWords, bookWords, nf } from "./display.js";
 
 export function makeCalendar(env) {
   const { h, sb, render, niceError } = env;
   const canAdd = () => !!(env.canAdd && env.canAdd() && env.openVoucher);
   const pad = n => String(n).padStart(2, "0");
   const r2 = n => Math.round(Number(n || 0) * 100) / 100;
-  const fig = n => Math.abs(r2(n)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fig = n => nf(Math.abs(r2(n)), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const money = n => (Number(n) ? fig(n) : "");
   const fmtD = d => (d ? String(d).slice(0, 10).split("-").reverse().join("/") : "");
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];

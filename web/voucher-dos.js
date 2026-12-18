@@ -1,6 +1,7 @@
 // TEST DESIGN: the voucher screen as one table (layout taken from the old DOS "VOUCHER ENTRY" screen, in the app's normal look).
 // It reads and saves the SAME vouchers as the normal Vouchers screen (voucher.js), which stays unchanged.
 // Keys: Enter = next field, Insert = add line, F10 = save. Receipts = money in, Payments = money out.
+import { nf } from "./display.js";   // figures: Settings > Figures
 export function makeVoucherDosPage(env) {
   const { h, sb, state, render, toast, niceError } = env;
 
@@ -9,7 +10,7 @@ export function makeVoucherDosPage(env) {
   const todayISO = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
   const addDays = (iso, n) => { const [y, m, d] = iso.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
   const weekday = iso => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long" });
-  const fmt = n => (n < 0 ? "-" : "") + Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmt = n => (n < 0 ? "-" : "") + nf(Math.abs(n), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const num = v => { const x = Number(String(v || "").replace(/,/g, "")); return isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : 0; };
   const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
   const newLine = dir => ({ dir: dir || "OUT", ledger: "", amt: "", nar: "" });

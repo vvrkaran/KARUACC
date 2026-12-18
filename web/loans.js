@@ -1,4 +1,4 @@
-import { dcWords } from "./display.js";
+import { dcWords, nf } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
 import { effPM, pmText } from "./rate.js";   // effective interest per month (IRR)
 // the "⌨ Keys" lists ([keys, what]; a row with one item is a heading)
@@ -29,7 +29,7 @@ export function makeLoansPage(env) {
     const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); t.setUTCDate(Math.min(d, last)); return iso(t); };
   const fmtD = s => (s ? parse(s).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : "");
   const dayName = s => parse(s).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
-  const R = n => "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
+  const R = n => "₹" + nf(Math.round(Number(n) || 0));
   const num = v => Math.max(0, Number(String(v == null ? "" : v).replace(/[^0-9]/g, "")) || 0);
   const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
   const canDelete = () => state.me && ["admin", "manager"].includes(state.me.role);

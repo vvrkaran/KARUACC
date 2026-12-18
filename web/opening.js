@@ -1,10 +1,10 @@
-import { dcWords } from "./display.js";
+import { dcWords, nf } from "./display.js";
 // Opening balances of any financial year of a company, whatever its status (admin / manager).
 // First year: the figures typed. Later years: previous year's closing, with any correction shown as an adjustment.
 // Used by the "Opening balances" page and by the Ledger accounts form (one account at a time).
 export function makeOpening(env) {
   const { h, sb, state, render, toast, niceError, picker } = env;
-  const money = n => Math.abs(Number(n || 0)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = n => nf(Math.abs(Number(n || 0)), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const num = v => { const n = parseFloat(String(v).replace(/,/g, "")); return isFinite(n) ? n : 0; };
   const canEnter = () => !!state.me && ["admin", "manager"].includes(state.me.role);
   const fmtD = d => (d ? d.split("-").reverse().join("/") : "");

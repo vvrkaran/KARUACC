@@ -4,12 +4,13 @@
 //        -> 3 review: every line gets a head (rules suggest one), lines already in the books are left out -> post -> proof.
 // Rules ("narration contains X -> head") are shared by all companies; the longest matching word wins.
 import { readStatementFile, parseDate, parseAmt, text, findHeader, guess, pdfGuess, buildLines, COLS, mapCard } from "./stmtread.js";
+import { nf } from "./display.js";   // figures: Settings > Figures
 
 export function makeBankImportPage(env) {
   const { h, sb, state, render, toast, niceError, picker } = env;
 
   const r2 = x => Math.round(x * 100) / 100;
-  const fmt = n => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmt = n => nf(Number(n || 0), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fmtD = iso => (iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "");
   const phone = () => window.innerWidth / (window.appZoom || 1) < 760;
   const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);

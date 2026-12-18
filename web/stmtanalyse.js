@@ -2,6 +2,7 @@
 // { date "YYYY-MM-DD", dir "IN" | "OUT", amt, nar, ref, bal|null } from web/stmtread.js buildLines.
 // Output: the report (months, regular dues, warning signs, large credits) and a summary with a suggested risk.
 // It is a GUIDE: banks word their narrations in many ways, so the screen lets the user tick / untick items.
+import { nf } from "./display.js";   // figures: Settings > Figures
 
 const r2 = x => Math.round(x * 100) / 100;
 const median = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
@@ -109,7 +110,7 @@ export function analyse(lines, choices = {}) {
   // money in, then most of it out in cash within 2 days
   for (const l of lines) if (l.dir === "IN" && l.amt >= 10000 && !l.tags.cashIn) {
     const out = lines.filter(o => o.tags.cashOut && o.date >= l.date && days(l.date, o.date) <= 2).reduce((a, o) => a + o.amt, 0);
-    if (out >= l.amt * 0.8) warnings.push({ date: l.date, dir: "IN", amt: l.amt, nar: "Withdrawn in cash within 2 days: " + r2(out).toLocaleString("en-IN"), why: "Cash out after credit" });
+    if (out >= l.amt * 0.8) warnings.push({ date: l.date, dir: "IN", amt: l.amt, nar: "Withdrawn in cash within 2 days: " + nf(r2(out)), why: "Cash out after credit" });
   }
 
   // ----- the largest credits (tick off what is not income) -----

@@ -5,12 +5,13 @@
 // Screens: the list of saved analyses -> "+ New analysis" (applicant, file) -> the report (tick what counts) -> Save / Print.
 import { readStatementFile, text, findHeader, guess, pdfGuess, buildLines, mapCard } from "./stmtread.js";
 import { analyse } from "./stmtanalyse.js";
+import { nf } from "./display.js";   // figures: Settings > Figures
 
 export function makeStmtAnalyserPage(env) {
   const { h, sb, state, render, toast, niceError, picker } = env;
 
   const pad = n => String(n).padStart(2, "0");
-  const fmt0 = n => (n == null ? "—" : Math.round(Number(n)).toLocaleString("en-IN"));
+  const fmt0 = n => (n == null ? "—" : nf(Math.round(Number(n))));
   const fmtD = iso => (iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "");
   const fmtM = ym => { const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]; return M[+ym.slice(5, 7) - 1] + " " + ym.slice(0, 4); };
   const fmtTs = ts => { const d = new Date(ts); return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear(); };

@@ -12,6 +12,7 @@
 //   LRECP   DATE, SLNO, PMODE (2 cash, 3 bank), LOANNO, AMOUNT, SITE, TAILNO (branch share receipts), DESC
 // Only the Common / own loans' receipts are imported; the branches' share receipts are compared, not imported (the app
 // works out each branch's share from its share loan).
+import { nf } from "./display.js";   // figures: Settings > Figures
 export function makeLoansImport(env) {
   const { h, sb, state, render, niceError, readDbf, scaleFiles, mult } = env;
   const NEED = [["LINE", "lines (collection routes)"], ["LNMAS", "customers"], ["LOAN", "loans and branch share loans"], ["LNDUES", "dues of each loan"],
@@ -19,8 +20,8 @@ export function makeLoansImport(env) {
   const OPT = [["LNPAY", "payout lines (optional)"]];
   const s = v => String(v == null ? "" : v).trim();
   const N = v => Number(v) || 0;
-  const M = n => Math.round(N(n)).toLocaleString("en-IN");
-  const M2 = n => N(n).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const M = n => nf(Math.round(N(n)));
+  const M2 = n => nf(N(n), { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const fD = iso => (iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "");
   const r2 = x => Math.round(x * 100) / 100;
 

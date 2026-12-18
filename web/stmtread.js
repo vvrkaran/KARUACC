@@ -1,7 +1,8 @@
 // Reading a bank statement file IN THE BROWSER (CSV / Excel / PDF, OCR for scanned PDFs) into statement lines.
 // Shared by Bank import (web/bankimport.js) and the Statement Analyser (web/stmtanalyser.js). Nothing here talks to the database.
+import { nf } from "./display.js";   // figures: Settings > Figures
 const r2 = x => Math.round(x * 100) / 100;
-const fmt = n => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = n => nf(Number(n || 0), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtD = iso => (iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "");
 export const COLS = i => (i < 26 ? "" : String.fromCharCode(64 + Math.floor(i / 26))) + String.fromCharCode(65 + (i % 26));
 export function parseCsv(text) {
