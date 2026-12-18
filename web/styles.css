@@ -1146,7 +1146,7 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 .ln2-two~.ln2-foot .grow{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ln2.tablet .ln2-two>.ln2-det{padding:8px 10px;gap:4px 8px}
 /* Loan detail: dues | collections side by side on laptop / tablet */
-@media (min-width:761px){.lr-side{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;align-items:start}.lr-side .lr-h3{margin-top:4px}}
+@media (min-width:761px){.lr-side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:12px;align-items:start}.lr-side .lr-h3{margin-top:4px}}
 /* Collections: the day shown before stays, dimmed and locked, while the next day loads (no flicker) */
 .vbook-card.cstale .vbook, .vbook-card.cstale .vb-foot { pointer-events: none; animation: cdim .2s .25s forwards; }
 @keyframes cdim { to { opacity: .5; } }

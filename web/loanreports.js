@@ -407,15 +407,17 @@ export function makeLoanReportsPage(env) {
         h("div", {}, h("b", {}, cust(L)), h("span", { class: "s" }, " · " + (L.line_name || NOLINE)), " ", npaBar(ui, L, bal)),
         h("div", { class: "s" }, "Loan of " + fD(L.loan_date) + " · " + typeOf(L) + " · " + L.n_dues + " dues · Interest " + M(L.interest) + " · Documents " + M(L.documents) + (L.narration ? " · " + L.narration : "")),
         h("div", { class: "lr-chips" }, chips.map(([t, v, tip, cls]) => h("span", { class: "lr-chip" + ((t === "Pending" && v !== "0") || cls === "bad" ? " bad" : ""), title: tip || null }, h("small", {}, t), v)))),
-      // laptop / tablet: the dues and the real collections SIDE BY SIDE (owner); phone: one under the other
-      h("div", { class: "lr-side" }, h("div", {}, h("h3", { class: "lr-h3" }, "Dues"),
-      table([{ t: "Due", v: r => r.due_no }, { t: "Date", v: r => fDs(r.due_date) }, { t: "Amount", num: true, v: r => M(r.amount) },
-        { t: "Paid", num: true, v: r => Mz(r.paid) }, { t: "Still to pay", num: true, v: r => Mz(r.left) }, { t: "Status", v: r => r.st, cls: "st" }], dues,
-        [{ due_no: "", due_date: "", amount: sum(dues, "amount"), paid: sum(dues, "paid"), left: sum(dues, "left"), st: "" }])),
+      // laptop / tablet SIDE BY SIDE: the COLLECTIONS on the LEFT (owner: "collections are the source of truth"), the dues they pay
+      // (oldest first) on the right; phone: collections first, then the dues
+      h("div", { class: "lr-side" },
       h("div", {}, h("h3", { class: "lr-h3" }, "Collections"),
       d.collections.length ? table([{ t: "Date", v: r => fDs(r.coll_date) }, { t: "Amount", num: true, v: r => M(r.amount) }, { t: "Paid in", v: r => r.book || "" },
         { t: "Narration", v: r => r.narration || "", ph: false }], d.collections, [{ coll_date: "", amount: collected, book: d.collections.length + " receipts", narration: "" }])
-        : empty("No collections up to " + fD(ason) + "."))));
+        : empty("No collections up to " + fD(ason) + ".")),
+      h("div", {}, h("h3", { class: "lr-h3" }, "Dues"),
+      table([{ t: "Due", v: r => r.due_no }, { t: "Date", v: r => fDs(r.due_date) }, { t: "Amount", num: true, v: r => M(r.amount) },
+        { t: "Paid", num: true, v: r => Mz(r.paid) }, { t: "Still to pay", num: true, v: r => Mz(r.left) }, { t: "Status", v: r => r.st, cls: "st" }], dues,
+        [{ due_no: "", due_date: "", amount: sum(dues, "amount"), paid: sum(dues, "paid"), left: sum(dues, "left"), st: "" }]))));
   }
 
   // Loan detail: Live / NPA and the hand marks (administrator / manager, a reason each time)
