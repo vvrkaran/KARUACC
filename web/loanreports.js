@@ -251,13 +251,15 @@ export function makeLoanReportsPage(env) {
         h("div", {}, h("b", {}, cust(L)), h("span", { class: "s" }, " · " + (L.line_name || NOLINE))),
         h("div", { class: "s" }, "Loan #" + L.loan_no + (L.old_no ? " (old no " + L.old_no + ")" : "") + " · " + fD(L.loan_date) + " · " + typeOf(L) + " · " + L.n_dues + " dues · Interest " + M(L.interest) + " · Documents " + M(L.documents) + (L.narration ? " · " + L.narration : "")),
         h("div", { class: "lr-chips" }, chips.map(([t, v]) => h("span", { class: "lr-chip" + (t === "Pending" && v !== "0" ? " bad" : "") }, h("small", {}, t), v)))),
+      // laptop / tablet: the dues and the real collections SIDE BY SIDE (owner); phone: one under the other
+      h("div", { class: "lr-side" }, h("div", {}, h("h3", { class: "lr-h3" }, "Dues"),
       table([{ t: "Due", v: r => r.due_no }, { t: "Date", v: r => fDs(r.due_date) }, { t: "Amount", num: true, v: r => M(r.amount) },
         { t: "Paid", num: true, v: r => Mz(r.paid) }, { t: "Still to pay", num: true, v: r => Mz(r.left) }, { t: "Status", v: r => r.st, cls: "st" }], dues,
-        [{ due_no: "", due_date: "", amount: sum(dues, "amount"), paid: sum(dues, "paid"), left: sum(dues, "left"), st: "" }]),
-      h("h3", { class: "lr-h3" }, "Collections"),
+        [{ due_no: "", due_date: "", amount: sum(dues, "amount"), paid: sum(dues, "paid"), left: sum(dues, "left"), st: "" }])),
+      h("div", {}, h("h3", { class: "lr-h3" }, "Collections"),
       d.collections.length ? table([{ t: "Date", v: r => fDs(r.coll_date) }, { t: "Amount", num: true, v: r => M(r.amount) }, { t: "Paid in", v: r => r.book || "" },
         { t: "Narration", v: r => r.narration || "", ph: false }], d.collections, [{ coll_date: "", amount: collected, book: d.collections.length + " receipts", narration: "" }])
-        : empty("No collections up to " + fD(ason) + "."));
+        : empty("No collections up to " + fD(ason) + "."))));
   }
 
   // ---------- Collections (DOS COLLECTIONS REPORT / Collection Summary) ----------
