@@ -312,7 +312,7 @@ export function makeImportPage(env) {
             h("span", {}, "Accounts"), h("b", {}, String(a.accounts.length) + " (" + a.accounts.filter(x => x.kind === "Bank").length + " cash/bank books)"),
             h("span", {}, "Companies (sites)"), h("b", {}, a.sites.map(s => s.site + " " + (s.type === "COMMON" ? "Common" : s.type === "BRANCH" ? "branch" : "own")).join(", ")),
             h("span", {}, "Entries"), h("b", {}, a.sites.reduce((n, s) => n + s.entries.length, 0) + " lines in " + a.sites.reduce((n, s) => n + s.vouchers, 0) + " day-vouchers, " + fmtD(a.minD) + " to " + fmtD(a.maxD)),
-            h("span", {}, "Common vouchers"), h("b", {}, a.nCommon ? a.nCommon + " Common Cash book lines with their branch split" : "none"),
+            h("span", {}, "Common vouchers"), h("b", {}, a.nCommon ? a.nCommon + " Common book lines with their branch split" : "none"),
             h("span", {}, "Old balances check"), h("b", { style: badCheck ? "color:var(--bad)" : "color:var(--good)" },
               badCheck ? badCheck + " account balance(s) do not add up in the old files" : "Every opening balance + entries = the old closing balance")),
           a.problems.length > 0 && h("div", { class: "err" }, h("b", {}, "Please fix these in the old program first:"), a.problems.slice(0, 15).map(p => h("div", {}, "• " + p)))),

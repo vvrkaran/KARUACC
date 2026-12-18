@@ -30,7 +30,7 @@ select code, kind from ledger_accounts where code in ('CASH','PETTY','COLL','LOA
 
 \echo == a Bank book entry on ICICI, then try to untick Bank Accounts (expect ERROR naming ICICI Bank)
 select (save_voucher((select main from ids),'2026-11-03',(select icici from ids),'BANK',jsonb_build_array(
-  jsonb_build_object('direction','OUT','ledger_id',(select exp from ids),'amount',500,'narration','Bank charges')),0))->>'version' v;
+  jsonb_build_object('direction','OUT','ledger_id',(select exp from ids),'amount',500,'narration','Bank charges','splits',jsonb_build_array(jsonb_build_object('company_id',(select id from companies where code='BR1'),'ledger_id',(select exp from ids),'amount',500)))),0))->>'version' v;
 select set_bank_book_groups(array[(select gassets from ids)]);
 \echo == moving ICICI to another group is refused too (expect ERROR)
 update ledger_accounts set group_id = (select gexp from ids) where code = 'ICICI';

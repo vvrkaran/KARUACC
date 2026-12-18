@@ -6,9 +6,9 @@
 // Laptop and tablet (760px and wider): No / Pymt-Rcpt / Particulars / Dr / Cr / Narration / Bill / ….
 // Phone: No / P-R / Particulars / Dr / Cr / … ; the … column holds the narration and the bill (small ✎ / 📎 marks show they exist).
 // Each line may carry one bill (photo or PDF) kept in the private storage bucket "bills" as "<company id>/<file>".
-// COMMON VOUCHER (migration 058, like the old DOS "Common Vouchers"): in a COMMON company's Cash book every line is split to
+// COMMON VOUCHER (migration 058, like the old DOS "Common Vouchers"): in a COMMON company's Cash and Bank books every line is split to
 // the branches (⑂ mark under the A/C head; Enter on the amount or a tap on ⑂ opens the split: branch, the branch's A/C head,
-// amount; the split must add up to the line). Save writes each split as a line in that branch's Cash book; there those lines
+// amount; the split must add up to the line). Save writes each split as a line in that branch's same book (Cash or that bank); there those lines
 // show read only ("From the Common company"). Imported loan / collection lines (old_link) need no split.
 import { getDisplay, bookWords, payFirst, nf } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
@@ -170,8 +170,8 @@ export function makeVoucherPage(env) {
       const opening = ui.ctx ? Number(ui.ctx.opening) : 0, other = ui.ctx ? Number(ui.ctx.other) : 0;
       return { i, o, opening, other, close: opening + other + i - o };
     };
-    // a Common company's Cash book: every line goes to the branches too (common voucher)
-    const commonCash = co.company_type === "COMMON" && ui.mode === "CASH";
+    // a Common company's Cash and Bank books: every line goes to the branches too (common voucher)
+    const commonCash = co.company_type === "COMMON";   // Cash and Bank books alike
     const branches = commonCash ? (state.companies || []).filter(c => c.parent_id === co.id && c.company_type === "BRANCH" && c.active !== false) : [];
     const r2 = x => Math.round(x * 100) / 100;
     const splitTot = sp => r2((sp || []).reduce((t, x) => t + num(x.amount), 0));
@@ -274,7 +274,7 @@ export function makeVoucherPage(env) {
       const sheet = h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); }, onkeydown: e => { if (e.key === "Escape") { e.stopPropagation(); close(); } } },
         h("div", { class: "sheet cv-sheet" },
           h("h2", {}, "Split to the branches · line " + (sp.i + 1)),
-          h("div", { class: "s" }, nameOf(l.ledger) + " · " + (l.dir === "IN" ? W.rcptL : W.payL) + " " + fig(amt) + " · Cash in every branch"),
+          h("div", { class: "s" }, nameOf(l.ledger) + " · " + (l.dir === "IN" ? W.rcptL : W.payL) + " " + fig(amt) + " · " + (nameOf(headerId) || "Cash") + " in every branch"),
           h("div", { class: "cv-rows" }, h("div", { class: "cv-row cv-hd" }, h("span", {}, "Branch"), h("span", {}, "Branch A/C head"), h("span", {}, "Amount"), h("span", {})), sp.rows.map(rowEl)),
           h("button", { class: "btn sec", onclick: () => { sp.rows.push({ company_id: "", ledger_id: l.ledger, amount: String(Math.max(r2(amt - tot()), 0) || "") }); render(); } }, "+ Add a branch row"),
           foot,
@@ -601,7 +601,7 @@ export function makeVoucherPage(env) {
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
         !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated entry (the date is in the future)."),
         commonCash && h("div", { class: "s cv-note" }, "Common company: every line is split to its branches (⑂; Enter on the amount opens it)."),
-        commonCash && !branches.length && h("div", { class: "warn" }, "This Common company has no branches yet, so its Cash book lines cannot be split."),
+        commonCash && !branches.length && h("div", { class: "warn" }, "This Common company has no branches yet, so its book lines cannot be split."),
         missingHead && h("div", { class: "warn" }, "The Cash account is not set yet. Open Settings > Posting Accounts Assignment and choose it first."),
         noBank && h("div", { class: "warn" }, "No bank books yet. Choose the groups that hold your bank accounts in Settings > Cash / Bank book > Bank book groups."),
         ui.standing && ui.standing.key === key && ui.standing.items.length > 0 && h("div", { class: "warn" },
@@ -616,7 +616,7 @@ export function makeVoucherPage(env) {
                 amts(C("dr", wasWide ? W.dr : W.drS), C("cr", wasWide ? W.cr : W.crS)), wasWide && [C("na", "Narration"), C("bl", "Bill")], C("mn", "")),
               fixedRow("bd", "Opening balance b/d", am(b0.oDr), am(b0.oCr)),
               b0.other !== 0 && fixedRow("ot", "Other entries (loans, collections)", am(b0.xDr), am(b0.xCr)),
-              (ui.fromCommon || []).map(l => h("div", { class: "vb-r fx cm " + lay, title: "From the Common company's Cash book (its branch split). Change it there." },
+              (ui.fromCommon || []).map(l => h("div", { class: "vb-r fx cm " + lay, title: "From the Common company's book (its branch split). Change it there." },
                 C("no", "⑂"), C("ty", l.direction === "IN" ? (wasWide ? W.rcpt : W.rcptS) : (wasWide ? W.pay : W.payS)),
                 C("pt", nameOf(l.ledger_id) + (wasWide ? "" : " · from Common")), amts(C("dr", l.direction === "IN" ? fig(Number(l.amount)) : ""), C("cr", l.direction === "IN" ? "" : fig(Number(l.amount)))),
                 wasWide && [C("na", (l.narration || "") + " · from Common"), C("bl", "")], C("mn", ""))),

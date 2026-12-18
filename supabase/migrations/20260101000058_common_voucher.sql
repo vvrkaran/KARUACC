@@ -1,13 +1,13 @@
 -- COMMON VOUCHER (owner: "common voucher ... enter cashbook -> A/C head -> Click -> will show split of its branches. Post
 -- this in all the companies (Common / Branch)"; old DOS: menu "Common Vouchers", LEDGER VTYPE '#' lines in the Common site and
 -- VTYPE '+' lines in the branch sites, linked by date + TRNO + SNO).
--- * In a COMMON company's CASH book EVERY line is split to the branches (owner: "Every line must be split"; the book side is
---   Cash everywhere; per split the user picks the branch, the branch's A/C head and the amount; the split total must equal
+-- * In a COMMON company's CASH and BANK books EVERY line is split to the branches (owner: "Every line must be split"; the book
+--   side is the same book everywhere: Cash, or the same bank account (owner: "apply the same logic for Bank books too"); per split the user picks the branch, the branch's A/C head and the amount; the split total must equal
 --   the line). The split is kept on the Common line (voucher_lines.splits = [{company_id, ledger_id, amount}]).
--- * Saving the Common day writes each split as a real line in that BRANCH's Cash book on the same date
+-- * Saving the Common day writes each split as a real line in that BRANCH's same book (Cash or that bank) on the same date
 --   (voucher_lines.common_voucher = the Common day, common_line = the Common line's number) and posts that branch day
---   again: Cash and the chosen head, in the branch's own books. Those lines are read only in the branch (change them in the
---   Common company's Cash book); a save of the branch day keeps them.
+--   again: Cash / the bank and the chosen head, in the branch's own books. Those lines are read only in the branch (change them in the
+--   Common company's Cash / Bank book); a save of the branch day keeps them.
 -- * Exceptions to "every line is split": the full import (app.import) and the imported loan / collection lines
 --   (old_link) of the Common company, which the branches already hold as their own lines.
 -- * Fix for migration 057: removing an imported loan's old lines from a branch day that has other lines too posted that
@@ -229,7 +229,7 @@ begin
     raise exception 'Mode must be CASH or BANK';
   end if;
   select company_type into ctype from companies where id = p_company;
-  need_split := ctype = 'COMMON' and p_mode = 'CASH' and coalesce(current_setting('app.import', true), '') <> 'on';
+  need_split := ctype = 'COMMON' and coalesce(current_setting('app.import', true), '') <> 'on';
 
   select id, version into vid, ver from vouchers
     where company_id = p_company and vdate = p_date and header_ledger_id = p_header for update;
@@ -250,14 +250,14 @@ begin
     if (l->>'ledger_id')::uuid = p_header then raise exception 'Line %: the account cannot be the same as the cash/bank account', n; end if;
     has_split := jsonb_typeof(l->'splits') = 'array' and jsonb_array_length(l->'splits') > 0;
     if has_split then
-      if ctype <> 'COMMON' or p_mode <> 'CASH' then raise exception 'Line %: only a Common company''s Cash book line is split to the branches', n; end if;
+      if ctype <> 'COMMON' then raise exception 'Line %: only a Common company''s Cash / Bank book line is split to the branches', n; end if;
       stot := 0;
       for s in select * from jsonb_array_elements(l->'splits') loop
         if not exists (select 1 from companies where id = (s->>'company_id')::uuid and parent_id = p_company and company_type = 'BRANCH' and active) then
           raise exception 'Line %: each split must go to a branch of this company', n; end if;
         if not exists (select 1 from ledger_accounts where id = (s->>'ledger_id')::uuid and active) then
           raise exception 'Line %: choose the A/C head of each branch split', n; end if;
-        if (s->>'ledger_id')::uuid = p_header then raise exception 'Line %: a branch split cannot go to Cash itself', n; end if;
+        if (s->>'ledger_id')::uuid = p_header then raise exception 'Line %: a branch split cannot go to the book''s own account', n; end if;
         if coalesce((s->>'amount')::numeric, 0) <= 0 or round((s->>'amount')::numeric, 2) <> (s->>'amount')::numeric then
           raise exception 'Line %: enter the amount of each branch split', n; end if;
         stot := stot + (s->>'amount')::numeric;
@@ -266,7 +266,7 @@ begin
     elsif need_split and not (vid is not null and nullif(l->>'old_link', '') is not null and exists (
              select 1 from voucher_lines x where x.voucher_id = vid and x.old_link = l->>'old_link' and x.ledger_id = (l->>'ledger_id')::uuid
                 and x.amount = amt and x.direction = l->>'direction')) then
-      raise exception 'Line %: split it to the branches (every Common Cash book line goes to the branches too)', n;
+      raise exception 'Line %: split it to the branches (every Common Cash / Bank book line goes to the branches too)', n;
     end if;
   end loop;
   if vid is not null then select count(*) into kept from voucher_lines where voucher_id = vid and common_voucher is not null; end if;
@@ -312,7 +312,7 @@ begin
   return voucher_context(p_company, p_date, p_header);
 end $$;
 
--- Reconciliation: a line written by the Common company's split is changed in the Common company's Cash book only
+-- Reconciliation: a line written by the Common company's split is changed in the Common company's Cash / Bank book only
 create or replace function edit_voucher_lines(p_voucher uuid, p_version integer, p_changes jsonb) returns integer
 language plpgsql security definer set search_path = public as $$
 declare v record; lines jsonb; bad integer; nv integer;
@@ -327,7 +327,7 @@ begin
   if bad > 0 then raise exception 'A line is no longer in the book. Load the ledger again.'; end if;
   if exists (select 1 from jsonb_array_elements(p_changes) c join voucher_lines vl on vl.voucher_id = v.id and vl.line_no = (c->>'line_no')::int
               where vl.common_voucher is not null) then
-    raise exception 'This line comes from the Common company''s Cash book (its branch split). Change it there.'; end if;
+    raise exception 'This line comes from the Common company''s Cash / Bank book (its branch split). Change it there.'; end if;
   if exists (select 1 from jsonb_array_elements(p_changes) c where c ? 'direction' and c->>'direction' not in ('IN','OUT')) then
     raise exception 'Dr / Cr must be IN or OUT'; end if;
   if exists (select 1 from jsonb_array_elements(p_changes) c where c ? 'amount'
@@ -398,4 +398,63 @@ begin
   end loop;
   perform set_config('app.import', '', true);
   return n;
+end $$;
+
+-- Bank statement import: the day's lines are merged with the new ones and saved through save_voucher. The branch lines
+-- written by the Common company stay out of that list (save_voucher keeps them), and the splits and old links of the
+-- existing lines go along. In a COMMON company each new line is split like the last line with that A/C head (scaled to
+-- its amount, the last branch takes the rounding); a head never split before is refused (split it once in the Bank book).
+create or replace function bank_import_post(p_company uuid, p_ledger uuid, p_lines jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare d date; vid uuid; ver integer; merged jsonb; n integer := 0; days integer := 0; x jsonb; ctype text;
+  last jsonb; ltot numeric; amt numeric; sp jsonb; s jsonb; i integer; rest numeric; a numeric; newl jsonb;
+begin
+  if not has_role(array['admin','manager','agent']) then raise exception 'You are not allowed to import bank statements' using errcode = '42501'; end if;
+  if not can_access_company(p_company) then raise exception 'You do not have access to this company' using errcode = '42501'; end if;
+  if not exists (select 1 from ledger_accounts where id = p_ledger and kind = 'Bank' and active) then
+    raise exception 'Choose an active Bank account'; end if;
+  select company_type into ctype from companies where id = p_company;
+  for d in select distinct (y->>'date')::date from jsonb_array_elements(p_lines) y order by 1 loop
+    select v.id, v.version into vid, ver from vouchers v where v.company_id = p_company and v.vdate = d and v.header_ledger_id = p_ledger;
+    -- the lines already in that day's voucher (not the Common company's branch lines), then the new ones
+    select coalesce(jsonb_agg(jsonb_build_object('direction', l.direction, 'ledger_id', l.ledger_id, 'amount', l.amount,
+                    'narration', l.narration, 'bill_path', l.bill_path, 'splits', l.splits, 'old_link', l.old_link) order by l.line_no), '[]'::jsonb)
+      into merged from voucher_lines l where l.voucher_id = vid and l.common_voucher is null;
+    for x in select y from jsonb_array_elements(p_lines) y where (y->>'date')::date = d loop
+      amt := (x->>'amount')::numeric;
+      newl := jsonb_build_object('direction', x->>'direction', 'ledger_id', x->>'ledger_id', 'amount', amt,
+                'narration', nullif(left(trim(coalesce(x->>'narration','')), 300), ''));
+      if ctype = 'COMMON' and amt > 0 then
+        select l.splits into last from voucher_lines l join vouchers v on v.id = l.voucher_id
+          where v.company_id = p_company and l.ledger_id = (x->>'ledger_id')::uuid and l.splits is not null
+          order by v.vdate desc, l.line_no desc limit 1;
+        if last is null then
+          raise exception '%: % has never been split to the branches. Enter one such line in the Bank book with its split first, then import.',
+            to_char(d, 'DD/MM/YYYY'), coalesce((select name from ledger_accounts where id = (x->>'ledger_id')::uuid), 'This A/C head');
+        end if;
+        select sum((e->>'amount')::numeric) into ltot from jsonb_array_elements(last) e;
+        sp := '[]'; rest := amt; i := 0;
+        for s in select * from jsonb_array_elements(last) loop
+          i := i + 1;
+          a := case when i = jsonb_array_length(last) then rest else round(amt * (s->>'amount')::numeric / ltot, 2) end;
+          rest := rest - a;
+          if a > 0 then sp := sp || jsonb_build_array(jsonb_build_object('company_id', s->>'company_id', 'ledger_id', s->>'ledger_id', 'amount', a)); end if;
+        end loop;
+        newl := newl || jsonb_build_object('splits', sp);
+      end if;
+      merged := merged || jsonb_build_array(newl);
+    end loop;
+    begin
+      perform save_voucher(p_company, d, p_ledger, 'BANK', merged, coalesce(ver, 0));
+    exception when others then
+      raise exception '%: %', to_char(d, 'DD/MM/YYYY'), sqlerrm;
+    end;
+    insert into bank_import_lines(company_id, ledger_id, fingerprint, line_date, imported_by)
+      select p_company, p_ledger, y->>'fingerprint', d, auth.uid() from jsonb_array_elements(p_lines) y
+       where (y->>'date')::date = d and nullif(y->>'fingerprint','') is not null
+      on conflict do nothing;
+    n := n + (select count(*) from jsonb_array_elements(p_lines) y where (y->>'date')::date = d);
+    days := days + 1;
+  end loop;
+  return jsonb_build_object('lines', n, 'days', days);
 end $$;
