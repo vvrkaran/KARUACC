@@ -3,7 +3,8 @@
 //   Loan status     every loan as on a date, under its Line: dues till then, paid, pending, balance (Full / Balance only)
 //   Line balances   one line per Line (collection route): loans, given, collected, balance, overdue
 //   Forecast        what is still to come in, week by week or month by month (first row: already overdue)
-//   Overdue (NPL)   ageing of the oldest unpaid due: 1-30, 31-60, 61-90, 91-180, 181-365, over a year; NPL after N days
+//   NPA             LIVE / NPA (migration 059): a running loan is NPA when its oldest unpaid due is more than N days late
+//                   (App setting npa_days) or marked by hand; the reports show Live loans and say what NPA left out; plus ageing
 //   Loan detail     one loan: each due with paid / still to pay / paid on / days late, and its collections
 //   Collections     the receipts of a period by date, line or customer, with Cash / bank totals
 //   Closed loans    loans fully collected, when, and how early or late against the last due
@@ -13,7 +14,7 @@ import { pmText, paText, loanRates } from "./rate.js";
 import { nf, nfu, unitNote } from "./display.js";   // figures: Settings > Figures
 export function makeLoanReportsPage(env) {
   const { h, sb, state, render, niceError, picker } = env;
-  const TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "Overdue (NPL)"], ["detail", "Loan detail"], ["coll", "Collections"], ["closed", "Closed loans"]];
+  const TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["coll", "Collections"], ["closed", "Closed loans"]];
   const pad = n => String(n).padStart(2, "0");
   const isoOf = d => d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate());
   const P = s => { const [y, m, d] = String(s).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
@@ -40,6 +41,14 @@ export function makeLoanReportsPage(env) {
   const NOLINE = "(no line)";
   // NO LOAN NUMBERS on screen (owner: the old DOS program never showed one); a loan is its customer + loan date. A search still finds the number.
   const lineOf = r => r.line_name || NOLINE;
+  // LIVE / NPA (migration 059): np = rpt_loan_npa rows by loan (NPA loans and loans marked by hand)
+  let NP = new Map();
+  const isNpa = r => !!(NP.get(r.loan_id) || {}).npa;
+  const capital = r => Math.max(0, N(r.loan_amount) - N(r.interest) - N(r.documents) - N(r.collected));   // paid out, not back yet
+  const npaTag = r => { const x = NP.get(r.loan_id); if (!x) return null;
+    return x.npa ? h("span", { class: "lr-tag npa", title: x.hand === "NPA" ? "Marked NPA by hand" : "Oldest unpaid due more than " + x.npa_days + " days late" }, x.hand === "NPA" ? "NPA ✋" : "NPA")
+      : x.hand === "LIVE" ? h("span", { class: "lr-tag live", title: "Kept live by hand" }, "Live ✋") : null; };
+  const canMark = () => state.me && ["admin", "manager"].includes(state.me.role);
 
   // ---------- table ----------
   // cols: [{ t, v(row), num, ph: false = hidden on a phone, cls }]; rows: data rows (row._k: 'grp' heading / 'tot' total; row._go: tap)
@@ -61,7 +70,7 @@ export function makeLoanReportsPage(env) {
     const co = state.company;
     const ui = (state.ui.loanrep ||= { tab: "status" });
     if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, ason: todayISO(), line: "", q: "", cond: "all", condN: "", fmt: "full", show: "run",
-      fto: addMonths(todayISO().slice(0, 8) + "01", 3), step: "week", open: new Set(), npl: 90, bucket: null,
+      fto: addMonths(todayISO().slice(0, 8) + "01", 3), step: "week", open: new Set(), lv: "live", bucket: null,
       cfrom: todayISO().slice(0, 8) + "01", cto: todayISO(), cby: "date", loan: null, back: null, key: "", data: {}, err: "" });
     const set = (k, v) => { ui[k] = v; render(); };
     const go = (tab, extra) => { ui.back = { tab: ui.tab, y: scroller().scrollTop, label: TABS.find(t => t[0] === ui.tab)[1] }; Object.assign(ui, extra || {}, { tab }); render(); scroller().scrollTop = 0; };
@@ -69,8 +78,11 @@ export function makeLoanReportsPage(env) {
 
     // what to fetch (each kind cached by its parameters)
     const need = [];
-    const statusTabs = ["status", "lines", "npl", "closed", "detail"];
+    const statusTabs = ["status", "lines", "npl", "closed", "detail", "forecast"];
     if (statusTabs.includes(ui.tab)) need.push(["st", "rpt_loan_status", { p_company: co.id, p_ason: ui.ason }]);
+    if (["status", "lines", "npl", "forecast", "detail"].includes(ui.tab)) need.push(["np", "rpt_loan_npa", { p_company: co.id, p_ason: ui.ason }]);
+    if (ui.tab === "coll") need.push(["np", "rpt_loan_npa", { p_company: co.id, p_ason: ui.cto < ui.cfrom ? ui.cfrom : ui.cto }]);
+    if (ui.tab === "detail" && ui.loan) need.push(["nh", "loan_npa_history", { p_loan: ui.loan }]);
     if (ui.tab === "forecast") need.push(["fc", "rpt_loan_forecast", { p_company: co.id, p_ason: ui.ason, p_to: ui.fto < ui.ason ? ui.ason : ui.fto, p_step: ui.step }]);
     if (ui.tab === "forecast" && ui.fcList) { const [f, t] = fcRange(ui, ui.fcList.p); need.push(["fl", "rpt_loan_due_list", { p_company: co.id, p_ason: ui.ason, p_from: f, p_to: t }]); }
     if (ui.tab === "detail" && ui.loan) need.push(["dt", "rpt_loan_detail", { p_loan: ui.loan, p_ason: ui.ason }]);
@@ -86,6 +98,7 @@ export function makeLoanReportsPage(env) {
         if (state.view === "loanrep") render(); });
     }
     const st = ui.data.st && ui.data.st.rows || [];
+    NP = new Map(((ui.data.np && ui.data.np.rows) || []).map(r => [r.loan_id, r]));
 
     // controls
     const ctl = [];
@@ -95,14 +108,15 @@ export function makeLoanReportsPage(env) {
     const lineSel = () => lab("Line", sel(ui.line, [["", "All lines"], ...lines.map(l => [l, l])], v => set("line", v)));
     if (ui.tab !== "coll") ctl.push(lab("As on", dateBox(h, { key: "lr-ason", value: ui.ason, onChange: v => set("ason", v) })));
     if (ui.tab === "status") {
-      ctl.push(lineSel(), lab("Loans", sel(ui.show, [["run", "Running"], ["all", "All"]], v => set("show", v))),
+      ctl.push(lineSel(), lab("Show", sel(ui.lv, [["live", "Live loans"], ["npa", "NPA loans"], ["all", "Live and NPA"]], v => set("lv", v))),
+        lab("Loans", sel(ui.show, [["run", "Running"], ["all", "All"]], v => set("show", v))),
         lab("Condition", sel(ui.cond, [["all", "All"], ["od", "Overdue days ≥"], ["dues", "Pending dues ≥"], ["amt", "Pending ₹ ≥"], ["over", "Days after last due ≥"], ["low", "Rate now below given"]], v => set("cond", v))),
         ui.cond !== "all" && ui.cond !== "low" && lab("Value", h("input", { class: "lr-n", inputmode: "numeric", value: ui.condN, oninput: e => { ui.condN = e.target.value.replace(/[^0-9]/g, ""); clearTimeout(ui.t); ui.t = setTimeout(render, 350); } })),
         lab("Format", sel(ui.fmt, [["full", "Full"], ["bal", "Balance only"]], v => set("fmt", v))));
     }
     if (ui.tab === "forecast") ctl.push(lab("Up to", dateBox(h, { key: "lr-fto", value: ui.fto, onChange: v => set("fto", v) })),
       lab("By", sel(ui.step, [["week", "Week"], ["month", "Month"]], v => set("step", v))), lineSel());
-    if (ui.tab === "npl") ctl.push(lineSel(), lab("NPL after", sel(String(ui.npl), [["30", "30 days"], ["60", "60 days"], ["90", "90 days"], ["180", "180 days"]], v => set("npl", Number(v)))));
+    if (ui.tab === "npl") ctl.push(lineSel(), npaDaysBox(ui));
     if (ui.tab === "coll") ctl.push(lab("From", dateBox(h, { key: "lr-cf", value: ui.cfrom, onChange: v => set("cfrom", v) })),
       lab("To", dateBox(h, { key: "lr-ct", value: ui.cto, onChange: v => set("cto", v) })),
       lab("Group by", sel(ui.cby, [["date", "Date"], ["line", "Line"], ["cust", "Customer"]], v => set("cby", v))), lineSel());
@@ -123,13 +137,19 @@ export function makeLoanReportsPage(env) {
     U = ["status", "lines", "npl"].includes(ui.tab) || (ui.tab === "forecast" && !ui.fcList);
     const wait = (k) => !ui.data[k] || ui.data[k].loading;
     if (ui.err) body = h("div", { class: "err" }, ui.err);
-    else if (ui.tab === "status") body = wait("st") ? loadingEl() : statusView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan, ratesOf(ui));
-    else if (ui.tab === "lines") body = wait("st") ? loadingEl() : linesView(ui, st, l => go("status", { line: l, show: "run", cond: "all" }));
-    else if (ui.tab === "forecast" && ui.fcList) body = wait("fl") ? loadingEl() : dueListView(ui, (ui.data.fl.rows || []).filter(r => lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)), openLoan);
-    else if (ui.tab === "forecast") body = wait("fc") ? loadingEl() : forecastView(ui, (ui.data.fc.rows || []).filter(r => lnOk(r)));
-    else if (ui.tab === "npl") body = wait("st") ? loadingEl() : nplView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan);
-    else if (ui.tab === "detail") body = !ui.loan ? h("div", { class: "card s" }, "Choose a loan to see its dues, what was paid and when.") : wait("dt") ? loadingEl() : detailView(ui, ui.data.dt.rows);
-    else if (ui.tab === "coll") body = wait("cl") ? loadingEl() : collView(ui, (ui.data.cl.rows || []).filter(r => lnOk(r) && qOk(r)), openLoan);
+    // the NPA loans a Live report leaves out, in one line; a tap opens the NPA tab (owner: "without leaving uncertain old loans")
+    const toNpa = () => go("npl", { bucket: null });
+    const strip = rows => npaStrip(rows.filter(r => lnOk(r) && N(r.balance) > 0 && isNpa(r)), toNpa);
+    if (ui.err) body = h("div", { class: "err" }, ui.err);
+    else if (ui.tab === "status") body = wait("st") || wait("np") ? loadingEl() : [ui.lv === "live" && strip(st),
+      statusView(ui, st.filter(r => lnOk(r) && qOk(r) && (ui.lv === "all" || (ui.lv === "npa") === isNpa(r))), openLoan, ratesOf(ui))];
+    else if (ui.tab === "lines") body = wait("st") || wait("np") ? loadingEl() : [strip(st), linesView(ui, st, l => go("status", { line: l, show: "run", cond: "all", lv: "live" }))];
+    else if (ui.tab === "forecast" && ui.fcList) body = wait("fl") || wait("st") || wait("np") ? loadingEl() : dueListView(ui, (ui.data.fl.rows || []).filter(r => lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)), openLoan,
+      st.filter(r => N(r.balance) > 0 && isNpa(r) && lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)));
+    else if (ui.tab === "forecast") body = wait("fc") || wait("st") || wait("np") ? loadingEl() : [strip(st), forecastView(ui, (ui.data.fc.rows || []).filter(r => lnOk(r)))];
+    else if (ui.tab === "npl") body = wait("st") || wait("np") ? loadingEl() : nplView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan);
+    else if (ui.tab === "detail") body = !ui.loan ? h("div", { class: "card s" }, "Choose a loan to see its dues, what was paid and when.") : wait("dt") || wait("np") ? loadingEl() : detailView(ui, ui.data.dt.rows);
+    else if (ui.tab === "coll") body = wait("cl") || wait("np") ? loadingEl() : collView(ui, (ui.data.cl.rows || []).filter(r => lnOk(r) && qOk(r)), openLoan);
     else body = wait("st") ? loadingEl() : closedView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan);
 
     const tabName = TABS.find(t => t[0] === ui.tab)[1];
@@ -144,6 +164,32 @@ export function makeLoanReportsPage(env) {
       body);
   }
   const loadingEl = () => h("div", { class: "card s" }, "Loading...");
+  // one line: the NPA loans left out of a Live report (tap: the NPA tab)
+  function npaStrip(rows, onTap) {
+    if (!rows.length) return null;
+    return h("button", { class: "lr-npastrip noprint", onclick: onTap },
+      "Not shown: ", h("b", {}, rows.length + (rows.length === 1 ? " NPA loan" : " NPA loans")), " · balance " + M(sum(rows, "balance")) +
+      " · capital not recovered " + M(sum(rows, capital)) + " ›");
+  }
+  // NPA after N days: one App setting for the whole workspace (npa_days); only the administrator changes it
+  function npaDaysBox(ui) {
+    const cur = String(((state.ws && state.ws.settings) || {}).npa_days || "90");
+    const admin = state.me && state.me.role === "admin";
+    if (!admin) return h("div", { class: "lr-f" }, h("label", {}, "NPA after"), h("span", { class: "lr-ro", title: "Set by your administrator" }, cur + " days late"));
+    const inp = h("input", { class: "lr-n", inputmode: "numeric", value: ui.npaEdit != null ? ui.npaEdit : cur, "data-k": "lr-npad",
+      oninput: e => { ui.npaEdit = e.target.value.replace(/[^0-9]/g, "").slice(0, 4); e.target.value = ui.npaEdit; },
+      onkeydown: e => { if (e.key === "Enter") save(); } });
+    const save = async () => {
+      const v = String(Number(ui.npaEdit != null ? ui.npaEdit : cur) || 0);
+      if (v === "0") { window.alert("Type the number of days"); return; }
+      const { data, error } = await sb.rpc("set_app_settings", { p_settings: { npa_days: v } });
+      if (error) { ui.err = niceError(error); render(); return; }
+      if (state.ws) state.ws.settings = data;
+      ui.npaEdit = null; ui.data = {}; render();
+    };
+    return h("div", { class: "lr-f" }, h("label", {}, "NPA after (days late)"),
+      h("div", { class: "row", style: "gap:4px;flex-wrap:nowrap" }, inp, h("button", { class: "mini", onclick: save, disabled: ui.npaEdit == null || ui.npaEdit === cur }, "Save for everyone")));
+  }
   const scroller = () => { const m = document.querySelector(".main"); return m && m.scrollHeight > m.clientHeight + 1 && getComputedStyle(m).overflowY !== "visible" ? m : document.scrollingElement; };
   const empty = t => h("div", { class: "card s" }, t);
 
@@ -173,7 +219,7 @@ export function makeLoanReportsPage(env) {
     if (!rows.length) return empty("No loans to show.");
     const full = ui.fmt === "full";
     const cols = full ? [
-      { t: "#", v: r => r._i, ph: false }, { t: "Customer", v: r => cust(r), cls: "nm" },
+      { t: "#", v: r => r._i, ph: false }, { t: "Customer", v: r => r._k ? cust(r) : [cust(r), npaTag(r)], cls: "nm" },
       { t: "Type", v: r => r._k ? "" : typeOf(r), ph: false }, { t: "Date", v: r => fDs(r.loan_date), ph: false }, { t: "Loan", num: true, v: r => M(r.loan_amount) },
       { t: "Due till now", num: true, v: r => r._k === "tot" ? Mz(r.to_pay) : r.dues_now ? r.dues_now + " · " + M(r.to_pay) : "", ph: false },
       { t: "Paid", num: true, v: r => r._k === "tot" ? Mz(r.collected) : N(r.collected) ? (r.paid_dues ? r.paid_dues + " · " : "") + M(r.collected) : "", ph: false },
@@ -184,7 +230,7 @@ export function makeLoanReportsPage(env) {
       { t: "Rate % PM", num: true, ph: false, v: r => { const x = rt(r); if (r._k) return ""; if (x === undefined) return "…";
           return h("span", { class: "lr-rate", title: "Rate given " + pct2(x.given) + " a month (" + rtTip(r, "given") + ") · rate " + (N(r.balance) > 0 ? "now " : "earned ") + pct2(x.now) + " a month (" + rtTip(r, "now") + ")" },
             num2(x.given), h("span", { class: "s" }, " → "), h("span", { class: x.low ? "bad" : "" }, num2(x.now))); } }]
-      : [{ t: "#", v: r => r._i }, { t: "Customer", v: r => cust(r), cls: "nm" }, { t: "Date", v: r => fDs(r.loan_date) },
+      : [{ t: "#", v: r => r._i }, { t: "Customer", v: r => r._k ? cust(r) : [cust(r), npaTag(r)], cls: "nm" }, { t: "Date", v: r => fDs(r.loan_date) },
         { t: "Loan", num: true, v: r => M(r.loan_amount) }, { t: "Balance", num: true, v: r => Mz(r.balance) }, { t: "Last due", v: r => fDs(r.last_due), ph: false }];
     const tot = (rs, label) => ({ _k: "tot", _i: "", customer: label, loan_no: "", loan_amount: sum(rs, "loan_amount"), to_pay: sum(rs, "to_pay"), collected: sum(rs, "collected"), pending: sum(rs, "pending"), balance: sum(rs, "balance") });
     const out = []; let i = 0;
@@ -200,19 +246,20 @@ export function makeLoanReportsPage(env) {
 
   // ---------- Line balances ----------
   function linesView(ui, st, openLine) {
-    const run = st.filter(r => N(r.balance) > 0);
-    if (!run.length) return empty("No running loans on this date.");
-    const ls = [...new Set(run.map(lineOf))].sort((a, b) => (a === NOLINE) - (b === NOLINE) || a.localeCompare(b));
-    const rows = ls.map(l => { const rs = run.filter(r => lineOf(r) === l);
+    const all = st.filter(r => N(r.balance) > 0), run = all.filter(r => !isNpa(r));
+    if (!all.length) return empty("No running loans on this date.");
+    const ls = [...new Set(all.map(lineOf))].sort((a, b) => (a === NOLINE) - (b === NOLINE) || a.localeCompare(b));
+    const rows = ls.map(l => { const rs = run.filter(r => lineOf(r) === l), np = all.filter(r => lineOf(r) === l && isNpa(r));
       return { line: l, n: rs.length, amt: sum(rs, "loan_amount"), coll: sum(rs, "collected"), bal: sum(rs, "balance"), pend: sum(rs, "pending"), odn: rs.filter(r => N(r.pending) > 0).length,
-        _go: () => openLine(l) }; });
-    const T = { line: "Total", n: sum(rows, "n"), amt: sum(rows, "amt"), coll: sum(rows, "coll"), bal: sum(rows, "bal"), pend: sum(rows, "pend"), odn: sum(rows, "odn") };
+        nn: np.length, nbal: sum(np, "balance"), _go: () => openLine(l) }; });
+    const T = { line: "Total", n: sum(rows, "n"), amt: sum(rows, "amt"), coll: sum(rows, "coll"), bal: sum(rows, "bal"), pend: sum(rows, "pend"), odn: sum(rows, "odn"), nn: sum(rows, "nn"), nbal: sum(rows, "nbal") };
     return h("div", {}, table([
       { t: "Line", v: r => r.line, cls: "nm" }, { t: "Loans", num: true, v: r => r.n }, { t: "Given", num: true, v: r => M(r.amt) },
       { t: "Collected", num: true, v: r => M(r.coll) }, { t: "Balance", num: true, v: r => M(r.bal) },
       { t: "Overdue", num: true, v: r => Mz(r.pend), cls: r => r.pend > 0 ? "bad" : "" }, { t: "Loans overdue", num: true, v: r => r.odn || "", ph: false },
-      { t: "Collected %", num: true, v: r => pct(r.coll, r.amt), ph: false }], rows, [T]),
-      h("div", { class: "s lr-note noprint" }, "Running loans only (balance left). Tap a line for its loans."));
+      { t: "Collected %", num: true, v: r => pct(r.coll, r.amt), ph: false },
+      { t: "NPA loans", num: true, v: r => r.nn || "", cls: "npa" }, { t: "NPA balance", num: true, v: r => Mz(r.nbal), cls: "npa" }], rows, [T]),
+      h("div", { class: "s lr-note noprint" }, "Live running loans (balance left); NPA loans in the last two columns. Tap a line for its live loans."));
   }
 
   // ---------- Forecast (DOS Weekly Due report, by week or month) ----------
@@ -252,7 +299,7 @@ export function makeLoanReportsPage(env) {
     for (let i = 0; i < n.length; i++) { let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++; out.push(j > i + 1 ? n[i] + "–" + n[j] : j === i + 1 ? n[i] + ", " + n[j] : String(n[i])); i = j; }
     return out.join(", "); };
   const rep6 = r => d6(r.loan_date) + " " + (r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D");
-  function dueListView(ui, rs, openLoan) {
+  function dueListView(ui, rs, openLoan, npa) {
     const back = h("button", { class: "mini noprint back-btn", onclick: () => { const y = ui.fcList.y; ui.fcList = null; render(); scroller().scrollTop = y || 0; } }, "‹ Back to Forecast");
     if (!rs.length) return h("div", {}, back, empty("No customer has a due to pay here."));
     const od = !ui.fcList.p, byLine = ui.fcList.line == null && new Set(rs.map(lineOf)).size > 1;
@@ -272,37 +319,63 @@ export function makeLoanReportsPage(env) {
         { t: "Collected", v: () => "", cls: "lr-write", ph: false }].filter(Boolean), rows,
         [{ _i: "", customer: rs.length + (rs.length === 1 ? " customer" : " customers"), party_code: "", phone: "", loan_date: "", due_nos: "", n_dues: "", first_date: "", last_date: "",
            amount: sum(rs, "amount"), overdue: sum(rs, "overdue"), balance: sum(rs, "balance"), last_coll: "" }]),
+      npaFollow(npa || [], openLoan),
       h("div", { class: "s lr-note noprint" }, "Print gives a list to take out: the Collected column is left empty to write in. Tap a customer for the loan detail."));
   }
+  // the collection list's NPA loans: no fixed due, not in the totals; to visit and follow up
+  function npaFollow(rs, openLoan) {
+    if (!rs.length) return null;
+    const rows = rs.slice().sort((a, b) => lineOf(a).localeCompare(lineOf(b)) || a.customer.localeCompare(b.customer)).map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) }));
+    return h("div", { class: "lr-npafol" }, h("h3", { class: "lr-h3" }, "NPA – follow up (no fixed due, not in the totals above)"),
+      table([{ t: "Customer", v: r => [cust(r), npaTag(r)], cls: "nm" },
+        { t: "Phone", v: r => { const p = (NP.get(r.loan_id) || {}).phone; return p ? h("a", { href: "tel:" + p, onclick: e => e.stopPropagation() }, p) : ""; } },
+        { t: "Loan date", v: r => r.loan_date ? rep6(r) : "", ph: false }, { t: "Line", v: r => r.loan_date ? lineOf(r) : "", ph: false },
+        { t: "Balance", num: true, v: r => M(r.balance) }, { t: "Last paid", v: r => r.loan_date ? fDs(r.last_coll) || "none" : "" },
+        { t: "Collected", v: () => "", cls: "lr-write", ph: false }], rows,
+        [{ customer: rs.length + (rs.length === 1 ? " NPA loan" : " NPA loans"), party_code: "", loan_date: "", line_name: " ", balance: sum(rs, "balance"), last_coll: "" }]));
+  }
 
-  // ---------- Overdue / NPL ageing ----------
+  // ---------- NPA (migration 059): the NPA loans, then the overdue ageing of every running loan ----------
   function nplView(ui, st, openLoan) {
-    const run = st.filter(r => N(r.balance) > 0);
-    if (!run.length) return empty("No running loans on this date.");
-    const B = [["0", "Not overdue", 0, 0], ["1", "1 – 30 days", 1, 30], ["2", "31 – 60 days", 31, 60], ["3", "61 – 90 days", 61, 90], ["4", "91 – 180 days", 91, 180], ["5", "181 – 365 days", 181, 365], ["6", "Over 1 year", 366, 1e9]];
+    const all = st.filter(r => N(r.balance) > 0);
+    if (!all.length) return empty("No running loans on this date.");
+    const nd = Number(((state.ws && state.ws.settings) || {}).npa_days) || 90;
     const od = r => (r.oldest_unpaid ? days(r.oldest_unpaid, ui.ason) : 0);
+    const npa = all.filter(isNpa).sort((a, b) => od(b) - od(a) || (a.customer || "").localeCompare(b.customer || ""));
+    const x = r => NP.get(r.loan_id) || {};
+    const allBal = sum(all, "balance");
+    const chips = [["NPA loans", npa.length + " of " + all.length], ["NPA balance", M(sum(npa, "balance")) + " · " + (pct(sum(npa, "balance"), allBal) || "0%")],
+      ["Capital not recovered", M(sum(npa, capital)), "Paid out (loan - interest - documents) and not come back yet: the likely loss if nothing more is paid"],
+      ["Recovered since NPA", M(sum(npa, r => x(r).recovered))]];
+    const B = [["0", "Not overdue", 0, 0], ["1", "1 – 30 days", 1, 30], ["2", "31 – 60 days", 31, 60], ["3", "61 – 90 days", 61, 90], ["4", "91 – 180 days", 91, 180], ["5", "181 – 365 days", 181, 365], ["6", "Over 1 year", 366, 1e9]];
     const bk = r => B.find(b => od(r) >= b[2] && od(r) <= b[3])[0];
-    const allBal = sum(run, "balance");
-    const sumRows = B.map(([k, t]) => { const rs = run.filter(r => bk(r) === k);
-      return { t, k, n: rs.length, pend: sum(rs, "pending"), bal: sum(rs, "balance"), _cls: (ui.bucket === k ? "on " : "") + (k !== "0" && B.find(b => b[0] === k)[2] > ui.npl ? "npl" : ""),
+    const sumRows = B.map(([k, t]) => { const rs = all.filter(r => bk(r) === k);
+      return { t, k, n: rs.length, pend: sum(rs, "pending"), bal: sum(rs, "balance"), _cls: (ui.bucket === k ? "on " : "") + (k !== "0" && B.find(b => b[0] === k)[3] > nd ? "npl" : ""),
         _go: rs.length ? () => { ui.bucket = ui.bucket === k ? null : k; render(); } : null }; });
-    const npl = run.filter(r => od(r) > ui.npl);
-    // no group picked: every overdue loan; a group picked (also "Not overdue"): the loans of that group
-    const list = run.filter(r => ui.bucket ? bk(r) === ui.bucket : od(r) > 0).sort((a, b) => od(b) - od(a) || (a.customer || "").localeCompare(b.customer || ""));
+    const list = ui.bucket ? all.filter(r => bk(r) === ui.bucket).sort((a, b) => od(b) - od(a)) : [];
+    const since = r => x(r).since ? [fDs(x(r).since), h("div", { class: "lr-sub" }, days(x(r).since, ui.ason) + "d ago")] : "";
     return h("div", {},
-      h("div", { class: "lr-npl" + (npl.length ? " bad" : "") }, h("b", {}, "NPL (overdue more than " + ui.npl + " days): "),
-        npl.length + " loans · balance " + M(sum(npl, "balance")) + " · " + (pct(sum(npl, "balance"), allBal) || "0%") + " of all running balance"),
+      h("div", { class: "lr-chips lr-npachips" }, chips.map(([t, v, tip]) => h("span", { class: "lr-chip" + (t === "NPA loans" && npa.length ? " bad" : ""), title: tip || null }, h("small", {}, t), v))),
+      npa.length ? table([{ t: "Customer", v: r => r._k ? r.customer : [cust(r), npaTag(r)], cls: "nm" }, { t: "Loan date", v: r => fDs(r.loan_date), ph: false }, { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false },
+        { t: "Loan", num: true, v: r => M(r.loan_amount), ph: false }, { t: "Balance", num: true, v: r => M(r.balance) },
+        { t: "Capital not recovered", num: true, v: r => Mz(r._k ? r.cap : capital(r)), cls: "bad" },
+        { t: "NPA since", v: r => r._k ? "" : since(r), ph: false }, { t: "Days late", num: true, v: r => r._k ? "" : od(r) || "–" },
+        { t: "Last paid", v: r => r._k ? "" : r.last_coll ? [fDs(r.last_coll), h("div", { class: "lr-sub" }, days(r.last_coll, ui.ason) + "d ago")] : "none", ph: false },
+        { t: "Recovered", num: true, v: r => Mz(r._k ? r.rec : x(r).recovered), ph: false }],
+        npa.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })),
+        [{ _k: "tot", customer: npa.length + " NPA loans", party_code: "", loan_amount: sum(npa, "loan_amount"), balance: sum(npa, "balance"), cap: sum(npa, capital), rec: sum(npa, r => x(r).recovered) }])
+        : empty("No NPA loans on this date."),
+      h("div", { class: "s lr-note noprint" }, "NPA = the oldest unpaid due is more than " + nd + " days late (back to Live by itself when paid up), or marked by hand (✋) on the Loan detail. Collections stay open: any money can still be entered."),
+      h("h3", { class: "lr-h3" }, "Overdue ageing · every running loan"),
       table([{ t: "Oldest unpaid due", v: r => r.t, cls: "nm" }, { t: "Loans", num: true, v: r => r.n || "" }, { t: "Overdue", num: true, v: r => Mz(r.pend) },
         { t: "Balance", num: true, v: r => Mz(r.bal) }, { t: "%", num: true, v: r => r.n ? pct(r.bal, allBal) : "" }], sumRows,
-        [{ t: "Total", n: run.length, pend: sum(run, "pending"), bal: allBal }], "lr-sum"),
-      ui.bucket && h("div", { class: "s lr-note" }, "Showing " + B.find(b => b[0] === ui.bucket)[1] + " · tap it again for all overdue loans."),
-      list.length ? table([{ t: "Customer", v: r => cust(r), cls: "nm" }, { t: "Loan date", v: r => fDs(r.loan_date), ph: false }, { t: "Line", v: r => lineOf(r), ph: false },
-        { t: "Loan", num: true, v: r => M(r.loan_amount), ph: false }, { t: "Pending", num: true, v: r => N(r.pending) > 0 ? r.pending_dues + " · " + M(r.pending) : "–", cls: r => N(r.pending) > 0 ? "bad" : "" },
-        { t: "Balance", num: true, v: r => M(r.balance) }, { t: "Oldest unpaid", v: r => fDs(r.oldest_unpaid), ph: false },
-        { t: "Days", num: true, v: r => od(r) || "–", cls: r => od(r) > ui.npl ? "bad b" : "" },
+        [{ t: "Total", n: all.length, pend: sum(all, "pending"), bal: allBal }], "lr-sum"),
+      ui.bucket && h("div", { class: "s lr-note" }, "Showing " + B.find(b => b[0] === ui.bucket)[1] + " · tap it again to close."),
+      list.length ? table([{ t: "Customer", v: r => [cust(r), npaTag(r)], cls: "nm" }, { t: "Loan date", v: r => fDs(r.loan_date), ph: false }, { t: "Line", v: r => lineOf(r), ph: false },
+        { t: "Pending", num: true, v: r => N(r.pending) > 0 ? r.pending_dues + " · " + M(r.pending) : "–", cls: r => N(r.pending) > 0 ? "bad" : "" },
+        { t: "Balance", num: true, v: r => M(r.balance) }, { t: "Days", num: true, v: r => od(r) || "–", cls: r => od(r) > nd ? "bad b" : "" },
         { t: "Last receipt", v: r => r.last_coll ? fDs(r.last_coll) + " · " + days(r.last_coll, ui.ason) + "d ago" : "none", ph: false }],
-        list.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })))
-        : empty(ui.bucket ? "No loans in this group." : "No overdue loans."));
+        list.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) }))) : null);
   }
 
   // ---------- one loan (DOS Loan Dues Status / Loan Ledger) ----------
@@ -331,7 +404,7 @@ export function makeLoanReportsPage(env) {
         given != null && actual != null && actual < given - 0.00005 ? "bad" : ""]];
     return h("div", {},
       h("div", { class: "card lr-head" },
-        h("div", {}, h("b", {}, cust(L)), h("span", { class: "s" }, " · " + (L.line_name || NOLINE))),
+        h("div", {}, h("b", {}, cust(L)), h("span", { class: "s" }, " · " + (L.line_name || NOLINE)), " ", npaBar(ui, L, bal)),
         h("div", { class: "s" }, "Loan of " + fD(L.loan_date) + " · " + typeOf(L) + " · " + L.n_dues + " dues · Interest " + M(L.interest) + " · Documents " + M(L.documents) + (L.narration ? " · " + L.narration : "")),
         h("div", { class: "lr-chips" }, chips.map(([t, v, tip, cls]) => h("span", { class: "lr-chip" + ((t === "Pending" && v !== "0") || cls === "bad" ? " bad" : ""), title: tip || null }, h("small", {}, t), v)))),
       // laptop / tablet: the dues and the real collections SIDE BY SIDE (owner); phone: one under the other
@@ -343,6 +416,29 @@ export function makeLoanReportsPage(env) {
       d.collections.length ? table([{ t: "Date", v: r => fDs(r.coll_date) }, { t: "Amount", num: true, v: r => M(r.amount) }, { t: "Paid in", v: r => r.book || "" },
         { t: "Narration", v: r => r.narration || "", ph: false }], d.collections, [{ coll_date: "", amount: collected, book: d.collections.length + " receipts", narration: "" }])
         : empty("No collections up to " + fD(ason) + "."))));
+  }
+
+  // Loan detail: Live / NPA and the hand marks (administrator / manager, a reason each time)
+  function npaBar(ui, L, bal) {
+    const x = NP.get(L.id) || {};
+    const st = bal <= 0 ? "Closed" : x.npa ? (x.hand === "NPA" ? "NPA · marked by hand" : "NPA · since " + fDs(x.since)) : x.hand === "LIVE" ? "Live · kept live by hand" : "Live";
+    const mark = async (mode, what) => {
+      const note = window.prompt(what + " - type the reason:");
+      if (note == null) return;
+      if (!note.trim()) { window.alert("Type the reason."); return; }
+      const { error } = await sb.rpc("set_loan_npa", { p_loan: L.id, p_mode: mode, p_note: note.trim() });
+      if (error) { window.alert(niceError(error)); return; }
+      ["np", "nh", "fc", "fl"].forEach(k => delete ui.data[k]); render();
+    };
+    const hist = (ui.data.nh && ui.data.nh.rows) || [];
+    const word = m => m === "NPA" ? "NPA by hand" : m === "LIVE" ? "Keep live" : "Automatic";
+    return h("span", { class: "lr-npabar" },
+      h("span", { class: "lr-tag " + (x.npa ? "npa" : "live") }, st),
+      bal > 0 && canMark() && [x.hand !== "NPA" && h("button", { class: "mini noprint", onclick: () => mark("NPA", "Mark this loan NPA") }, "Mark NPA"),
+        x.hand !== "LIVE" && h("button", { class: "mini noprint", onclick: () => mark("LIVE", "Keep this loan live") }, "Keep live"),
+        x.hand && h("button", { class: "mini noprint", onclick: () => mark(null, "Back to automatic (by days late)") }, "Automatic")],
+      hist.length ? h("span", { class: "s lr-npahist", title: hist.map(g => fD(String(g.at).slice(0, 10)) + " " + (g.by || "") + ": " + word(g.old) + " → " + word(g.new) + " · " + (g.note || "")).join("\n") },
+        " · " + word(hist[0].new) + " by " + (hist[0].by || "?") + " on " + fDs(String(hist[0].at).slice(0, 10)) + ": " + (hist[0].note || "") + (hist.length > 1 ? " (+" + (hist.length - 1) + " earlier)" : "")) : null);
   }
 
   // ---------- Collections (DOS COLLECTIONS REPORT / Collection Summary) ----------
@@ -362,7 +458,9 @@ export function makeLoanReportsPage(env) {
       { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false },
       { t: "Paid in", v: r => r.book || "" }, { t: "Amount", num: true, v: r => M(r.amount) }, { t: "Narration", v: r => r.narration || "", ph: false }], out,
       [{ _k: "tot", coll_date: "", customer: rows.length + " receipts", loan_no: "", book: "Total", amount: sum(rows, "amount"), narration: "" }]),
-      h("div", { class: "lr-books" }, books.map(([b, a]) => h("span", { class: "lr-chip" }, h("small", {}, b || "?"), M(a)))));
+      h("div", { class: "lr-books" }, books.map(([b, a]) => h("span", { class: "lr-chip" }, h("small", {}, b || "?"), M(a))),
+        (() => { const rec = sum(rows.filter(r => { const x = NP.get(r.loan_id); return x && x.npa && x.since && r.coll_date >= x.since; }), "amount");
+          return rec ? h("span", { class: "lr-chip npa", title: "Receipts of loans that are NPA (as on the To date), taken after they became NPA" }, h("small", {}, "Recovered from NPA loans"), M(rec)) : null; })()));
   }
 
   // ---------- Closed loans (DOS CLOSED LOANS - STATUS REPORT) ----------
