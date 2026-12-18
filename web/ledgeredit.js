@@ -6,7 +6,7 @@
 // column moves the line to that side), Narration and the Bill (attach / open / remove). Save sends the changed lines, one
 // call per book day (edit_voucher_lines -> save_voucher, so every Cash / Bank book rule applies: role, access, period lock,
 // financial year, the bill belongs to the company). Journals, loans, collections and openings are read-only here.
-import { dcWords, getDisplay, arrangeNegatives } from "./display.js";
+import { dcWords, getDisplay, arrangeNegatives, nf } from "./display.js";
 import { pickAndUpload, openBill } from "./bills.js";
 
 export function makeLedgerEditPage(env) {
@@ -15,8 +15,8 @@ export function makeLedgerEditPage(env) {
   const pad = n => String(n).padStart(2, "0");
   const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
   const r2 = x => Math.round(x * 100) / 100;
-  const money = n => { const v = r2(n); return v === 0 ? "" : Math.abs(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-  const moneyZ = n => Math.abs(r2(n)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = n => { const v = r2(n); return v === 0 ? "" : nf(Math.abs(v), { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  const moneyZ = n => nf(Math.abs(r2(n)), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fmtD = iso => (iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "");
   const phone = () => window.innerWidth / (window.appZoom || 1) < 760;
   const canEdit = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);

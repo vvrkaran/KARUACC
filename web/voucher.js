@@ -6,7 +6,7 @@
 // Laptop and tablet (760px and wider): No / Pymt-Rcpt / Particulars / Dr / Cr / Narration / Bill / ….
 // Phone: No / P-R / Particulars / Dr / Cr / … ; the … column holds the narration and the bill (small ✎ / 📎 marks show they exist).
 // Each line may carry one bill (photo or PDF) kept in the private storage bucket "bills" as "<company id>/<file>".
-import { getDisplay, bookWords, payFirst } from "./display.js";
+import { getDisplay, bookWords, payFirst, nf } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
 export function makeVoucherPage(env) {
   const { h, sb, state, render, toast, niceError } = env;
@@ -177,7 +177,7 @@ export function makeVoucherPage(env) {
       const [oDr, oCr] = side(t.opening), [xDr, xCr] = side(t.other), [cDr, cCr] = side(t.close);
       return { ...t, oDr, oCr, xDr, xCr, cDr, cCr, tDr: oDr + xDr + t.i, tCr: oCr + xCr + t.o };
     };
-    const fig = n => Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: Math.abs(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });   // book figures, no ₹
+    const fig = n => nf(Math.abs(n), { minimumFractionDigits: Math.abs(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });   // book figures, no ₹
     const am = n => n ? fig(n) : "";
     const refresh = () => {
       const b = book();

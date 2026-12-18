@@ -1,4 +1,4 @@
-import { dcWords } from "./display.js";
+import { dcWords, nf } from "./display.js";
 import { makeLoansImport } from "./importloans.js";
 // Import from the old DOS accounts program (admin only).
 // The .DBF files are read here in the browser; nothing is uploaded anywhere except into the database
@@ -51,7 +51,7 @@ export function makeImportPage(env) {
   const loansImport = makeLoansImport({ h, sb, state, render, niceError, readDbf, scaleFiles, mult });
   const code = v => String(v == null ? "" : v).trim().replace(/^0+(?=\d)/, "");
   const r2 = x => Math.round(x * 100) / 100;
-  const fmt = n => (n < 0 ? "-" : "") + Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmt = n => (n < 0 ? "-" : "") + nf(Math.abs(n), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fmtD = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "";
 
   // the chart line suggested for each old group (from its name); the admin can change it before importing
@@ -208,7 +208,7 @@ export function makeImportPage(env) {
           onchange: e => { const v = Number(e.target.value); ui.mult = v > 0 ? v : 1; render(); } }),
         [1, 10, 100].map(k => h("button", { class: "seg" + (mult() === k ? " on" : ""), disabled: ui.busy || (ui.loans && ui.loans.busy), onclick: () => { ui.mult = k; render(); } }, "× " + k)),
         h("span", { class: "s" }, mult() === 1 ? "Amounts are taken as they are in the old files."
-          : "Every amount in the old files is multiplied by " + mult() + " (e.g. 10,000 becomes " + (10000 * mult()).toLocaleString("en-IN") + "). Use the SAME figure for Accounts and Loans.")));
+          : "Every amount in the old files is multiplied by " + mult() + " (e.g. 10,000 becomes " + nf((10000 * mult())) + "). Use the SAME figure for Accounts and Loans.")));
     if (ui.kind === "loans") return h("div", { class: "imp" }, kindTabs, multBox, loansImport(ui.loans ||= {}));
     if (ui.a && !ui.a.error && ui.aMult !== mult()) { ui.a = analyse(scaleFiles(ui.files)); ui.aMult = mult(); ui.result = null; }
     if (!ui.chart) { ui.chart = []; sb.from("chart_lines").select("code,name,ord").order("ord").then(({ data }) => { ui.chart = data || []; render(); }); }

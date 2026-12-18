@@ -10,6 +10,7 @@
 // Dues are paid OLDEST FIRST from what was collected (as on the Collections screen). Read only, every role.
 import { dateBox } from "./datebox.js";
 import { effPM, pmText, paText } from "./rate.js";
+import { nf } from "./display.js";   // figures: Settings > Figures
 export function makeLoanReportsPage(env) {
   const { h, sb, state, render, niceError, picker } = env;
   const TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "Overdue (NPL)"], ["detail", "Loan detail"], ["coll", "Collections"], ["closed", "Closed loans"]];
@@ -25,7 +26,7 @@ export function makeLoanReportsPage(env) {
   const mon = s => P(s).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
   const dm = s => P(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const N = v => Number(v) || 0;
-  const M = n => Math.round(N(n)).toLocaleString("en-IN");             // whole rupees (loans and collections are whole rupees)
+  const M = n => nf(Math.round(N(n)));             // whole rupees (loans and collections are whole rupees)
   const Mz = n => (Math.round(N(n)) ? M(n) : "");
   const pct = (a, b) => (N(b) ? Math.round(N(a) * 1000 / N(b)) / 10 + "%" : "");
   const phone = () => window.innerWidth / (window.appZoom || 1) < 761;
@@ -66,6 +67,7 @@ export function makeLoanReportsPage(env) {
     const statusTabs = ["status", "lines", "npl", "closed", "detail"];
     if (statusTabs.includes(ui.tab)) need.push(["st", "rpt_loan_status", { p_company: co.id, p_ason: ui.ason }]);
     if (ui.tab === "forecast") need.push(["fc", "rpt_loan_forecast", { p_company: co.id, p_ason: ui.ason, p_to: ui.fto < ui.ason ? ui.ason : ui.fto, p_step: ui.step }]);
+    if (ui.tab === "forecast" && ui.fcList) { const [f, t] = fcRange(ui, ui.fcList.p); need.push(["fl", "rpt_loan_due_list", { p_company: co.id, p_ason: ui.ason, p_from: f, p_to: t }]); }
     if (ui.tab === "detail" && ui.loan) need.push(["dt", "rpt_loan_detail", { p_loan: ui.loan, p_ason: ui.ason }]);
     if (ui.tab === "coll") need.push(["cl", "rpt_collections", { p_company: co.id, p_from: ui.cfrom, p_to: ui.cto < ui.cfrom ? ui.cfrom : ui.cto }]);
     let loading = false;
@@ -115,6 +117,7 @@ export function makeLoanReportsPage(env) {
     if (ui.err) body = h("div", { class: "err" }, ui.err);
     else if (ui.tab === "status") body = wait("st") ? loadingEl() : statusView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan);
     else if (ui.tab === "lines") body = wait("st") ? loadingEl() : linesView(ui, st, l => go("status", { line: l, show: "run", cond: "all" }));
+    else if (ui.tab === "forecast" && ui.fcList) body = wait("fl") ? loadingEl() : dueListView(ui, (ui.data.fl.rows || []).filter(r => lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)), openLoan);
     else if (ui.tab === "forecast") body = wait("fc") ? loadingEl() : forecastView(ui, (ui.data.fc.rows || []).filter(r => lnOk(r)));
     else if (ui.tab === "npl") body = wait("st") ? loadingEl() : nplView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan);
     else if (ui.tab === "detail") body = !ui.loan ? h("div", { class: "card s" }, "Choose a loan to see its dues, what was paid and when.") : wait("dt") ? loadingEl() : detailView(ui, ui.data.dt.rows);
@@ -122,13 +125,14 @@ export function makeLoanReportsPage(env) {
     else body = wait("st") ? loadingEl() : closedView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan);
 
     const tabName = TABS.find(t => t[0] === ui.tab)[1];
+    const listOf = ui.tab === "forecast" && ui.fcList ? " · Collection list " + fcLabel(ui, ui.fcList.p) + (ui.fcList.line != null ? " · " + ui.fcList.line : "") : "";
     const period = ui.tab === "coll" ? fD(ui.cfrom) + (ui.cto !== ui.cfrom ? " to " + fD(ui.cto) : "") : ui.tab === "forecast" ? fD(ui.ason) + " to " + fD(ui.fto) : "as on " + fD(ui.ason);
     return h("div", { class: "lr" },
       h("div", { class: "row noprint rp-top" }, h("h2", {}, "Loan reports - " + co.code),
-        h("div", { class: "rp-tabs" }, TABS.map(([k, t]) => h("button", { class: "seg" + (ui.tab === k ? " on" : ""), onclick: () => { ui.back = null; ui.bucket = null; set("tab", k); } }, t)))),
+        h("div", { class: "rp-tabs" }, TABS.map(([k, t]) => h("button", { class: "seg" + (ui.tab === k ? " on" : ""), onclick: () => { ui.back = null; ui.bucket = null; ui.fcList = null; set("tab", k); } }, t)))),
       h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row lr-ctl" }, ctl, h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print"))),
       ui.back && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null; ui.tab = b.tab; render(); scroller().scrollTop = b.y; } }, "‹ Back to " + ui.back.label),
-      h("div", { class: "rep-title" }, h("b", {}, co.name), h("span", {}, tabName + (ui.line && ui.tab !== "detail" ? " · " + ui.line : "") + " · " + period)),
+      h("div", { class: "rep-title" }, h("b", {}, co.name), h("span", {}, tabName + listOf + (ui.line && ui.tab !== "detail" ? " · " + ui.line : "") + " · " + period)),
       body);
   }
   const loadingEl = () => h("div", { class: "card s" }, "Loading...");
@@ -185,23 +189,63 @@ export function makeLoanReportsPage(env) {
   }
 
   // ---------- Forecast (DOS Weekly Due report, by week or month) ----------
+  // a forecast period: its label and the due dates it covers ("" = overdue now: every unpaid due up to the as-on date)
+  const fcLabel = (ui, p) => !p ? "Overdue now (till " + fDs(ui.ason) + ")" : ui.step === "month" ? mon(p) : dm(p) + " – " + dm(addDays(p, 6)) + " " + addDays(p, 6).slice(0, 4);
+  function fcRange(ui, p) {
+    if (!p) return [null, ui.ason];
+    const end = ui.step === "month" ? addDays(addMonths(p, 1), -1) : addDays(p, 6), to = ui.fto < ui.ason ? ui.ason : ui.fto, next = addDays(ui.ason, 1);
+    return [p > next ? p : next, end < to ? end : to];
+  }
   function forecastView(ui, fc) {
     if (!fc.length) return empty("Nothing is due in this period.");
     const keys = [...new Set(fc.map(r => r.period || ""))];
-    const lbl = p => !p ? "Overdue now (till " + fDs(ui.ason) + ")" : ui.step === "month" ? mon(p) : dm(p) + " – " + dm(addDays(p, 6)) + " " + addDays(p, 6).slice(0, 4);
+    const lbl = p => fcLabel(ui, p);
+    // tap a period: its lines (or, with one line, its customers); tap a line: its customers - a collection list to print (owner)
+    const list = (p, line) => () => { ui.fcList = { p, line, y: scroller().scrollTop }; render(); scroller().scrollTop = 0; };
     let run = 0; const rows = [];
     for (const p of keys) {
       const rs = fc.filter(r => (r.period || "") === p), amt = sum(rs, "amount"); run += amt;
       const open = ui.open.has(p), many = rs.length > 1;
       rows.push({ p: (many ? (open ? "▾ " : "▸ ") : "") + lbl(p), dues: sum(rs, "dues"), loans: sum(rs, "loans"), amt, run, _cls: p ? "" : "od",
-        _go: many ? () => { open ? ui.open.delete(p) : ui.open.add(p); render(); } : null });
-      if (open) rs.forEach(r => rows.push({ p: "   " + lineOf(r), dues: r.dues, loans: r.loans, amt: r.amount, run: null, _cls: "sub" }));
+        _go: many ? () => { open ? ui.open.delete(p) : ui.open.add(p); render(); } : list(p, null) });
+      if (open) { rs.forEach(r => rows.push({ p: "   " + lineOf(r) + " ›", dues: r.dues, loans: r.loans, amt: r.amount, run: null, _cls: "sub", _go: list(p, lineOf(r)) }));
+        rows.push({ p: "   All lines: customer list ›", dues: "", loans: "", amt: null, run: null, _cls: "sub", _go: list(p, null) }); }
     }
     const T = { p: "Total", dues: sum(fc, "dues"), loans: "", amt: sum(fc, "amount"), run: null };
     return h("div", {}, table([
       { t: ui.step === "month" ? "Month" : "Week", v: r => r.p, cls: "nm" }, { t: "Dues", num: true, v: r => r.dues }, { t: "Loans", num: true, v: r => r.loans, ph: false },
-      { t: "To come in", num: true, v: r => M(r.amt) }, { t: "Running total", num: true, v: r => r.run == null ? "" : M(r.run) }], rows, [T]),
-      h("div", { class: "s lr-note noprint" }, "What customers still have to pay on their dues (advance payments already taken off). Tap a period for its lines."));
+      { t: "To come in", num: true, v: r => r.amt == null ? "" : M(r.amt) }, { t: "Running total", num: true, v: r => r.run == null ? "" : M(r.run) }], rows, [T]),
+      h("div", { class: "s lr-note noprint" }, "What customers still have to pay on their dues (advance payments already taken off). Tap a period for its lines, a line for its customers (a collection list to print)."));
+  }
+
+  // ---------- Forecast > the customers of a period (and line): a collection list to print ----------
+  const d6 = s => s ? s.slice(8, 10) + s.slice(5, 7) + s.slice(2, 4) : "";
+  // "8, 9, 10, 12" -> "8–10, 12"
+  const runs = t => { const n = String(t || "").split(",").map(x => Number(x.trim())).filter(x => x > 0), out = [];
+    for (let i = 0; i < n.length; i++) { let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++; out.push(j > i + 1 ? n[i] + "–" + n[j] : j === i + 1 ? n[i] + ", " + n[j] : String(n[i])); i = j; }
+    return out.join(", "); };
+  const rep6 = r => d6(r.loan_date) + " " + (r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D");
+  function dueListView(ui, rs, openLoan) {
+    const back = h("button", { class: "mini noprint back-btn", onclick: () => { const y = ui.fcList.y; ui.fcList = null; render(); scroller().scrollTop = y || 0; } }, "‹ Back to Forecast");
+    if (!rs.length) return h("div", {}, back, empty("No customer has a due to pay here."));
+    const od = !ui.fcList.p, byLine = ui.fcList.line == null && new Set(rs.map(lineOf)).size > 1;
+    const rows = []; let i = 0, cur = null;
+    for (const r of rs) {
+      if (byLine && lineOf(r) !== cur) { cur = lineOf(r); const lr = rs.filter(x => lineOf(x) === cur); rows.push({ _k: "grp", text: cur + " · " + lr.length + " · " + M(sum(lr, "amount")) }); }
+      rows.push(Object.assign({}, r, { _i: ++i, _go: () => openLoan(r.loan_id) }));
+    }
+    const dates = r => r.first_date === r.last_date ? fDs(r.first_date) : fDs(r.first_date) + " – " + fDs(r.last_date);
+    return h("div", {}, back,
+      table([{ t: "#", v: r => r._i, ph: false }, { t: "Customer", v: r => cust(r), cls: "nm" },
+        { t: "Phone", v: r => r.phone ? h("a", { href: "tel:" + r.phone, onclick: e => e.stopPropagation() }, r.phone) : "" },
+        { t: "Loan date", v: r => r.loan_date ? rep6(r) : "", ph: false }, { t: "Due", v: r => r.due_nos ? runs(r.due_nos) + " / " + r.n_dues : "", ph: false }, { t: "Due date", v: r => dates(r), ph: false },
+        { t: od ? "Overdue" : "To collect", num: true, v: r => M(r.amount), cls: od ? "bad b" : "b" },
+        !od && { t: "Overdue now", num: true, v: r => Mz(r.overdue), cls: "bad", ph: false },
+        { t: "Balance", num: true, v: r => M(r.balance) }, { t: "Last paid", v: r => fDs(r.last_coll), ph: false },
+        { t: "Collected", v: () => "", cls: "lr-write", ph: false }].filter(Boolean), rows,
+        [{ _i: "", customer: rs.length + (rs.length === 1 ? " customer" : " customers"), party_code: "", phone: "", loan_date: "", due_nos: "", n_dues: "", first_date: "", last_date: "",
+           amount: sum(rs, "amount"), overdue: sum(rs, "overdue"), balance: sum(rs, "balance"), last_coll: "" }]),
+      h("div", { class: "s lr-note noprint" }, "Print gives a list to take out: the Collected column is left empty to write in. Tap a customer for the loan detail."));
   }
 
   // ---------- Overdue / NPL ageing ----------

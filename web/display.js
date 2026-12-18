@@ -27,7 +27,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -49,6 +49,8 @@ function normDisplay(d) {
     groups: d.groups === "open" ? "open" : "closed",
     start: ["bs", "wc", "pl"].includes(d.start) ? d.start : "bs",   // the Statements tab's first statement (the Dashboard opens on the Calendar)
     runbal: d.runbal === "hide" ? "hide" : "show",
+    figs: d.figs === "intl" ? "intl" : "in",          // figures: Indian 1,00,000 (default) / International 100,000
+    paise: d.paise === "always" ? "always" : "auto",  // paise: as each screen shows them (default) / always .00
     grpdrill: d.grpdrill === "on" ? "on" : "off",   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
     calstyle: CALSTYLE.some(c => c[0] === d.calstyle) ? d.calstyle : "boxes",   // the Dashboard calendar's look   // Dashboard Statements tab (Balance Sheet / Working Capital / P&L) shown or hidden
@@ -118,8 +120,17 @@ export function zoomOf(d) {
   return s && s[2] ? s[2] : (window.innerWidth >= 1100 ? 1.15 : 1);
 }
 // apply to the page; screens read window.appZoom to pick their layout from the width that is really left
+// EVERY figure on every screen goes through nf() (owner: Settings > Figures): Indian 1,00,000 or International 100,000,
+// paise as the screen shows them or always .00. o = toLocaleString options; o.count = a count (never gets paise).
+let numCfg = { loc: "en-IN", paise: "auto" };
+export function nf(n, o) {
+  const { count, ...opt } = o || {};
+  if (numCfg.paise === "always" && !count) { opt.minimumFractionDigits = 2; opt.maximumFractionDigits = 2; }
+  return Number(n).toLocaleString(numCfg.loc, opt);
+}
 export function applyDisplay() {
   const d = getDisplay(), z = zoomOf(d), t = THEMES.find(x => x.id === d.theme);
+  numCfg = { loc: d.figs === "intl" ? "en-US" : "en-IN", paise: d.paise };
   document.documentElement.dataset.theme = d.theme;
   document.documentElement.dataset.runbal = d.runbal;      // phone ledger: running balance shown or hidden
   document.documentElement.style.setProperty("--zoom", String(z));
@@ -228,6 +239,9 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       row("Columns", "bookcols", [["dos", "Payments first", "Like the old DOS book: Type Pymts / Rcpts, the Payments column, then Receipts (Tamil: பற்று, then வரவு). The ledger still shows Dr, then Cr."],
         ["dc", "Receipts first", "The Dr column (money received) first, then Cr (money paid out), like the ledger and reports."]]),
       (!other && bankRow) || null),
+    card("Figures", "Every screen and print",
+      row("Grouping", "figs", [["in", "1,00,000", "Indian: lakh and crore commas (1,00,000 · 1,00,00,000)."], ["intl", "100,000", "International: thousand commas (100,000 · 10,000,000)."]]),
+      row("Paise", "paise", [["auto", "As each screen", "Accounts show .00; loans and collections show whole rupees."], ["always", "Always .00", "Every amount with two decimals, loans and collections too (1,00,000.00)."]])),
     card("Ledger and statements", "Dashboard and Reports",
       row("Phone ledger balance", "runbal", [["show", "Show", "A small grey \u201cBal\u201d under each amount."], ["hide", "Hide", "Only the amounts; the opening and closing balance still show."]]),
       row("Group entries in a ledger", "grpdrill", [["off", "No drill down", "A line of a loan, journal or collection (\u201cHead + 3 more\u201d) does nothing when tapped."], ["on", "Drill down", "Tapping such a line shows the whole group of entries tied together."]]),

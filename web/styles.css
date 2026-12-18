@@ -1150,3 +1150,6 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 /* Collections: the day shown before stays, dimmed and locked, while the next day loads (no flicker) */
 .vbook-card.cstale .vbook, .vbook-card.cstale .vb-foot { pointer-events: none; animation: cdim .2s .25s forwards; }
 @keyframes cdim { to { opacity: .5; } }
+/* Loan reports > Forecast > collection list: an empty Collected column to write in (wider on paper) */
+.lr-t td.lr-write{min-width:90px;border-left:1px solid var(--line)}
+@media print{.lr-t td.lr-write{min-width:120px}.lr-t tr.go{cursor:default}}

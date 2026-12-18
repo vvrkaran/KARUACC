@@ -2,7 +2,7 @@
 // Each statement shows its GROUPS (closed); tap a group to open its accounts (A/C heads); tap an account to see
 // its ledger; tap a ledger line to see the whole voucher / journal behind it. A path at the top goes back.
 // The database adds up (rpt_balances, rpt_prior_pl, rpt_ledger, rpt_entry); this file only lays it out.
-import { getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords } from "./display.js";
+import { getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf } from "./display.js";
 import { makeCalendar } from "./calendar.js";
 export function makeDashboardPage(env) {
   const { h, sb, state, render, niceError, years } = env;
@@ -10,7 +10,7 @@ export function makeDashboardPage(env) {
   const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
   const fmtD = d => (d ? String(d).slice(0, 10).split("-").reverse().join("/") : "");
   const r2 = n => Math.round(Number(n || 0) * 100) / 100;
-  const fig = n => Math.abs(r2(n)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fig = n => nf(Math.abs(r2(n)), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const money = n => (r2(n) === 0 ? "" : fig(n));
   const signed = n => (r2(n) < 0 ? "(" + fig(n) + ")" : fig(n));
   const drcr = n => { const v = r2(n); return v === 0 ? "0.00" : fig(v) + (v > 0 ? " " + dcWords().dr : " " + dcWords().cr); };

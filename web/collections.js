@@ -5,6 +5,7 @@
 // Phone: No / Customer (loan and due under it) / Amount / … (Paid in and narration in the … menu).
 // Saving replaces the whole day (save_collections, migration 034): Cash / bank Dr and Collections Cr, the day's totals.
 import { dateBox, keysButton, dateTyping } from "./datebox.js";
+import { nf } from "./display.js";   // figures: Settings > Figures
 // the "⌨ Keys" list of this screen ([keys, what]; a row with one item is a heading)
 const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab", "Next cell"],
   ["Alt+D", "To the date: type 5 · 5/11 · 05112026 · t = today, then Enter (↑ ↓ a day, PgUp PgDn a month)"], ["Alt+← / Alt+→", "Day before / after"],
@@ -27,7 +28,7 @@ export function makeCollectionsPage(env) {
   const loanD = lo => (d6(lo.loan_date) + " " + freq(lo)).trim();
   const shortD = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : "";
   const num = v => { const x = Number(String(v || "").replace(/,/g, "")); return isFinite(x) && x > 0 ? x : 0; };
-  const fig = n => Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const fig = n => nf(Number(n || 0), { maximumFractionDigits: 2 });
   const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
   const newLine = mode => ({ party: "", loan: "", amt: "", mode: mode || "", nar: "" });
   const isBlank = l => !l.party && !l.loan && !String(l.amt || "").trim() && !l.nar.trim();

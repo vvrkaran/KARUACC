@@ -12,7 +12,7 @@ import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
 import { makeCollectionsPage } from "./collections.js";
-import { applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords, useWorkspaceSettings, deviceWsValues, canChangeSettings } from "./display.js";
+import { applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords, useWorkspaceSettings, deviceWsValues, canChangeSettings, nf } from "./display.js";
 import { makeImportPage } from "./import.js";
 import { makeBankImportPage } from "./bankimport.js";
 import { makeStmtAnalyserPage } from "./stmtanalyser.js";
@@ -286,7 +286,7 @@ MASTERS.standing = {
   title: "Standing entries", one: "standing entry", table: "standing_entries", order: "name", writeRoles: ["admin", "manager"], scoped: true,
   note: "Fixed entries that fall due again and again (rent, EMI ...). On the due date the Dashboard calendar shows \u201cdue\u201d; tap it to put the entry in the Cash / Bank book, check it and Save.",
   title1: r => r.name,
-  sub1: r => [(r.direction === "IN" ? bookWords().rcpt + " " : bookWords().pay + " ") + Number(r.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 }),
+  sub1: r => [(r.direction === "IN" ? bookWords().rcpt + " " : bookWords().pay + " ") + nf(Number(r.amount), { minimumFractionDigits: 2 }),
     r.freq === "DAYS" ? "every " + r.every_days + " days" : "every month on day " + (r.day_of_month || Number(String(r.start_date).slice(8, 10))),
     r.mode === "BANK" ? "Bank book" : "Cash book", "from " + fmtD(r.start_date) + (r.end_date ? " to " + fmtD(r.end_date) : "")].join(" · "),
   tags: r => [],
@@ -294,7 +294,7 @@ MASTERS.standing = {
   select: "*, acc:ledger_accounts!standing_entries_ledger_id_fkey(name), bank:ledger_accounts!standing_entries_bank_id_fkey(name)",
   cols: [{ label: "Name", v: r => r.name, main: true }, { label: "Book", v: r => r.mode === "BANK" ? (r.bank ? r.bank.name : "Bank book") : "Cash book" },
     { label: "Account", v: r => r.acc && r.acc.name }, { get label() { return bookWords().ty; }, v: r => r.direction === "IN" ? bookWords().rcpt : bookWords().pay, w: "95px" },
-    { label: "Amount", v: r => Number(r.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 }), sort: r => Number(r.amount), num: true },
+    { label: "Amount", v: r => nf(Number(r.amount), { minimumFractionDigits: 2 }), sort: r => Number(r.amount), num: true },
     { label: "Falls due", v: r => r.freq === "DAYS" ? "every " + r.every_days + " days" : "monthly, day " + (r.day_of_month || Number(String(r.start_date).slice(8, 10))) },
     { label: "From", v: r => fmtD(r.start_date), sort: r => r.start_date, w: "100px" }, { label: "To", v: r => fmtD(r.end_date), sort: r => r.end_date || "", w: "100px" }],
   fields: [

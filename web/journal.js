@@ -1,8 +1,8 @@
-import { dcWords } from "./display.js";
+import { dcWords, nf } from "./display.js";
 // Journal: an entry between any accounts (year-end closing of profit and loss, corrections). Admin and manager only.
 export function makeJournalPage(env) {
   const { h, sb, state, render, toast, niceError, years } = env;
-  const money = n => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = n => nf(Number(n || 0), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fmtD = d => (d ? d.split("-").reverse().join("/") : "");
   const num = v => { const n = parseFloat(String(v).replace(/,/g, "")); return isFinite(n) ? n : 0; };
   const todayISO = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
