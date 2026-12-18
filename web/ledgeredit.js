@@ -6,7 +6,7 @@
 // column moves the line to that side), Narration and the Bill (attach / open / remove). Save sends the changed lines, one
 // call per book day (edit_voucher_lines -> save_voucher, so every Cash / Bank book rule applies: role, access, period lock,
 // financial year, the bill belongs to the company). Journals, loans, collections and openings are read-only here.
-import { dcWords } from "./display.js";
+import { dcWords, getDisplay, arrangeNegatives } from "./display.js";
 import { pickAndUpload, openBill } from "./bills.js";
 
 export function makeLedgerEditPage(env) {
@@ -138,29 +138,47 @@ export function makeLedgerEditPage(env) {
   const isPL = r => r.report_type !== "BS" || r.nature === "Income" || r.nature === "Expense";
   const cl = r => Number(r.closing);
   const sumOf = list => r2(list.reduce((a, r) => a + cl(r), 0));
-  const byGroup = list => { const gs = []; for (const r of list) { let g = gs.find(x => x.id === r.group_id); if (!g) gs.push(g = { id: r.group_id, name: r.group_name, rows: [] }); g.rows.push(r); } return gs; };
-  // each group a line (its total on one side: Dr on the right side when drRight, else on the left), its accounts inside
-  const groupItems = (list, key, drRight) => {
-    const it = { L: [], R: [] };
-    for (const g of byGroup(list)) { const v = sumOf(g.rows);
-      const item = { key: key + ":" + g.id, name: g.name, amt: Math.abs(v), kids: g.rows.map(r => ({ name: r.ledger_name, v: cl(r), acc: r.ledger_id })) };
-      ((v >= 0) === drRight ? it.R : it.L).push(item); }
-    return it;
+  // the SAME sides as Reports (Balance Sheet / Working Capital / P&L), so the figures and totals agree:
+  //   "wc": Current Liabilities (chart 3) left | Current Assets (chart 1) right
+  //   "bs": liabilities (chart 3, 4, 5) left | assets (chart 1, 2) right, an account on no chart line by its balance
+  //   then a balance on the other side follows the Settings choice `neg` (brackets / move the group / move the account);
+  //   "pl": each account by its balance, Dr (expenses) left | Cr (income) right (P&L always splits accounts).
+  // Each group of a side is one line (▸ opens its accounts); a moved part of a group is a line of its own on the other side.
+  const groupItems = (list, key, kind) => {
+    const mk = (r, amt) => ({ ...r, amt: r2(amt), ord: r.chart_ord });
+    let L = [], R = [];
+    if (kind === "pl") { for (const r of list) { const v = cl(r); if (r2(v) > 0) L.push(mk(r, v)); else if (r2(v) < 0) R.push(mk(r, -v)); } }
+    else {
+      for (const r of list) { const v = cl(r), c = r.chart_code;
+        if (c === "1" || c === "2") R.push(mk(r, v)); else if (c === "3" || c === "4" || c === "5") L.push(mk(r, -v));
+        else if (v >= 0) R.push(mk(r, v)); else L.push(mk(r, -v)); }
+      [L, R] = arrangeNegatives(L, R, getDisplay().neg);
+    }
+    const items = (rows, sd) => {
+      const gs = [];
+      for (const r of rows.slice().sort((a, b) => (a.moved ? 1 : 0) - (b.moved ? 1 : 0) || (a.ord || 0) - (b.ord || 0))) {
+        const gk = r.group_id + (r.moved ? ":m" : ""); let g = gs.find(x => x.gk === gk);
+        if (!g) gs.push(g = { gk, name: r.group_name || "No group", rows: [] }); g.rows.push(r); }
+      return gs.map(g => ({ key: key + ":" + sd + ":" + g.gk, name: g.name, amt: r2(g.rows.reduce((a, r) => a + r.amt, 0)),
+        kids: g.rows.map(r => ({ name: r.ledger_name, amt: r.amt, acc: r.ledger_id })) }));
+    };
+    return { L: items(L, "L"), R: items(R, "R") };
   };
+  const sideAmt = v => (r2(v) < 0 ? "(" + moneyZ(-v) + ")" : moneyZ(v));     // a balance on the other side: (amount)
   function rowEl(ui, w, it, depth) {
-    const op = it.key && ui.open[it.key], has = it.kids && it.kids.length, go = it.acc ? () => openLedger(ui, it.acc) : it.go || (has ? () => { ui.open[it.key] = !op; render(); } : null);
-    const out = [h("div", { class: "rc-r d" + depth + (it.big ? " big" : "") + (it.bad ? " bad" : "") + (go ? " click" : ""), role: go ? "button" : null,
+    // a group starts open or closed as the Settings screen says ("Statement groups"); a tap changes it here
+    const op = it.key && (it.key in ui.open ? ui.open[it.key] : getDisplay().groups === "open"), has = it.kids && it.kids.length, go = it.acc ? () => openLedger(ui, it.acc) : it.go || (has ? () => { ui.open[it.key] = !op; render(); } : null);
+    const out = [h("div", { class: "rc-r d" + depth + (it.big ? " big" : "") + (it.link ? " link " + it.link : "") + (it.bad ? " bad" : "") + (go ? " click" : ""), role: go ? "button" : null,
       title: it.acc ? "Open the ledger" : it.go ? "Open the " + it.name.replace(/ \(.*/, "") + " report" : null, onclick: go },
-      h("span", { class: "nm" }, (has ? (op ? "▾ " : "▸ ") : it.go ? "› " : "") + it.name),
-      h("span", { class: "am" }, depth === 0 ? moneyZ(it.amt) : bal(it.v, w)))];
+      h("span", { class: "nm" }, (has ? (op ? "▾ " : "▸ ") : "") + it.name),
+      h("span", { class: "am" }, sideAmt(it.amt)))];
     if (op) for (const k of it.kids) out.push(...rowEl(ui, w, k, depth + 1));
     return out;
   }
   const twoSides = (ui, w, lt, rt, L, R) => {
-    const tot = Math.max(r2(L.reduce((a, x) => a + x.amt, 0)), r2(R.reduce((a, x) => a + x.amt, 0)));
     const side = (title, list) => h("div", { class: "rc-side" }, h("div", { class: "rc-h" }, h("b", {}, title)),
       list.length ? list.flatMap(it => rowEl(ui, w, it, 0)) : h("div", { class: "s" }, "—"),
-      h("div", { class: "rc-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, moneyZ(tot))));
+      h("div", { class: "rc-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, sideAmt(r2(list.reduce((a, x) => a + x.amt, 0))))));
     return h("div", { class: "rc-grid" }, side(lt, L), side(rt, R));
   };
   const plStart = ui => fmtD(years.yearFor(state.company.id, period(ui).to)?.start_date || period(ui).from);
@@ -212,14 +230,14 @@ export function makeLedgerEditPage(env) {
     const root = h("div", { class: "rc" }, top);
     if (wait(ui, root)) return root;
     const p = period(ui), rows = ui.sum.rows;
-    const it = groupItems(rows.filter(r => !isPL(r) && r.subtype !== "WC"), "g", true);
+    const it = groupItems(rows.filter(r => !isPL(r) && r.subtype !== "WC"), "g", "bs");
     // Working Capital and Profit & Loss always show (also at 0: e.g. a company whose accounts are all current ones has
     // Working Capital 0, and its accounts are reached only through that line); the other lines only when not 0
     const put = (item, v) => { if (r2(v) === 0 && !item.go) return; (v > 0 || (v === 0 && !item.zl) ? it.R : it.L).push({ ...item, amt: Math.abs(v) }); };
     const wc = sumOf(rows.filter(r => !isPL(r) && r.subtype === "WC"));
-    put({ name: wc >= 0 ? "Working Capital" : "Working Capital (shortfall)", big: true, go: () => openSection(ui, "wc") }, wc);
+    put({ name: wc >= 0 ? "Working Capital" : "Working Capital (shortfall)", link: "wc", go: () => openSection(ui, "wc") }, wc);
     const pl = sumOf(rows.filter(isPL));                       // Dr = loss
-    put({ name: pl === 0 ? "Profit & Loss" : pl < 0 ? "Profit & Loss (net profit)" : "Profit & Loss (net loss)", big: true, zl: true, go: () => openSection(ui, "pl") }, pl);
+    put({ name: pl === 0 ? "Profit & Loss" : pl < 0 ? "Profit & Loss (net profit)" : "Profit & Loss (net loss)", link: "pl", zl: true, go: () => openSection(ui, "pl") }, pl);
     const prior = r2(ui.sum.prior);                            // + = earlier loss not closed
     put({ name: prior < 0 ? "Profit of earlier years (not yet closed to Capital)" : "Loss of earlier years (not yet closed to Capital)" }, prior);
     const diff = r2(rows.reduce((a, r) => a + cl(r), 0) + prior);
@@ -239,11 +257,11 @@ export function makeLedgerEditPage(env) {
     if (wait(ui, root)) return root;
     const p = period(ui), wc = k === "wc";
     const rows = ui.sum.rows.filter(r => wc ? !isPL(r) && r.subtype === "WC" : isPL(r));
-    const it = groupItems(rows, k, wc);                       // WC: Dr (assets) on the right; P&L: Dr (expenses) on the left
-    const net = sumOf(rows);
-    if (wc) { if (net >= 0) it.L.push({ name: "Working Capital", amt: net, big: true }); else if (net) it.R.push({ name: "Working Capital (shortfall)", amt: -net, big: true }); }
-    else { if (net < 0) it.L.push({ name: "Net Profit", amt: -net, big: true }); else if (net) it.R.push({ name: "Net Loss", amt: net, big: true }); }
-    root.append(h("div", { class: "card rc-bs" }, h("div", { class: "rc-t" },
+    const it = groupItems(rows, k, wc ? "wc" : "pl");         // the same sides as Reports
+    const tl = r2(it.L.reduce((a, x) => a + x.amt, 0)), tr = r2(it.R.reduce((a, x) => a + x.amt, 0));
+    if (wc) { const net = r2(tr - tl); if (net >= 0) it.L.push({ name: "Working Capital", amt: net, big: true }); else it.R.push({ name: "Working Capital (shortfall)", amt: -net, big: true }); }
+    else { const np = r2(tr - tl); if (np > 0) it.L.push({ name: "Net Profit", amt: np, big: true }); else if (np < 0) it.R.push({ name: "Net Loss", amt: -np, big: true }); }
+    root.append(h("div", { class: "card rc-bs rc-sec " + k }, h("div", { class: "rc-t" },
         h("b", {}, wc ? "Working Capital as on " + fmtD(p.to) : "Profit & Loss " + plStart(ui) + " to " + fmtD(p.to)),
         h("span", { class: "s" }, " · ledgers open " + fmtD(p.from) + " to " + fmtD(p.to))),
       wc ? twoSides(ui, w, "Current Liabilities", "Current Assets", it.L, it.R) : twoSides(ui, w, w.dr + " (expenses)", w.cr + " (income)", it.L, it.R)),
