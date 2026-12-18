@@ -1,7 +1,7 @@
 import { dcWords } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
 // the "⌨ Keys" lists ([keys, what]; a row with one item is a heading)
-const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Customer → First due → Loan type → Amount → Interest → Documents → Mediator → Number of dues → Narration → Save)"],
+const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Customer → Loan type → Amount → Interest → Documents → Mediator → Number of dues → Narration → Save)"],
   ["Tab / Shift+Tab", "Next / previous field"],
   ["Dates"], ["5 · 5/11 · 05112026", "Type the date (dd/mm/yyyy); t = today"], ["↑ / ↓", "In a date: one day later / earlier"], ["PgUp / PgDn", "In a date: one month later / earlier"],
   ["Choosing"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose"], ["↑ / ↓", "On Loan type: Weekly / 10 days / 15 days / Monthly / Every N days"],
@@ -198,7 +198,7 @@ export function makeLoansPage(env) {
     const partyMeta = p => [p.code && "ID " + p.code, p.line, p.area].filter(Boolean).join(" · ");
     const openParty = query => env.picker.openPicker({ title: "Select customer", items: env.picker.partyItems(ui.parties), value: f.party, query,
         onClose: () => setTimeout(() => { const b = document.querySelector('[data-k="party"]'); if (b && (!document.activeElement || document.activeElement === document.body)) b.focus(); }, 0),
-        onPick: id => { set({ party: id }); setTimeout(() => goNext("party"), 0); } });   // chosen: on to the First due date
+        onPick: id => { set({ party: id }); setTimeout(() => goNext("party"), 0); } });   // chosen: on to the Loan type
     const partyBtn = () => h("button", { class: "ln2-party", "data-k": "party", disabled: !post, onclick: () => openParty(),
         onkeydown: e => { if (e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); openParty(e.key); } } },
       h("span", { class: "grow" }, party ? [h("b", {}, party.name), h("span", { class: "s" }, " · " + partyMeta(party))] : h("span", { class: "s" }, "Choose the customer")),
@@ -222,8 +222,6 @@ export function makeLoansPage(env) {
       value: f.mode === "days" ? String(f.every) : "", onchange: e => setRepeat({ mode: "days", every: Math.min(365, Math.max(1, num(e.target.value))) }) });
     const dateIn = () => dateBox(h, { key: "date", value: f.date, disabled: !post, label: "Loan date", onEnter: () => goNext("date"), onChange: d =>
       set({ date: d, first: f.firstTouched ? f.first : (f.mode === "month" ? addMonths(d, 1) : addDays(d, f.every)) }) });
-    const firstIn = () => dateBox(h, { key: "first", value: f.first, disabled: !post, label: "First due date", onEnter: () => goNext("first"),
-      onChange: d => set({ first: d, firstTouched: true, edited: false }) });
 
     // amounts
     const amtIn = () => numIn("amount", f.amount, v => set({ amount: v }));
@@ -240,21 +238,29 @@ export function makeLoansPage(env) {
     const addRow = () => { setRows(rows0.concat([{ date: stepDate(lastDate, 1, f), amt: Math.max(0, diff) }])); f.pg = Math.floor(cnt / PS); };
     const duesTable = () => h("div", { class: "ln2-dues" },
       dueNote && h("div", { class: "ln2-note " + (cnt > 100 ? "bad" : "warn") }, dueNote),
-      h("div", { class: "ln2-dh" }, h("span", { class: "c-no" }, "No"), h("span", { class: "c-day" }, "Day"), h("span", { class: "grow" }, "Due date"), h("span", { class: "c-amt" }, "Amount"), h("span", { class: "c-act" })),
       cnt === 0 && h("div", { class: "s", style: "padding:12px" }, "Enter the loan amount and the number of dues."),
-      rows0.slice(pg * PS, pg * PS + PS).map((r, j) => {
-        const i = pg * PS + j;
+      // laptop / tablet: short columns side by side (fitLoan sets f.dcols so the dues fit without scrolling); phone: one list
+      (() => { const page = rows0.slice(pg * PS, pg * PS + PS), nc = L === "phone" ? 1 : Math.max(1, Math.min(f.dcols || 1, page.length || 1)), per = Math.ceil(page.length / nc) || 1;
+        const head = () => h("div", { class: "ln2-dh" }, h("span", { class: "c-no" }, "No"), h("span", { class: "c-day" }, "Day"), h("span", { class: L === "phone" ? "grow" : "c-dt" }, "Due date"), h("span", { class: "c-amt" }, "Amount"), h("span", { class: "c-act" }));
+        const rowsOf = k => page.slice(k * per, k * per + per).map((r, j) => {
+        const i = pg * PS + k * per + j;
         return h("div", { class: "ln2-dr" + ((!r.date || !r.amt || r.date < f.date || (i && r.date <= rows0[i - 1].date)) ? " bad" : "") },
           h("span", { class: "c-no" }, String(i + 1)), h("span", { class: "c-day" }, r.date ? dayName(r.date) : ""),
-          dateBox(h, { key: "dd" + i, cls: "grow", value: r.date, disabled: !post, label: "Due date " + (i + 1), onEnter: () => goNext("dd" + i),
-            onChange: d => setRows(rows0.map((x, k) => k === i ? { date: d, amt: x.amt } : x)) }),
+          dateBox(h, { key: "dd" + i, cls: L === "phone" ? "grow" : "", value: r.date, disabled: !post, label: "Due date " + (i + 1), onEnter: () => goNext("dd" + i),
+            // due 1 sets the first due date (there is no separate box, owner): every later due moves with it, same spacing;
+            // any other due changes on its own (a holiday)
+            onChange: d => i === 0 ? (f.edited ? set({ first: d, firstTouched: true, rowsE: rows0.map((x, k) => ({ date: stepDate(d, k, f), amt: x.amt })) })
+              : set({ first: d, firstTouched: true }))
+              : setRows(rows0.map((x, k) => k === i ? { date: d, amt: x.amt } : x)) }),
           h("input", { class: "c-amt", "data-k": "da" + i, inputmode: "numeric", "aria-label": "Due amount", value: String(r.amt), disabled: !post,
             onchange: e => setRows(rows0.map((x, k) => k === i ? { date: x.date, amt: num(e.target.value) } : x)) }),
           h("span", { class: "c-act" }, rowMenu("d" + i,
             () => { f.menu = ""; setRows(rows0.slice(0, i + 1).concat([{ date: stepDate(r.date, 1, f), amt: Math.max(0, diff) }], rows0.slice(i + 1))); },
             () => { const snap = { edited: f.edited, rowsE: f.rowsE }; f.menu = ""; setRows(rows0.filter((x, k) => k !== i));
               toast("Due " + (i + 1) + " deleted", () => { Object.assign(f, snap); state.toast = null; render(); }); })));
-      }),
+      });
+        if (L === "phone") return [head(), rowsOf(0)];
+        return h("div", { class: "ln2-dcols" }, Array.from({ length: Math.ceil(page.length / per) || 1 }, (_, k) => h("div", { class: "ln2-dcol" }, head(), rowsOf(k)))); })(),
       pages > 1 && h("div", { class: "ln2-pager" },
         h("button", { class: "btn sec", disabled: pg === 0, onclick: () => set({ pg: pg - 1 }) }, "Prev"),
         h("span", { class: "s" }, (pg * PS + 1) + " to " + Math.min(cnt, pg * PS + PS) + " of " + cnt),
@@ -361,7 +367,6 @@ export function makeLoansPage(env) {
     const details = () => h("div", { class: "card ln2-det" },
       lbl("Loan date", dateIn()),
       h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Customer"), partyBtn()),
-      lbl("First due date", firstIn()),
       h("div", { class: "ln2-lbl" + (typeVal === "other" ? " span2" : "") }, "Loan type", typeIn()),
       lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()),
       showMed && medIn(), showMed && medAmtIn(),
@@ -454,7 +459,7 @@ export function makeLoansPage(env) {
             : h("button", { class: "btn grow", onclick: () => set({ step: si + 1 }) }, "Next"))));
   }
 
-  // Enter = the next field, in the form's order (Loan date, Customer, First due date, Loan type, amounts, Mediator,
+  // Enter = the next field, in the form's order (Loan date, Customer, Loan type, amounts, Mediator,
   // Number of dues, Narration, then Save); in the right side the next box down. `from` = a data-k / data-dk name or an element
   const FIELDS = ".ln2 .ln2-det .dtb-in:not([disabled]), .ln2 .ln2-det button.ln2-party:not([disabled]), .ln2 .ln2-det select:not([disabled]), "
     + ".ln2 .ln2-det input:not([type=date]):not(.dtb-in):not(.dtb-native):not([disabled]), .ln2 .ln2-body .dtb-in:not([disabled]), .ln2 .ln2-body input:not([type=date]):not(.dtb-in):not(.dtb-native):not([disabled])";
@@ -496,6 +501,15 @@ export function makeLoansPage(env) {
     const top = two.getBoundingClientRect().top, fh = foot ? foot.getBoundingClientRect().height : 0;
     const left = window.innerHeight - top - fh - 34 * z;
     two.style.height = Math.max(left, 340 * z) / z + "px";
+    // dues: as many short columns as needed to show every due without scrolling (at most what fits across the pane)
+    const ui = state.ui.loans, f = ui && ui.form, body = two.querySelector(".ln2-body"), col = two.querySelector(".ln2-dcol"), row = two.querySelector(".ln2-dcol .ln2-dr");
+    if (!f || !body || !col || !row) return;
+    const n = two.querySelectorAll(".ln2-dcol .ln2-dr").length, hd = col.querySelector(".ln2-dh");
+    const note = body.querySelector(".ln2-note"), bh = body.getBoundingClientRect().height - (note ? note.getBoundingClientRect().height + 8 * z : 0) - (hd ? hd.getBoundingClientRect().height : 0) - 6 * z;
+    const fitRows = Math.max(1, Math.floor(bh / row.getBoundingClientRect().height));
+    const maxC = Math.max(1, Math.floor((body.clientWidth * z + 10 * z) / (col.getBoundingClientRect().width + 10 * z)));
+    const want = Math.max(1, Math.min(maxC, Math.ceil(n / fitRows)));
+    if (want !== (f.dcols || 1)) { f.dcols = want; render(); }
   }
   window.addEventListener("resize", () => { if (state.view === "loans") fitLoan(); });
   let lastLayout = layout();

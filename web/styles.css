@@ -1107,3 +1107,34 @@ button.cal-lnc{cursor:pointer}button.cal-lnc:hover{background:var(--accent-soft)
 
 /* calendar: fetching the next week / month (calendar.js navTo) */
 body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
+
+/* LOAN FORM, laptop / tablet, TIGHT (owner: no scroll bars, short dues table, small less-important text) */
+.ln2-two>.ln2-det{grid-template-columns:minmax(0,1fr) minmax(0,1fr);overflow-x:hidden;padding:10px 12px;gap:5px 10px}
+.ln2-two>.ln2-det>*{min-width:0}
+.ln2-two>.ln2-det .ln2-lbl,.ln2-two>.ln2-det .ln2-cap{font-size:11px}
+.ln2-two>.ln2-det input,.ln2-two>.ln2-det select{height:32px;font-size:14px;margin-top:2px;width:100%;min-width:0;box-sizing:border-box;padding:0 8px}
+.ln2-two>.ln2-det .dtb{height:32px;margin-top:2px}.ln2-two>.ln2-det .dtb .dtb-in{height:100%;margin:0;padding-left:8px;font-size:14px}
+.ln2-two>.ln2-det .ln2-party{min-height:32px;padding:3px 10px;font-size:13px}
+.ln2-two>.ln2-det .ln2-cap{margin-bottom:2px}
+.ln2-two>.ln2-det .ln2-netbox.sm{padding:4px 8px;font-size:11px;line-height:1.25}.ln2-two>.ln2-det .ln2-netbox.sm b{font-size:16px}
+.ln2-two>.ln2-det .ln2-netbox.sm>div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ln2.web .warn,.ln2.tablet .warn{font-size:12px;padding:3px 10px;margin-bottom:6px}
+.ln2.web .ln2-head .s,.ln2.tablet .ln2-head .s{font-size:11px}
+.ln2-two .ln2-tabs{padding:4px 10px 0}.ln2-two .ln2-tab{height:32px;font-size:13px;padding:0 10px}
+.ln2-two .ln2-ph{padding:6px 10px}.ln2-two .ln2-st{padding:4px 10px;font-size:12px}.ln2-two .ln2-btn{height:30px;font-size:12px}
+/* dues: a SHORT table (fixed narrow columns); several of them side by side when the pane is wide, so the list does not scroll */
+.ln2.web .ln2-two{grid-template-columns:minmax(270px,330px) minmax(0,1fr)}
+.ln2-dcols{display:flex;gap:10px;align-items:flex-start;padding:0 0 4px}
+.ln2-dcol{width:274px;flex:none}
+.ln2-dcol .ln2-dh{padding:4px 4px;gap:4px;font-size:11px}
+.ln2-dcol .ln2-dr{padding:1px 4px;gap:4px}
+.ln2-dcol .c-no{width:20px;font-size:12px;text-align:right}.ln2-dcol .c-day{width:24px;font-size:10px}
+.ln2-dcol .dtb{width:112px;flex:none;height:28px;border-radius:6px}.ln2-dcol .dtb .dtb-in{font-size:13px;padding-left:5px}.ln2-dcol .dtb .dtb-cal{padding:0 4px;font-size:12px}
+.ln2-dcol .ln2-dh .c-dt{width:112px;flex:none}
+.ln2-dcol .c-amt{width:64px}.ln2-dcol input.c-amt{height:28px;font-size:13px;padding:0 5px}
+.ln2-dcol .c-act{width:26px}.ln2-dcol .ln2-dots{width:26px;height:28px;font-size:13px;padding:0}
+.ln2-two~.ln2-foot{padding:6px 12px;font-size:13px}.ln2-two~.ln2-foot .ln2-net{font-size:16px}.ln2-two~.ln2-foot .ln2-save{height:36px}
+.ln2-two>.ln2-det .ln2-lbl{margin-top:0;line-height:1.25}
+.ln2-two>.ln2-det .ln2-netbox.sm .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+.ln2-two~.ln2-foot .grow{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ln2.tablet .ln2-two>.ln2-det{padding:8px 10px;gap:4px 8px}
