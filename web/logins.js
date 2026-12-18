@@ -1,6 +1,7 @@
 // Logins by user name and / or mobile number + password (migration 030, Edge Function manage-login).
 // Used by Settings > Users (the workspace administrator, or the owner setting a workspace up) and by
 // Settings > Workspaces > Logins (the owner, any workspace, also after hand-over).
+import { pwBox } from "./pwbox.js";
 export function makeLogins({ h, sb, toast, niceError }) {
   const ROLES = ["admin", "manager", "agent", "viewer"];
 
@@ -137,7 +138,7 @@ export function makeLogins({ h, sb, toast, niceError }) {
     return h("div", { class: "login" }, h("h2", {}, "Choose your password"),
       h("div", { class: "card" },
         h("div", { class: "s", style: "margin-bottom:8px" }, "You signed in with a password someone gave you. Choose your own now; only you will know it."),
-        h("label", {}, "New password"), p1, h("label", {}, "Again"), p2, msg,
+        h("label", {}, "New password"), pwBox(h, p1), h("label", {}, "Again"), pwBox(h, p2), msg,
         h("div", { class: "row", style: "margin-top:14px" },
           h("button", { class: "btn grow", onclick: save }, "Save password"),
           h("button", { class: "btn sec", onclick: () => sb.auth.signOut() }, "Sign out"))));
