@@ -38,7 +38,7 @@ export function makeStmtAnalyserPage(env) {
   function loadParties(ui) {
     if (ui.partiesKey === state.company.id) return;
     ui.partiesKey = state.company.id; ui.parties = [];
-    sb.from("parties").select("id,name,code,phone,area,line").eq("company_id", state.company.id).eq("active", true).order("name")
+    sb.from("parties").select("id,name,code,phone,area,old_id,old_code,line").eq("company_id", state.company.id).eq("active", true).order("name")
       .then(({ data }) => { ui.parties = data || []; render(); });
   }
   async function del(ui, row) {

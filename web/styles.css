@@ -1097,3 +1097,10 @@ button.cal-lnc{cursor:pointer}button.cal-lnc:hover{background:var(--accent-soft)
 .lr-h3{font-size:15px;margin:10px 4px 6px}
 @media (max-width:760px){.lr-t{font-size:13px}.lr-t td,.lr-t th{padding:4px 5px}.lr-t td.nm{min-width:110px}.lr-f .lr-q{width:140px}}
 @media print{.lr-wrap{overflow:visible;border:0}.lr-t th{position:static}}
+
+/* ---------- Loans import checks (web/importloans.js) ---------- */
+.imp-iss{border:1px solid var(--line);border-radius:8px;margin:4px 0;background:var(--card)}
+.imp-iss summary{cursor:pointer;padding:6px 10px;font-size:14px}
+.imp-iss.bad{border-color:var(--bad)}.imp-iss.bad summary{color:var(--bad);font-weight:600}
+.imp-items{font-size:13px;padding:4px 10px 8px;max-height:260px;overflow:auto;color:var(--muted)}
+.imp-sites,.imp-sum{margin-top:6px}.imp-sites select{max-width:320px}
