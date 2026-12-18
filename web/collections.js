@@ -162,7 +162,7 @@ export function makeCollectionsPage(env) {
       b.dataset.c = "cu"; return b;
     };
     const loanItem = lo => { const p = partyOf(lo.party_id) || {}, bal = Number(lo.loan_amount) - Number(lo.paid);
-      return { id: lo.id, name: "Loan " + lo.loan_no + " · " + fmtD(lo.loan_date), code: String(lo.loan_no), find: p.name || "",
+      return { id: lo.id, name: fmtD(lo.loan_date) + " · Loan " + lo.loan_no + (lo.old_no ? " (old " + lo.old_no + ")" : ""), code: String(lo.loan_no), find: p.name || "",
         sub: [p.name, "Loan " + fig(lo.loan_amount), "balance " + fig(bal)].filter(Boolean).join(" · ") }; };
     const loanField = l => {
       // with a customer: that customer's open loans; without one: every open loan (type the loan number), which also sets the customer
@@ -172,7 +172,9 @@ export function makeCollectionsPage(env) {
       const b = env.picker.pickerField({ items, value: l.loan, placeholder: l.party && !list.length ? "No open loan" : "Loan", title: "Loan: choose the loan",
         disabled: !post, onPick: id => pickLoan(l, id) });
       b.dataset.c = "ln";
-      if (lo) b.replaceChildren(h("span", {}, String(lo.loan_no)), h("span", { class: "chev", "aria-hidden": "true" }, "▾"));
+      // the cell shows the LOAN DATE (owner); the loan number is in the pick list and still finds the loan when typed
+      if (lo) b.title = "Loan " + lo.loan_no + (lo.old_no ? " (old no " + lo.old_no + ")" : "") + " · " + fmtD(lo.loan_date);
+      if (lo) b.replaceChildren(h("span", {}, fmtD(lo.loan_date)), h("span", { class: "chev", "aria-hidden": "true" }, "▾"));
       return b;
     };
     const modeItems = () => [{ id: ui.cashId, name: "Cash", code: "", sub: "Cash in hand" }].concat((ui.banks || []).map(b => ({ id: b.id, name: b.name, code: "", find: b.code || "", sub: "Bank book" })));
@@ -368,7 +370,7 @@ export function makeCollectionsPage(env) {
       !missing && h("div", { class: "card vbook-card" },
         !ready ? "Loading..." : [
           h("div", { class: "vbook cbook", onkeydown: onCellKey },
-            h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Customer"), wasWide && [C("lnc", "Loan"), C("due", "Due")], C("dr", "Amount"),
+            h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Customer"), wasWide && [C("lnc", "Loan date"), C("due", "Due")], C("dr", "Amount"),
               wasWide && [C("md", "Paid in"), C("na", "Narration")], C("mn", "")),
             h("div", { class: "vb-lines" }, ui.lines.map(lineRow),
               post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", title: "Or press ↓ on the last line",
