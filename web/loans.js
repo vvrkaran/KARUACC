@@ -73,7 +73,7 @@ export function makeLoansPage(env) {
     ui.staticStarted = true;
     const co = state.company;
     const [p, l, hd, md] = await Promise.all([
-      sb.from("parties").select("id,name,code,phone,area,line").eq("company_id", co.id).eq("active", true).order("name"),
+      sb.from("parties").select("id,name,code,phone,area,line,old_id,old_code").eq("company_id", co.id).eq("active", true).order("name"),
       sb.from("ledger_accounts").select("id,name,code,kind").eq("active", true).order("name"),
       sb.from("account_heads").select("head_key,ledger_id"),
       sb.rpc("mediator_names"),
@@ -88,8 +88,8 @@ export function makeLoansPage(env) {
   }
   async function loadList(ui) {
     ui.listStarted = true;
-    const { data, error } = await sb.from("loans").select("id,loan_no,loan_date,loan_amount,frequency,every_days,n_dues,status,parties(name,code,area)")
-      .eq("company_id", state.company.id).is("parent_id", null).order("loan_date", { ascending: false }).order("loan_no", { ascending: false }).limit(500);
+    const { data, error } = await sb.from("loans").select("id,loan_no,loan_date,loan_amount,frequency,every_days,n_dues,status,old_no,imported,parties(name,code,area,old_id)")
+      .eq("company_id", state.company.id).is("parent_id", null).order("loan_date", { ascending: false }).order("loan_no", { ascending: false }).limit(3000);
     if (error) ui.error = niceError(error);
     ui.rows = data || [];
     render();
@@ -101,7 +101,7 @@ export function makeLoansPage(env) {
     const co = state.company;
     if (!ui.listStarted) loadList(ui);
     const q = (ui.q || "").toLowerCase().split(/\s+/).filter(Boolean);
-    const rows = (ui.rows || []).filter(r => !ui.day || r.loan_date === ui.day).filter(r => { const t = [r.loan_no, r.parties && r.parties.name, r.parties && r.parties.code, r.parties && r.parties.area].join(" ").toLowerCase(); return q.every(w => t.includes(w)); });
+    const rows = (ui.rows || []).filter(r => !ui.day || r.loan_date === ui.day).filter(r => { const t = [r.loan_no, r.old_no, r.parties && r.parties.name, r.parties && r.parties.code, r.parties && r.parties.area, r.parties && r.parties.old_id].join(" ").toLowerCase(); return q.every(w => t.includes(w)); });
     return h("div", {},
       h("div", { class: "row vb-hdrow" }, h("h2", {}, "Loans - " + co.code), h("span", { class: "grow" }), keysButton(h, ui, render, "Loans - keys", LIST_KEYS)),
       ui.error && h("div", { class: "err" }, ui.error),
@@ -115,7 +115,7 @@ export function makeLoansPage(env) {
         rows.map(r => h("button", { class: "item ln-item", onclick: () => openForm(ui, r.id) },
           h("span", { class: "ln-no" }, "#" + r.loan_no),
           h("span", { class: "grow" }, h("span", { class: "t" }, r.parties ? r.parties.name : "?"),
-            h("span", { class: "s", style: "display:block" }, fmtD(r.loan_date) + " · " + r.n_dues + " dues · " + repeatText({ mode: r.frequency === "MONTHLY" ? "month" : "days", every: r.every_days || 1 }).toLowerCase() + (r.parties && r.parties.area ? " · " + r.parties.area : ""))),
+            h("span", { class: "s", style: "display:block" }, fmtD(r.loan_date) + " · " + r.n_dues + " dues · " + repeatText({ mode: r.frequency === "MONTHLY" ? "month" : "days", every: r.every_days || 1 }).toLowerCase() + (r.parties && r.parties.area ? " · " + r.parties.area : "") + (r.old_no ? " · old no " + r.old_no : "") + (r.imported ? " · imported (read only)" : ""))),
           h("b", { class: "am" }, R(r.loan_amount))))));
   }
 
@@ -126,7 +126,10 @@ export function makeLoansPage(env) {
     ui.mode = "form"; ui.form = null; render();
     const { data, error } = await sb.rpc("get_loan", { p_id: id });
     if (error) { ui.mode = "list"; ui.error = niceError(error); render(); return; }
-    ui.form = fromSaved(data); render();
+    ui.form = fromSaved(data);
+    const row = (ui.rows || []).find(r => r.id === id);    // imported from the old DOS program: read only (migration 049)
+    if (row && row.imported) Object.assign(ui.form, { imported: true, oldNo: row.old_no });
+    render();
   }
   function blankForm() {
     const date = todayISO();
@@ -151,7 +154,7 @@ export function makeLoansPage(env) {
 
   // ---------- the form ----------
   function formView(ui) {
-    const co = state.company, f = ui.form, post = canPost(), L = layout();
+    const co = state.company, f = ui.form, post = canPost() && !f.imported, L = layout();
     const set = patch => { Object.assign(f, patch, { dirty: true, err: "" }); redraw(); };
     const branches = branchesOf(co);
     const cashId = ui.heads.cash;
@@ -380,10 +383,10 @@ export function makeLoansPage(env) {
         tab === "acc" && h("div", { class: "ln2-body", style: "padding:10px 12px" }, accBody()));
     };
 
-    const title = f.id ? "Loan #" + f.loanNo : "New loan entry";
+    const title = f.id ? "Loan #" + f.loanNo + (f.oldNo ? " (old no " + f.oldNo + ", imported · read only)" : "") : "New loan entry";
     const chipEl = () => h("div", { class: "ln2-st " + (bad ? "bad" : "ok") }, bad ? problem : "Ready to save");
     const saveBtn = () => post && h("button", { class: "btn ln2-save", "data-k": "save", title: "Ctrl+S or F10 saves · Esc cancels", disabled: bad || f.saving, onclick: save }, f.saving ? "Saving..." : f.id ? "Save changes" : "Save loan");
-    const delBtn = () => f.id && canDelete() && h("button", { class: "btn sec", style: "color:var(--bad)", onclick: del }, "Delete loan");
+    const delBtn = () => f.id && canDelete() && !f.imported && h("button", { class: "btn sec", style: "color:var(--bad)", onclick: del }, "Delete loan");
     const msgs = () => [f.err && h("div", { class: "err" }, f.err), yc.msg && h("div", { class: "err" }, yc.msg),
       !post && h("div", { class: "warn" }, "You can view loans but not change them (view-only access).")];
     // Mediator (company setting "Show Mediator on loans", migration 032): a note only, nothing is posted

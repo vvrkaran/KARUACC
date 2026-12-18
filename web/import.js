@@ -1,4 +1,5 @@
 import { dcWords } from "./display.js";
+import { makeLoansImport } from "./importloans.js";
 // Import from the old DOS accounts program (admin only).
 // The .DBF files are read here in the browser; nothing is uploaded anywhere except into the database
 // through the import_accounts_* functions (migrations 018, 033). Files: NEED below (COMPANY = the year, SITEMAS = the companies).
@@ -37,6 +38,7 @@ export function makeImportPage(env) {
     }
     return rows;
   }
+  const loansImport = makeLoansImport({ h, sb, state, render, niceError, readDbf });
   const code = v => String(v == null ? "" : v).trim().replace(/^0+(?=\d)/, "");
   const r2 = x => Math.round(x * 100) / 100;
   const fmt = n => (n < 0 ? "-" : "") + Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -184,6 +186,10 @@ export function makeImportPage(env) {
   return function importPage() {
     const ui = (state.ui.import ||= { files: {}, names: [], skipped: [], a: null, map: {}, charts: {}, year: null, confirm: "", busy: false, log: [], result: null, err: "" });
     if (state.me.role !== "admin") return h("div", { class: "card" }, "Only the administrator can import.");
+    // two imports from the same old folder: the accounts (first) and the loans side
+    const kindTabs = h("div", { class: "row rp-top" }, h("h2", {}, "Import from the old DOS program"),
+      h("div", { class: "rp-tabs" }, [["acc", "Accounts"], ["loans", "Loans & collections"]].map(([k, t]) => h("button", { class: "seg" + ((ui.kind || "acc") === k ? " on" : ""), onclick: () => { ui.kind = k; render(); } }, t))));
+    if (ui.kind === "loans") return h("div", { class: "imp" }, kindTabs, loansImport(ui.loans ||= {}));
     if (!ui.chart) { ui.chart = []; sb.from("chart_lines").select("code,name,ord").order("ord").then(({ data }) => { ui.chart = data || []; render(); }); }
     const pick = h("input", { type: "file", multiple: true, accept: ".dbf,.DBF", onchange: async e => {
       ui.err = ""; ui.result = null; ui.log = [];
@@ -215,7 +221,7 @@ export function makeImportPage(env) {
     const canRun = a && !ui.busy && namesOk && codesOk && yearOk && ui.confirm.trim() === "CLEAR ALL" && a.problems.length === 0;
 
     return h("div", { class: "imp" },
-      h("h2", {}, "Import from the old DOS program"),
+      kindTabs,
       h("div", { class: "card" },
         h("div", {}, "Choose these files from ONE folder of the old program (one year), all at once:"),
         h("div", { class: "imp-kv", style: "margin:6px 0" }, NEED.map(([k, t]) => [h("b", { style: ui.files[k] ? "color:var(--good)" : "" }, (ui.files[k] ? "✓ " : "") + k + ".DBF"), h("span", { class: "s" }, t)])),
