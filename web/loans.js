@@ -1,5 +1,6 @@
 import { dcWords } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
+import { effPM, pmText } from "./rate.js";   // effective interest per month (IRR)
 // the "⌨ Keys" lists ([keys, what]; a row with one item is a heading)
 const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Customer → Loan type → Amount → Interest → Documents → Mediator → Number of dues → Narration → Save)"],
   ["Tab / Shift+Tab", "Next / previous field"],
@@ -55,18 +56,6 @@ export function makeLoansPage(env) {
     exact.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0 && pcts[i] > 0) { out[i]++; left--; } });
     return out;
   }
-  // effective interest per month (IRR): the amount paid out on the loan date against the dues received later
-  function effPM(net, date, rows) {
-    const total = rows.reduce((a, x) => a + x.amt, 0);
-    if (!rows.length || net <= 0 || total <= net || !date) return null;
-    const t0 = parse(date).getTime();
-    const f = r => rows.reduce((a, x) => a + x.amt / Math.pow(1 + r, (parse(x.date).getTime() - t0) / 864e5), 0) - net;
-    let lo = 0, hi = 1, k = 0;
-    while (f(hi) > 0 && k < 20) { hi *= 2; k++; }
-    for (let i = 0; i < 70; i++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; }
-    return Math.pow(1 + (lo + hi) / 2, 365.25 / 12) - 1;
-  }
-
   // ---------- loading ----------
   async function loadStatic(ui) {
     if (ui.staticStarted) return;
@@ -171,8 +160,7 @@ export function makeLoansPage(env) {
     const pctList = branches.map(b => Number(f.pcts[b.id]) || 0), sumP = pctList.reduce((a, b) => a + b, 0);
     const shA = split(f.amount, pctList), shI = split(f.interest, pctList), shD = split(f.documents, pctList);
     const okShare = !branches.length || sumP === 100;
-    const eff = effPM(net, f.date, rows0);
-    const effText = eff == null ? "n/a" : (eff * 100).toFixed(2) + "% PM";
+    const effText = pmText(effPM(net, f.date, rows0));
     const yc = years.check(co, f.date);
     const badDue = rows0.some((r, i) => !r.date || !r.amt || r.date < f.date || (i && r.date <= rows0[i - 1].date));
     const badPay = pays0.some(p => !p.ledger || !p.amt);
