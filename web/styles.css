@@ -1159,3 +1159,4 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 .pw-eye:hover,.pw-eye.on{opacity:1;background:var(--head)}
 .lr-sub{font-size:12px}
 .lr-rate .bad{color:var(--bad);font-weight:600}
+.cal-wk-bk.balonly{cursor:default}
