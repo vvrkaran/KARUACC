@@ -43,7 +43,7 @@ export function makeVoucherDosPage(env) {
   }
   function applyCtx(ui, ctx) {
     ui.ctx = ctx;
-    ui.lines = (ctx.lines || []).map(l => ({ dir: l.direction, ledger: l.ledger_id, amt: Number(l.amount).toFixed(2), nar: l.narration || "" }));
+    ui.lines = (ctx.lines || []).filter(l => !l.common_voucher).map(l => ({ dir: l.direction, ledger: l.ledger_id, amt: Number(l.amount).toFixed(2), nar: l.narration || "" }));   // lines from a Common split stay in the database (migration 058)
     ui.cur = 0;
     ui.dirty = false;
   }

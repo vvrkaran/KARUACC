@@ -1160,3 +1160,20 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 .lr-sub{font-size:12px}
 .lr-rate .bad{color:var(--bad);font-weight:600}
 .cal-wk-bk.balonly{cursor:default}
+
+/* COMMON VOUCHER (migration 058): the ⑂ split mark under / beside the A/C head, the split sheet, the branch's read-only lines */
+.cv-pt { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.cv-pt > :first-child { flex: 1; min-width: 0; }
+.cv-chip { flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 10px; font-size: 11px; line-height: 1; padding: 3px 6px; cursor: pointer; white-space: nowrap; }
+.cv-chip.ok { color: var(--good); border-color: var(--good); }
+.cv-chip.no { color: var(--bad); border-color: var(--bad); }
+.cv-note { margin-top: 4px; }
+.cv-sheet { max-width: 640px; }
+.cv-rows { margin: 10px 0; display: flex; flex-direction: column; gap: 6px; }
+.cv-row { display: grid; grid-template-columns: minmax(120px, 1.1fr) minmax(140px, 1.5fr) 110px 34px; gap: 6px; align-items: center; }
+.cv-row.cv-hd { font-size: 12px; color: var(--muted); }
+.cv-row .amt { text-align: right; }
+.cv-tot { margin-top: 8px; font-size: 13px; color: var(--good); }
+.cv-tot.bad { color: var(--bad); }
+.vb-r.fx.cm { color: var(--muted); font-style: italic; }
+@media (max-width: 760px) { .cv-row { grid-template-columns: 1fr 1fr; } .cv-row.cv-hd { display: none; } }

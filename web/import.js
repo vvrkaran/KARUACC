@@ -110,7 +110,8 @@ export function makeImportPage(env) {
       const nar = [r.TRDESC, r.TRDESC1].map(x => (x || "").trim()).filter(Boolean).join(" ");
       const vt = String(r.VTYPE == null ? "" : r.VTYPE).trim(), trno = String(r.TRNO == null ? "" : r.TRNO).trim();
       const link = vt === "1" && trno ? "L:" + trno : vt === "3" && r.TRDATE ? "C:" + r.TRDATE : null;
-      s.entries.push({ i, date: r.TRDATE, book, other, dir: r.TRTYPE === 1 ? "OUT" : "IN", amt, nar, link });
+      const sno = String(r.SNO == null ? "" : r.SNO).trim();
+      s.entries.push({ i, date: r.TRDATE, book, other, dir: r.TRTYPE === 1 ? "OUT" : "IN", amt, nar, link, vt, trno, sno });
       const sg = r.TRTYPE === 1 ? 1 : -1;
       s.moves[other] = r2((s.moves[other] || 0) + sg * amt); s.moves[book] = r2((s.moves[book] || 0) - sg * amt);
       if (!acc[book] || !acc[other]) problems.push("Entry " + (i + 1) + " uses an account code that is not in ACMAST.DBF");
@@ -137,12 +138,30 @@ export function makeImportPage(env) {
     const all = Object.values(sites), list = [];
     for (const c of all.filter(s => s.type === "COMMON").sort(bySite)) list.push(c, ...all.filter(s => s.parentSite === c.site).sort(bySite));
     list.push(...all.filter(s => s.type === "INDIVIDUAL").sort(bySite));
+    // COMMON VOUCHERS (old menu "Common Vouchers", migration 058): a VTYPE '#' line of a Common site and the VTYPE '+' lines
+    // of its branches with the same date, TRNO and SNO (same book) are its branch split; the '#' line takes them as
+    // splits (the app then writes the branch lines itself) and the '+' lines are not imported on their own.
+    // A split that does not add up to the line is left as it is (both kept as plain lines).
+    let nCommon = 0;
+    for (const c of list.filter(x => x.type === "COMMON")) {
+      const brs = list.filter(x => x.parentSite === c.site), pool = {};
+      for (const b of brs) for (const e of b.entries) if (e.vt === "+") (pool[e.date + "|" + e.trno + "|" + e.sno + "|" + e.book] ||= []).push({ b, e });
+      for (const e of c.entries) {
+        if (e.vt !== "#") continue;
+        const m = pool[e.date + "|" + e.trno + "|" + e.sno + "|" + e.book] || [];
+        if (!m.length || m.some(x => x.e.dir !== e.dir) || Math.abs(r2(m.reduce((t, x) => t + x.e.amt, 0)) - e.amt) >= 0.005) continue;
+        e.splits = m.map(x => ({ site: x.b.site, other: x.e.other, amt: x.e.amt }));
+        for (const x of m) x.e.inSplit = true;
+        nCommon++;
+      }
+    }
     for (const s of list) {
       const codes = new Set([...Object.keys(s.closing), ...Object.keys(s.moves)]);
       s.check = [...codes].map(c => ({ code: c, name: acc[c] ? acc[c].name : "?", open: s.opening[c] || 0, moves: s.moves[c] || 0, close: s.closing[c] || 0 }))
         .map(x => ({ ...x, ok: Math.abs(r2(x.open + x.moves) - x.close) < 0.01 }));
       const books = {};
       for (const e of s.entries) {
+        if (e.inSplit) continue;
         if (e.book !== heads.cash && (!acc[e.book] || acc[e.book].kind !== "Bank")) problems.push("Site " + s.site + ": " + (acc[e.book] ? acc[e.book].name : e.book) + " is used as a cash/bank book but is not marked BANK VCHER");
         books[e.date + "|" + e.book] = true;
       }
@@ -151,7 +170,7 @@ export function makeImportPage(env) {
     }
     const co = files.COMPANY && files.COMPANY[0];
     const year = { start: (co && co.DATE1) || "", end: (co && co.DATE2) || "" };
-    return { groups, accounts, acc, heads, sites: list, problems: [...new Set(problems)], year, minD, maxD };
+    return { groups, accounts, acc, heads, sites: list, problems: [...new Set(problems)], year, minD, maxD, nCommon };
   }
 
   // ---------- run ----------
@@ -174,9 +193,11 @@ export function makeImportPage(env) {
       for (const s of a.sites) {
         const cid = st.companies[s.site], vs = [], by = {};
         for (const e of s.entries) {
+          if (e.inSplit) continue;                        // a branch line of a Common voucher: the Common line writes it
           const k = e.date + "|" + e.book;
           if (!by[k]) { by[k] = { date: e.date, header: st.ledgers[e.book], mode: e.book === a.heads.cash ? "CASH" : "BANK", book: a.acc[e.book].name, lines: [] }; vs.push(by[k]); }
-          by[k].lines.push({ direction: e.dir, ledger_id: st.ledgers[e.other], amount: e.amt, narration: e.nar || null, old_link: e.link });
+          by[k].lines.push({ direction: e.dir, ledger_id: st.ledgers[e.other], amount: e.amt, narration: e.nar || null, old_link: e.link,
+            splits: e.splits ? e.splits.map(x => ({ company_id: st.companies[x.site], ledger_id: st.ledgers[x.other], amount: x.amt })) : undefined });
         }
         vs.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0);
         for (let i = 0; i < vs.length; i += 40) {
@@ -291,6 +312,7 @@ export function makeImportPage(env) {
             h("span", {}, "Accounts"), h("b", {}, String(a.accounts.length) + " (" + a.accounts.filter(x => x.kind === "Bank").length + " cash/bank books)"),
             h("span", {}, "Companies (sites)"), h("b", {}, a.sites.map(s => s.site + " " + (s.type === "COMMON" ? "Common" : s.type === "BRANCH" ? "branch" : "own")).join(", ")),
             h("span", {}, "Entries"), h("b", {}, a.sites.reduce((n, s) => n + s.entries.length, 0) + " lines in " + a.sites.reduce((n, s) => n + s.vouchers, 0) + " day-vouchers, " + fmtD(a.minD) + " to " + fmtD(a.maxD)),
+            h("span", {}, "Common vouchers"), h("b", {}, a.nCommon ? a.nCommon + " Common book lines with their branch split" : "none"),
             h("span", {}, "Old balances check"), h("b", { style: badCheck ? "color:var(--bad)" : "color:var(--good)" },
               badCheck ? badCheck + " account balance(s) do not add up in the old files" : "Every opening balance + entries = the old closing balance")),
           a.problems.length > 0 && h("div", { class: "err" }, h("b", {}, "Please fix these in the old program first:"), a.problems.slice(0, 15).map(p => h("div", {}, "• " + p)))),

@@ -204,6 +204,7 @@ export function makeBankImportPage(env) {
       h("div", { class: "card bi-list" }, shown.length ? list : h("div", { class: "s" }, "No lines here.")),
       h("div", { class: "card bi-foot" },
         h("span", { class: "s" }, go.length + " line(s) ready · In " + fmt(tin) + " · Out " + fmt(tout)),
+        state.company.company_type === "COMMON" && h("span", { class: "s" }, " · ⑂ each line is split to the branches like the last line with its A/C head"),
         h("span", { class: "grow" }),
         h("button", { class: "btn", disabled: !go.length || !!ui.busy || !canPost(), onclick: () => post(ui) }, "Post " + go.length + " line(s)")),
     ];
