@@ -4,6 +4,15 @@
 // Laptop and tablet: No / Customer / Loan / Due / Amount / Paid in / Narration / …
 // Phone: No / Customer (loan and due under it) / Amount / … (Paid in and narration in the … menu).
 // Saving replaces the whole day (save_collections, migration 034): Cash / bank Dr and Collections Cr, the day's totals.
+import { dateBox, keysButton } from "./datebox.js";
+// the "⌨ Keys" list of this screen ([keys, what]; a row with one item is a heading)
+const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab", "Next cell"],
+  ["Alt+D", "To the date: type 5 · 5/11 · 05112026 · t = today, then Enter (↑ ↓ a day, PgUp PgDn a month)"], ["Alt+← / Alt+→", "Day before / after"],
+  ["Entering a line"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose (one open loan is taken at once, else Enter picks the loan)"],
+  ["Enter", "Amount: keeps the amount due and goes to the next line's Customer (or type another amount, then Enter)"], ["F2", "Change the amount without clearing it"],
+  ["→", "From Amount to Paid in (Cash / bank) and Narration"], ["Esc", "Undo what was typed in the cell"],
+  ["Lines"], ["Alt+I", "A blank line below"], ["Alt+R", "Delete the line (Undo shows)"], ["↓", "On the last line: adds a blank line"],
+  ["Save"], ["Ctrl+S or F10", "Save the day"]];
 export function makeCollectionsPage(env) {
   const { h, sb, state, render, toast, niceError } = env;
 
@@ -232,7 +241,9 @@ export function makeCollectionsPage(env) {
       else if (t.tagName === "BUTTON" && e.key === "Enter") { e.preventDefault(); t.click(); }
       else if (t.tagName === "BUTTON" && plain && e.key.length === 1 && e.key !== " ") { e.preventDefault(); if (t.openSearch) t.openSearch(e.key); }
       else if (t.tagName === "INPUT") {
-        if (e.key === "Enter") { e.preventDefault(); startEdit(t, false); }
+        // Enter on a filled amount accepts it and goes to the next line (owner: "Enter accepts the amount due"); F2 changes it
+        if (e.key === "Enter" && c === "amt" && String(t.value).trim()) { e.preventDefault(); next(); }
+        else if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); startEdit(t, false); }
         else if (plain && e.key.length === 1) startEdit(t, true);
         else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); t.value = ""; t.dispatchEvent(new Event("input")); }
         else if (e.key === "Escape") e.preventDefault();
@@ -240,7 +251,7 @@ export function makeCollectionsPage(env) {
     };
     keyHook = e => {
       const k = (e.key || "").toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && k === "s") { e.preventDefault(); if (canSave()) save(); return; }
+      if (((e.ctrlKey || e.metaKey) && k === "s") || e.key === "F10") { e.preventDefault(); if (canSave()) save(); return; }
       if (!post) return;
       const at = (() => { const r = document.activeElement && document.activeElement.closest && document.activeElement.closest(".vbook .vb-r[data-i]");
         return r ? { i: Number(r.dataset.i), c: document.activeElement.dataset.c || "cu" } : ui.cur && ui.cur.i < ui.lines.length ? ui.cur : null; })();
@@ -338,12 +349,13 @@ export function makeCollectionsPage(env) {
     const t0 = totals();
     const ab = txt => h("span", {}, txt);
     const page = h("div", {},
-      h("h2", {}, "Collections - " + co.code),
+      h("div", { class: "row vb-hdrow" }, h("h2", {}, "Collections - " + co.code), h("span", { class: "grow" }), keysButton(h, ui, render, "Collections - keys", COLL_KEYS)),
       ui.error && h("div", { class: "err" }, ui.error),
       h("div", { class: "card" },
         h("div", { class: "row" },
           h("button", { class: "btn sec sq", "aria-label": "Previous day", onclick: () => setDate(addDays(ui.date, -1)) }, "‹"),
-          h("input", { type: "date", class: "dateinp", value: ui.date, onchange: e => setDate(e.target.value) }),
+          dateBox(h, { key: "cdate", value: ui.date, label: "Collection date", onChange: setDate,
+            onEnter: () => { const b = ui.lines.findIndex(isBlank); focusCell(b >= 0 ? b : 0, "cu"); } }),   // Enter: on to the entry line
           h("button", { class: "btn sec sq", "aria-label": "Next day", onclick: () => setDate(addDays(ui.date, 1)) }, "›"),
           h("span", { class: "s grow", style: "font-size:14px" }, weekday(ui.date)),
           (ui.lineList || []).length > 0 && h("select", { class: "cline", "aria-label": "Line", title: "Show the customers of one line in the pick lists",
@@ -364,7 +376,7 @@ export function makeCollectionsPage(env) {
             h("div", { class: "vb-r fx tot " + lay }, C("no", ""), C("pt", (refs.split = ab(t0.n + (t0.n === 1 ? " receipt" : " receipts") + " · Cash " + fig(t0.c) + (t0.b ? " · Bank " + fig(t0.b) : "")))),
               wasWide && [C("lnc", ""), C("due", "Total")], C("dr", (refs.tot = ab(fig(t0.t)))), wasWide && [C("md", ""), C("na", "")], C("mn", ""))),
           post && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
-            wasWide && h("span", { class: "s vb-keys" }, "Keys: arrows move · Enter opens a cell · a letter searches · ↓ on the last line adds one · Alt+I inserts · Alt+R deletes · Alt+←/→ day · Ctrl+S saves"),
+            wasWide && h("span", { class: "vb-keys" }),
             (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save, title: "Save (Ctrl+S)" }, real().length === 0 && ui.ctx.version > 0 ? "Delete this day's collections" : "Save"))),
           !post && h("div", { class: "s", style: "margin-top:8px" }, "You can view the collections but not change them (view-only access).")]),
       narSheet());
