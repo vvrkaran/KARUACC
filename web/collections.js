@@ -3,7 +3,8 @@
 // Dues are paid oldest first; the Due column shows the due this money goes to, what is overdue and the balance left.
 // Laptop and tablet: No / Customer / Loan / Due / Amount / Paid in / Narration / …
 // Phone: No / Customer (loan and due under it) / Amount / … (Paid in and narration in the … menu).
-// Saving replaces the whole day (save_collections, migration 034): Cash / bank Dr and Collections Cr, the day's totals.
+// Saving replaces the whole day (save_collections_day -> save_collections, migrations 034, 057: an imported day of the current
+// financial year may be changed too; its old book lines are removed first): Cash / bank Dr and Collections Cr, the day's totals.
 import { dateBox, keysButton, dateTyping } from "./datebox.js";
 import { nf } from "./display.js";   // figures: Settings > Figures
 // the "⌨ Keys" list of this screen ([keys, what]; a row with one item is a heading)
@@ -374,7 +375,7 @@ export function makeCollectionsPage(env) {
       if (!canSave()) return;
       ui.saving = true; ui.error = ""; refresh();
       const lines = real().map(l => ({ loan_id: l.loan, party_id: l.party, amount: num(l.amt), ledger_id: l.mode, narration: l.nar.trim() || null }));
-      const { data, error } = await sb.rpc("save_collections", { p_company: co.id, p_date: ui.date, p_lines: lines, p_version: ui.ctx.version });
+      const { data, error } = await sb.rpc("save_collections_day", { p_company: co.id, p_date: ui.date, p_lines: lines, p_version: ui.ctx.version });
       ui.saving = false;
       if (error) { ui.error = niceError(error); render(); return; }
       applyCtx(ui, data);

@@ -338,7 +338,7 @@ export function makeLoansPage(env) {
       const { data, error } = await sb.rpc(f.id ? "save_loan_edit" : "save_loan", { p_company: co.id, p_id: f.id, p_loan: body, p_version: f.version });
       f.saving = false;
       if (error) { f.err = niceError(error); render(); return; }
-      toast(data && data.posted === false ? "Loan saved · no accounts posting (old financial year)" : "Loan saved"); ui.focusNew = true;
+      toast(data && data.posted === false ? "Loan saved · no accounts posting (old financial year)" : data && data.old_lines_removed > 0 ? "Loan saved · " + data.old_lines_removed + " old book lines replaced" : "Loan saved"); ui.focusNew = true;
       const mn = body.mediator_name; if (mn && !(ui.mediators || []).includes(mn)) ui.mediators = (ui.mediators || []).concat(mn).sort();
       ui.mode = "list"; ui.form = null; ui.listStarted = false; ui.rows = null; render();
     }
@@ -383,7 +383,7 @@ export function makeLoansPage(env) {
     const delBtn = () => f.id && canDelete() && !f.imported && h("button", { class: "btn sec", style: "color:var(--bad)", onclick: del }, "Delete loan");
     const msgs = () => [f.err && h("div", { class: "err" }, f.err), yc.msg && !oldYear && h("div", { class: "err" }, yc.msg),
       post && oldYear && h("div", { class: "err" }, "No a/c posting - old financial year (before " + fmtD(curY.start_date) + "). Save changes the loan and its dues only; the accounts stay as they are."),
-      post && !oldYear && f.id && f.imported && h("div", { class: "warn" }, "From the old program: Save posts this loan IN FULL to the accounts. Delete its old Cash / Bank book lines, or it counts twice."),
+      post && !oldYear && f.id && f.imported && h("div", { class: "warn" }, "From the old program: Save removes its old Cash / Bank book lines (loan company and branches) and posts the loan afresh."),
       !post && h("div", { class: "warn" }, "You can view loans but not change them (view-only access).")];
     // Mediator (company setting "Show Mediator on loans", migration 032): a note only, nothing is posted
     const showMed = !!co.show_mediator || !!f.medName || f.medAmt > 0;

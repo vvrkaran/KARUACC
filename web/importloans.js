@@ -1,6 +1,8 @@
-// Import of the old DOS LOANS side (Settings > Import (old DOS) > Loans & collections; admin only; migration 049).
-// The .DBF files are read here in the browser; only what is needed is sent to the import_loans_* functions.
-// NOTHING IS POSTED: the old Common site's books (accounts import) already hold these loans and collections.
+// The LOANS side of the FULL import (Settings > Import (old DOS); admin only; migrations 049, 057). import.js reads every file
+// once and runs the accounts part first; this module checks the loans files and, after the accounts part made the companies
+// and accounts, imports the loans and collections (runAfterAccounts).
+// NOTHING IS POSTED: the old books (LEDGER, imported by the accounts part) already hold these loans and collections; their
+// lines carry the old link (VTYPE 1 + loan number, VTYPE 3 + date) so an edit in the current year replaces them (migration 057).
 // Old layout (from the DOS program):
 //   LINE    CODE, NAME, DESC                                  -> Line master
 //   LNMAS   CODE, NAME, ID, AREA, CPHONE, ADD1-4, LINE, SITE   -> customers (CU0001 ...; old CODE / ID kept for searching)
@@ -26,10 +28,10 @@ export function makeLoansImport(env) {
   const r2 = x => Math.round(x * 100) / 100;
 
   // ---------- understand the files ----------
-  function analyse(F, siteMap) {
+  // cos: the companies the sites go to (before the import: the companies the accounts part will make or use)
+  function analyse(F, siteMap, cos) {
     const miss = NEED.map(x => x[0]).filter(k => !F[k]);
     if (miss.length) return { error: "Choose these files too: " + miss.map(m => m + ".DBF").join(", ") };
-    const cos = state.companies || [];
     const coOf = site => siteMap[site] ? cos.find(c => c.id === siteMap[site]) : null;
     const block = [], warn = [];                     // [{ t: title, items: [text] }]
     const add = (list, t, item) => { let g = list.find(x => x.t === t); if (!g) list.push(g = { t, items: [] }); if (item != null) g.items.push(item); };
@@ -61,7 +63,7 @@ export function makeLoansImport(env) {
     custs.forEach(c => st(c.site));
     for (const x of Object.values(sites)) {
       const c = coOf(x.site); x.co = c;
-      if (!c) add(block, "Old sites with no company in the app (choose one below)", "Site " + x.site);
+      if (!c) add(block, "Old sites with loans or customers that are not in SITEMAS.DBF", "Site " + x.site);
       else if (x.heads && (c.company_type === "BRANCH" || c.business === "ACCOUNTS")) add(block, "Sites with loans whose company does not give loans", "Site " + x.site + " → " + c.name);
     }
 
@@ -162,48 +164,47 @@ export function makeLoansImport(env) {
     document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000);
   }
 
-  // ---------- run ----------
-  async function run(ui) {
-    const a = ui.a; ui.busy = true; ui.err = ""; ui.log = []; ui.cmp = null;
-    const log = t => { ui.log.push(t); render(); };
-    try {
-      const companies = [...new Set(a.loans.map(x => x.c.id).concat(a.custs.map(c => ui.siteMap[c.site]).filter(Boolean)))];
-      log("Removing an earlier loans import, adding lines and customers...");
-      const { data: st, error: e1 } = await sb.rpc("import_loans_start", { p: { confirm: ui.confirm.trim(), companies,
-        lines: a.lines, parties: a.custs.filter(c => ui.siteMap[c.site]).map(c => ({ ...c, company_id: ui.siteMap[c.site] })) } });
-      if (e1) throw e1;
-      log(`Lines: ${st.lines_new} new. Customers: ${st.parties_new} new, ${st.parties_updated} updated.`);
-      const ids = {};
-      for (let i = 0; i < a.loans.length; i += 40) {
-        const part = a.loans.slice(i, i + 40).map(x => ({ old_no: x.old_no, company_id: x.c.id, party_id: st.parties[x.l.party], loan_date: x.l.date,
-          frequency: x.freq, every_days: x.freq === "DAYS" ? x.l.days : null, loan_amount: x.l.amt, interest: x.l.int, documents: x.l.doc,
-          mediator_name: x.l.med, mediator_amount: x.l.medamt, narration: x.l.nar, dues: x.ds.map(d => [d.date, d.amt]), payouts: x.payouts, shares: x.shares }));
-        const { data, error } = await sb.rpc("import_loans_batch", { p_loans: part });
+  // ---------- run (after the accounts part): st = import_full_start's answer, cos = the companies with their real ids ----------
+  async function runAfterAccounts(ui, st, cos, log) {
+    const siteMap = {}; for (const [site, id] of Object.entries(st.companies)) siteMap[site] = id;
+    const a = ui.a = analyse(scaleFiles(ui.files), siteMap, cos); ui.cmp = null;
+    if (a.error) throw new Error(a.error);
+    if (a.block.length) throw new Error("Loans: " + a.block[0].t);
+    const companies = [...new Set(a.loans.map(x => x.c.id).concat(a.custs.map(c => siteMap[c.site]).filter(Boolean)))];
+    if (!companies.length) { log("No loans in the files."); return; }
+    log("Adding lines and customers...");
+    const { data: s1, error: e1 } = await sb.rpc("import_loans_start", { p: { confirm: "IMPORT LOANS", companies,
+      lines: a.lines, parties: a.custs.filter(c => siteMap[c.site]).map(c => ({ ...c, company_id: siteMap[c.site] })) } });
+    if (e1) throw e1;
+    log(`Lines: ${s1.lines_new} new. Customers: ${s1.parties_new} new.`);
+    const ids = {};
+    for (let i = 0; i < a.loans.length; i += 40) {
+      const part = a.loans.slice(i, i + 40).map(x => ({ old_no: x.old_no, company_id: x.c.id, party_id: s1.parties[x.l.party], loan_date: x.l.date,
+        frequency: x.freq, every_days: x.freq === "DAYS" ? x.l.days : null, loan_amount: x.l.amt, interest: x.l.int, documents: x.l.doc,
+        mediator_name: x.l.med, mediator_amount: x.l.medamt, narration: x.l.nar, dues: x.ds.map(d => [d.date, d.amt]), payouts: x.payouts, shares: x.shares }));
+      const { data, error } = await sb.rpc("import_loans_batch", { p_loans: part });
+      if (error) throw error;
+      Object.assign(ids, data);
+      log(`Loans: ${Math.min(i + 40, a.loans.length)} of ${a.loans.length} saved`);
+    }
+    const { data: hd, error: eh } = await sb.rpc("get_heads", { p_keys: ["cash"] });
+    if (eh) throw eh;
+    const bankId = ui.bank && ui.bank !== "cash" ? st.ledgers[ui.bank] : null;
+    const byCo = {};
+    for (const x of a.loans) for (const r of x.rs) (byCo[x.c.id] ||= []).push({ loan_id: ids[x.old_no], date: r.date, amount: r.amt,
+      ledger_id: r.pmode === "2" || !bankId ? hd.cash : bankId, narration: r.nar || null, _k: r.date + "|" + r.pmode + "|" + String(r.slno).padStart(5, "0") });
+    let done = 0;
+    for (const [cid, rows] of Object.entries(byCo)) {
+      rows.sort((p, q) => (p._k < q._k ? -1 : p._k > q._k ? 1 : 0)).forEach(r => delete r._k);
+      for (let i = 0; i < rows.length; i += 400) {
+        const { error } = await sb.rpc("import_loans_collections", { p_company: cid, p_rows: rows.slice(i, i + 400) });
         if (error) throw error;
-        Object.assign(ids, data);
-        log(`Loans: ${Math.min(i + 40, a.loans.length)} of ${a.loans.length} saved`);
+        done += Math.min(400, rows.length - i); log(`Collections: ${done} of ${a.nRc} saved`);
       }
-      const { data: hd, error: eh } = await sb.rpc("get_heads", { p_keys: ["cash"] });
-      if (eh) throw eh;
-      const byCo = {};
-      for (const x of a.loans) for (const r of x.rs) (byCo[x.c.id] ||= []).push({ loan_id: ids[x.old_no], date: r.date, amount: r.amt,
-        ledger_id: r.pmode === "2" || ui.bank === "cash" ? hd.cash : ui.bank, narration: r.nar || null, _k: r.date + "|" + r.pmode + "|" + String(r.slno).padStart(5, "0") });
-      let done = 0;
-      for (const [cid, rows] of Object.entries(byCo)) {
-        rows.sort((p, q) => (p._k < q._k ? -1 : p._k > q._k ? 1 : 0)).forEach(r => delete r._k);
-        for (let i = 0; i < rows.length; i += 400) {
-          const { error } = await sb.rpc("import_loans_collections", { p_company: cid, p_rows: rows.slice(i, i + 400) });
-          if (error) throw error;
-          done += Math.min(400, rows.length - i); log(`Collections: ${done} of ${a.nRc} saved`);
-        }
-      }
-      const { error: ef } = await sb.rpc("import_loans_finish"); if (ef) throw ef;
-      log("Checking every loan against the files...");
-      await check(ui);
-      log("Finished.");
-      ui.confirm = "";
-    } catch (e) { ui.err = niceError(e); }
-    ui.busy = false; render();
+    }
+    const { error: ef } = await sb.rpc("import_loans_finish"); if (ef) throw ef;
+    log("Checking every loan against the files...");
+    await check(ui);
   }
   async function check(ui) {
     const { data, error } = await sb.rpc("import_loans_verify");
@@ -211,83 +212,56 @@ export function makeLoansImport(env) {
     ui.cmp = compare(ui.a, data || []); render();
   }
 
-  // ---------- page ----------
-  return function loansImportPage(ui) {
-    ui.files ||= {}; ui.names ||= []; ui.siteMap ||= null; ui.log ||= [];
-    const cos = state.companies || [];
-    if (!ui.banks) { ui.banks = []; sb.from("ledger_accounts").select("id,name").eq("kind", "Bank").eq("active", true).order("name").then(({ data }) => { ui.banks = data || []; render(); }); }
-    const reanalyse = () => {
-      if (!ui.siteMap) { ui.siteMap = {}; }
-      const F = scaleFiles(ui.files); ui.aMult = mult();
-      const pre = analyse(F, ui.siteMap);
-      if (!pre.error) for (const x of pre.sites) if (!(x.site in ui.siteMap)) { const c = cos.find(c => String(c.old_code || "") === x.site); ui.siteMap[x.site] = c ? c.id : ""; }
-      ui.a = analyse(F, ui.siteMap); ui.cmp = null;
-    };
-    if (ui.a && ui.aMult !== mult()) reanalyse();
-    const pick = h("input", { type: "file", multiple: true, accept: ".dbf,.DBF", onchange: async e => {
-      ui.err = ""; ui.log = [];
-      for (const f of e.target.files) {
-        if (/\(\d+\)\.DBF$/i.test(f.name) || /\s/.test(f.name.trim())) continue;
-        const k = f.name.toUpperCase().replace(/\.DBF$/, "");
-        if (![...NEED, ...OPT].some(x => x[0] === k)) continue;
-        try { ui.files[k] = readDbf(await f.arrayBuffer()); if (!ui.names.includes(f.name)) ui.names.push(f.name); } catch (er) { ui.err = f.name + " could not be read"; }
-      }
-      reanalyse(); render();
-    } });
+  // ---------- the loans part of the Import screen (import.js reads the files and shows the companies) ----------
+  function prepare(ui, files, siteMap, cos) {
+    ui.files = files;
+    const anyLoan = [...NEED, ...OPT].some(([k]) => files[k]);
+    ui.a = anyLoan ? analyse(scaleFiles(files), siteMap, cos) : null; ui.cmp = null;
+  }
+  // what stops the import: null = ready
+  function blocker(ui) {
+    const a = ui.a;
+    if (!a) return null;
+    if (a.error) return a.error;
+    if (a.block.length) return "Fix the loans checks first";
+    if (a.bankRc > 0 && !ui.bank) return "Choose where the bank receipts go";
+    return null;
+  }
+  function cards(ui, banks) {
     const a = ui.a && !ui.a.error ? ui.a : null;
-    const needBank = a && a.bankRc > 0;
-    const canRun = a && !ui.busy && !a.block.length && (!needBank || ui.bank) && ui.confirm === "IMPORT LOANS";
+    if (!a) return ui.a && ui.a.error ? h("div", { class: "card" }, h("div", { class: "warn" }, "Loans: " + ui.a.error)) : null;
+    const needBank = a.bankRc > 0;
     const group = (g, bad) => h("details", { class: "imp-iss" + (bad ? " bad" : "") }, h("summary", {}, (bad ? "✕ " : "• ") + g.t + " — " + g.items.length),
       h("div", { class: "imp-items" }, g.items.slice(0, 200).map(t => h("div", {}, t)), g.items.length > 200 && h("div", { class: "s" }, "... and " + (g.items.length - 200) + " more")));
-
-    return h("div", {},
-      h("div", { class: "card" },
-        h("div", {}, "Choose these files from the SAME folder you imported the accounts from (all at once):"),
-        h("div", { class: "imp-kv", style: "margin:6px 0" }, [...NEED, ...OPT].map(([k, t]) => [h("b", { style: ui.files[k] ? "color:var(--good)" : "" }, (ui.files[k] ? "✓ " : "") + k + ".DBF"), h("span", { class: "s" }, t)])),
-        h("div", { class: "s", style: "margin:6px 0 10px" }, "Import the accounts first (the companies come from there). The files are read on this computer only; nothing is imported until you press the button at the end. Nothing is posted to the books: the imported accounts already hold these loans and collections."),
-        pick,
-        ui.names.length > 0 && h("div", { class: "s", style: "margin-top:8px" }, "Read: " + ui.names.join(", ")),
-        ui.a && ui.a.error && h("div", { class: "warn" }, ui.a.error),
-        h("div", { class: "row", style: "margin-top:8px" }, h("button", { class: "btn sec", onclick: () => { if (!ui.a || ui.a.error) { ui.err = "Choose the files first, so the app can compare."; render(); return; } check(ui); } }, "Check the app against the files"))),
-      ui.err && h("div", { class: "err" }, ui.err),
-
-      a && [
-        h("div", { class: "card" }, h("h3", {}, "What was found"),
+    return [
+        h("div", { class: "card" }, h("h3", {}, "Loans and collections found"),
           h("div", { class: "imp-kv" },
             h("span", {}, "Lines"), h("b", {}, String(a.lines.length)),
             h("span", {}, "Customers"), h("b", {}, String(a.custs.length)),
             h("span", {}, "Loans"), h("b", {}, a.loans.length + " (+ " + a.kids + " branch share loans) · " + M(a.loans.reduce((t, x) => t + x.l.amt, 0))),
             h("span", {}, "Closed / running"), h("b", {}, a.loans.filter(x => x.coll >= x.l.amt - 0.005).length + " closed · " + a.loans.filter(x => x.coll < x.l.amt - 0.005).length + " running · balance " + M(a.loans.reduce((t, x) => t + x.l.amt - x.coll, 0))),
-            h("span", {}, "Collections"), h("b", {}, a.nRc + " receipts · " + M(a.collTot) + " (" + (a.nRc - a.bankRc) + " cash, " + a.bankRc + " bank); " + (a.rcAll - a.nRc) + " branch share / other receipts not imported"))),
+            h("span", {}, "Collections"), h("b", {}, a.nRc + " receipts · " + M(a.collTot) + " (" + (a.nRc - a.bankRc) + " cash, " + a.bankRc + " bank); " + (a.rcAll - a.nRc) + " branch share / other receipts not imported")),
+          h("div", { class: "row", style: "margin-top:8px" }, h("button", { class: "btn sec", onclick: () => check(ui) }, "Check the app against the files"),
+            h("span", { class: "s" }, "Compares the loans now in the app with these files, at any time."))),
 
-        h("div", { class: "card" }, h("h3", {}, "1. Companies"),
-          h("div", { class: "s" }, "Each old site goes to the company the accounts import made for it (matched by the old site code)."),
-          h("table", { class: "lr-t imp-sites" }, h("thead", {}, h("tr", {}, ["Site", "Company in the app", "Loans", "Share loans", "Loan amount", "Collected", "Receipts"].map(t => h("th", {}, t)))),
-            h("tbody", {}, a.sites.map(x => { const sel = h("select", { onchange: e => { ui.siteMap[x.site] = e.target.value; reanalyse(); render(); } },
-                h("option", { value: "" }, "— choose —"), cos.map(c => h("option", { value: c.id }, c.name + " (" + c.code + ")" + (c.old_code ? " · old site " + c.old_code : ""))));
-              sel.value = ui.siteMap[x.site] || "";
-              return h("tr", {}, h("td", {}, x.site), h("td", {}, sel), h("td", { class: "n" }, x.heads || ""), h("td", { class: "n" }, x.kids || ""),
-                h("td", { class: "n" }, x.amt ? M(x.amt) : ""), h("td", { class: "n" }, x.coll ? M(x.coll) : ""), h("td", { class: "n" }, x.rc || "")); })))),
+        h("div", { class: "card" }, h("h3", {}, "Loans: companies"),
+          h("div", { class: "s" }, "Each old site's loans go to the company chosen for that site above."),
+          h("table", { class: "lr-t imp-sites" }, h("thead", {}, h("tr", {}, ["Site", "Company", "Loans", "Share loans", "Loan amount", "Collected", "Receipts"].map(t => h("th", {}, t)))),
+            h("tbody", {}, a.sites.map(x => h("tr", {}, h("td", {}, x.site), h("td", {}, x.co ? x.co.name : "—"), h("td", { class: "n" }, x.heads || ""), h("td", { class: "n" }, x.kids || ""),
+                h("td", { class: "n" }, x.amt ? M(x.amt) : ""), h("td", { class: "n" }, x.coll ? M(x.coll) : ""), h("td", { class: "n" }, x.rc || "")))))),
 
-        h("div", { class: "card" }, h("h3", {}, "2. Checks"),
+        h("div", { class: "card" }, h("h3", {}, "Loans: checks"),
           !a.block.length && !a.warn.length && h("div", { class: "ok" }, "No problems found."),
           a.block.length > 0 && h("div", { class: "err" }, "These must be fixed (in the old program, or by choosing the companies above) before importing:"),
           a.block.map(g => group(g, true)),
           a.warn.length > 0 && h("div", { class: "s", style: "margin:8px 0 4px" }, "For your information (the import goes ahead; open each to see the loans):"),
           a.warn.map(g => group(g, false))),
 
-        h("div", { class: "card" }, h("h3", {}, "3. Where the bank receipts go"),
+        h("div", { class: "card" }, h("h3", {}, "Where the bank receipts go"),
           needBank ? [h("div", { class: "s" }, a.bankRc + " receipts were paid into the bank (PMODE 3). The old files do not say which bank: choose the bank book they go to."),
-            (() => { const sel = h("select", { onchange: e => { ui.bank = e.target.value; render(); } }, h("option", { value: "" }, "— choose Cash or a bank book —"), h("option", { value: "cash" }, "Cash (put every receipt in the Cash book)"), ui.banks.map(b => h("option", { value: b.id }, b.name)));
+            (() => { const sel = h("select", { onchange: e => { ui.bank = e.target.value; render(); } }, h("option", { value: "" }, "— choose Cash or a bank book —"), h("option", { value: "cash" }, "Cash (put every receipt in the Cash book)"), banks.map(b => h("option", { value: b.code }, b.name)));
               sel.value = ui.bank || ""; return sel; })()]
             : h("div", { class: "s" }, "All receipts were paid in cash.")),
-
-        h("div", { class: "card imp-danger" }, h("h3", {}, "4. Import"),
-          h("div", {}, h("b", {}, "An earlier loans import is removed first "), "(its loans and collections; customers are kept and updated). Loans and collections typed in the app stay. Imported loans and their collection days are read only in the app, because their accounts entries are already in the books."),
-          h("label", {}, "Type IMPORT LOANS to confirm"),
-          h("input", { value: ui.confirm || "", style: "max-width:240px", oninput: e => { const was = ui.confirm === "IMPORT LOANS"; ui.confirm = e.target.value.trim(); if (was !== (ui.confirm === "IMPORT LOANS")) render(); } }),
-          h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "btn danger-btn", disabled: !canRun, onclick: () => run(ui) }, ui.busy ? "Importing..." : "Import loans and collections")),
-          ui.log.length > 0 && h("div", { class: "imp-log" }, ui.log.map(t => h("div", {}, t)))),
 
         ui.cmp && (() => { const c = ui.cmp, bad = c.list.filter(r => r.diff.length);
           const tot = k => c.list.reduce((t, r) => t + N(r.n && r.n[k]), 0);
@@ -304,6 +278,7 @@ export function makeLoansImport(env) {
             h("div", { class: "row", style: "margin-top:8px" }, h("button", { class: "btn", onclick: () => csv(a, c) }, "Download the full list (CSV)"),
               h("span", { class: "s" }, "One line per loan with the old and the app figures side by side, to check in Excel.")),
             h("div", { class: "s", style: "margin-top:6px" }, "Then open Work > Loan reports (Loan status, Collections) and compare with the old program's reports. Search a loan in Loans by its old number."));
-        })()]);
-  };
+        })()];
+  }
+  return { NEED, OPT, prepare, blocker, cards, runAfterAccounts };
 }
