@@ -216,7 +216,8 @@ export function makeLoanReportsPage(env) {
       return { t, k, n: rs.length, pend: sum(rs, "pending"), bal: sum(rs, "balance"), _cls: (ui.bucket === k ? "on " : "") + (k !== "0" && B.find(b => b[0] === k)[2] > ui.npl ? "npl" : ""),
         _go: rs.length ? () => { ui.bucket = ui.bucket === k ? null : k; render(); } : null }; });
     const npl = run.filter(r => od(r) > ui.npl);
-    const list = run.filter(r => od(r) > 0 && (!ui.bucket || bk(r) === ui.bucket)).sort((a, b) => od(b) - od(a));
+    // no group picked: every overdue loan; a group picked (also "Not overdue"): the loans of that group
+    const list = run.filter(r => ui.bucket ? bk(r) === ui.bucket : od(r) > 0).sort((a, b) => od(b) - od(a) || (a.customer || "").localeCompare(b.customer || ""));
     return h("div", {},
       h("div", { class: "lr-npl" + (npl.length ? " bad" : "") }, h("b", {}, "NPL (overdue more than " + ui.npl + " days): "),
         npl.length + " loans · balance " + M(sum(npl, "balance")) + " · " + (pct(sum(npl, "balance"), allBal) || "0%") + " of all running balance"),
@@ -225,12 +226,12 @@ export function makeLoanReportsPage(env) {
         [{ t: "Total", n: run.length, pend: sum(run, "pending"), bal: allBal }], "lr-sum"),
       ui.bucket && h("div", { class: "s lr-note" }, "Showing " + B.find(b => b[0] === ui.bucket)[1] + " · tap it again for all overdue loans."),
       list.length ? table([{ t: "Customer", v: r => cust(r), cls: "nm" }, { t: "Loan date", v: r => fDs(r.loan_date), ph: false }, { t: "Line", v: r => lineOf(r), ph: false },
-        { t: "Loan", num: true, v: r => M(r.loan_amount), ph: false }, { t: "Pending", num: true, v: r => r.pending_dues + " · " + M(r.pending), cls: "bad" },
+        { t: "Loan", num: true, v: r => M(r.loan_amount), ph: false }, { t: "Pending", num: true, v: r => N(r.pending) > 0 ? r.pending_dues + " · " + M(r.pending) : "–", cls: r => N(r.pending) > 0 ? "bad" : "" },
         { t: "Balance", num: true, v: r => M(r.balance) }, { t: "Oldest unpaid", v: r => fDs(r.oldest_unpaid), ph: false },
-        { t: "Days", num: true, v: r => od(r), cls: r => od(r) > ui.npl ? "bad b" : "" },
+        { t: "Days", num: true, v: r => od(r) || "–", cls: r => od(r) > ui.npl ? "bad b" : "" },
         { t: "Last receipt", v: r => r.last_coll ? fDs(r.last_coll) + " · " + days(r.last_coll, ui.ason) + "d ago" : "none", ph: false }],
         list.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })))
-        : empty("No overdue loans" + (ui.bucket ? " in this group." : ".")));
+        : empty(ui.bucket ? "No loans in this group." : "No overdue loans."));
   }
 
   // ---------- one loan (DOS Loan Dues Status / Loan Ledger) ----------
