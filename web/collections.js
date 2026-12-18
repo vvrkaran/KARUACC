@@ -75,6 +75,7 @@ export function makeCollectionsPage(env) {
   return function collectionsPage() {
     wasWide = isWide();
     const ui = (state.ui.collections ||= { date: todayISO(), lines: [], ctx: null, key: "", loading: false, error: "", menu: null, dirty: false, saving: false, lineF: "" });
+    if (state.collDate) { ui.date = state.collDate; state.collDate = null; }   // opened from a calendar day
     const co = state.company;
     loadStatic(ui);
     const post = canPost();

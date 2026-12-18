@@ -15,7 +15,8 @@ export function makeDashboardPage(env) {
   const signed = n => (r2(n) < 0 ? "(" + fig(n) + ")" : fig(n));
   const drcr = n => { const v = r2(n); return v === 0 ? "0.00" : fig(v) + (v > 0 ? " " + dcWords().dr : " " + dcWords().cr); };
   const VIEWS = { bs: "Balance Sheet", wc: "Working Capital", pl: "Profit & Loss", cal: "Calendar" };
-  const cal = makeCalendar({ h, sb, render, niceError, canAdd: () => env.canOpenVouchers() && state.me && ["admin", "manager", "agent"].includes(state.me.role), openVoucher: (d, m, id, add) => env.openVoucher(d, m, id, add, backLabel()), canOpen: () => env.canOpenVouchers() });
+  const cal = makeCalendar({ h, sb, render, niceError, canAdd: () => env.canOpenVouchers() && state.me && ["admin", "manager", "agent"].includes(state.me.role), openVoucher: (d, m, id, add) => env.openVoucher(d, m, id, add, backLabel()), canOpen: () => env.canOpenVouchers(),
+    canPage: id => !!(env.canPage && env.canPage(id)), openLoans: d => env.openLoans(d), openCollections: d => env.openCollections(d) });
   // the Cash / Bank book opened from here shows "‹ Back to <this step>" (the Dashboard keeps its path)
   const backLabel = () => { const ui = state.ui.dash; if (!ui) return "Dashboard";
     const top = ui.stack[ui.stack.length - 1];

@@ -92,11 +92,12 @@ export function makeLoansPage(env) {
     const co = state.company;
     if (!ui.listStarted) loadList(ui);
     const q = (ui.q || "").toLowerCase().split(/\s+/).filter(Boolean);
-    const rows = (ui.rows || []).filter(r => { const t = [r.loan_no, r.parties && r.parties.name, r.parties && r.parties.code, r.parties && r.parties.area].join(" ").toLowerCase(); return q.every(w => t.includes(w)); });
+    const rows = (ui.rows || []).filter(r => !ui.day || r.loan_date === ui.day).filter(r => { const t = [r.loan_no, r.parties && r.parties.name, r.parties && r.parties.code, r.parties && r.parties.area].join(" ").toLowerCase(); return q.every(w => t.includes(w)); });
     return h("div", {},
       h("h2", {}, "Loans - " + co.code),
       ui.error && h("div", { class: "err" }, ui.error),
       h("div", { class: "row", style: "margin-bottom:12px" },
+        ui.day && h("button", { class: "mini ln-day", title: "Show all loans", onclick: () => { ui.day = null; render(); } }, "Loans on " + fmtD(ui.day) + " ✕"),   // opened from a calendar day
         h("div", { class: "grow", style: "min-width:200px" }, h("input", { placeholder: "Search", value: ui.q || "", "aria-label": "Search loans", oninput: e => { ui.q = e.target.value; render(); } })),
         canPost() && h("button", { class: "btn", onclick: () => openForm(ui, null) }, "+ New loan")),
       h("div", { class: "card" },
