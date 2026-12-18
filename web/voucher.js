@@ -65,10 +65,14 @@ export function makeVoucherPage(env) {
       ui.standing = { key, items: pa.standing || [] }; ui.dirty = true; }
     render();
   }
+  const isLinked = k => /^[LC]:/.test(k || "");
   function applyCtx(ui, ctx) {
     ui.ctx = ctx;
     ui.fromCommon = (ctx.lines || []).filter(l => l.common_voucher);   // a branch: lines written by the Common company's split (read only)
-    ui.lines = (ctx.lines || []).filter(l => !l.common_voucher).map(l => ({ ...newLine(), dir: l.direction, ledger: l.ledger_id, amt: String(l.amount), nar: l.narration || "", bill: l.bill_path || "",
+    // lines the old DOS import brought for a loan / a collection day (old_link L:... / C:..., migration 057) are not entries
+    // of this book (owner): they go into "Other entries (loans, collections)", read only, and are sent back unchanged on Save
+    ui.linked = (ctx.lines || []).filter(l => !l.common_voucher && isLinked(l.old_link));
+    ui.lines = (ctx.lines || []).filter(l => !l.common_voucher && !isLinked(l.old_link)).map(l => ({ ...newLine(), dir: l.direction, ledger: l.ledger_id, amt: String(l.amount), nar: l.narration || "", bill: l.bill_path || "",
       splits: l.splits || null, link: l.old_link || null }));
     ui.dirty = false;
   }
@@ -167,7 +171,9 @@ export function makeVoucherPage(env) {
       let i = 0, o = 0;
       for (const l of ui.lines) { const a = num(l.amt); if (l.dir === "IN") i += a; else o += a; }
       for (const l of ui.fromCommon || []) { const a = Number(l.amount); if (l.direction === "IN") i += a; else o += a; }
-      const opening = ui.ctx ? Number(ui.ctx.opening) : 0, other = ui.ctx ? Number(ui.ctx.other) : 0;
+      let other = ui.ctx ? Number(ui.ctx.other) : 0;
+      for (const l of ui.linked || []) other += (l.direction === "IN" ? 1 : -1) * Number(l.amount);
+      const opening = ui.ctx ? Number(ui.ctx.opening) : 0;
       return { i, o, opening, other, close: opening + other + i - o };
     };
     // a Common company's Cash and Bank books: every line goes to the branches too (common voucher)
@@ -197,7 +203,7 @@ export function makeVoucherPage(env) {
       const b = book();
       if (refs.cDr) { refs.cDr.textContent = am(b.cDr); refs.cCr.textContent = am(b.cCr); refs.tDr.textContent = fig(b.tDr); refs.tCr.textContent = fig(b.tCr); }
       if (refs.neg) refs.neg.style.display = (ui.mode === "CASH" && b.close < 0) ? "" : "none";
-      if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = real().length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : "Save"; }
+      if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = real().length === 0 && ui.ctx && ui.ctx.voucher_id && !(ui.linked || []).length ? "Delete this day's entries" : "Save"; }
       ui.lines.forEach((l, i) => { if (refs.rows && refs.rows[i]) refs.rows[i].classList.toggle("bad", lineBad(l));
         const ch = refs.rows && refs.rows[i] && refs.rows[i].querySelector(".cv-chip"); if (ch) setChip(ch, l); });
     };
@@ -549,7 +555,9 @@ export function makeVoucherPage(env) {
       if (!canSave()) return;
       ui.saving = true; ui.error = ""; refresh();
       const lines = real().map(l => ({ direction: l.dir, ledger_id: l.ledger, amount: num(l.amt), narration: l.nar.trim() || null, bill_path: l.bill || null,
-        splits: commonCash && l.splits && l.splits.length ? l.splits : undefined, old_link: l.link || undefined }));
+        splits: commonCash && l.splits && l.splits.length ? l.splits : undefined, old_link: l.link || undefined }))
+        .concat((ui.linked || []).map(l => ({ direction: l.direction, ledger_id: l.ledger_id, amount: Number(l.amount), narration: l.narration || null,
+          bill_path: l.bill_path || null, splits: l.splits || undefined, old_link: l.old_link })));   // the imported loan / collection lines stay
       const { data, error } = await sb.rpc("save_voucher", { p_company: co.id, p_date: ui.date, p_header: headerId, p_mode: ui.mode, p_lines: lines, p_version: ui.ctx.version });
       ui.saving = false;
       if (error) { ui.error = niceError(error); render(); return; }
@@ -615,7 +623,7 @@ export function makeVoucherPage(env) {
               h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("ty", wasWide ? W.ty : W.tyS), C("pt", W.pt),
                 amts(C("dr", wasWide ? W.dr : W.drS), C("cr", wasWide ? W.cr : W.crS)), wasWide && [C("na", "Narration"), C("bl", "Bill")], C("mn", "")),
               fixedRow("bd", "Opening balance b/d", am(b0.oDr), am(b0.oCr)),
-              b0.other !== 0 && fixedRow("ot", "Other entries (loans, collections)", am(b0.xDr), am(b0.xCr)),
+              (b0.other !== 0 || (ui.linked || []).length > 0) && fixedRow("ot", "Other entries (loans, collections)", am(b0.xDr), am(b0.xCr)),
               (ui.fromCommon || []).map(l => h("div", { class: "vb-r fx cm " + lay, title: "From the Common company's book (its branch split). Change it there." },
                 C("no", "⑂"), C("ty", l.direction === "IN" ? (wasWide ? W.rcpt : W.rcptS) : (wasWide ? W.pay : W.payS)),
                 C("pt", nameOf(l.ledger_id) + (wasWide ? "" : " · from Common")), amts(C("dr", l.direction === "IN" ? fig(Number(l.amount)) : ""), C("cr", l.direction === "IN" ? "" : fig(Number(l.amount)))),
