@@ -6,6 +6,10 @@
 // Laptop and tablet (760px and wider): No / Pymt-Rcpt / Particulars / Dr / Cr / Narration / Bill / ….
 // Phone: No / P-R / Particulars / Dr / Cr / … ; the … column holds the narration and the bill (small ✎ / 📎 marks show they exist).
 // Each line may carry one bill (photo or PDF) kept in the private storage bucket "bills" as "<company id>/<file>".
+// COMMON VOUCHER (migration 058, like the old DOS "Common Vouchers"): in a COMMON company's Cash book every line is split to
+// the branches (⑂ mark under the A/C head; Enter on the amount or a tap on ⑂ opens the split: branch, the branch's A/C head,
+// amount; the split must add up to the line). Save writes each split as a line in that branch's Cash book; there those lines
+// show read only ("From the Common company"). Imported loan / collection lines (old_link) need no split.
 import { getDisplay, bookWords, payFirst, nf } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
 export function makeVoucherPage(env) {
@@ -19,7 +23,7 @@ export function makeVoucherPage(env) {
   const num = v => { const x = Number(String(v || "").replace(/,/g, "")); return isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : 0; };
   const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
   // a new line takes the type of the line above it (a run of payments, a run of receipts); the first line is a payment
-  const newLine = dir => ({ dir: dir || "OUT", ledger: "", amt: "", nar: "", bill: "", up: false });
+  const newLine = dir => ({ dir: dir || "OUT", ledger: "", amt: "", nar: "", bill: "", up: false, splits: null, link: null });
   const lastDir = lines => (lines.length ? lines[lines.length - 1].dir : "OUT");
   // a line with nothing in it (the keyboard keeps at most one at the end); blank lines are left out when saving
   const isBlank = l => !l.ledger && !(Number(l.amt) > 0) && !String(l.amt || "").trim() && !l.nar.trim() && !l.bill && !l.up;
@@ -63,7 +67,9 @@ export function makeVoucherPage(env) {
   }
   function applyCtx(ui, ctx) {
     ui.ctx = ctx;
-    ui.lines = (ctx.lines || []).map(l => ({ ...newLine(), dir: l.direction, ledger: l.ledger_id, amt: String(l.amount), nar: l.narration || "", bill: l.bill_path || "" }));
+    ui.fromCommon = (ctx.lines || []).filter(l => l.common_voucher);   // a branch: lines written by the Common company's split (read only)
+    ui.lines = (ctx.lines || []).filter(l => !l.common_voucher).map(l => ({ ...newLine(), dir: l.direction, ledger: l.ledger_id, amt: String(l.amount), nar: l.narration || "", bill: l.bill_path || "",
+      splits: l.splits || null, link: l.old_link || null }));
     ui.dirty = false;
   }
 
@@ -160,14 +166,22 @@ export function makeVoucherPage(env) {
     const sums = () => {
       let i = 0, o = 0;
       for (const l of ui.lines) { const a = num(l.amt); if (l.dir === "IN") i += a; else o += a; }
+      for (const l of ui.fromCommon || []) { const a = Number(l.amount); if (l.direction === "IN") i += a; else o += a; }
       const opening = ui.ctx ? Number(ui.ctx.opening) : 0, other = ui.ctx ? Number(ui.ctx.other) : 0;
       return { i, o, opening, other, close: opening + other + i - o };
     };
-    const lineBad = l => (num(l.amt) > 0) !== !!l.ledger;     // amount without account, or account without amount
+    // a Common company's Cash book: every line goes to the branches too (common voucher)
+    const commonCash = co.company_type === "COMMON" && ui.mode === "CASH";
+    const branches = commonCash ? (state.companies || []).filter(c => c.parent_id === co.id && c.company_type === "BRANCH" && c.active !== false) : [];
+    const r2 = x => Math.round(x * 100) / 100;
+    const splitTot = sp => r2((sp || []).reduce((t, x) => t + num(x.amount), 0));
+    const splitOk = l => !commonCash || !!l.link || !!(l.splits && l.splits.length && l.splits.every(x => x.company_id && x.ledger_id && num(x.amount) > 0) && splitTot(l.splits) === num(l.amt));
+    const lineBad = l => (num(l.amt) > 0) !== !!l.ledger      // amount without account, or account without amount
+      || (num(l.amt) > 0 && !!l.ledger && !splitOk(l));
     const yc = env.years.check(co, ui.date);
     const outsideYear = !!yc.msg;
     const real = () => ui.lines.filter(l => !isBlank(l));
-    const valid = () => !outsideYear && real().every(l => num(l.amt) > 0 && l.ledger);
+    const valid = () => !outsideYear && real().every(l => num(l.amt) > 0 && l.ledger && splitOk(l));
     const canSave = () => post && !ui.loading && !ui.saving && !ui.lines.some(l => l.up) && !!ui.ctx && valid() && (real().length > 0 || !!ui.ctx.voucher_id) && (ui.dirty || false);
 
     // ----- updating numbers without rebuilding the page (keeps typing and clicks safe) -----
@@ -184,7 +198,8 @@ export function makeVoucherPage(env) {
       if (refs.cDr) { refs.cDr.textContent = am(b.cDr); refs.cCr.textContent = am(b.cCr); refs.tDr.textContent = fig(b.tDr); refs.tCr.textContent = fig(b.tCr); }
       if (refs.neg) refs.neg.style.display = (ui.mode === "CASH" && b.close < 0) ? "" : "none";
       if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = real().length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : "Save"; }
-      ui.lines.forEach((l, i) => { if (refs.rows && refs.rows[i]) refs.rows[i].classList.toggle("bad", lineBad(l)); });
+      ui.lines.forEach((l, i) => { if (refs.rows && refs.rows[i]) refs.rows[i].classList.toggle("bad", lineBad(l));
+        const ch = refs.rows && refs.rows[i] && refs.rows[i].querySelector(".cv-chip"); if (ch) setChip(ch, l); });
     };
     const touch = () => { ui.dirty = true; ui.error = ""; refresh(); };
     const guard = fn => { if (ui.dirty && !window.confirm("Discard the changes you have not saved?")) return; fn(); };
@@ -207,6 +222,67 @@ export function makeVoucherPage(env) {
             ui.menu = null; ui.lines.splice(i, 1); ui.dirty = true;
             toast("Line deleted", () => { ui.lines = snap; ui.dirty = true; state.toast = null; render(); });
           } }, "Delete"))]);
+
+    // ----- common voucher: the branch split of a line -----
+    const setChip = (el, l) => { const ok = splitOk(l), n = (l.splits || []).length;
+      el.classList.toggle("ok", ok); el.classList.toggle("no", !ok);
+      el.textContent = ok ? "⑂ " + n : "⑂ Split";
+      el.title = ok ? "Split to " + n + (n === 1 ? " branch" : " branches") + ": " + (l.splits || []).map(x => ((state.companies || []).find(c => c.id === x.company_id) || {}).code + " " + fig(num(x.amount))).join(", ")
+        : "Split this line to the branches (it must add up to the line)"; };
+    const splitChip = (l, i) => { const b = h("button", { class: "cv-chip", type: "button", tabindex: "-1", disabled: !post, onclick: () => openSplit(i) }); setChip(b, l); return b; };
+    // the start of a split: the line's own, else the one used last time with this account (amounts fitted to the line), else every branch
+    const openSplit = async i => {
+      const l = ui.lines[i]; if (!l) return;
+      if (!l.ledger || !(num(l.amt) > 0)) { toast("Choose the A/C head and type the amount first"); return; }
+      const amt = num(l.amt);
+      let rows = l.splits && l.splits.length ? l.splits.map(x => ({ ...x, amount: String(x.amount) })) : null;
+      if (!rows) {
+        const { data } = await sb.rpc("common_last_split", { p_company: co.id, p_ledger: l.ledger });
+        const last = Array.isArray(data) ? data.filter(x => branches.some(b => b.id === x.company_id)) : [];
+        if (last.length) {
+          const t = splitTot(last); let left = amt;
+          rows = last.map((x, k) => { const a = k === last.length - 1 ? r2(left) : t ? r2(Math.round(num(x.amount) * amt / t * 100) / 100) : 0; left -= a;
+            return { company_id: x.company_id, ledger_id: x.ledger_id, amount: a ? String(a) : "" }; });
+        } else rows = branches.map(b => ({ company_id: b.id, ledger_id: l.ledger, amount: branches.length === 1 ? String(amt) : "" }));
+      }
+      ui.split = { i, rows }; render();
+    };
+    const splitSheet = () => {
+      const sp = ui.split, l = sp && ui.lines[sp.i]; if (!l) return null;
+      const amt = num(l.amt), tot = () => splitTot(sp.rows);
+      const close = () => { ui.split = null; render(); };
+      const okNow = () => sp.rows.length > 0 && sp.rows.every(x => x.company_id && x.ledger_id && num(x.amount) > 0) && tot() === amt;
+      const foot = h("div", { class: "cv-tot" });
+      const okBtn = h("button", { class: "btn", onclick: () => { if (!okNow()) return;
+        l.splits = sp.rows.map(x => ({ company_id: x.company_id, ledger_id: x.ledger_id, amount: num(x.amount) }));
+        ui.split = null; touch(); ui.refocus = { i: sp.i, c: wasWide ? "na" : "amt" }; render(); } }, "OK");
+      const upd = () => { const d = r2(amt - tot());
+        foot.textContent = "Split total " + fig(tot()) + " of " + fig(amt) + (d ? " · " + (d > 0 ? "still to split " : "too much by ") + fig(Math.abs(d)) : " ✓");
+        foot.classList.toggle("bad", !!d); okBtn.disabled = !okNow(); };
+      const rowEl = (x, k) => {
+        const sel = h("select", { onchange: e => { x.company_id = e.target.value; upd(); } }, h("option", { value: "" }, "— branch —"), branches.map(b => h("option", { value: b.id }, b.name + " (" + b.code + ")")));
+        sel.value = x.company_id || "";
+        const head = env.picker.pickerField({ items: env.picker.ledgerItems(ui.ledgers, headerId), value: x.ledger_id, placeholder: "A/C head", title: "The branch's A/C head",
+          onPick: id => { x.ledger_id = id; render(); } });
+        const inp = h("input", { class: "amt", inputmode: "decimal", value: x.amount, placeholder: "Amount", "data-cvk": String(k),
+          oninput: e => { x.amount = e.target.value; upd(); },
+          onkeydown: e => { if (e.key !== "Enter") return; e.preventDefault();
+            const nx = document.querySelector('.cv-sheet input[data-cvk="' + (k + 1) + '"]'); if (nx) { nx.focus(); nx.select(); } else if (okNow()) okBtn.click(); } });
+        return h("div", { class: "cv-row" }, sel, h("div", { class: "cv-head" }, head), inp,
+          h("button", { class: "btn sec sq", title: "Remove this row", "aria-label": "Remove this row", onclick: () => { sp.rows.splice(k, 1); render(); } }, "✕"));
+      };
+      const sheet = h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); }, onkeydown: e => { if (e.key === "Escape") { e.stopPropagation(); close(); } } },
+        h("div", { class: "sheet cv-sheet" },
+          h("h2", {}, "Split to the branches · line " + (sp.i + 1)),
+          h("div", { class: "s" }, nameOf(l.ledger) + " · " + (l.dir === "IN" ? W.rcptL : W.payL) + " " + fig(amt) + " · Cash in every branch"),
+          h("div", { class: "cv-rows" }, h("div", { class: "cv-row cv-hd" }, h("span", {}, "Branch"), h("span", {}, "Branch A/C head"), h("span", {}, "Amount"), h("span", {})), sp.rows.map(rowEl)),
+          h("button", { class: "btn sec", onclick: () => { sp.rows.push({ company_id: "", ledger_id: l.ledger, amount: String(Math.max(r2(amt - tot()), 0) || "") }); render(); } }, "+ Add a branch row"),
+          foot,
+          h("div", { class: "row", style: "justify-content:flex-end;margin-top:10px" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), okBtn)));
+      upd();
+      setTimeout(() => { const f = document.querySelector('.cv-sheet input[data-cvk="0"]'); if (f && !document.activeElement.closest(".cv-sheet")) { f.focus(); f.select(); } }, 0);
+      return sheet;
+    };
 
     // ----- one line -----
     const ledgerSel = l => env.picker.pickerField({ items: env.picker.ledgerItems(ui.ledgers, headerId), value: l.ledger, placeholder: "Particulars", title: "Particulars: choose the account",
@@ -276,6 +352,7 @@ export function makeVoucherPage(env) {
 
     // ----- keyboard (a cell has the frame; Enter opens it; typing starts in it) -----
     const cellPt = l => { const b = ledgerSel(l); b.dataset.c = "pt"; return b; };
+    const ptCell = (l, i) => commonCash && !l.link && !isBlank(l) ? h("div", { class: "cv-pt" }, cellPt(l), splitChip(l, i)) : cellPt(l);
     const COLS = wasWide ? ["ty", "pt", "amt", "na", "bl"] : ["ty", "pt", "amt"];
     const cellEl = (i, c) => document.querySelector('.vbook .vb-r[data-i="' + i + '"] [data-c="' + c + '"]');
     const focusCell = (i, c) => {
@@ -312,6 +389,7 @@ export function makeVoucherPage(env) {
       const i = Number(row.dataset.i), l = ui.lines[i], k = COLS.indexOf(c);
       const go = (ni, nc) => { e.preventDefault(); focusCell(ni, nc); };
       const next = () => {   // Enter / Tab after typing: amount -> narration -> the next line's account
+        if (c === "amt" && commonCash && !l.link && !splitOk(l) && l.ledger && num(l.amt) > 0) { openSplit(i); return; }   // a Common line: its branch split first
         const nk = k + 1 < COLS.length && COLS[k + 1] !== "bl" ? COLS[k + 1] : null;
         if (nk) { focusCell(i, nk); const n = cellEl(i, nk); if (nk === "na" && n && document.activeElement === n) startEdit(n, false); return; }   // narration opens ready to type
         if (i + 1 < ui.lines.length) return focusCell(i + 1, "pt");
@@ -434,11 +512,11 @@ export function makeVoucherPage(env) {
       let row;
       if (wasWide) {
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
-          C("no", noBtn(i)), C("ty", tyB), C("pt", cellPt(l)), amts(drC, crC), C("na", narInp(l)), C("bl", billBtn(l)), C("mn", rowMenu(i)));
+          C("no", noBtn(i)), C("ty", tyB), C("pt", ptCell(l, i)), amts(drC, crC), C("na", narInp(l)), C("bl", billBtn(l)), C("mn", rowMenu(i)));
       } else {
         // phone: narration and bill live in the … column (marks show they are there)
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
-          C("no", String(i + 1)), C("ty", tyB), C("pt", cellPt(l)), amts(drC, crC),
+          C("no", String(i + 1)), C("ty", tyB), C("pt", ptCell(l, i)), amts(drC, crC),
           C("mn", rowMenu(i), (l.nar.trim() || l.bill || l.up) && h("span", { class: "vmarks", "aria-hidden": "true" }, l.nar.trim() && "✎", l.up ? "…" : l.bill && "📎")));
       }
       row.classList.toggle("bad", lineBad(l));
@@ -470,7 +548,8 @@ export function makeVoucherPage(env) {
     const save = async () => {
       if (!canSave()) return;
       ui.saving = true; ui.error = ""; refresh();
-      const lines = real().map(l => ({ direction: l.dir, ledger_id: l.ledger, amount: num(l.amt), narration: l.nar.trim() || null, bill_path: l.bill || null }));
+      const lines = real().map(l => ({ direction: l.dir, ledger_id: l.ledger, amount: num(l.amt), narration: l.nar.trim() || null, bill_path: l.bill || null,
+        splits: commonCash && l.splits && l.splits.length ? l.splits : undefined, old_link: l.link || undefined }));
       const { data, error } = await sb.rpc("save_voucher", { p_company: co.id, p_date: ui.date, p_header: headerId, p_mode: ui.mode, p_lines: lines, p_version: ui.ctx.version });
       ui.saving = false;
       if (error) { ui.error = niceError(error); render(); return; }
@@ -521,6 +600,8 @@ export function makeVoucherPage(env) {
         outsideYear && h("div", { class: "err" }, yc.msg),
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
         !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated entry (the date is in the future)."),
+        commonCash && h("div", { class: "s cv-note" }, "Common company: every line is split to its branches (⑂; Enter on the amount opens it)."),
+        commonCash && !branches.length && h("div", { class: "warn" }, "This Common company has no branches yet, so its Cash book lines cannot be split."),
         missingHead && h("div", { class: "warn" }, "The Cash account is not set yet. Open Settings > Posting Accounts Assignment and choose it first."),
         noBank && h("div", { class: "warn" }, "No bank books yet. Choose the groups that hold your bank accounts in Settings > Cash / Bank book > Bank book groups."),
         ui.standing && ui.standing.key === key && ui.standing.items.length > 0 && h("div", { class: "warn" },
@@ -535,6 +616,10 @@ export function makeVoucherPage(env) {
                 amts(C("dr", wasWide ? W.dr : W.drS), C("cr", wasWide ? W.cr : W.crS)), wasWide && [C("na", "Narration"), C("bl", "Bill")], C("mn", "")),
               fixedRow("bd", "Opening balance b/d", am(b0.oDr), am(b0.oCr)),
               b0.other !== 0 && fixedRow("ot", "Other entries (loans, collections)", am(b0.xDr), am(b0.xCr)),
+              (ui.fromCommon || []).map(l => h("div", { class: "vb-r fx cm " + lay, title: "From the Common company's Cash book (its branch split). Change it there." },
+                C("no", "⑂"), C("ty", l.direction === "IN" ? (wasWide ? W.rcpt : W.rcptS) : (wasWide ? W.pay : W.payS)),
+                C("pt", nameOf(l.ledger_id) + (wasWide ? "" : " · from Common")), amts(C("dr", l.direction === "IN" ? fig(Number(l.amount)) : ""), C("cr", l.direction === "IN" ? "" : fig(Number(l.amount)))),
+                wasWide && [C("na", (l.narration || "") + " · from Common"), C("bl", "")], C("mn", ""))),
               // only the lines scroll; the heads above and the totals and Save below stay in sight
               (refs.lines = h("div", { class: "vb-lines" },
                 ui.lines.map(lineRow),
@@ -548,6 +633,7 @@ export function makeVoucherPage(env) {
             !post && h("div", { class: "s", style: "margin-top:8px" }, "You can view the cash / bank books but not change them (view-only access).")]);
       })(),
       narSheet(),
+      splitSheet(),
     );
     // after the page is on the screen: size the lines box, then put the cursor back where the keys left it
     setTimeout(() => {
