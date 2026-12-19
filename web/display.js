@@ -27,7 +27,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -52,7 +52,10 @@ function normDisplay(d) {
     figs: d.figs === "intl" ? "intl" : "in",          // figures: Indian 1,00,000 (default) / International 100,000
     paise: ["always", "none"].includes(d.paise) ? d.paise : "auto",  // .00: accounts only (default) / always / never on whole rupees
     units: UNITS[d.units] ? d.units : "rs",           // summary screens in rupees (default) / thousands / lakhs / crores
-    grpdrill: d.grpdrill === "on" ? "on" : "off",   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
+    grpdrill: d.grpdrill === "on" ? "on" : "off",
+    // Collections screen on a laptop (owner: more lines for 50+ entries; "make it different options in settings"):
+    // std = as before · slim = one bar on top · compact = one bar + compact rows · focus (default) = compact, menu and top bar hidden
+    colllay: ["std", "slim", "compact", "focus"].includes(d.colllay) ? d.colllay : "focus",   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
     calstyle: CALSTYLE.some(c => c[0] === d.calstyle) ? d.calstyle : "boxes",   // the Dashboard calendar's look   // Dashboard Statements tab (Balance Sheet / Working Capital / P&L) shown or hidden
     tbcols: d.tbcols === "full" ? "full" : "closing",   // Trial Balance: Closing Dr / Cr only (default) or with Opening, Debit, Credit
@@ -251,6 +254,11 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       row("Columns", "bookcols", [["dos", "Payments first", "Like the old DOS book: Type Pymts / Rcpts, the Payments column, then Receipts (Tamil: பற்று, then வரவு). The ledger still shows Dr, then Cr."],
         ["dc", "Receipts first", "The Dr column (money received) first, then Cr (money paid out), like the ledger and reports."]]),
       (!other && bankRow) || null),
+    card("Collections", "Laptop and tablet",
+      row("Screen", "colllay", [["std", "Standard", "Title line, the date in its own box, roomy lines, the buttons under the lines."],
+        ["slim", "Slim bar", "Title, date, Line and the Close / Save buttons in ONE slim bar on top: about 2 more lines."],
+        ["compact", "Compact", "The slim bar and compact one-line rows: almost twice the lines on the screen."],
+        ["focus", "Focus", "Compact, and the side menu and top bar are hidden on this screen (☰ Menu and ⌂ Home in the bar): the most lines, full width."]])),
     card("Figures", "Every screen and print",
       row("Grouping", "figs", [["in", "1,00,000", "Indian: lakh and crore commas (1,00,000 · 1,00,00,000)."], ["intl", "100,000", "International: thousand commas (100,000 · 10,000,000)."]]),
       row("Paise (.00)", "paise", [["none", "No .00", "No .00 on any screen: 1,500 (an amount with paise still shows them: 1,500.50)."],

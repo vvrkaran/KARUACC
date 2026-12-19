@@ -998,6 +998,9 @@ function render() {
   const st = { main: oldMain ? oldMain.scrollTop : 0, nav: oldNav ? oldNav.scrollTop : 0, page: shownPage };
   const fk = shownPage === state.page && !document.querySelector(".modal") ? focusKey() : null;
   $app.replaceChildren(...build());
+  // FOCUS (owner: use the menu / top bar room for collection entry): on the Collections screen the laptop hides the side menu
+  // and the top bar (CSS, >= 761px); its bar has ☰ Menu (state.showMenu), ⌂ Home and the company name
+  document.body.classList.toggle("focus-entry", state.view === "collections" && state.page === "collections" && state.collFocus && !state.showMenu && !state.picking && !!state.company);
   if (shownPage && shownPage !== state.page && shownPage !== "prefs") state.prevPage = shownPage;   // Settings > Done goes back there
   shownPage = state.page;
   if (state.page !== "vouchers" && state.page !== "prefs") state.bookBack = null;   // left the book another way: no Back button next time
