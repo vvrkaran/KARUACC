@@ -1259,3 +1259,32 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 .clt-i{flex:none}.clt-i b{color:var(--ink);font-weight:600}.clt-n{color:var(--accent)}
 .clt-more{flex:none;margin-left:auto;color:var(--accent);font-weight:600}
 .clt-i.shr{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* Common company Cash / Bank book (laptop): the branch Split column after the amounts, a key stop (voucher.js cvCol) */
+.vb-r.lap.cvc{grid-template-columns:36px 66px minmax(110px,1.4fr) minmax(84px,120px) minmax(84px,120px) 66px minmax(70px,1fr) 38px 34px}
+@media(min-width:761px) and (max-width:1099px){.vb-r.lap.cvc{grid-template-columns:28px 56px minmax(120px,1.7fr) minmax(78px,110px) minmax(78px,110px) 58px minmax(70px,1fr) 32px 28px}}
+.vb-r.cvc>.c.sp{justify-content:center;padding:0 4px}
+.vb-r.cvc.hd>.c.sp{font-size:12px;color:var(--muted)}
+.cv-chip.cv-cell{min-width:50px;min-height:22px}
+.cv-chip.cv-cell:focus{outline:2px solid var(--accent);outline-offset:1px}
+/* loan form (laptop / tablet): the details on the left never scroll; loans.js fitLoan adds t1, then t2, when they do not fit */
+.ln2-two>.ln2-det.t1{gap:4px 8px;padding:8px 12px}
+.ln2-two>.ln2-det.t1 input,.ln2-two>.ln2-det.t1 select{height:32px;margin-top:2px}
+.ln2-two>.ln2-det.t1 .ln2-party{min-height:32px;padding:2px 10px}
+.ln2-two>.ln2-det.t1 .ln2-lbl,.ln2-two>.ln2-det.t1 .ln2-cap{font-size:11px}
+.ln2-two>.ln2-det.t1 .ln2-netbox.sm{padding:4px 8px}.ln2-two>.ln2-det.t1 .ln2-netbox.sm b{font-size:16px}
+.ln2-two>.ln2-det.t2{gap:2px 8px;padding:6px 10px}
+.ln2-two>.ln2-det.t2 input,.ln2-two>.ln2-det.t2 select{height:28px;margin-top:1px;font-size:14px}
+.ln2-two>.ln2-det.t2 .ln2-party{min-height:28px;padding:1px 8px}
+.ln2-two>.ln2-det.t2 .ln2-lbl,.ln2-two>.ln2-det.t2 .ln2-cap{font-size:11px}
+.ln2-two>.ln2-det.t2 .ln2-netbox.sm{padding:2px 8px}.ln2-two>.ln2-det.t2 .ln2-netbox.sm b{font-size:15px}.ln2-two>.ln2-det.t2 .ln2-netbox .s{font-size:11px}
+/* EVERY SCREEN without the side menu and the top bar (App setting `screen` "full", app.js focusBar): ☰ ⌂ and the company name
+   at the start of the screen's own title line */
+.fbar{display:inline-flex;align-items:center;gap:6px;margin-right:10px;vertical-align:middle;flex:none}
+.fbar .fbar-menu,.top .fbar-menu{height:32px;min-width:32px;padding:0 8px;font-size:15px}
+.fbar .home-btn{height:32px;width:32px;padding:0}
+.fbar-co{border:0;background:none;color:var(--accent);font:inherit;font-size:13px;font-weight:600;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;padding:0 4px}
+.fbar-co:hover{text-decoration:underline}
+h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
+.fbar-line{margin:0 0 8px}
+@media(max-width:760px){.fbar,.fbar-line{display:none}}
+.cv-chip.cv-cell:empty{border-color:transparent;background:none}

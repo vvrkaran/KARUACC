@@ -384,7 +384,7 @@ export function makeLoansPage(env) {
     };
 
     // the loan details: always these fields, in this order (laptop / tablet: one block on top; phone: step 1)
-    const details = () => h("div", { class: "card ln2-det" },
+    const details = () => h("div", { class: "card ln2-det" + (f.tight ? " t" + f.tight : "") },
       lbl("Loan date", dateIn()),
       h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Customer"), partyBtn()),
       h("div", { class: "ln2-lbl" + (typeVal === "other" ? " span2" : "") }, "Loan type", typeIn()),
@@ -525,6 +525,12 @@ export function makeLoansPage(env) {
     const top = two.getBoundingClientRect().top, fh = foot ? foot.getBoundingClientRect().height : 0;
     const left = window.innerHeight - top - fh - 34 * z;
     two.style.height = Math.max(left, 340 * z) / z + "px";
+    // the details on the left NEVER scroll (owner): tighter steps (t1 smaller boxes and gaps, t2 smaller still) until they fit
+    const det = two.querySelector(".ln2-det"), uiL = state.ui.loans, fL = uiL && uiL.form;
+    if (det && fL) {
+      if (fitLoan.reset) { fitLoan.reset = false; det.classList.remove("t1", "t2"); fL.tight = 0; }
+      while (det.scrollHeight > det.clientHeight + 1 && (fL.tight || 0) < 2) { if (fL.tight) det.classList.remove("t" + fL.tight); fL.tight = (fL.tight || 0) + 1; det.classList.add("t" + fL.tight); }
+    }
     // dues: as many short columns as needed to show every due without scrolling (at most what fits across the pane)
     const ui = state.ui.loans, f = ui && ui.form, body = two.querySelector(".ln2-body"), col = two.querySelector(".ln2-dcol"), row = two.querySelector(".ln2-dcol .ln2-dr");
     if (!f || !body || !col || !row) return;
@@ -535,7 +541,7 @@ export function makeLoansPage(env) {
     const want = Math.max(1, Math.min(maxC, Math.ceil(n / fitRows)));
     if (want !== (f.dcols || 1)) { f.dcols = want; render(); }
   }
-  window.addEventListener("resize", () => { if (state.view === "loans") fitLoan(); });
+  window.addEventListener("resize", () => { if (state.view === "loans") { fitLoan.reset = true; fitLoan(); } });
   let lastLayout = layout();
   window.addEventListener("resize", () => { const l = layout(); if (l !== lastLayout) { lastLayout = l; if (state.view === "loans") render(); } });
 
