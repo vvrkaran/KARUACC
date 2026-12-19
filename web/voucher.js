@@ -247,23 +247,20 @@ export function makeVoucherPage(env) {
       if (isBlank(l)) { b.textContent = ""; b.classList.remove("no", "ok"); b.title = "Split to the branches (choose the A/C head and the amount first)"; }
       return C("sp", b);
     };
-    // the start of a split: the line's own, else the one used last time with this account (amounts fitted to the line), else every branch
+    // the start of a split: the line's own split; a line not split yet starts CLEAN (owner: "load with 0 amount, blank A/C heads;
+    // give a button to load" the previous share): every branch, no A/C head, no amount, and the buttons "Load previous share"
+    // (the last split used with this A/C head, amounts fitted to the line) and "Same A/C head for all"
     const openSplit = async i => {
       const l = ui.lines[i]; if (!l) return;
       if (!l.ledger || !(num(l.amt) > 0)) { toast("Choose the A/C head and type the amount first"); return; }
-      const amt = num(l.amt);
-      let rows = l.splits && l.splits.length ? l.splits.map(x => ({ ...x, amount: String(x.amount) })) : null;
-      if (!rows) {
-        const { data } = await sb.rpc("common_last_split", { p_company: co.id, p_ledger: l.ledger });
-        const last = Array.isArray(data) ? data.filter(x => branches.some(b => b.id === x.company_id)) : [];
-        if (last.length) {
-          const t = splitTot(last); let left = amt;
-          rows = last.map((x, k) => { const a = k === last.length - 1 ? r2(left) : t ? r2(Math.round(num(x.amount) * amt / t * 100) / 100) : 0; left -= a;
-            return { company_id: x.company_id, ledger_id: x.ledger_id, amount: a ? String(a) : "" }; });
-        } else rows = branches.map(b => ({ company_id: b.id, ledger_id: l.ledger, amount: branches.length === 1 ? String(amt) : "" }));
-      }
-      ui.split = { i, rows }; render();
+      const own = l.splits && l.splits.length ? l.splits.map(x => ({ ...x, amount: String(x.amount) })) : null;
+      const { data } = await sb.rpc("common_last_split", { p_company: co.id, p_ledger: l.ledger });
+      const last = Array.isArray(data) ? data.filter(x => branches.some(b => b.id === x.company_id)) : [];
+      ui.split = { i, rows: own || branches.map(b => ({ company_id: b.id, ledger_id: "", amount: "" })), last, focusHead: !own }; render();
     };
+    const lastRows = (last, amt) => { const t = splitTot(last); let left = amt;
+      return last.map((x, k) => { const a = k === last.length - 1 ? r2(left) : t ? r2(Math.round(num(x.amount) * amt / t * 100) / 100) : 0; left -= a;
+        return { company_id: x.company_id, ledger_id: x.ledger_id, amount: a ? String(a) : "" }; }); };
     const splitSheet = () => {
       const sp = ui.split, l = sp && ui.lines[sp.i]; if (!l) return null;
       const amt = num(l.amt), tot = () => splitTot(sp.rows);
@@ -274,10 +271,15 @@ export function makeVoucherPage(env) {
         const nb = branches.find(b => !used.has(b.id));
         sp.rows.push({ company_id: nb ? nb.id : "", ledger_id: prev && prev.ledger_id ? prev.ledger_id : l.ledger, amount: String(Math.max(r2(amt - tot()), 0) || "") });
         sp.focus = sp.rows.length - 1; render(); };
-      const okNow = () => sp.rows.length > 0 && sp.rows.every(x => x.company_id && x.ledger_id && num(x.amount) > 0) && tot() === amt;
+      // rows left at 0 / empty are dropped on OK (a branch that takes nothing of this line)
+      const used = () => sp.rows.filter(x => num(x.amount) > 0);
+      const okNow = () => used().length > 0 && used().every(x => x.company_id && x.ledger_id) && tot() === amt;
+      const loadPrev = () => { if (!sp.last || !sp.last.length) return; sp.rows = lastRows(sp.last, amt); sp.focus = 0; render(); };
+      const sameHead = () => { sp.rows.forEach(x => { if (!x.ledger_id) x.ledger_id = l.ledger; }); sp.focus = 0; render(); };
+      const prevText = sp.last && sp.last.length ? sp.last.map(x => ((branches.find(b => b.id === x.company_id) || {}).code || "?") + " " + fig(num(x.amount))).join(" · ") : "";
       const foot = h("div", { class: "cv-tot" });
       const okBtn = h("button", { class: "btn", onclick: () => { if (!okNow()) return;
-        l.splits = sp.rows.map(x => ({ company_id: x.company_id, ledger_id: x.ledger_id, amount: num(x.amount) }));
+        l.splits = used().map(x => ({ company_id: x.company_id, ledger_id: x.ledger_id, amount: num(x.amount) }));
         ui.split = null; touch(); ui.refocus = { i: sp.i, c: wasWide ? "na" : "amt" }; render(); } }, "OK");
       const upd = () => { const d = r2(amt - tot());
         foot.textContent = "Split total " + fig(tot()) + " of " + fig(amt) + (d ? " · " + (d > 0 ? "still to split " : "too much by ") + fig(Math.abs(d)) : " ✓");
@@ -287,26 +289,34 @@ export function makeVoucherPage(env) {
         sel.value = x.company_id || "";
         const head = env.picker.pickerField({ items: env.picker.ledgerItems(ui.ledgers, headerId), value: x.ledger_id, placeholder: "A/C head", title: "The branch's A/C head",
           onPick: id => { const old = x.ledger_id; x.ledger_id = id;   // the rows below with the same head follow (no need to pick it for every branch)
-            sp.rows.slice(k + 1).forEach(y => { if (!y.ledger_id || y.ledger_id === old) y.ledger_id = id; }); render(); } });
-        const inp = h("input", { class: "amt", inputmode: "decimal", value: x.amount, placeholder: "Amount", "data-cvk": String(k),
+            sp.rows.slice(k + 1).forEach(y => { if (!y.ledger_id || y.ledger_id === old) y.ledger_id = id; }); sp.focus = k; render(); } });
+        const inp = h("input", { class: "amt", inputmode: "decimal", value: x.amount, placeholder: "0", "data-cvk": String(k),
           oninput: e => { x.amount = e.target.value; upd(); },
           onkeydown: e => { if (e.key !== "Enter") return; e.preventDefault();
             // Enter: the next row's amount; on the last row OK when it tallies, else a new branch row for what is left
             const nx = document.querySelector('.cv-sheet input[data-cvk="' + (k + 1) + '"]'); if (nx) { nx.focus(); nx.select(); }
             else if (okNow()) okBtn.click(); else if (tot() < amt && sp.rows.length < branches.length) addRow(); } });
-        return h("div", { class: "cv-row" }, sel, h("div", { class: "cv-head" }, head), inp,
+        return h("div", { class: "cv-row" }, sel, h("div", { class: "cv-head", "data-cvh": String(k) }, head), inp,
           h("button", { class: "btn sec sq", title: "Remove this row", "aria-label": "Remove this row", onclick: () => { sp.rows.splice(k, 1); render(); } }, "✕"));
       };
       const sheet = h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); }, onkeydown: e => { if (e.key === "Escape") { e.stopPropagation(); close(); }
-          else if (e.altKey && (e.key.toLowerCase() === "a" || e.code === "KeyA")) { e.preventDefault(); e.stopPropagation(); addRow(); } } },
+          else if (e.altKey && (e.key.toLowerCase() === "a" || e.code === "KeyA")) { e.preventDefault(); e.stopPropagation(); addRow(); }
+          else if (e.altKey && e.code === "KeyP") { e.preventDefault(); e.stopPropagation(); loadPrev(); }
+          else if (e.altKey && e.code === "KeyS") { e.preventDefault(); e.stopPropagation(); sameHead(); } } },
         h("div", { class: "sheet cv-sheet" },
           h("h2", {}, "Split to the branches · line " + (sp.i + 1)),
           h("div", { class: "s" }, nameOf(l.ledger) + " · " + (l.dir === "IN" ? W.rcptL : W.payL) + " " + fig(amt) + " · " + (nameOf(headerId) || "Cash") + " in every branch"),
+          h("div", { class: "row cv-load" },
+            h("button", { class: "btn sec", disabled: !prevText, title: prevText ? "The split used last time with this A/C head, fitted to this amount (Alt+P): " + prevText : "This A/C head has not been split before",
+              onclick: loadPrev }, "↺ Load previous share"),
+            h("button", { class: "btn sec", title: "Put this line's A/C head on every branch row without a head (Alt+S)", onclick: sameHead }, "Same A/C head for all"),
+            prevText && h("span", { class: "s" }, "Last time: " + prevText)),
           h("div", { class: "cv-rows" }, h("div", { class: "cv-row cv-hd" }, h("span", {}, "Branch"), h("span", {}, "Branch A/C head"), h("span", {}, "Amount"), h("span", {})), sp.rows.map(rowEl)),
           h("button", { class: "btn sec", title: "Alt+A", onclick: addRow }, "+ Add a branch row"),
           foot,
           h("div", { class: "row", style: "justify-content:flex-end;margin-top:10px" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), okBtn)));
       upd();
+      if (sp.focusHead) { sp.focusHead = false; setTimeout(() => { const b = document.querySelector('.cv-sheet [data-cvh="0"] button, .cv-sheet [data-cvh="0"] [tabindex]'); if (b) b.focus(); }, 0); return sheet; }
       setTimeout(() => { const fk = sp.focus; sp.focus = null;
         const f = document.querySelector('.cv-sheet input[data-cvk="' + (fk != null ? fk : 0) + '"]'); if (f && (fk != null || !document.activeElement.closest(".cv-sheet"))) { f.focus(); f.select(); } }, 0);
       return sheet;

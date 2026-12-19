@@ -1357,3 +1357,4 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 .calc-foot .s{font-size:12px}
 .calc-use{height:34px;padding:0 12px;font-size:13px}
 @media (max-width:760px){.calc{left:8px;right:8px;bottom:8px;width:auto;zoom:1}.calc-k{height:44px}}
+.cv-load{gap:8px;margin:8px 0 4px;flex-wrap:wrap;align-items:center}.cv-load .btn{height:32px;font-size:13px}
