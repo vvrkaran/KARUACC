@@ -181,7 +181,7 @@ export function makeCollectionsPage(env) {
       ui.dirty = true; ui.refocus = { i, c: "ln", open: ls.length > 1 }; render();
     };
     const partyItem = p => { const n = openLoans(p.id).length;
-      return { id: p.id, name: p.name, code: p.code || "", sub: [p.line, p.area, n ? n + (n === 1 ? " loan" : " loans") : "no open loan"].filter(Boolean).join(" · ") }; };
+      return { id: p.id, name: p.name, code: "", find: p.code || "", sub: [p.line, p.area, n ? n + (n === 1 ? " loan" : " loans") : "no open loan"].filter(Boolean).join(" · ") }; };
     // customers with an open loan, of the chosen line if a line is picked: ONE list per draw shared by every line
     let custList = null;
     const custItems = () => custList ||= (ui.parties || []).filter(p => (!ui.lineF || p.line_id === ui.lineF) && openLoans(p.id).length).map(partyItem);

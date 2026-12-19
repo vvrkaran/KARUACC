@@ -239,7 +239,6 @@ const MASTERS = {
     searchText: r => [r.name, r.code, r.account_groups && r.account_groups.name].join(" "),
     fields: [
       { k: "name", label: "Account name", req: true },
-      { k: "code", label: "Code (optional)" },
       { k: "group_id", label: "Account group", type: "ref", ref: "account_groups", req: true },
       { k: "address1", label: "Address", showIf: v => wantsAddress(v.group_id) },
       { k: "address2", label: "Address line 2", showIf: v => wantsAddress(v.group_id) },
@@ -251,14 +250,13 @@ const MASTERS = {
   },
   parties: {
     title: "Customers", one: "customer", table: "parties", order: "name", writeRoles: ["admin", "manager"], scoped: true,
-    title1: r => r.name, sub1: r => [r.code, r.phone, r.area, r.line].filter(Boolean).join(" · "),
-    cols: [{ label: "ID", v: r => r.code, w: "90px" }, { label: "Customer name", v: r => r.name, main: true }, { label: "Phone", v: r => r.phone },
+    title1: r => r.name, sub1: r => [r.phone, r.area, r.line].filter(Boolean).join(" · "),
+    cols: [{ label: "Customer name", v: r => r.name, main: true }, { label: "Phone", v: r => r.phone },
       { label: "Area", v: r => r.area }, { label: "Line", v: r => r.line }, { label: "Address", v: r => (r.address || "").replace(/\s*\n\s*/g, ", ") }],
     tags: r => [],
     searchText: r => [r.name, r.code, r.phone, r.area, r.line].join(" "),
     fields: [
       { k: "name", label: "Customer name", req: true },
-      { k: "code", label: "Code (optional)" },
       { k: "phone", label: "Phone" },
       { k: "area", label: "Area" },
       { k: "line_id", label: "Line", type: "ref", ref: "lines", none: "No line" },
@@ -606,7 +604,7 @@ function selectCompanyPage() {
         canWrite(MASTERS.companies) && h("button", { class: "btn", style: "margin-top:10px", onclick: () => { state.picking = false; state.page = "companies"; render(); } }, "Add companies")] :
       tree.map(({ c, depth }) => h("button", { class: "pick" + (state.company && state.company.id === c.id ? " cur" : ""), style: depth ? "padding-left:26px" : "", onclick: () => chooseCompany(c) },
         h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name), h("span", { class: "s", style: "display:block" }, years.yearText(c) + (!loansAllowed(c) ? " · " + (c.company_type === "BRANCH" ? "Branch" : "Accounts only") + ": cash / bank books and reports" : ""))),
-        h("span", { class: "code" }, c.code)))),
+        ))),
     state.company && h("button", { class: "btn sec", onclick: () => { state.picking = false; render(); } }, "Back"),
     h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin-top:10px" }, "Branch companies keep their own cash / bank books and see reports. Loans, collections and customers are entered in Individual and Common companies; a branch gets its share of the common company's loans automatically."));
 }
@@ -1008,7 +1006,7 @@ function build() {
   return [
     workspaces.banner(),
     h("div", { class: "top" }, h("h1", {}, "Loan & Accounts"),
-      h("button", { class: "chip", onclick: () => { state.picking = true; render(); } }, state.company ? state.company.code + (isBranch() ? " (branch)" : "") + " ▾" : "Select company ▾"),
+      h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: () => { state.picking = true; render(); } }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
       h("span", { class: "who" }, (state.ws ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
       h("button", { class: "disp-btn", title: "Display: text size, colours, full screen", "aria-label": "Display: text size, colours, full screen", onclick: () => { state.display = true; render(); } }, "Aa"),
       h("button", { class: "disp-btn", title: "Settings", "aria-label": "Settings", onclick: () => { state.page = "prefs"; render(); } }, "\u2699"),

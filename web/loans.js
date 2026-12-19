@@ -184,7 +184,7 @@ export function makeLoansPage(env) {
 
     // party
     const party = ui.parties.find(p => p.id === f.party);
-    const partyMeta = p => [p.code && "ID " + p.code, p.line, p.area].filter(Boolean).join(" · ");
+    const partyMeta = p => [p.line, p.area].filter(Boolean).join(" · ");
     const openParty = query => env.picker.openPicker({ title: "Select customer", items: env.picker.partyItems(ui.parties), value: f.party, query,
         onClose: () => setTimeout(() => { const b = document.querySelector('[data-k="party"]'); if (b && (!document.activeElement || document.activeElement === document.body)) b.focus(); }, 0),
         onPick: id => { set({ party: id }); setTimeout(() => goNext("party"), 0); } });   // chosen: on to the Loan type
