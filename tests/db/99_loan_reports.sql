@@ -18,9 +18,20 @@ select d->>'due_no', d->>'paid', d->>'paid_on' from jsonb_array_elements(rpt_loa
 select jsonb_array_length(rpt_loan_detail((select id from cl), '2026-09-30')->'collections');
 \echo == collections of August (expect 2 lines, 1500 in all)
 select count(*), sum(amount) from rpt_collections((select id from companies where code = 'SF'), '2026-08-01', '2026-08-31');
-\echo == MAIN Common loan, not the branch shares (expect 1 row on MAIN, 0 on BR1)
+\echo == MAIN Common loan (expect 1 row on MAIN, 1 on BR1: its share, migration 061)
 select count(*) from rpt_loan_status((select id from companies where code = 'MAIN'), '2026-09-30');
 select count(*) from rpt_loan_status((select id from companies where code = 'BR1'), '2026-09-30');
+\echo == branch share 60 / 40 of a 3000 loan, 1001 collected (expect MAIN 3000 300 1001 | BR1 1800 180 601 | BR2 1200 120 400, same oldest unpaid)
+select c.code, s.loan_amount, s.interest, s.collected, s.balance, s.oldest_unpaid, s.dues_now, s.to_pay
+  from companies c, rpt_loan_status(c.id, '2026-09-30') s where c.code in ('MAIN', 'BR1', 'BR2') order by 1;
+\echo == branch dues add up to its share and its detail shows it (expect BR1 1800 | share 60.00 of 3000 | collections 601)
+select (select sum((d->>'amount')::numeric) from jsonb_array_elements(x->'dues') d), x->'loan'->>'share', x->'loan'->>'full_amount',
+       (select sum((d->>'amount')::numeric) from jsonb_array_elements(x->'collections') d)
+  from rpt_loan_detail((select id from cm), '2026-09-30', (select id from companies where code = 'BR1')) x;
+\echo == branch collections report (expect BR1 601 | BR2 400)
+select c.code, (select sum(amount) from rpt_collections(c.id, '2026-08-01', '2026-08-31')) from companies c where c.code in ('BR1', 'BR2') order by 1;
+\echo == a loan the branch does not share is refused (expect ERROR Loan not found)
+select rpt_loan_detail((select id from cl), '2026-09-30', (select id from companies where code = 'BR1'));
 \echo == the helper is not open to the app (expect ERROR permission)
 select * from loan_due_alloc(null, '2026-09-30');
 \echo == someone without access is refused (expect ERROR access x4)
