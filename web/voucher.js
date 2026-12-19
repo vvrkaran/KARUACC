@@ -627,7 +627,10 @@ export function makeVoucherPage(env) {
       if (ui.dirty) Object.assign(ui, { dirty: false, key: "" });
       state.bookBack = null; state.page = "dashboard"; render(); } }, "‹ Back to " + state.bookBack.label);
     const page = h("div", {},
-      h("div", { class: "row vb-hdrow" }, back || null, h("h2", {}, bookWord + " - " + co.code), h("span", { class: "grow" }), keysButton(h, ui, render, bookWord + " - keys", BOOK_KEYS)),
+      // laptop / tablet: Close · Save & close · Save in the TITLE LINE (owner: "uniform like Collections"); phone: under the lines
+      h("div", { class: "row vb-hdrow" }, back || null, h("h2", {}, bookWord + " - " + co.code), h("span", { class: "grow" }), keysButton(h, ui, render, bookWord + " - keys", BOOK_KEYS),
+        wasWide && (post ? footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
+          saveText: real().length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : WORDS.save }) : h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close))),
       ui.error && h("div", { class: "err" }, ui.error),
       h("div", { class: "card" },
         h("div", { class: "row" },
@@ -673,11 +676,11 @@ export function makeVoucherPage(env) {
               fixedRow("tot", "Total", (refs.tDr = ab(fig(b0.tDr))), (refs.tCr = ab(fig(b0.tCr)))),
               fixedRow("cl", "Closing balance", (refs.cDr = ab(am(b0.cDr))), (refs.cCr = ab(am(b0.cCr))))),
             (refs.neg = h("div", { class: "warn", style: ui.mode === "CASH" && b0.close < 0 ? "" : "display:none" }, "Cash is below zero at the end of this day. Check the entries.")),
-            post && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
+            post && !wasWide && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
               wasWide && h("span", { class: "vb-keys" }),
               footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
                 saveText: real().length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : WORDS.save })),
-            !post && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close))]);
+            !post && !wasWide && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close))]);
       })(),
       narSheet(),
       splitSheet(),
