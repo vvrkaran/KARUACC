@@ -14,7 +14,7 @@ const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab"
   ["Entering a line"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose (one open loan is taken at once, else Enter picks the loan)"],
   ["Enter", "Amount: keeps the amount due and goes to the next line's Customer (or type another amount, then Enter)"], ["F2", "Change the amount without clearing it"],
   ["→", "From Amount to Paid in (Cash / bank) and Narration"], ["Esc", "Undo what was typed in the cell"],
-  ["Look up"], ["F3", "Dues of the line's loan (or tap Due)"], ["F4", "All receipts of the line's loan (or tap Balance)"], ["Esc", "Close the list"],
+  ["Look up"], ["F3", "Dues of the line's loan (or tap Due)"], ["F4", "All receipts of the line's loan (or tap Balance)"], ["F6", "Totals per Line (or tap the Lines totals)"], ["Esc", "Close the list"],
   ["Lines"], ["Alt+I", "A blank line below"], ["Alt+R", "Delete the line (Undo shows)"], ["↓", "On the last line: adds a blank line"],
   ["Save"], ["Ctrl+S or F10", "Save and go on (stay on the day)"], ["Shift+F10", "Save & close"], ["Alt+H", "Home: close everything"]];
 export function makeCollectionsPage(env) {
@@ -100,7 +100,7 @@ export function makeCollectionsPage(env) {
   let keyHook = null, fitHook = null, popClose = null;
   document.addEventListener("keydown", e => {
     // the Dues / Receipts list is open: Esc, F3 or F4 close it (the page keys wait)
-    if (popClose && state.view === "collections" && document.querySelector(".cpop")) { if (["Escape", "F3", "F4"].includes(e.key)) { e.preventDefault(); popClose(); } return; }
+    if (popClose && state.view === "collections" && document.querySelector(".cpop")) { if (["Escape", "F3", "F4", "F6"].includes(e.key)) { e.preventDefault(); popClose(); } return; }
     if (keyHook && state.view === "collections" && !document.querySelector(".modal")) keyHook(e); });
   window.addEventListener("resize", () => { if (fitHook && state.view === "collections") fitHook(); });
 
@@ -157,8 +157,50 @@ export function makeCollectionsPage(env) {
     const canSave = () => post && ready && !ui.saving && valid() && (real().length > 0 || ui.ctx.version > 0) && ui.dirty;
     const totals = () => { let c = 0, b = 0, n = 0; for (const l of real()) { const a = num(l.amt); n++; if (l.mode === ui.cashId) c += a; else b += a; } return { c, b, t: c + b, n }; };
 
+    // totals per Line (owner: check each collector's cash; the posting stays the day total): in the total row,
+    // as many as fit, "+N ›" for the rest; a tap (or F6) opens the full list
+    const lineTotals = () => {
+      const m = new Map(), name = new Map((ui.lineList || []).map((x, k) => [x.id, { n: x.name, k }]));
+      for (const l of real()) { const lid = (partyOf(l.party) || {}).line_id || "", a = num(l.amt);
+        const r = m.get(lid) || m.set(lid, { id: lid, name: lid && name.has(lid) ? name.get(lid).n : "No line", k: lid && name.has(lid) ? name.get(lid).k : 1e9, n: 0, c: 0, b: 0 }).get(lid);
+        r.n++; if (l.mode === ui.cashId) r.c += a; else r.b += a; }
+      return [...m.values()].sort((x, y) => x.k - y.k || x.name.localeCompare(y.name));
+    };
+    const showLT = () => wasWide && (ui.lineList || []).length > 0;
+    const fitLT = () => {
+      const box = refs.lt; if (!box || !box.isConnected) return;
+      const chips = [...box.querySelectorAll(".clt-i")], more = box.querySelector(".clt-more");
+      chips.forEach(c => { c.hidden = false; c.classList.remove("shr"); }); more.hidden = true;
+      if (box.scrollWidth <= box.clientWidth) return;
+      more.hidden = false; let k = chips.length;
+      while (k > 1 && box.scrollWidth > box.clientWidth) { chips[--k].hidden = true; more.textContent = "+" + (chips.length - k) + " ›"; }
+      if (box.scrollWidth > box.clientWidth && chips[0]) chips[0].classList.add("shr");   // one long Line name: cut with …
+    };
+    const fillLT = () => {
+      const box = refs.lt; if (!box) return;
+      const ls = lineTotals();
+      box.replaceChildren(...(ls.length ? ls.map(r => h("span", { class: "clt-i" }, h("span", { class: "clt-n" }, r.name), " " + r.n + " · ", h("b", {}, fig(r.c + r.b))))
+        : [h("span", { class: "s" }, "Lines")]), h("span", { class: "clt-more", hidden: true }, "›"));
+      setTimeout(fitLT, 0);
+    };
+    const openLT = () => { if (!showLT()) return; ui.linePop = { back: document.activeElement && document.activeElement.closest && document.activeElement.closest(".vbook .vb-r[data-i]") ? ui.cur : null }; render(); };
+    const ltSheet = () => {
+      const lp = ui.linePop; if (!lp) return null;
+      const close = popClose = () => { ui.linePop = null; popClose = null; if (lp.back) ui.refocus = { i: lp.back.i, c: lp.back.c || "amt" }; render(); };
+      const ls = lineTotals(), t = totals(), bank = t.b > 0;
+      return h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); } },
+        h("div", { class: "sheet cpop" },
+          h("div", { class: "cp-hd" }, h("b", {}, "Totals per Line"), h("span", { class: "grow" }), h("button", { class: "mini", onclick: close, title: "Close (Esc)" }, "✕")),
+          h("div", { class: "s cp-sub" }, "Collections of " + fmtD(ui.date) + (ui.dirty ? " · as typed, not saved yet" : "") + ". The accounts get the day total."),
+          ls.length ? h("table", { class: "cp-t" },
+            h("thead", {}, h("tr", {}, h("th", {}, "Line"), h("th", { class: "n" }, "Receipts"), h("th", { class: "n" }, "Cash"), bank && h("th", { class: "n" }, "Bank"), h("th", { class: "n" }, "Total"))),
+            h("tbody", {}, ls.map(r => h("tr", {}, h("td", {}, r.name), h("td", { class: "n" }, String(r.n)), h("td", { class: "n" }, fig(r.c)), bank && h("td", { class: "n" }, r.b ? fig(r.b) : ""), h("td", { class: "n" }, h("b", {}, fig(r.c + r.b)))))),
+            h("tfoot", {}, h("tr", {}, h("td", {}, "Day total"), h("td", { class: "n" }, String(t.n)), h("td", { class: "n" }, fig(t.c)), bank && h("td", { class: "n" }, fig(t.b)), h("td", { class: "n" }, fig(t.t)))))
+            : h("div", { class: "s" }, "No collections entered yet.")));
+    };
+
     const refresh = () => {
-      const t = totals();
+      const t = totals(); fillLT();
       if (refs.tot) { refs.tot.textContent = fig(t.t); refs.split.textContent = t.n + (t.n === 1 ? " receipt" : " receipts") + " · Cash " + fig(t.c) + (t.b ? " · Bank " + fig(t.b) : ""); }
       if (refs.saveClose) refs.saveClose.disabled = !canSave();
       if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = real().length === 0 && ui.ctx && ui.ctx.version > 0 ? "Delete this day's collections" : "Save"; }
@@ -316,6 +358,7 @@ export function makeCollectionsPage(env) {
       if (e.key === "F10" && e.shiftKey) { e.preventDefault(); if (canSave()) save(true); return; }
       if (((e.ctrlKey || e.metaKey) && k === "s") || e.key === "F10") { e.preventDefault(); if (canSave()) save(); return; }
       if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); setDate(addDays(ui.date, e.key === "ArrowLeft" ? -1 : 1)); return; }   // also while a day loads
+      if (e.key === "F6") { e.preventDefault(); openLT(); return; }
       if (e.key === "F3" || e.key === "F4") {
         e.preventDefault();
         const r0 = document.activeElement && document.activeElement.closest && document.activeElement.closest(".vbook .vb-r[data-i]");
@@ -345,6 +388,7 @@ export function makeCollectionsPage(env) {
       }
     };
     fitHook = () => {
+      fitLT();
       const box = document.querySelector(".vbook .vb-lines"), card = box && box.closest(".vbook-card"); if (!box) return;
       const gutter = () => box.closest(".vbook").style.setProperty("--sbw", Math.max(box.offsetWidth - box.clientWidth, 0) + "px");
       if (!isWide()) { box.style.maxHeight = ""; gutter(); return; }
@@ -517,12 +561,14 @@ export function makeCollectionsPage(env) {
               post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", title: "Or press ↓ on the last line",
                 onclick: () => { const b = ui.lines.findIndex(isBlank); if (b >= 0) { ui.refocus = { i: b, c: "cu" }; render(); } else addBlankAt("cu"); } }, "+ Add line"))),
             h("div", { class: "vb-r fx tot " + lay }, C("no", ""), C("pt", (refs.split = ab(t0.n + (t0.n === 1 ? " receipt" : " receipts") + " · Cash " + fig(t0.c) + (t0.b ? " · Bank " + fig(t0.b) : "")))),
-              wasWide && [C("lnc", ""), C("lam", ""), C("due", ""), C("bal", "Total")], C("dr", (refs.tot = ab(fig(t0.t)))), wasWide && [C("md", ""), C("na", "")], C("mn", ""))),
+              wasWide && [showLT() ? h("button", { class: "c clt", title: "Totals per Line (F6)", onclick: openLT }, (refs.lt = h("span", { class: "clt-box" })))
+                : [C("lnc", ""), C("lam", ""), C("due", "")], C("bal", "Total")], C("dr", (refs.tot = ab(fig(t0.t)))), wasWide && [C("md", ""), C("na", "")], C("mn", ""))),
           post && !slim && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
             footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
               saveText: real().length === 0 && ui.ctx.version > 0 ? "Delete this day's collections" : WORDS.save })),
           !post && !slim && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close))]),
-      narSheet(), popSheet());
+      narSheet(), popSheet(), ltSheet());
+    fillLT();
     setTimeout(() => {
       if (fitHook) fitHook();
       // never take the cursor away from a box the person is typing in outside the grid (the date, the Line choice):
