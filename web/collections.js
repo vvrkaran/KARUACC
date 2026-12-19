@@ -335,6 +335,8 @@ export function makeCollectionsPage(env) {
 
     // ----- one line -----
     const C = (cls, ...k) => h("div", { class: "c " + cls }, ...k);
+    // shaded columns are FILLED IN BY THE APP (owner: "differentiate user entry fields / populated fields"); the white ones are typed
+    const ro = el => { el.title = "Filled in by the app"; return el; };
     const lay = wasWide ? "colap" : "conar";
     const lineRow = (l, i) => {
       const amtI = h("input", { class: "amt", "data-c": "amt", inputmode: "numeric", disabled: !post, value: l.amt, "aria-label": "Amount" });
@@ -414,7 +416,7 @@ export function makeCollectionsPage(env) {
       !missing && h("div", { class: "card vbook-card" + (stale ? " cstale" : ""), "aria-busy": stale ? "true" : null },
         !ready && !stale ? "Loading..." : [
           h("div", { class: "vbook cbook", onkeydown: onCellKey },
-            h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Customer"), wasWide && [C("lnc", "Loan date"), C("lam", "Loan amt"), C("due", "Due"), C("bal", "Balance")], C("dr", "Amount"),
+            h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Customer"), wasWide && [C("lnc", "Loan date"), ro(C("lam", "Loan amt")), ro(C("due", "Due")), ro(C("bal", "Balance"))], C("dr", "Amount"),
               wasWide && [C("md", "Paid in"), C("na", "Narration")], C("mn", "")),
             h("div", { class: "vb-lines" }, ui.lines.map(lineRow),
               post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", title: "Or press ↓ on the last line",
