@@ -1184,6 +1184,7 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 .lr-tag.live{background:var(--good-soft);color:var(--good);border:1px solid var(--good)}
 .lr-npastrip{display:block;width:100%;text-align:left;margin:0 0 8px;padding:6px 10px;border:1px solid var(--bad);border-radius:8px;background:var(--bad-soft);color:var(--bad);font-size:13px;cursor:pointer}
 .lr-npastrip:hover{background:var(--hover)}
+.lr-assume{margin:6px 0 8px;padding:5px 10px;border-left:3px solid var(--bad);background:var(--bad-soft);color:var(--ink);font-size:12px;line-height:1.4}
 .lr-npachips{margin:0 0 8px}
 .lr-npabar{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;margin-left:6px}
 .lr-npabar .lr-tag{margin-left:0}

@@ -24,3 +24,22 @@ export function loanRates(net, date, dues, colls, ason) {
   const now = effPM(net, date, colls.concat(dues.filter(x => x.left > 0).map(x => ({ date: x.date < ason ? ason : x.date, amt: x.left }))));
   return { given, now, low: given != null && now != null && now < given - 0.00005 };
 }
+// RATE IF NOTHING MORE COMES (owner, NPA loans: "show eff. loss considering the loan balance won't be collected, with rate %"):
+// the effective interest per month of money paid out [{date, amt}] against only the money that came back [{date, amt}],
+// so it may be BELOW ZERO (a loss); one loan or several loans together (each payout on its own date). -1 = nothing came back.
+export function stopPM(out, back) {
+  const o = (out || []).filter(x => x && x.date && Number(x.amt) > 0), b = (back || []).filter(x => x && x.date && Number(x.amt) > 0);
+  if (!o.length) return null;
+  if (!b.length) return -1;
+  const all = o.map(x => ({ t: ms(x.date), a: -Number(x.amt) })).concat(b.map(x => ({ t: ms(x.date), a: Number(x.amt) })));
+  const t0 = Math.min(...all.map(x => x.t));
+  if (all.every(x => x.t === t0)) return null;
+  const f = r => all.reduce((s, x) => s + x.a * Math.exp(-Math.log1p(r) * (x.t - t0) / 864e5), 0);   // decreasing in r
+  let lo = -0.2, hi = 0.01, k = 0;
+  if (f(lo) < 0) return Math.pow(1 + lo, 365.25 / 12) - 1;        // worse than about -99.9% PM
+  while (f(hi) > 0 && k < 30) { hi *= 2; k++; }
+  for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; }
+  return Math.pow(1 + (lo + hi) / 2, 365.25 / 12) - 1;
+}
+// "−2.31% PM" (a loss rate shows its minus sign)
+export const pmSigned = r => r == null ? "n/a" : (r < 0 ? "−" : "") + Math.abs(r * 100).toFixed(2) + "% PM";
