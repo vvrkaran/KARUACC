@@ -1000,7 +1000,12 @@ function render() {
   $app.replaceChildren(...build());
   // FOCUS (owner: use the menu / top bar room for collection entry): on the Collections screen the laptop hides the side menu
   // and the top bar (CSS, >= 761px); its bar has ☰ Menu (state.showMenu), ⌂ Home and the company name
-  document.body.classList.toggle("focus-entry", state.view === "collections" && state.page === "collections" && state.collFocus && !state.showMenu && !state.picking && !!state.company);
+  // EVERY SCREEN (owner: "apply this setting for all areas", App setting `screen`, default "full"): the same on all screens; the screen's
+  // own title line gets ☰ (show the menu and the top bar), ⌂ Home and the company name (focusBar); Collections has its own bar
+  const collF = state.view === "collections" && state.page === "collections" && state.collFocus;
+  const focusOn = !state.showMenu && !state.picking && !!state.company && !!$app.querySelector(".shell") && (collF || getDisplay().screen === "full");
+  document.body.classList.toggle("focus-entry", focusOn);
+  if (focusOn && window.matchMedia("(min-width:761px)").matches && !$app.querySelector(".main .cbar-menu")) focusBar();
   if (shownPage && shownPage !== state.page && shownPage !== "prefs") state.prevPage = shownPage;   // Settings > Done goes back there
   shownPage = state.page;
   if (state.page !== "vouchers" && state.page !== "prefs") state.bookBack = null;   // left the book another way: no Back button next time
@@ -1010,6 +1015,18 @@ function render() {
   placeMenus();
   if (keep !== null) { const s = $app.querySelector('input[placeholder="Search"]'); if (s) { s.focus(); s.setSelectionRange(keep, keep); } }
   else if (fk) restoreFocus(fk);
+}
+// ☰ ⌂ company at the start of the screen's title line (the first h2 of the page; else the loan form's head; else a slim line on top)
+function focusBar() {
+  const main = $app.querySelector(".main"); if (!main) return;
+  const bar = h("span", { class: "fbar" },
+    h("button", { class: "btn sec fbar-menu", title: "Menu: show the side menu and the top bar", "aria-label": "Show the menu", onclick: () => { state.showMenu = true; render(); } }, "☰"),
+    h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂"),
+    h("button", { class: "fbar-co", title: state.company.name + " · change company", onclick: () => { state.picking = true; render(); } }, state.company.name + (isBranch() ? " (branch)" : "")));
+  const t = main.querySelector("h2, .ln2-head > div:first-child");
+  if (!t || t.closest(".modal")) { main.prepend(h("div", { class: "fbar-line" }, bar)); return; }
+  const p = t.parentElement, flex = p && p !== main && /flex/.test(getComputedStyle(p).display);
+  if (flex) { p.insertBefore(bar, t); p.classList.add("fbar-row"); } else { t.classList.add("fbar-h"); t.prepend(bar); }
 }
 function build() {
   if (!configured) return [h("div", { class: "login" }, h("h2", {}, "Almost there"), h("div", { class: "warn" }, "Open web/config.js and paste your Supabase project URL and anon key, then upload the file again."))];
@@ -1027,11 +1044,12 @@ function build() {
     const ps = layout.sorted(pages.filter(p => layout.groupOf(p) === g));
     if (!ps.length) continue;
     nav.push(h("div", { class: "sub" + (g === "dev" ? " dev" : "") }, label, g === "dev" ? h("span", { class: "lay-only" }, "only you") : null));
-    ps.forEach(p => nav.push(h("button", { class: p.id === cur.id ? "on" : "", onclick: () => { state.page = p.id; render(); } }, p.label)));
+    ps.forEach(p => nav.push(h("button", { class: p.id === cur.id ? "on" : "", onclick: () => { state.page = p.id; if (getDisplay().screen === "full") state.showMenu = false; render(); } }, p.label)));
   }
   return [
     workspaces.banner(),
-    h("div", { class: "top" }, h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard with fresh figures (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂", h("span", { class: "home-t" }, " Home")),
+    h("div", { class: "top" }, state.showMenu && getDisplay().screen === "full" && h("button", { class: "btn sec fbar-menu", title: "Hide the menu and the top bar again (more room)", "aria-label": "Hide the menu", onclick: () => { state.showMenu = false; render(); } }, "⤢"),
+      h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard with fresh figures (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂", h("span", { class: "home-t" }, " Home")),
       h("h1", {}, "Loan & Accounts"),
       h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: () => { state.picking = true; render(); } }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
       h("span", { class: "who" }, (state.ws ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
