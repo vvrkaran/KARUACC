@@ -106,13 +106,13 @@ export function makeLoansPage(env) {
     if (!ui.listStarted) loadList(ui);
     const rows = ui.rows || [], qNow = (ui.q || "").trim();
     return h("div", {},
-      h("div", { class: "row vb-hdrow" }, h("h2", {}, "Loans - " + co.code), h("span", { class: "grow" }), keysButton(h, ui, render, "Loans - keys", LIST_KEYS)),
+      h("div", { class: "row vb-hdrow" }, h("h2", {}, "Loans - " + co.code), editBtn(ui), h("span", { class: "grow" }), keysButton(h, ui, render, "Loans - keys", LIST_KEYS)),
       ui.error && h("div", { class: "err" }, ui.error),
       h("div", { class: "row", style: "margin-bottom:12px" },
         ui.day && h("button", { class: "mini ln-day", title: "Show all loans", onclick: () => { ui.day = null; render(); } }, "Loans on " + fmtD(ui.day) + " ✕"),   // opened from a calendar day
         h("div", { class: "grow", style: "min-width:200px" }, h("input", { placeholder: "Search all loans: customer, area, amount", value: ui.q || "", "aria-label": "Search loans", "data-k": "lnq",
           oninput: e => { ui.q = e.target.value; searchSoon(ui); } })),
-        editBtn(ui), canPost() && h("button", { class: "btn ln-new", title: "New loan (N)", onclick: () => openForm(ui, null) }, "+ New loan"),
+        canPost() && h("button", { class: "btn ln-new", title: "New loan (N)", onclick: () => openForm(ui, null) }, "+ New loan"),
         ui.focusNew && ui.rows && (ui.focusNew = false, setTimeout(() => { const b = document.querySelector(".ln-new"); if (b) b.focus(); }, 0), null)),   // after a save: Enter (or N) starts the next loan
       ui.rows && !ui.day && h("div", { class: "s", style: "margin:-4px 0 8px" }, ui.rowsQ ? rows.length + (rows.length === 1 ? " loan found" : " loans found") + (rows.length >= 200 ? " (the first 200: type more to narrow)" : "")
         : "The last " + Math.min(rows.length, RECENT) + " loans. Type in the search box to find any older loan."),
@@ -191,7 +191,8 @@ export function makeLoansPage(env) {
     document.body.append(box); document.addEventListener("keydown", onKey, true);
     if (rows[0]) rows[0].focus();
   }
-  const editBtn = ui => h("button", { class: "btn sec ln-edit", title: "Change a saved loan: choose the customer, then the loan (Alt+E)", onclick: () => editFlow(ui) }, "\u270E Edit");
+  // a small link where "‹ Loans" was (owner: "use Edit instead of Loans, small font is enough; remove the big Edit box")
+  const editBtn = ui => h("button", { class: "ln2-crumb ln-edit", title: "Change a saved loan: choose the customer, then the loan (Alt+E)", onclick: () => editFlow(ui) }, "\u270E Edit");
 
   function blankForm() {
     const date = todayISO();
@@ -369,11 +370,11 @@ export function makeLoansPage(env) {
     // data-l = the column name, shown above each figure on a phone (no header row there)
     const shCols = cells => { const l = ["Loan", "Interest", "Documents", "Mediator", dueCap];
       return [0, 1, 2, 3, 4].filter(j => j !== 3 || medShow()).map(j => h("span", { class: "c-am", "data-l": l[j] }, cells[j])); };
-    const sharesBody = () => h("div", {}, h("div", { class: "ln2-shwrap" }, h("div", { class: "ln2-shin" },
+    const sharesBody = () => h("div", {}, h("div", { class: "ln2-shwrap" }, h("div", { class: "ln2-shin" + (byAmt ? " amt" : "") },
       h("div", { class: "ln2-sh ln2-shh" }, h("span", { class: "grow" }, "Branch"), h("span", { class: "c-pct" }, "Share"),
-        ...shCols(["Loan", "Interest", "Documents", "Mediator", dueCap + (cnt ? " (" + cnt + ")" : "")])),
+        ...shCols(["Loan", "Interest", "Documents", "Mediator", dueCap])),
       branches.map((b, i) => h("div", { class: "ln2-sh" },
-        h("span", { class: "grow", style: "font-weight:600" }, b.name),
+        h("span", { class: "grow", style: "font-weight:600", title: b.name }, b.name),
         byAmt ? h("span", { class: "c-pct s" }, pctList[i] ? pctList[i] + "%" : "–")
         : h("span", { class: "c-pct" },
           h("button", { class: "ln2-pm", "aria-label": "Decrease share", disabled: !post, onclick: () => setPct(b.id, pctList[i] - 5) }, "−"),
@@ -386,7 +387,7 @@ export function makeLoansPage(env) {
           : R(shA[i]), R(shI[i]), R(shD[i]), R(shM[i]), R(shDue[i])]))),
       h("div", { class: "ln2-sh ln2-sht" }, h("span", { class: "grow" }, "Total"), h("span", { class: "c-pct" }, sumP + "%"),
         ...shCols([R(f.amount), R(f.interest), R(f.documents), R(f.medAmt), cnt ? R(rows0[0].amt) : R(0)])))),
-      h("div", { class: "s", style: "padding:8px 12px;font-size:12px" }, (byAmt ? "Split by amount: type each branch's loan amount; the % follows. Interest, documents, every due and the collections are split in the same proportion."
+      h("div", { class: "s ln2-shnote", style: "padding:8px 12px;font-size:12px" }, (byAmt ? "Split by amount: type each branch's loan amount; the % follows. Interest, documents, every due and the collections are split in the same proportion."
           : "Every due is split between the branches by these shares.") + " Amounts are whole rupees."
         + (cnt && !sameDues ? " The dues are not all equal: the column shows the first due." : "")
         + (medShow() && !(state.ws && state.ws.mediator_post) ? " Mediator: a note only, not posted." : "")));
@@ -538,9 +539,9 @@ export function makeLoansPage(env) {
     const narIn = () => lbl("Narration (optional)", h("input", { "data-k": "nar", value: f.narration, maxlength: 200, disabled: !post, onchange: e => set({ narration: e.target.value }) }));
     // laptop / tablet: the title and EVERY button in ONE top line (owner: "uniform like Collections: save / close buttons in the top area")
     const crumbs = h("div", { class: "ln2-head" },
-      h("div", { class: "ln2-tt" }, h("div", { class: "ln2-title" }, h("button", { class: "ln2-crumb", title: "Back to the Loans list", onclick: ui.cancel }, "‹ Loans"), " ", title),
+      h("div", { class: "ln2-tt" }, h("div", { class: "ln2-title" }, editBtn(ui), " ", title),
         subTitle && h("div", { class: "s ln2-sub" }, subTitle)),
-      h("div", { class: "row ln2-acts" }, chipEl(), editBtn(ui), keysButton(h, ui, render, "Loan - keys", LOAN_KEYS), delBtn(), saveBtn()));
+      h("div", { class: "row ln2-acts" }, chipEl(), keysButton(h, ui, render, "Loan - keys", LOAN_KEYS), delBtn(), saveBtn()));
 
     // ===== laptop and tablet: the details down the left, the tabs on the right; both fit the window (only the lists scroll) =====
     if (L === "web" || L === "tablet") {
@@ -560,7 +561,7 @@ export function makeLoansPage(env) {
     }
     const rowKV = (k, v) => h("div", { class: "ln2-kv" }, h("span", { class: "s" }, k), h("span", {}, v));
     return h("div", { class: "ln2 phone" },
-      h("div", { class: "ln2-ph" }, h("button", { class: "ln2-crumb", onclick: ui.cancel }, "‹ Loans"), h("span", { class: "s grow", style: "text-align:right" }, "Step " + (si + 1) + " of " + steps.length), si === 0 && editBtn(ui)),
+      h("div", { class: "ln2-ph" }, editBtn(ui), h("span", { class: "s grow", style: "text-align:right" }, "Step " + (si + 1) + " of " + steps.length)),
       h("div", { class: "ln2-title" }, steps[si][1]),
       h("div", { class: "ln2-steps" }, steps.map((s, i) => h("span", { class: i <= si ? "on" : "" }))),
       msgs(),
@@ -637,6 +638,10 @@ export function makeLoansPage(env) {
       if (fitLoan.reset) { fitLoan.reset = false; det.classList.remove("t1", "t2"); fL.tight = 0; }
       while (det.scrollHeight > det.clientHeight + 1 && (fL.tight || 0) < 2) { if (fL.tight) det.classList.remove("t" + fL.tight); fL.tight = (fL.tight || 0) + 1; det.classList.add("t" + fL.tight); }
     }
+    // shares: one line per branch, smaller rows (s1, s2) until every branch fits without a scroll bar
+    const shB = two.querySelector(".ln2-body:has(.ln2-shwrap)");
+    if (shB) { shB.classList.remove("s1", "s2");
+      for (const c of ["s1", "s2"]) { if (shB.scrollHeight <= shB.clientHeight + 1) break; shB.classList.remove("s1"); shB.classList.add(c); } }
     // dues: as many short columns as needed to show every due without scrolling (at most what fits across the pane)
     const ui = state.ui.loans, f = ui && ui.form, body = two.querySelector(".ln2-body"), col = two.querySelector(".ln2-dcol"), row = two.querySelector(".ln2-dcol .ln2-dr");
     if (!f || !body || !col || !row) return;

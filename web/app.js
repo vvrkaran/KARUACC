@@ -405,8 +405,8 @@ function masterPage(key) {
         onSaved: (id, ins) => { ui.formEl = null; ui.saidSaved = (ins && m.title1 ? m.title1(ins) : "") || "Saved"; render(); } });
     }
     return h("div", {},
-      h("div", { class: "row" }, h("h2", {}, "New " + m.one + scopedT), h("span", { class: "grow" }), extra,
-        h("button", { class: "btn sec mf-edit", title: "Find and change a saved " + m.one + " (Alt+E)", onclick: () => goMode("list") }, "\u270E Edit")),
+      h("div", { class: "row" }, h("h2", {}, "New " + m.one + scopedT),
+        h("button", { class: "ln2-crumb mf-edit", title: "Find and change a saved " + m.one + " (Alt+E)", onclick: () => goMode("list") }, "\u270E Edit"), h("span", { class: "grow" }), extra),
       ui.saidSaved && h("div", { class: "ok" }, "Saved: " + ui.saidSaved + ". Type the next one, or \u270E Edit to change one."),
       ui.formEl,
       key === "parties" && h("div", { class: "s pg-desc" }, "Customers of " + state.company.name + " only (each company has its own customers)"));
@@ -414,8 +414,8 @@ function masterPage(key) {
   if (ui.focusQ) { ui.focusQ = false; setTimeout(() => { const q = document.querySelector('[data-k="mq"]'); if (q) q.focus(); }, 0); }
 
   return h("div", {},
-    h("div", { class: "row" }, h("h2", {}, (can ? "Edit " : "") + m.title + scopedT), h("span", { class: "grow" }), extra,
-      can && h("button", { class: "btn sec", title: "Add a new " + m.one, onclick: () => goMode("new") }, "+ New " + m.one)),
+    h("div", { class: "row" }, h("h2", {}, (can ? "Edit " : "") + m.title + scopedT),
+      can && h("button", { class: "ln2-crumb", title: "Add a new " + m.one, onclick: () => goMode("new") }, "+ New " + m.one), h("span", { class: "grow" }), extra),
     m.note && h("div", { class: "s pg-desc" }, m.note),
     key === "parties" && h("div", { class: "s pg-desc" }, "Customers of " + state.company.name + " only (each company has its own customers)"),
     m.headTags && h("div", { class: "s pg-desc" }, "Common for all companies. The Posting head column shows the accounts chosen in Posting Accounts Assignment. Tap a column title to sort."),
