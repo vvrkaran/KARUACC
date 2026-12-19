@@ -1378,3 +1378,4 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 .row>h2+.ln2-crumb,.vb-hdrow>h2+.ln2-crumb{font-size:13px;margin-left:2px}
 .ln2-two .ln2-sh .grow{flex:1.7 1 0}
 .ln2-two .ln2-shin.amt .c-pct{width:58px}
+@media (max-width:760px){.top .top-focus{display:none}}

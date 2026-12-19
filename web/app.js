@@ -1086,7 +1086,7 @@ function render() {
   // EVERY SCREEN (owner: "apply this setting for all areas", App setting `screen`, default "full"): the same on all screens; the screen's
   // own title line gets ☰ (show the menu and the top bar), ⌂ Home and the company name (focusBar); Collections has its own bar
   const collF = state.view === "collections" && state.page === "collections" && state.collFocus;
-  const focusOn = !state.showMenu && !state.picking && !!state.company && !!$app.querySelector(".shell") && (collF || getDisplay().screen === "full");
+  const focusOn = !state.picking && !!state.company && !!$app.querySelector(".shell") && focusWanted(collF);
   document.body.classList.toggle("focus-entry", focusOn);
   if (focusOn && window.matchMedia("(min-width:761px)").matches && !$app.querySelector(".main .cbar-menu")) focusBar();
   if (shownPage && shownPage !== state.page && shownPage !== "prefs") state.prevPage = shownPage;   // Settings > Done goes back there
@@ -1100,6 +1100,13 @@ function render() {
   else if (fk) restoreFocus(fk);
 }
 // ☰ ⌂ company at the start of the screen's title line (the first h2 of the page; else the loan form's head; else a slim line on top)
+// FOCUS / NOT FOCUS on every screen (owner: "a symbol everywhere, so that in any screen, also with the non-focus setting, we can
+// use the full screen"): ⤢ in the top bar hides the menu and the top bar, ☰ in the screen's own bar brings them back. With the
+// setting "Hide on every screen" (or the Collections Focus layout) focus is the start (state.showMenu = shown for now); with
+// "Always show" the start is the menu (state.zen = focus chosen for now)
+function focusWanted(forced) { return forced || getDisplay().screen === "full" ? !state.showMenu : !!state.zen; }
+function setFocus(on) { state.showMenu = !on; state.zen = on; render(); }
+window.focusWanted = focusWanted; window.setFocus = setFocus;
 // the calculator: 🧮 on every screen (focus bar, top bar, the Collections bar) and F9 anywhere (web/calc.js)
 const calcBtn = cls => h("button", { class: "calc-btn" + (cls ? " " + cls : ""), title: "Calculator (F9). Opened from an amount box, it can put the answer back there.", "aria-label": "Calculator",
   onmousedown: e => e.preventDefault(),            // keep the cursor in the amount box, so the answer can go back there
@@ -1108,7 +1115,7 @@ window.calcBtn = calcBtn;
 function focusBar() {
   const main = $app.querySelector(".main"); if (!main) return;
   const bar = h("span", { class: "fbar" },
-    h("button", { class: "btn sec fbar-menu", title: "Menu: show the side menu and the top bar", "aria-label": "Show the menu", onclick: () => { state.showMenu = true; render(); } }, "☰"),
+    h("button", { class: "btn sec fbar-menu", title: "Not focus: show the side menu and the top bar", "aria-label": "Show the menu", onclick: () => setFocus(false) }, "☰"),
     h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂"),
     calcBtn(),
     h("button", { class: "fbar-co", title: state.company.name + " · change company", onclick: () => { state.picking = true; render(); } }, state.company.name + (isBranch() ? " (branch)" : "")));
@@ -1137,7 +1144,7 @@ function build() {
   }
   return [
     workspaces.banner(),
-    h("div", { class: "top" }, state.showMenu && getDisplay().screen === "full" && h("button", { class: "btn sec fbar-menu", title: "Hide the menu and the top bar again (more room)", "aria-label": "Hide the menu", onclick: () => { state.showMenu = false; render(); } }, "⤢"),
+    h("div", { class: "top" }, state.company && h("button", { class: "btn sec fbar-menu top-focus", title: "Focus: hide the menu and the top bar (full screen for this screen)", "aria-label": "Focus: hide the menu", onclick: () => setFocus(true) }, "⤢"),
       h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard with fresh figures (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂", h("span", { class: "home-t" }, " Home")),
       h("h1", {}, "Loan & Accounts"),
       h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: () => { state.picking = true; render(); } }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
