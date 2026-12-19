@@ -683,6 +683,13 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .crow2 .pickfld{width:auto!important;min-width:44px;max-width:96px;flex:none;height:32px!important;font-size:13px!important}
 .crow2 .cdue{padding:2px 6px;flex:1}
 .cbook .vb-r.fx>.c.pt{font-style:normal;color:var(--muted);font-size:13px}
+/* Collections: what the APP FILLS IN (Loan amt, Due, Balance; phone: the due under the customer) is shaded, in quieter text;
+   what is TYPED (Customer, Loan date, Amount, Paid in, Narration) stays white, the Amount in bold (owner: avoid confusion) */
+.vb-r.colap:not(.fx)>.c.lam,.vb-r.colap:not(.fx)>.c.due,.vb-r.colap:not(.fx)>.c.bal,.crow2 .cdue{background:color-mix(in srgb,var(--muted) 11%,transparent)}
+.vb-r.colap:not(.hd):not(.fx)>.c.lam{color:var(--muted)}
+.vb-r.colap:not(.hd):not(.fx)>.c.bal{font-weight:500}
+.vb-r.colap.hd>.c.lam,.vb-r.colap.hd>.c.due,.vb-r.colap.hd>.c.bal{color:var(--muted);font-weight:500;cursor:help}
+.vb-r.colap:not(.hd):not(.fx)>.c.dr input.amt,.vb-r.conar:not(.hd):not(.fx)>.c.dr input.amt{font-weight:700}
 select.cline{height:40px;border:1px solid var(--line-strong);border-radius:10px;background:var(--card);color:var(--ink);padding:0 8px;max-width:200px}
 
 /* loan form, laptop and tablet: details down the left, tabs on the right, sized to the window (fitLoan); only the panes scroll */
