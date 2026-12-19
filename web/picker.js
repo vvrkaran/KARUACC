@@ -38,7 +38,7 @@ export function makePicker({ h }) {
       const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
       const m = items.filter(it => { const t = (it.name + " " + (it.code || "") + " " + (it.find || "") + " " + (it.sub || "")).toLowerCase(); return words.every(w => t.includes(w)); });
       const first = words[0] || "";
-      m.sort((a, b) => (b.name.toLowerCase().startsWith(first) - a.name.toLowerCase().startsWith(first)) || a.name.localeCompare(b.name));
+      if (!items.keepOrder) m.sort((a, b) => (b.name.toLowerCase().startsWith(first) - a.name.toLowerCase().startsWith(first)) || a.name.localeCompare(b.name));   // keepOrder: the list's own order (e.g. running loans first)
       shown = m.slice(0, LIMIT);
       if (hi >= shown.length) hi = Math.max(0, shown.length - 1);
       list.replaceChildren(...[
