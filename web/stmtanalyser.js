@@ -69,7 +69,7 @@ export function makeStmtAnalyserPage(env) {
         h("th", { class: i >= 5 && i <= 7 ? "num" : "" }, t)))),
       h("tbody", {}, rows.map(r => h("tr", { class: "sa-click", onclick: () => open(r) },
         h("td", { class: "nw" }, fmtTs(r.created_at)), h("td", {}, h("b", {}, r.applicant)),
-        h("td", {}, r.parties ? r.parties.name + " (" + r.parties.code + ")" : ""),
+        h("td", {}, r.parties ? r.parties.name : ""),
         h("td", {}, [r.bank, r.account && "…" + r.account].filter(Boolean).join(" ")),
         h("td", { class: "nw" }, fmtD(r.period_from) + " – " + fmtD(r.period_to)),
         h("td", { class: "num" }, fmt0(r.summary.avgIn)), h("td", { class: "num" }, fmt0(r.summary.emi)),
@@ -276,7 +276,7 @@ export function makeStmtAnalyserPage(env) {
         h("button", { class: "btn sec", onclick: () => window.print() }, "Print / PDF"),
         canWrite() && h("button", { class: "btn", disabled: !changed, onclick: () => saveChanges(ui) }, "Save changes")),
       ui.error && h("div", { class: "err" }, ui.error),
-      head(ui, { applicant: r.applicant, customer: r.parties && r.parties.name + " (" + r.parties.code + ")", bank: r.bank, account: r.account,
+      head(ui, { applicant: r.applicant, customer: r.parties && r.parties.name, bank: r.bank, account: r.account,
         from: r.period_from, to: r.period_to, months: s.months, lines: s.lines, file: r.file_name, saved: r.created_at }),
       ui.full ? report(ui, { summary: s, report: ui.full }, false) : h("div", { class: "card s" }, "Loading…"));
   }

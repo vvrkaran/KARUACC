@@ -37,7 +37,7 @@ export function makeLoanReportsPage(env) {
   const pct = (a, b) => (N(b) ? Math.round(N(a) * 1000 / N(b)) / 10 + "%" : "");
   const phone = () => window.innerWidth / (window.appZoom || 1) < 761;
   const typeOf = r => r.frequency === "MONTHLY" ? "Monthly" : ({ 1: "Daily", 7: "Weekly", 14: "14 days", 15: "15 days", 10: "10 days" }[r.every_days] || "Every " + r.every_days + " days");
-  const cust = r => r.customer + (r.party_code ? " (" + r.party_code + ")" : "");
+  const cust = r => r.customer;   // no customer code on screen (owner); typing it in a search still finds the customer
   const NOLINE = "(no line)";
   // NO LOAN NUMBERS on screen (owner: the old DOS program never showed one); a loan is its customer + loan date. A search still finds the number.
   const lineOf = r => r.line_name || NOLINE;
@@ -127,12 +127,12 @@ export function makeLoanReportsPage(env) {
       lab("Group by", sel(ui.cby, [["date", "Date"], ["line", "Line"], ["cust", "Customer"]], v => set("cby", v))), lineSel());
     if (ui.tab === "closed") ctl.push(lineSel());
     if (ui.tab === "detail") {
-      const items = st.map(r => ({ id: r.loan_id, name: r.customer + " · " + fD(r.loan_date), code: r.party_code || "", find: [r.loan_no, r.old_no].filter(Boolean).join(" "), sub: M(r.loan_amount) + (N(r.balance) > 0 ? " · bal " + M(r.balance) : " · closed") + " · " + lineOf(r) }));
+      const items = st.map(r => ({ id: r.loan_id, name: r.customer + " · " + fD(r.loan_date), code: "", find: [r.party_code, r.loan_no, r.old_no].filter(Boolean).join(" "), sub: M(r.loan_amount) + (N(r.balance) > 0 ? " · bal " + M(r.balance) : " · closed") + " · " + lineOf(r) }));
       ctl.push(h("div", { class: "lr-f grow", style: "min-width:220px" }, h("label", {}, "Loan"),
         picker.pickerField({ items, value: ui.loan || "", placeholder: st.length ? "Choose the customer / loan..." : "Loading...", title: "Choose the loan", disabled: !st.length, onPick: id => { ui.back = null; set("loan", id || null); } })));
     }
     if (["status", "npl", "closed", "coll"].includes(ui.tab)) ctl.push(h("div", { class: "lr-f" }, h("label", {}, "Search"),
-      h("input", { class: "lr-q", value: ui.q, placeholder: "Customer, ID", "data-k": "lr-q", oninput: e => { ui.q = e.target.value; clearTimeout(ui.t); ui.t = setTimeout(render, 300); } })));
+      h("input", { class: "lr-q", value: ui.q, placeholder: "Customer", "data-k": "lr-q", oninput: e => { ui.q = e.target.value; clearTimeout(ui.t); ui.t = setTimeout(render, 300); } })));
 
     const qOk = r => { const w = ui.q.trim().toLowerCase().split(/\s+/).filter(Boolean); if (!w.length) return true;
       const t = (r.customer + " " + (r.party_code || "") + " " + r.loan_no + " " + (r.old_no || "") + " " + lineOf(r)).toLowerCase(); return w.every(x => t.includes(x)); };
