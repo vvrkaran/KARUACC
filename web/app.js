@@ -389,7 +389,9 @@ function masterPage(key) {
     (!ui.q || (m.searchText ? m.searchText(r) : m.title1(r)).toLowerCase().includes(ui.q.toLowerCase())));
 
   return h("div", {},
-    h("h2", {}, m.title + (m.scoped ? " - " + state.company.code : "")),
+    h("div", { class: "row" }, h("h2", {}, m.title + (m.scoped ? " - " + state.company.code : "")), h("span", { class: "grow" }),
+      key === "ledgers" && h("button", { class: "btn sec", title: "The groups the accounts belong to", onclick: () => { state.page = "groups"; render(); } }, "Account groups ›"),
+      key === "groups" && h("button", { class: "back-btn", onclick: () => { state.page = "ledgers"; render(); } }, "‹ Back to A/C Master")),
     m.note && h("div", { class: "s pg-desc" }, m.note),
     key === "parties" && h("div", { class: "s pg-desc" }, "Customers of " + state.company.name + " only (each company has its own customers)"),
     m.headTags && h("div", { class: "s pg-desc" }, "Common for all companies. The Posting head column shows the accounts chosen in Posting Accounts Assignment. Tap a column title to sort."),
@@ -868,10 +870,13 @@ const PAGES = [
   { id: "stmtan", hide: true, label: "Statement Analyser", group: "Work", needsCompany: true, view: stmtAnalyserPage },
   { id: "ledgeredit", hide: true, label: "Reconciliation", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: ledgerEditPage },
   { id: "reports", label: "Reports", group: "Work", needsCompany: true, view: reportsPage },
-  { id: "parties", hide: true, label: "Customers", group: "Masters", needsCompany: true, feature: "main", view: () => masterPage("parties") },
-  { id: "lines", hide: true, label: "Line Master", group: "Masters", view: () => masterPage("lines") },
-  { id: "groups", hide: true, label: "Account groups", group: "Masters", view: () => masterPage("groups") },
-  { id: "ledgers", label: "A/C Master", group: "Masters", view: () => masterPage("ledgers") },
+  // NO MASTERS MENU (owner: "Masters -> completely remove; wherever I want to add, I use the related search box -> Add new"): new rows
+  // come from the "+ Add new" button of each search list; the full lists stay under Settings for changes; Account groups is not
+  // in the menu at all (menu: false): A/C Master has an "Account groups ›" button
+  { id: "parties", hide: true, label: "Customers", group: "Settings", needsCompany: true, feature: "main", view: () => masterPage("parties") },
+  { id: "lines", hide: true, label: "Line Master", group: "Settings", view: () => masterPage("lines") },
+  { id: "groups", hide: true, menu: false, label: "Account groups", group: "Settings", view: () => masterPage("groups") },
+  { id: "ledgers", label: "A/C Master", group: "Settings", view: () => masterPage("ledgers") },
   { id: "companies", label: "Companies", group: "Settings", view: companiesPage },
   { id: "heads", label: "Posting Accounts Assignment", group: "Settings", view: headsPage },
   { id: "standing", hide: true, label: "Standing entries", group: "Settings", needsCompany: true, view: () => masterPage("standing") },
@@ -904,11 +909,49 @@ async function goHome() {
   render();
 }
 leaveNav.home = goHome;
-// keys from any screen (laptop): Alt+C Cash / Bank book, Alt+L Loans, Alt+K Collections, Alt+D the screen's date box
+// NEW… (Alt+N, owner: "most of the time the user opens a screen to enter something new"): a small menu, each choice opens ready
+// to type: New loan · Cash entry · Bank entry · Collection (today) · Customer (the customer form). Letters or arrows + Enter.
+function newMenu() {
+  const isoToday = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const ok = id => { const p = PAGES.find(x => x.id === id); return !!p && pageAllowed(p); };
+  const book = mode => { const v = state.ui.voucher;
+    if (v && v.dirty && !confirm("The Cash / Bank book has changes that are not saved. Leave them and open a new entry?")) return;
+    state.bookBack = null;
+    if (v) Object.assign(v, { date: isoToday(), mode, key: "", dirty: false, menu: null, pendingAdd: null, standing: null }); else state.pendingVoucher = { date: isoToday(), mode };
+    state.page = "vouchers"; render();
+    if (mode === "BANK") setTimeout(() => { const b = document.querySelector(".vb-books .pickfld"); if (b) b.click(); }, 400); };
+  const items = [
+    ok("loans") && ["l", "New loan", () => { const u = state.ui.loans;
+      if (u && u.mode === "form" && u.form && u.form.dirty) { toast("A loan is open with changes: save or close it first"); state.page = "loans"; render(); return; }
+      delete state.ui.loans; state.page = "loans"; render(); }],
+    ok("vouchers") && ["c", "Cash entry", () => book("CASH")],
+    ok("vouchers") && getDisplay().books !== "cash" && ["b", "Bank entry", () => book("BANK")],
+    ok("collections") && ["k", "Collection (today)", () => { const c = state.ui.collections;
+      if (c && c.dirty && !confirm("Collections has changes that are not saved. Leave them?")) return;
+      if (c) Object.assign(c, { date: isoToday(), menu: null, dirty: false, key: "" }); else state.collDate = isoToday();
+      state.page = "collections"; render(); }],
+    loansAllowed(state.company) && canWrite(MASTERS.parties) && ["u", "Customer", () => { openForm("parties", null); setTimeout(() => { const i = document.querySelector(".modal input:not([type=checkbox]), .modal select"); if (i) i.focus(); }, 150); }],
+  ].filter(Boolean);
+  if (!items.length) return;
+  const box = h("div", { class: "modal leave-modal" }), done = () => { document.removeEventListener("keydown", onKey, true); box.remove(); };
+  const go = it => { done(); it[2](); };
+  const btns = items.map(it => h("button", { class: "btn sec new-it", onclick: () => go(it) }, h("span", { class: "new-k" }, it[0].toUpperCase()), " " + it[1]));
+  const onKey = e => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(); return; }
+    const k = btns.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); btns[(k + (e.key === "ArrowDown" ? 1 : btns.length - 1)) % btns.length].focus(); return; }
+    const it = !e.altKey && !e.ctrlKey && items.find(x => x[0] === e.key.toLowerCase()); if (it) { e.preventDefault(); e.stopPropagation(); go(it); }
+  };
+  box.onclick = e => { if (e.target === box) done(); };
+  box.append(h("div", { class: "sheet leave-sheet new-sheet" }, h("h2", {}, "New…"), h("div", { class: "new-list" }, btns), h("div", { class: "s" }, "Press the letter, or ↑ ↓ and Enter · Esc closes")));
+  document.body.append(box); document.addEventListener("keydown", onKey, true); btns[0].focus();
+}
+// keys from any screen (laptop): Alt+C Cash / Bank book, Alt+L Loans, Alt+K Collections, Alt+D the screen's date box, Alt+N New…
 document.addEventListener("keydown", e => {
   if (!e.altKey || e.ctrlKey || e.metaKey || !state.me || !state.company || document.querySelector(".modal")) return;
   const k = (e.code || "").replace("Key", "").toLowerCase();
   if (k === "h") { e.preventDefault(); goHome(); return; }
+  if (k === "n") { e.preventDefault(); newMenu(); return; }
   if (k === "d") { if (focusDateBox()) e.preventDefault(); return; }
   const id = { c: "vouchers", l: "loans", k: "collections" }[k];
   const p = id && PAGES.find(x => x.id === id);
@@ -946,7 +989,8 @@ function refreshOnEnter(id) {
   else if (id === "collections" && u.collections && !u.collections.dirty) Object.assign(u.collections, { staticStarted: false, key: "" });
   else if (id === "journals" && u.journal) Object.assign(u.journal, { started: false, ledgers: null });
   else if (id === "opening" && u.opening) Object.assign(u.opening, { started: false, ledgers: null });
-  else if (id === "loans" && u.loans && u.loans.mode === "list") Object.assign(u.loans, { listStarted: false, staticStarted: false });
+  else if (id === "loans" && u.loans && u.loans.mode === "list") Object.assign(u.loans, { listStarted: false, staticStarted: false, fresh: !u.loans.day });
+  else if (id === "loans" && u.loans && u.loans.mode === "form" && !(u.loans.form && u.loans.form.dirty)) Object.assign(u.loans, { fresh: true, listStarted: false, rows: null });
   else if (id === "ledgeredit" && u.ledgeredit) ledgerEditPage.refresh(u.ledgeredit);
   else if (id === "workspaces" && u.workspaces) u.workspaces.setWs = null;
   else if (id === "stmtan" && u.stmtan) stmtAnalyserPage.refresh(u.stmtan);
@@ -1041,7 +1085,7 @@ function build() {
   if (state.picking || (cur.needsCompany && !state.company)) return [workspaces.banner(), selectCompanyPage()].filter(Boolean);
   const nav = [];
   for (const [g, label] of GROUPS) {                  // the groups and order the owner chose (Settings > Menu & Dashboard)
-    const ps = layout.sorted(pages.filter(p => layout.groupOf(p) === g));
+    const ps = layout.sorted(pages.filter(p => p.menu !== false && layout.groupOf(p) === g));
     if (!ps.length) continue;
     nav.push(h("div", { class: "sub" + (g === "dev" ? " dev" : "") }, label, g === "dev" ? h("span", { class: "lay-only" }, "only you") : null));
     ps.forEach(p => nav.push(h("button", { class: p.id === cur.id ? "on" : "", onclick: () => { state.page = p.id; if (getDisplay().screen === "full") state.showMenu = false; render(); } }, p.label)));
