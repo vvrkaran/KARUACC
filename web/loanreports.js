@@ -76,7 +76,7 @@ export function makeLoanReportsPage(env) {
     const ui = (state.ui.loanrep ||= { tab: "status" });
     if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, ason: todayISO(), line: "", q: "", cond: "all", condN: "", fmt: "full", show: "run",
       fto: addMonths(todayISO().slice(0, 8) + "01", 3), step: "week", open: new Set(), lv: "live", bucket: null,
-      cfrom: todayISO().slice(0, 8) + "01", cto: todayISO(), cby: "date", loan: null, back: null, key: "", data: {}, err: "" });
+      cfrom: todayISO().slice(0, 8) + "01", cto: todayISO(), cby: "date", loan: null, cust: null, back: null, key: "", data: {}, err: "" });
     const set = (k, v) => { ui[k] = v; render(); };
     const go = (tab, extra) => { ui.back = { tab: ui.tab, y: scroller().scrollTop, label: TABS.find(t => t[0] === ui.tab)[1] }; Object.assign(ui, extra || {}, { tab }); render(); scroller().scrollTop = 0; };
     const openLoan = id => go("detail", { loan: id });
@@ -127,9 +127,27 @@ export function makeLoanReportsPage(env) {
       lab("Group by", sel(ui.cby, [["date", "Date"], ["line", "Line"], ["cust", "Customer"]], v => set("cby", v))), lineSel());
     if (ui.tab === "closed") ctl.push(lineSel());
     if (ui.tab === "detail") {
-      const items = st.map(r => ({ id: r.loan_id, name: r.customer + " · " + fD(r.loan_date), code: "", find: [r.party_code, r.loan_no, r.old_no].filter(Boolean).join(" "), sub: M(r.loan_amount) + (N(r.balance) > 0 ? " · bal " + M(r.balance) : " · closed") + " · " + lineOf(r) }));
-      ctl.push(h("div", { class: "lr-f grow", style: "min-width:220px" }, h("label", {}, "Loan"),
-        picker.pickerField({ items, value: ui.loan || "", placeholder: st.length ? "Choose the customer / loan..." : "Loading...", title: "Choose the loan", disabled: !st.length, onPick: id => { ui.back = null; set("loan", id || null); } })));
+      // CUSTOMER FIRST, then the loan (owner): one loan is taken at once, several open the loan list
+      const cur = ui.loan && st.find(r => r.loan_id === ui.loan);
+      if (cur) ui.cust = cur.party_id;
+      const byCust = new Map();
+      for (const r of st) { if (!byCust.has(r.party_id)) byCust.set(r.party_id, []); byCust.get(r.party_id).push(r); }
+      const custItems = [...byCust.values()].map(rs => { const r = rs[0], run = rs.filter(x => N(x.balance) > 0).length;
+        return { id: r.party_id, name: r.customer, code: "", find: [r.party_code, ...rs.map(x => x.loan_no), ...rs.map(x => x.old_no)].filter(Boolean).join(" "),
+          sub: [lineOf(r), rs.length + (rs.length === 1 ? " loan" : " loans") + (run !== rs.length ? " · " + run + " running" : "")].join(" · ") }; })
+        .sort((a, b) => a.name.localeCompare(b.name));
+      const mine = (byCust.get(ui.cust) || []).slice().sort((a, b) => (N(b.balance) > 0) - (N(a.balance) > 0) || String(b.loan_date).localeCompare(String(a.loan_date)));
+      const loanItems = mine.map(r => ({ id: r.loan_id, name: "Loan of " + fD(r.loan_date), code: "", find: [r.loan_no, r.old_no].filter(Boolean).join(" "),
+        sub: M(r.loan_amount) + (N(r.balance) > 0 ? " · balance " + M(r.balance) : " · closed") + " · " + typeOf(r) }));
+      loanItems.keepOrder = true;   // running loans first, then the newest
+      const pickCust = id => { ui.back = null; ui.cust = id || null; const ls = byCust.get(id) || [];
+        ui.loan = ls.length === 1 ? ls[0].loan_id : null; ui.openLoanPick = ls.length > 1; render(); };
+      const loanFld = picker.pickerField({ items: loanItems, value: ui.loan || "", placeholder: !ui.cust ? "Choose the customer first" : "Choose the loan...", title: "Loan of " + ((custItems.find(x => x.id === ui.cust) || {}).name || ""),
+        disabled: !ui.cust || !loanItems.length, onPick: id => { ui.back = null; set("loan", id || null); } });
+      if (ui.openLoanPick) { ui.openLoanPick = false; setTimeout(() => { if (loanFld.isConnected) loanFld.click(); }, 0); }
+      ctl.push(h("div", { class: "lr-f grow", style: "min-width:200px" }, h("label", {}, "Customer"),
+          picker.pickerField({ items: custItems, value: ui.cust || "", placeholder: st.length ? "Choose the customer..." : "Loading...", title: "Customer", disabled: !st.length, onPick: pickCust })),
+        h("div", { class: "lr-f grow", style: "min-width:180px" }, h("label", {}, "Loan"), loanFld));
     }
     if (["status", "npl", "closed", "coll"].includes(ui.tab)) ctl.push(h("div", { class: "lr-f" }, h("label", {}, "Search"),
       h("input", { class: "lr-q", value: ui.q, placeholder: "Customer", "data-k": "lr-q", oninput: e => { ui.q = e.target.value; clearTimeout(ui.t); ui.t = setTimeout(render, 300); } })));
@@ -153,7 +171,7 @@ export function makeLoanReportsPage(env) {
       st.filter(r => N(r.balance) > 0 && isNpa(r) && lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)));
     else if (ui.tab === "forecast") body = wait("fc") || wait("st") || wait("np") ? loadingEl() : [strip(st), forecastView(ui, (ui.data.fc.rows || []).filter(r => lnOk(r)))];
     else if (ui.tab === "npl") body = wait("st") || wait("np") ? loadingEl() : nplView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan, collsOf(ui));
-    else if (ui.tab === "detail") body = !ui.loan ? h("div", { class: "card s" }, "Choose a loan to see its dues, what was paid and when.") : wait("dt") || wait("np") ? loadingEl() : detailView(ui, ui.data.dt.rows);
+    else if (ui.tab === "detail") body = !ui.loan ? h("div", { class: "card s" }, "Choose the customer, then the loan, to see its dues, what was paid and when.") : wait("dt") || wait("np") ? loadingEl() : detailView(ui, ui.data.dt.rows);
     else if (ui.tab === "coll") body = wait("cl") || wait("np") ? loadingEl() : collView(ui, (ui.data.cl.rows || []).filter(r => lnOk(r) && qOk(r)), openLoan);
     else body = wait("st") ? loadingEl() : closedView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan);
 
