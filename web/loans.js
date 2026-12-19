@@ -103,7 +103,7 @@ export function makeLoansPage(env) {
         !ui.rows ? "Loading..." : rows.length === 0 ? h("div", { class: "s" }, ui.rows.length ? "No loan matches the search." : "No loans yet.") :
         rows.map(r => h("button", { class: "item ln-item", onclick: () => openForm(ui, r.id) },
           h("span", { class: "grow" }, h("span", { class: "t" }, r.parties ? r.parties.name : "?"),
-            h("span", { class: "s", style: "display:block" }, fmtD(r.loan_date) + " · " + r.n_dues + " dues · " + repeatText({ mode: r.frequency === "MONTHLY" ? "month" : "days", every: r.every_days || 1 }).toLowerCase() + (r.parties && r.parties.area ? " · " + r.parties.area : "") + (r.imported ? " · imported" : ""))),
+            h("span", { class: "s", style: "display:block" }, fmtD(r.loan_date) + " · " + r.n_dues + " dues · " + repeatText({ mode: r.frequency === "MONTHLY" ? "month" : "days", every: r.every_days || 1 }).toLowerCase() + (r.parties && r.parties.area ? " · " + r.parties.area : ""))),
           h("b", { class: "am" }, R(r.loan_amount))))));
   }
 
@@ -342,8 +342,23 @@ export function makeLoansPage(env) {
       const mn = body.mediator_name; if (mn && !(ui.mediators || []).includes(mn)) ui.mediators = (ui.mediators || []).concat(mn).sort();
       ui.mode = "list"; ui.form = null; ui.listStarted = false; ui.rows = null; render();
     }
+    // Delete (owner: "I deleted a loan with post dated collection details. It allowed without even any alert"): a loan with
+    // collections (any date, post-dated too) is refused at once with what it has; otherwise the warning names the customer,
+    // the amount and the dues still to come before anything is removed. The database refuses the same (delete_loan).
     async function del() {
-      if (!confirm("Delete this loan of " + fmtD(f.date) + "? Its accounts entries are removed too.")) return;
+      const { data: cs, error: ce } = await sb.from("collections").select("coll_date,amount").eq("loan_id", f.id);
+      if (ce) { f.err = niceError(ce); render(); return; }
+      const who = (ui.parties.find(p => p.id === f.party) || {}).name || "this customer";
+      if (cs.length) {
+        const last = cs.reduce((m, c) => c.coll_date > m ? c.coll_date : m, ""), tot = cs.reduce((t, c) => t + Number(c.amount), 0);
+        const later = cs.filter(c => c.coll_date > todayISO()).length;
+        alert("This loan cannot be deleted.\n\n" + who + " · loan of " + fmtD(f.date) + " has " + cs.length + " collection(s) of " + R(tot) + " in all, the last on " + fmtD(last)
+          + (later ? " (" + later + " post-dated)" : "") + ".\n\nRemove them in Collections first."); return;
+      }
+      const ds = (f.rowsE || []).filter(d => d.date), ahead = ds.filter(d => d.date > todayISO());
+      if (!confirm("DELETE THIS LOAN?\n\n" + who + " · loan of " + fmtD(f.date) + " · " + R(f.amount)
+        + (ds.length ? "\n" + ds.length + " dues from " + fmtD(ds[0].date) + " to " + fmtD(ds[ds.length - 1].date) + (ahead.length ? " (" + ahead.length + " still to come)" : "") : "")
+        + "\n\nThe loan, its dues and its accounts entries are removed. This cannot be undone.")) return;
       const { error } = await sb.rpc("delete_loan", { p_id: f.id, p_version: f.version });
       if (error) { f.err = niceError(error); render(); return; }
       toast("Loan deleted");
@@ -377,13 +392,12 @@ export function makeLoansPage(env) {
         tab === "acc" && h("div", { class: "ln2-body", style: "padding:10px 12px" }, accBody()));
     };
 
-    const title = f.id ? "Loan of " + fmtD(f.date) + (f.imported ? " (imported)" : "") : "New loan entry";
+    const title = f.id ? "Loan of " + fmtD(f.date) : "New loan entry";
     const chipEl = () => h("div", { class: "ln2-st " + (bad ? "bad" : "ok") }, bad ? problem : "Ready to save");
     const saveBtn = () => post && h("button", { class: "btn ln2-save", "data-k": "save", title: "Ctrl+S or F10 saves · Esc cancels", disabled: bad || f.saving, onclick: save }, f.saving ? "Saving..." : f.id ? "Save changes" : "Save loan");
-    const delBtn = () => f.id && canDelete() && !f.imported && h("button", { class: "btn sec", style: "color:var(--bad)", onclick: del }, "Delete loan");
+    const delBtn = () => f.id && canDelete() && h("button", { class: "btn sec", style: "color:var(--bad)", onclick: del }, "Delete loan");
     const msgs = () => [f.err && h("div", { class: "err" }, f.err), yc.msg && !oldYear && h("div", { class: "err" }, yc.msg),
       post && oldYear && h("div", { class: "err" }, "No a/c posting - old financial year (before " + fmtD(curY.start_date) + "). Save changes the loan and its dues only; the accounts stay as they are."),
-      post && !oldYear && f.id && f.imported && h("div", { class: "warn" }, "From the old program: Save removes its old Cash / Bank book lines (loan company and branches) and posts the loan afresh."),
       !post && h("div", { class: "warn" }, "You can view loans but not change them (view-only access).")];
     // Mediator (company setting "Show Mediator on loans", migration 032): a note only, nothing is posted
     const showMed = !!co.show_mediator || !!f.medName || f.medAmt > 0;
