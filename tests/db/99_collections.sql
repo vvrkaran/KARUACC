@@ -54,6 +54,15 @@ select status from loans where id = (select id from cl);
 select jsonb_array_length(collection_context((select id from companies where code = 'SF'), '2026-08-22')->'loans');
 \echo == the loan with collections: no delete, no amount below what was collected (expect ERROR x2)
 select delete_loan((select id from cl), (select version from loans where id = (select id from cl)));
+\echo == a loan with only a POST-DATED collection cannot be deleted, the message says so (expect ERROR ... (post-dated)); after the day is cleared it can (expect 0)
+create temp table pd as select (save_loan((select id from companies where code = 'SF'), null, pg_temp.body('SF', '2026-09-01', '[]'), null)->>'id')::uuid id;
+select save_collections((select id from companies where code = 'SF'), current_date + 30,
+  jsonb_build_array(jsonb_build_object('loan_id', (select id from pd), 'amount', 100, 'ledger_id', (select id from ledger_accounts where code = 'CASH'))), 0) is not null;
+select delete_loan((select id from pd), (select version from loans where id = (select id from pd)));
+select save_collections((select id from companies where code = 'SF'), current_date + 30, '[]'::jsonb,
+  (select version from collection_days where company_id = (select id from companies where code = 'SF') and coll_date = current_date + 30)) is not null;
+select delete_loan((select id from pd), (select version from loans where id = (select id from pd)));
+select count(*) from loans where id = (select id from pd);
 reset role;
 update loans set loan_amount = 2000 where id = (select id from cl);
 set role authenticated; set app.uid = '11111111-1111-1111-1111-111111111111';
