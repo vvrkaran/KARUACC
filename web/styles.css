@@ -1204,3 +1204,18 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 .lr-ro{display:inline-block;padding:6px 0;font-weight:700}
 .lr-npafol{margin-top:12px}
 .ctag-npa{display:inline-block;margin-right:4px;padding:0 4px;border-radius:6px;font-size:10px;font-weight:700;background:var(--bad-soft);color:var(--bad);border:1px solid var(--bad)}
+/* Collections: tap Due = the loan's dues, tap Balance = its receipts (F3 / F4); a compact list */
+.vb-r:not(.hd):not(.fx)>.c.ctap{cursor:pointer}.vb-r:not(.hd):not(.fx)>.c.ctap:hover{background:var(--hover)}
+.crow2 .cdue{cursor:pointer}
+.sheet.cpop{max-width:460px;padding:12px 14px}
+.cp-hd{display:flex;align-items:center;gap:8px;font-size:15px}
+.cp-sub{margin:2px 0 6px;font-size:12px}
+.cp-chips{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin:4px 0 6px}
+.cp-t{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.cp-t th{font-size:11px;color:var(--muted);font-weight:600;text-align:left;padding:3px 6px;border-bottom:1px solid var(--line)}
+.cp-t td{padding:3px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.cp-t .n{text-align:right}.cp-t tfoot td{font-weight:700;border-top:1px solid var(--line-strong);border-bottom:0}
+.cp-t tr.late td{color:var(--bad)}.cp-t tr.done td{color:var(--muted)}.cp-t tr.today td{background:var(--accent-soft)}
+.cp-t .cp-ok{color:var(--good)}.cp-t .neg,.cp-chips .neg{color:var(--bad)}
+.cp-t td.cp-na{white-space:normal;max-width:180px;color:var(--muted)}
+.cp-note{margin-top:6px;font-size:12px}

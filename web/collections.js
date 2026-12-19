@@ -13,6 +13,7 @@ const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab"
   ["Entering a line"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose (one open loan is taken at once, else Enter picks the loan)"],
   ["Enter", "Amount: keeps the amount due and goes to the next line's Customer (or type another amount, then Enter)"], ["F2", "Change the amount without clearing it"],
   ["→", "From Amount to Paid in (Cash / bank) and Narration"], ["Esc", "Undo what was typed in the cell"],
+  ["Look up"], ["F3", "Dues of the line's loan (or tap Due)"], ["F4", "All receipts of the line's loan (or tap Balance)"], ["Esc", "Close the list"],
   ["Lines"], ["Alt+I", "A blank line below"], ["Alt+R", "Delete the line (Undo shows)"], ["↓", "On the last line: adds a blank line"],
   ["Save"], ["Ctrl+S or F10", "Save the day"]];
 export function makeCollectionsPage(env) {
@@ -95,8 +96,11 @@ export function makeCollectionsPage(env) {
     addDues(ui, data || [], need);
   }
 
-  let keyHook = null, fitHook = null;
-  document.addEventListener("keydown", e => { if (keyHook && state.view === "collections" && !document.querySelector(".modal")) keyHook(e); });
+  let keyHook = null, fitHook = null, popClose = null;
+  document.addEventListener("keydown", e => {
+    // the Dues / Receipts list is open: Esc, F3 or F4 close it (the page keys wait)
+    if (popClose && state.view === "collections" && document.querySelector(".cpop")) { if (["Escape", "F3", "F4"].includes(e.key)) { e.preventDefault(); popClose(); } return; }
+    if (keyHook && state.view === "collections" && !document.querySelector(".modal")) keyHook(e); });
   window.addEventListener("resize", () => { if (fitHook && state.view === "collections") fitHook(); });
 
   return function collectionsPage() {
@@ -167,6 +171,16 @@ export function makeCollectionsPage(env) {
     const openLoans = pid => (ix.byP.get(pid) || []).filter(x => x.status === "ACTIVE" || ui.lines.some(l => l.loan === x.id));
     const fillAmount = (l, i) => { if (String(l.amt || "").trim()) return; const d = dueInfo(i);
       if (d && d.next) l.amt = String(Math.min(d.next.pending, d.bal)); };
+    const openPop = async (kind, l, i, c) => {
+      const ason = ui.date > todayISO() ? ui.date : todayISO(), key = l.loan + "|" + ason + "|" + (ui.ctx && ui.ctx.version);
+      const pp = ui.pop = { kind, loan: l.loan, i, c, ason, data: ui.popCache && ui.popCache.key === key ? ui.popCache.data : null };
+      render();
+      if (pp.data) return;
+      const { data, error } = await sb.rpc("rpt_loan_detail", { p_loan: l.loan, p_ason: ason, p_company: state.company.id });
+      if (ui.pop !== pp) return;
+      if (error) pp.err = niceError(error); else { pp.data = data; ui.popCache = { key, data }; }
+      render();
+    };
     const pickLoan = async (l, id) => {
       const lo = loanOf(id); if (!lo) return;
       l.loan = id; l.party = lo.party_id; if (!l.mode) l.mode = ui.cashId;
@@ -299,6 +313,14 @@ export function makeCollectionsPage(env) {
       const k = (e.key || "").toLowerCase();
       if (((e.ctrlKey || e.metaKey) && k === "s") || e.key === "F10") { e.preventDefault(); if (canSave()) save(); return; }
       if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); setDate(addDays(ui.date, e.key === "ArrowLeft" ? -1 : 1)); return; }   // also while a day loads
+      if (e.key === "F3" || e.key === "F4") {
+        e.preventDefault();
+        const r0 = document.activeElement && document.activeElement.closest && document.activeElement.closest(".vbook .vb-r[data-i]");
+        const i = r0 ? Number(r0.dataset.i) : ui.cur ? ui.cur.i : -1, l = ui.lines[i];
+        if (l && l.loan) openPop(e.key === "F3" ? "dues" : "recs", l, i, r0 && document.activeElement.dataset.c);
+        else toast("Choose a line with a loan first");
+        return;
+      }
       if (!post) return;
       const at = (() => { const r = document.activeElement && document.activeElement.closest && document.activeElement.closest(".vbook .vb-r[data-i]");
         return r ? { i: Number(r.dataset.i), c: document.activeElement.dataset.c || "cu" } : ui.cur && ui.cur.i < ui.lines.length ? ui.cur : null; })();
@@ -338,12 +360,18 @@ export function makeCollectionsPage(env) {
     // shaded columns are FILLED IN BY THE APP (owner: "differentiate user entry fields / populated fields"); the white ones are typed
     const ro = el => { el.title = "Filled in by the app"; return el; };
     const lay = wasWide ? "colap" : "conar";
+    // DUES / RECEIPTS of a line's loan (owner: tap Due = the dues, tap Balance = every receipt; F3 / F4): rpt_loan_detail, as on
+    // today or the sheet day if later; the receipts of other days are all in, this sheet's lines only once saved
+    const tapC = (el, kind, l, i) => { el.classList.add("ctap"); el.title = kind === "dues" ? "Dues of this loan (F3)" : "All receipts of this loan (F4)";
+      el.addEventListener("click", () => { if (l.loan) openPop(kind, l, i); }); return el; };
     const lineRow = (l, i) => {
       const amtI = h("input", { class: "amt", "data-c": "amt", inputmode: "numeric", disabled: !post, value: l.amt, "aria-label": "Amount" });
       amtI.addEventListener("input", e => { l.amt = e.target.value; touch(); });
       amtI.addEventListener("mousedown", () => { if (!amtI.dataset.edit) startEdit(amtI, false); });
       amtI.addEventListener("blur", () => stopEdit(amtI));
       const dueEl = h("div", { class: "cdue" }, ...dueText(i));
+      // phone: the due line opens the dues, the "Bal" line the receipts
+      if (!wasWide) dueEl.addEventListener("click", e => { if (l.loan) openPop(e.target.closest(".cd2") && !e.target.closest(".neg.cd1") ? "recs" : "dues", l, i); });
       let row, row_bal = null;
       if (wasWide) {
         const narI = h("input", { class: "nar", "data-c": "na", placeholder: "Narration", value: l.nar, disabled: !post, maxlength: 120,
@@ -351,7 +379,7 @@ export function makeCollectionsPage(env) {
           onmousedown: e => { if (!e.target.dataset.edit) startEdit(e.target, false); } });
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
           C("no", String(i + 1)), C("pt", partyField(l)), C("lnc", loanField(l)), C("lam", l.loan && loanOf(l.loan) ? fig(loanOf(l.loan).loan_amount) : ""),
-          C("due", dueEl), (row_bal = C("bal" + (balBad(i) ? " neg" : ""), balText(i))), C("dr", amtI), C("md", modeField(l)), C("na", narI), C("mn", rowMenu(i)));
+          tapC(C("due", dueEl), "dues", l, i), (row_bal = tapC(C("bal" + (balBad(i) ? " neg" : ""), balText(i)), "recs", l, i)), C("dr", amtI), C("md", modeField(l)), C("na", narI), C("mn", rowMenu(i)));
       } else {
         const bank = l.mode && l.mode !== ui.cashId;
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
@@ -364,6 +392,46 @@ export function makeCollectionsPage(env) {
       return row;
     };
 
+    const popSheet = () => {
+      const pp = ui.pop; if (!pp) return null;
+      const close = popClose = () => { ui.pop = null; popClose = null; ui.refocus = { i: pp.i, c: pp.c || "amt" }; render(); };
+      const lo = loanOf(pp.loan) || {}, pa = partyOf(lo.party_id) || {}, d = pp.data;
+      const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+      const title = (pp.kind === "dues" ? "Dues" : "Receipts") + " · " + (pa.name || "");
+      let body;
+      if (pp.err) body = h("div", { class: "err" }, pp.err);
+      else if (!d) body = h("div", { class: "s" }, "Loading...");
+      else if (pp.kind === "dues") {
+        const ds = d.dues || [], paidN = ds.filter(x => +x.paid >= +x.amount).length, od = ds.filter(x => x.due_date <= pp.ason && +x.paid < +x.amount);
+        const odAmt = od.reduce((a, x) => a + (+x.amount - +x.paid), 0), tot = ds.reduce((a, x) => a + +x.amount, 0), pd = ds.reduce((a, x) => a + +x.paid, 0);
+        const st = x => { const left = +x.amount - +x.paid;
+          if (left <= 0) { const late = x.paid_on ? days(x.due_date, x.paid_on) : 0; return [h("span", { class: "cp-ok" }, "✓ " + shortD(x.paid_on)), late > 0 ? h("span", { class: "s" }, " +" + late + "d") : null]; }
+          if (x.due_date <= pp.ason) return h("span", { class: "neg" }, (+x.paid ? "Part · " : "") + days(x.due_date, pp.ason) + "d late");
+          return h("span", { class: "s" }, +x.paid ? "Part paid" : "–"); };
+        body = [h("div", { class: "cp-chips" }, h("span", {}, "Paid ", h("b", {}, paidN + "/" + ds.length)),
+            odAmt > 0 && h("span", { class: "neg" }, "Overdue ", h("b", {}, fig(odAmt)), " (" + od.length + ")"), h("span", {}, "Balance ", h("b", {}, fig(tot - pd)))),
+          h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "No"), h("th", {}, "Date"), h("th", { class: "n" }, "Due"), h("th", { class: "n" }, "Paid"), h("th", {}, ""))),
+            h("tbody", {}, ds.map(x => h("tr", { class: +x.paid >= +x.amount ? "done" : x.due_date <= pp.ason ? "late" : "" },
+              h("td", {}, x.due_no), h("td", {}, shortD(x.due_date) + "/" + String(x.due_date).slice(2, 4)), h("td", { class: "n" }, fig(+x.amount)),
+              h("td", { class: "n" }, +x.paid ? fig(+x.paid) : ""), h("td", {}, st(x))))),
+            h("tfoot", {}, h("tr", {}, h("td", {}, ""), h("td", {}, "Total"), h("td", { class: "n" }, fig(tot)), h("td", { class: "n" }, fig(pd)), h("td", {}, ""))))];
+      } else {
+        const cs = d.collections || [], tot = cs.reduce((a, x) => a + +x.amount, 0);
+        body = [h("div", { class: "cp-chips" }, h("span", {}, "Receipts ", h("b", {}, String(cs.length))), h("span", {}, "Collected ", h("b", {}, fig(tot))),
+            h("span", {}, "Balance ", h("b", {}, fig(+lo.loan_amount - tot)))),
+          cs.length ? h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "Date"), h("th", { class: "n" }, "Amount"), h("th", {}, "Paid in"), wasWide && h("th", {}, "Narration"))),
+            h("tbody", {}, cs.map(x => h("tr", { class: x.coll_date === ui.date ? "today" : "" }, h("td", {}, fmtD(x.coll_date)), h("td", { class: "n" }, fig(+x.amount)),
+              h("td", {}, x.book || ""), wasWide && h("td", { class: "cp-na" }, x.narration || "")))),
+            h("tfoot", {}, h("tr", {}, h("td", {}, cs.length + (cs.length === 1 ? " receipt" : " receipts")), h("td", { class: "n" }, fig(tot)), h("td", {}, ""), wasWide && h("td", {}, ""))))
+            : h("div", { class: "s" }, "No receipts yet.")];
+      }
+      return h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); } },
+        h("div", { class: "sheet cpop" },
+          h("div", { class: "cp-hd" }, h("b", {}, title), h("span", { class: "grow" }), h("button", { class: "mini", onclick: close, title: "Close (Esc)" }, "✕")),
+          h("div", { class: "s cp-sub" }, "Loan of " + fmtD(lo.loan_date) + " · " + fig(+lo.loan_amount || 0) + " · " + freq(lo) + " · as on " + fmtD(pp.ason)),
+          body,
+          ui.dirty && h("div", { class: "s cp-note" }, "This sheet's unsaved lines are not included.")));
+    };
     const narSheet = () => {
       const ne = ui.narEdit; if (!ne || !ui.lines[ne.i]) return null;
       const close = () => { ui.narEdit = null; render(); };
@@ -427,7 +495,7 @@ export function makeCollectionsPage(env) {
             wasWide && h("span", { class: "vb-keys" }),
             (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save, title: "Save (Ctrl+S)" }, real().length === 0 && ui.ctx.version > 0 ? "Delete this day's collections" : "Save"))),
           !post && h("div", { class: "s", style: "margin-top:8px" }, "You can view the collections but not change them (view-only access).")]),
-      narSheet());
+      narSheet(), popSheet());
     setTimeout(() => {
       if (fitHook) fitHook();
       // never take the cursor away from a box the person is typing in outside the grid (the date, the Line choice):
