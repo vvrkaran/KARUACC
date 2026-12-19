@@ -1,13 +1,14 @@
 import { dcWords, nf } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
 import { effPM, pmText } from "./rate.js";   // effective interest per month (IRR)
+import { askLeave, footButtons, WORDS } from "./leave.js";
 // the "⌨ Keys" lists ([keys, what]; a row with one item is a heading)
 const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Customer → Loan type → Amount → Interest → Documents → Mediator → Number of dues → Narration → Save)"],
   ["Tab / Shift+Tab", "Next / previous field"],
   ["Dates"], ["5 · 5/11 · 05112026", "Type the date (dd/mm/yyyy); t = today"], ["↑ / ↓", "In a date: one day later / earlier"], ["PgUp / PgDn", "In a date: one month later / earlier"],
   ["Choosing"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose"], ["↑ / ↓", "On Loan type: Weekly / 10 days / 15 days / Monthly / Every N days"],
   ["Right side"], ["Alt+1", "Dues"], ["Alt+2", "Payout (split into Cash + Bank)"], ["Alt+3", "Shares (Common company) or Accounting"], ["Alt+4", "Accounting"],
-  ["Save"], ["Ctrl+S or F10", "Save the loan"], ["Esc", "Close a list / leave the form"]];
+  ["Save"], ["Ctrl+S or F10", "Save and stay on the loan"], ["Shift+F10", "Save & close (back to the list)"], ["Esc", "Close a list / close the form (asks if not saved)"], ["Alt+H", "Home: close everything"]];
 const LIST_KEYS = [["N", "New loan"], ["Alt+L", "Loans from any screen"], ["Enter", "On a loan: open it"]];
 // Loans: the company's loan list, and the loan entry form laid out as in the owner's design
 // (web: one dense page; tablet: two panes with tabs; phone: a step-by-step wizard).
@@ -326,7 +327,7 @@ export function makeLoansPage(env) {
       h("div", { class: "ln2-ph" }, h("div", { class: "ln2-pt" }, title), st, tools), body);
 
     // save / delete / cancel
-    async function save() {
+    async function save(andClose) {
       if (bad || f.saving || !post) return;
       f.saving = true; f.err = ""; render();
       const body = { party_id: f.party, loan_date: f.date, frequency: f.mode === "month" ? "MONTHLY" : "DAYS", every_days: f.mode === "month" ? null : f.every,
@@ -340,7 +341,14 @@ export function makeLoansPage(env) {
       if (error) { f.err = niceError(error); render(); return; }
       toast(data && data.posted === false ? "Loan saved · no accounts posting (old financial year)" : data && data.old_lines_removed > 0 ? "Loan saved · " + data.old_lines_removed + " old book lines replaced" : "Loan saved"); ui.focusNew = true;
       const mn = body.mediator_name; if (mn && !(ui.mediators || []).includes(mn)) ui.mediators = (ui.mediators || []).concat(mn).sort();
-      ui.mode = "list"; ui.form = null; ui.listStarted = false; ui.rows = null; render();
+      ui.listStarted = false; ui.rows = null;
+      if (andClose === true) { ui.mode = "list"; ui.form = null; render(); return; }
+      // Save (stay): the saved loan stays open, as it is now in the database (new version, its id for a new loan)
+      ui.focusNew = false;
+      const id = (data && data.id) || f.id, r = await sb.rpc("get_loan", { p_id: id });
+      if (r.error) { ui.mode = "list"; ui.form = null; ui.error = niceError(r.error); render(); return; }
+      if (ui.form === f) ui.form = Object.assign(fromSaved(r.data), { tab: f.tab, step: f.step, focused: true });
+      render();
     }
     // Delete (owner: "I deleted a loan with post dated collection details. It allowed without even any alert"): a loan with
     // collections (any date, post-dated too) is refused at once with what it has; otherwise the warning names the customer,
@@ -365,7 +373,15 @@ export function makeLoansPage(env) {
       ui.mode = "list"; ui.form = null; ui.listStarted = false; ui.rows = null; render();
     }
     ui.save = save;
-    ui.cancel = () => { if (post && f.dirty && !confirm("Leave without saving?")) return; ui.mode = "list"; ui.form = null; render(); };
+    // Close (web/leave.js): back to the Loans list; unsaved changes are asked about first
+    ui.cancel = async () => {
+      if (post && f.dirty) {
+        const a = await askLeave({ text: (f.id ? "The loan of " + fmtD(f.date) : "This new loan") + " has changes that are not saved.", canSave: !bad && !f.saving });
+        if (a === "stay") return;
+        if (a === "save") return save(true);
+      }
+      ui.mode = "list"; ui.form = null; render();
+    };
 
     // the loan details: always these fields, in this order (laptop / tablet: one block on top; phone: step 1)
     const details = () => h("div", { class: "card ln2-det" },
@@ -394,7 +410,9 @@ export function makeLoansPage(env) {
 
     const title = f.id ? "Loan of " + fmtD(f.date) : "New loan entry";
     const chipEl = () => h("div", { class: "ln2-st " + (bad ? "bad" : "ok") }, bad ? problem : "Ready to save");
-    const saveBtn = () => post && h("button", { class: "btn ln2-save", "data-k": "save", title: "Ctrl+S or F10 saves · Esc cancels", disabled: bad || f.saving, onclick: save }, f.saving ? "Saving..." : f.id ? "Save changes" : "Save loan");
+    // Close · Save & close · Save (web/leave.js); Save keeps the loan open
+    const saveBtn = () => post ? footButtons(h, { canSave: !bad, saving: f.saving, onSave: () => save(), onSaveClose: () => save(true), onClose: ui.cancel })
+      .map((b, i) => (i === 2 && (b.classList.add("ln2-save"), b.dataset.k = "save"), b)) : h("button", { class: "btn sec", onclick: ui.cancel }, WORDS.close);
     const delBtn = () => f.id && canDelete() && h("button", { class: "btn sec", style: "color:var(--bad)", onclick: del }, "Delete loan");
     const msgs = () => [f.err && h("div", { class: "err" }, f.err), yc.msg && !oldYear && h("div", { class: "err" }, yc.msg),
       post && oldYear && h("div", { class: "err" }, "No a/c posting - old financial year (before " + fmtD(curY.start_date) + "). Save changes the loan and its dues only; the accounts stay as they are."),
@@ -460,7 +478,7 @@ export function makeLoansPage(env) {
         h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "s" }, "Net payout"), h("b", { class: "ln2-net" }, R(net))), chipEl()),
         h("div", { class: "row", style: "margin-top:8px;flex-wrap:nowrap" },
           h("button", { class: "btn sec", style: "width:96px", disabled: si === 0, onclick: () => set({ step: si - 1 }) }, "Back"),
-          sk === "review" ? (post ? h("button", { class: "btn grow", disabled: bad || f.saving, onclick: save }, f.saving ? "Saving..." : f.id ? "Save changes" : "Save loan") : h("span", { class: "grow" }))
+          sk === "review" ? (post ? [h("button", { class: "btn sec grow", disabled: bad || f.saving, onclick: () => save(true) }, WORDS.saveClose), h("button", { class: "btn grow", disabled: bad || f.saving, onclick: () => save() }, f.saving ? "Saving..." : WORDS.save)] : h("span", { class: "grow" }))
             : h("button", { class: "btn grow", onclick: () => set({ step: si + 1 }) }, "Next"))));
   }
 
@@ -486,7 +504,8 @@ export function makeLoansPage(env) {
       return;
     }
     if (ui.mode !== "form" || !ui.form) return;
-    if (e.key === "F10" || ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S"))) { e.preventDefault(); ui.save && ui.save(); }
+    if (e.key === "F10" && e.shiftKey) { e.preventDefault(); ui.save && ui.save(true); }
+    else if (e.key === "F10" || ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S"))) { e.preventDefault(); ui.save && ui.save(); }
     else if (e.key === "Escape") { if (ui.form.menu) { ui.form.menu = ""; render(); } else if (ui.keysOpen) { ui.keysOpen = false; render(); } else ui.cancel && ui.cancel(); }
     else if (e.altKey && /^[1-4]$/.test(e.key) && ui.tabKeys) { const k = ui.tabKeys[Number(e.key) - 1];
       if (k) { e.preventDefault(); const a = document.activeElement, fk = a && a.dataset && (a.dataset.k || a.dataset.dk);

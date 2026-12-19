@@ -22,6 +22,7 @@ import { makeLedgerEditPage } from "./ledgeredit.js";
 import { makeLayout, GROUPS } from "./layout.js";
 import { focusDateBox } from "./datebox.js";
 import { pwBox } from "./pwbox.js";
+import { askLeave, nav as leaveNav } from "./leave.js";
 applyDisplay();
 
 const $app = document.getElementById("app");
@@ -882,10 +883,32 @@ const PAGES = [
   { id: "workspaces", label: "Workspaces", group: "Settings", owner: true, view: () => workspaces.page() },
   { id: "layout", label: "Menu & Dashboard", group: "Settings", owner: true, view: () => layout.page() },
 ];
+// HOME (owner: "a Home button - it should close all active windows / refresh / go home"; ⌂ in the top bar, Alt+H): screens with
+// unsaved changes are named first (Keep working / Close without saving); then every open sheet, form and screen state is
+// dropped, the lists are read again and the Dashboard opens with fresh figures. A running import is never cut off.
+async function goHome() {
+  const u = state.ui, open = [];
+  if (u.import && (u.import.busy || (u.import.loans && u.import.loans.busy))) { toast("The import is still running. Go Home when it has finished."); return; }
+  if (u.voucher && u.voucher.dirty) open.push("Cash / Bank book");
+  if (u.collections && u.collections.dirty) open.push("Collections");
+  if (u.loans && u.loans.mode === "form" && u.loans.form && u.loans.form.dirty) open.push("Loan");
+  if (open.length) {
+    const a = await askLeave({ title: "Go Home?", text: "Not saved yet: " + open.join(", ") + ". Going Home closes " + (open.length > 1 ? "them" : "it") + " without saving.", canSave: false });
+    if (a !== "discard") return;
+  }
+  document.querySelectorAll(".modal").forEach(m => m.remove());
+  Object.keys(cache).forEach(k => delete cache[k]);
+  state.ui = {}; state.bookBack = null; state.display = false; state.picking = false; state.prevPage = null; state.toast = null;
+  state.page = "dashboard"; render();
+  try { await loadCompanies(); } catch (e) { /* the Dashboard is open; the lists load again on the next screen */ }
+  render();
+}
+leaveNav.home = goHome;
 // keys from any screen (laptop): Alt+C Cash / Bank book, Alt+L Loans, Alt+K Collections, Alt+D the screen's date box
 document.addEventListener("keydown", e => {
   if (!e.altKey || e.ctrlKey || e.metaKey || !state.me || !state.company || document.querySelector(".modal")) return;
   const k = (e.code || "").replace("Key", "").toLowerCase();
+  if (k === "h") { e.preventDefault(); goHome(); return; }
   if (k === "d") { if (focusDateBox()) e.preventDefault(); return; }
   const id = { c: "vouchers", l: "loans", k: "collections" }[k];
   const p = id && PAGES.find(x => x.id === id);
@@ -1005,7 +1028,8 @@ function build() {
   }
   return [
     workspaces.banner(),
-    h("div", { class: "top" }, h("h1", {}, "Loan & Accounts"),
+    h("div", { class: "top" }, h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard with fresh figures (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂", h("span", { class: "home-t" }, " Home")),
+      h("h1", {}, "Loan & Accounts"),
       h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: () => { state.picking = true; render(); } }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
       h("span", { class: "who" }, (state.ws ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
       h("button", { class: "disp-btn", title: "Display: text size, colours, full screen", "aria-label": "Display: text size, colours, full screen", onclick: () => { state.display = true; render(); } }, "Aa"),

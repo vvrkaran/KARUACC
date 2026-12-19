@@ -12,6 +12,7 @@
 // show read only ("From the Common company"). Imported loan / collection lines (old_link) need no split.
 import { getDisplay, bookWords, payFirst, nf } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
+import { askLeave, footButtons, WORDS } from "./leave.js";
 export function makeVoucherPage(env) {
   const { h, sb, state, render, toast, niceError } = env;
 
@@ -127,7 +128,7 @@ export function makeVoucherPage(env) {
     ["Esc", "Undo what was typed in the cell"], ["Delete", "Clears the cell"],
     ["Lines"], ["Click No.", "Selects the line (then the keys below act on it)"], ["Alt+I", "A blank line below"], ["Alt+R or Delete", "Delete the line (Undo shows)"],
     ["↓", "On the last line: adds a blank line"],
-    ["Save"], ["Ctrl+S or F10", "Save the day"]];
+    ["Save"], ["Ctrl+S or F10", "Save and go on (stay on the day)"], ["Shift+F10", "Save & close"], ["Alt+H", "Home: close everything"]];
   // the floating narration chips (laptop); closed whenever the page is drawn again
   let narPop = null;
   // keyboard (laptop / tablet): the page of the moment puts its shortcut handler here (Ctrl+S, Alt+R, Alt+I, Alt+arrows)
@@ -203,6 +204,7 @@ export function makeVoucherPage(env) {
       const b = book();
       if (refs.cDr) { refs.cDr.textContent = am(b.cDr); refs.cCr.textContent = am(b.cCr); refs.tDr.textContent = fig(b.tDr); refs.tCr.textContent = fig(b.tCr); }
       if (refs.neg) refs.neg.style.display = (ui.mode === "CASH" && b.close < 0) ? "" : "none";
+      if (refs.saveClose) refs.saveClose.disabled = !canSave();
       if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = real().length === 0 && ui.ctx && ui.ctx.voucher_id && !(ui.linked || []).length ? "Delete this day's entries" : "Save"; }
       ui.lines.forEach((l, i) => { if (refs.rows && refs.rows[i]) refs.rows[i].classList.toggle("bad", lineBad(l));
         const ch = refs.rows && refs.rows[i] && refs.rows[i].querySelector(".cv-chip"); if (ch) setChip(ch, l); });
@@ -312,6 +314,7 @@ export function makeVoucherPage(env) {
     // the chips for one line: tap a chip to use it, ★ keeps it at the top for this account
     const narChips = (l, getText, setText) => {
       const box = h("div", { class: "nar-chips" });
+      box.redraw = () => {}; box.stop = () => {};
       if (!l.ledger) { box.append(h("span", { class: "s" }, "Choose the account first to see its narrations.")); return box; }
       const c = loadNar(l.ledger);
       let typed = false;                       // filter by the box only after typing (a filled-in narration shows every chip)
@@ -447,6 +450,7 @@ export function makeVoucherPage(env) {
     // page shortcuts: Ctrl+S save, Alt+I a blank line below, Alt+R delete the line (with Undo), Alt+arrows the day before / after
     keyHook = e => {
       const k = (e.key || "").toLowerCase();
+      if (e.key === "F10" && e.shiftKey) { e.preventDefault(); if (canSave()) save(true); return; }
       if (((e.ctrlKey || e.metaKey) && k === "s") || e.key === "F10") { e.preventDefault(); if (canSave()) save(); return; }
       if (e.altKey && (k === "b" || e.code === "KeyB") && (getDisplay().books !== "cash" || ui.mode === "BANK")) {   // Alt+B: Cash <-> Bank book
         e.preventDefault();
@@ -551,7 +555,18 @@ export function makeVoucherPage(env) {
     };
 
     // ----- save -----
-    const save = async () => {
+    // Close / Save & close (web/leave.js): back to the Dashboard step it came from, else the Dashboard; this book's screen
+    // starts fresh next time
+    const closeScreen = () => { delete state.ui.voucher; state.bookBack = null; state.page = "dashboard"; render(); };
+    const closeAsk = async () => {
+      if (post && ui.dirty) {
+        const a = await askLeave({ text: "The " + bookWord + " of " + ui.date.split("-").reverse().join("/") + " has changes that are not saved.", canSave: canSave() });
+        if (a === "stay") return;
+        if (a === "save") return save(true);
+      }
+      closeScreen();
+    };
+    const save = async andClose => {
       if (!canSave()) return;
       ui.saving = true; ui.error = ""; refresh();
       const lines = real().map(l => ({ direction: l.dir, ledger_id: l.ledger, amount: num(l.amt), narration: l.nar.trim() || null, bill_path: l.bill || null,
@@ -573,7 +588,7 @@ export function makeVoucherPage(env) {
       if (isWide() && ui.lines.length) {   // laptop: a blank line ready, so the keys go on after Ctrl+S
         ui.lines.push(newLine(lastDir(ui.lines))); ui.refocus = { i: ui.lines.length - 1, c: "pt" };
       }
-      render();
+      if (andClose === true && !ui.error) { closeScreen(); } else render();
       toast((lines.length ? bookWord + " saved" : bookWord + " entries deleted") + (marked ? " · " + marked + (marked === 1 ? " standing entry" : " standing entries") + " marked posted" : ""));
     };
 
@@ -637,8 +652,9 @@ export function makeVoucherPage(env) {
             (refs.neg = h("div", { class: "warn", style: ui.mode === "CASH" && b0.close < 0 ? "" : "display:none" }, "Cash is below zero at the end of this day. Check the entries.")),
             post && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
               wasWide && h("span", { class: "vb-keys" }),
-              (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save, title: "Save (Ctrl+S)" }, real().length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : "Save"))),
-            !post && h("div", { class: "s", style: "margin-top:8px" }, "You can view the cash / bank books but not change them (view-only access).")]);
+              footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
+                saveText: real().length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : WORDS.save })),
+            !post && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close))]);
       })(),
       narSheet(),
       splitSheet(),
