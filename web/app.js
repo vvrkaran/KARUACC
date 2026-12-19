@@ -387,25 +387,49 @@ function masterPage(key) {
   }
   const rows = (cache[key] || []).filter(r => (ui.showInactive || r.active) &&
     (!ui.q || (m.searchText ? m.searchText(r) : m.title1(r)).toLowerCase().includes(ui.q.toLowerCase())));
+  // NEW FIRST (owner: "direct New launch with an Edit option: a clean grid with a search box and the important columns"):
+  // the screen opens on a blank New form on the page; "✎ Edit" shows the grid (search, tap a row to change it); "+ New" comes back
+  const can = canWrite(m);
+  if (!can) ui.mode = "list"; else if (!ui.mode) ui.mode = "new";
+  const goMode = md => { ui.mode = md; ui.formEl = null; ui.q = ""; ui.pg = 0; ui.focusQ = md === "list"; render(); };
+  const extra = [key === "ledgers" && h("button", { class: "btn sec", title: "The groups the accounts belong to", onclick: () => { state.page = "groups"; render(); } }, "Account groups ›"),
+    key === "groups" && h("button", { class: "back-btn", onclick: () => { state.page = "ledgers"; render(); } }, "‹ Back to A/C Master")];
+  const scopedT = m.scoped ? " - " + state.company.code : "";
+  if (ui.mode === "new") {
+    if (!ui.formEl) {
+      ui.formEl = h("div", { class: "mf-new" }, h("div", { class: "card s" }, "Loading..."));
+      const holder = ui.formEl;
+      openForm(key, null, null, { inline: holder, focus: true,
+        onCancel: () => { ui.formEl = null; ui.saidSaved = ""; render(); },
+        onSaved: (id, ins) => { ui.formEl = null; ui.saidSaved = (ins && m.title1 ? m.title1(ins) : "") || "Saved"; render(); } });
+    }
+    return h("div", {},
+      h("div", { class: "row" }, h("h2", {}, "New " + m.one + scopedT), h("span", { class: "grow" }), extra,
+        h("button", { class: "btn sec mf-edit", title: "Find and change a saved " + m.one + " (Alt+E)", onclick: () => goMode("list") }, "\u270E Edit")),
+      ui.saidSaved && h("div", { class: "ok" }, "Saved: " + ui.saidSaved + ". Type the next one, or \u270E Edit to change one."),
+      ui.formEl,
+      key === "parties" && h("div", { class: "s pg-desc" }, "Customers of " + state.company.name + " only (each company has its own customers)"));
+  }
+  if (ui.focusQ) { ui.focusQ = false; setTimeout(() => { const q = document.querySelector('[data-k="mq"]'); if (q) q.focus(); }, 0); }
 
   return h("div", {},
-    h("div", { class: "row" }, h("h2", {}, m.title + (m.scoped ? " - " + state.company.code : "")), h("span", { class: "grow" }),
-      key === "ledgers" && h("button", { class: "btn sec", title: "The groups the accounts belong to", onclick: () => { state.page = "groups"; render(); } }, "Account groups ›"),
-      key === "groups" && h("button", { class: "back-btn", onclick: () => { state.page = "ledgers"; render(); } }, "‹ Back to A/C Master")),
+    h("div", { class: "row" }, h("h2", {}, (can ? "Edit " : "") + m.title + scopedT), h("span", { class: "grow" }), extra,
+      can && h("button", { class: "btn sec", title: "Add a new " + m.one, onclick: () => goMode("new") }, "+ New " + m.one)),
     m.note && h("div", { class: "s pg-desc" }, m.note),
     key === "parties" && h("div", { class: "s pg-desc" }, "Customers of " + state.company.name + " only (each company has its own customers)"),
     m.headTags && h("div", { class: "s pg-desc" }, "Common for all companies. The Posting head column shows the accounts chosen in Posting Accounts Assignment. Tap a column title to sort."),
     h("div", { class: "card" },
       h("div", { class: "row" },
-        h("div", { class: "grow" }, h("input", { placeholder: "Search", value: ui.q, oninput: e => { ui.q = e.target.value; ui.pg = 0; render(); } })),
-        canWrite(m) && h("button", { class: "btn", onclick: () => openForm(key, null) }, "+ Add")),
-      h("label", { style: "display:flex;gap:8px;align-items:center;margin:10px 0 0" },
-        h("input", { type: "checkbox", style: "width:20px;height:20px", checked: ui.showInactive, onchange: e => { ui.showInactive = e.target.checked; ui.pg = 0; render(); } }),
-        "Show inactive")),
+        h("div", { class: "grow" }, h("input", { placeholder: "Search " + m.title.toLowerCase().replace("a/c master", "accounts") + (can ? " · tap a row to change it" : ""), value: ui.q, "data-k": "mq",
+          oninput: e => { ui.q = e.target.value; ui.pg = 0; render(); },
+          onkeydown: e => { if (e.key === "Enter" && can && rows.length === 1) { e.preventDefault(); openForm(key, rows[0]); } } })),
+        h("label", { style: "display:flex;gap:8px;align-items:center;margin:0;white-space:nowrap" },
+          h("input", { type: "checkbox", style: "width:20px;height:20px", checked: ui.showInactive, onchange: e => { ui.showInactive = e.target.checked; ui.pg = 0; render(); } }),
+          "Show inactive"))),
     ui.error && h("div", { class: "err" }, ui.error),
     h("div", { class: "card" },
-      ui.loading ? "Loading..." : (rows.length === 0 ? h("div", { class: "s" }, "Nothing here yet.") :
-        gridList(m.cols, rows, ui, r => [canWrite(m) && rowMenu(key, r, ui, [])]))));
+      ui.loading ? "Loading..." : (rows.length === 0 ? h("div", { class: "s" }, ui.q ? "Nothing matches the search." : "Nothing here yet.") :
+        gridList(m.cols, rows, ui, r => [can && rowMenu(key, r, ui, [])], can ? { onRow: r => openForm(key, r) } : null))));
 }
 
 // ---------- the grid used by every master list ----------
@@ -429,9 +453,9 @@ function gridList(cols, rows, ui, actions, opts) {
   return [h("div", { class: "mgrid", style: "--mg-cols:" + tracks },
       h("div", { class: "mg-r mg-h" }, cols.map((c, i) => h("span", { class: (c.num ? "num" : "") + (opts.noSort ? "" : " sortable"), onclick: () => sortBy(i), role: opts.noSort ? null : "button",
         title: opts.noSort ? null : "Sort by " + c.label }, c.label, ui.sortK === i && !opts.noSort ? (ui.sortDir === "desc" ? " \u25BE" : " \u25B4") : "")), h("span", {})),
-      view.map(r => h("div", { class: "mg-r" + (r.active === false ? " off" : "") },
+      view.map(r => h("div", { class: "mg-r" + (r.active === false ? " off" : "") + (opts.onRow ? " mg-click" : "") },
         cols.map(c => { const v = c.v(r); const t = v == null ? "" : String(v);
-          return h("span", { class: (c.main ? "main" : "") + (c.num ? " num" : ""), "data-l": c.label, title: t.length > 18 ? t : null, style: c.main && opts.indent && opts.indent(r) ? "padding-left:22px" : null },
+          return h("span", { class: (c.main ? "main" : "") + (c.num ? " num" : ""), "data-l": c.label, title: t.length > 18 ? t : null, onclick: opts.onRow ? () => opts.onRow(r) : null, style: c.main && opts.indent && opts.indent(r) ? "padding-left:22px" : null },
             c.main && opts.indent && opts.indent(r) ? ">> " + t : t); }),
         h("span", { class: "act" }, r.active === false && h("span", { class: "tag off" }, "Inactive"), actions(r))))),
     list.length > ps && h("div", { class: "pager" },
@@ -473,15 +497,17 @@ async function openForm(key, row, defaults, hooks) {
   // every choice list (and the account's opening balance) is fetched at the same time
   const opPromise = key === "ledgers" && state.company ? opening.forLedger(row && row.id) : null;
   await Promise.all(m.fields.filter(f => f.type === "ref").map(async f => { opts[f.k] = await refOptions(f.ref, f.refFilter, row && row.id).catch(() => []); }));
-  const box = h("div", { class: "modal" });
-  const close = () => { box.remove(); done(); };
+  // hooks.inline: a holder on the page (a master screen's New form); no popup, Cancel = hooks.onCancel, after Save hooks.onSaved(id)
+  const inl = hooks && hooks.inline;
+  const box = inl ? null : h("div", { class: "modal" });
+  const close = () => { if (inl) { hooks.onCancel && hooks.onCancel(); return; } box.remove(); done(); };
   const msg = h("div");
   // laptop: wide, fields side by side; the bottom bar shows the help of the field being typed in (or an error) and Save
   const baseDesc = m.desc || "Fields marked * are needed.";
   const desc = h("div", { class: "fw-desc" }, baseDesc);
   const say = t => { msg.replaceChildren(); desc.replaceChildren(t || baseDesc); };
   const body = h("div", { class: "fw-body" });
-  const sheet = h("div", { class: "sheet fwide" }, h("div", { class: "fw-head" }, h("h2", {}, (row ? "Edit " : "Add ") + m.one)), body);
+  const sheet = h("div", { class: "sheet fwide" + (inl ? " fw-inline" : "") }, !inl && h("div", { class: "fw-head" }, h("h2", {}, (row ? "Edit " : "Add ") + m.one)), body);
   const inputs = {}, wraps = {};
   const cur = () => { const o = {}; for (const f of m.fields) { const i = inputs[f.k]; o[f.k] = f.type === "check" ? i.checked : i.value; } return o; };
   const fixVis = () => { const c = cur(); for (const f of m.fields) wraps[f.k].style.display = ((!f.addOnly || !row) && (!f.showIf || f.showIf(c))) ? "" : "none"; };
@@ -515,6 +541,7 @@ async function openForm(key, row, defaults, hooks) {
     inp.addEventListener("change", fixVis);
     wrap.addEventListener("focusin", () => { if (!msg.childNodes.length) say(f.hint); });
     if (f.wide) wrap.classList.add("wide");
+    if (inl && inp.type !== "hidden") inp.dataset.k = "mf-" + f.k;   // on the page: the cursor survives a redraw
     inputs[f.k] = inp; wraps[f.k] = wrap; body.append(wrap);
   }
   fixVis();
@@ -568,10 +595,18 @@ async function openForm(key, row, defaults, hooks) {
     }
     // opened from a list's "+ Add new": no redraw of the screen (it would rebuild the list before the new row is in it);
     // the list opens again with the new row
+    if (inl) { hooks.onSaved && hooks.onSaved(doneId, ins); return; }
     if (hooks && hooks.onDone) { box.remove(); await done(); } else { close(); render(); }
   } }, "Save");
   save.title = "Ctrl+S";
-  sheet.append(h("div", { class: "fw-foot" }, desc, h("button", { class: "btn sec", title: "Esc", onclick: close }, "Cancel"), save));
+  sheet.append(h("div", { class: "fw-foot" }, desc, h("button", { class: "btn sec", title: inl ? "Empty the form" : "Esc", onclick: close }, inl ? "Clear" : "Cancel"), save));
+  if (inl) {
+    sheet.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!save.disabled) save.click(); } });
+    inl.replaceChildren(sheet);
+    if (hooks.focus) { const fo = (n = 0) => { const i = sheet.querySelector("input:not([type=hidden]):not([type=checkbox]), select, textarea, .pickfld");
+      if (i && i.isConnected) i.focus(); else if (n < 20) setTimeout(() => fo(n + 1), 50); }; setTimeout(fo, 0); }
+    return;
+  }
   box.append(sheet);
   box.addEventListener("click", e => { if (e.target === box) close(); });
   box.addEventListener("keydown", e => {
@@ -952,6 +987,7 @@ document.addEventListener("keydown", e => {
   const k = (e.code || "").replace("Key", "").toLowerCase();
   if (k === "h") { e.preventDefault(); goHome(); return; }
   if (k === "n") { e.preventDefault(); newMenu(); return; }
+  if (k === "e") { const b = document.querySelector(".mf-edit, .ln-edit"); if (b) { e.preventDefault(); b.click(); } return; }   // Edit: find a saved one
   if (k === "d") { if (focusDateBox()) e.preventDefault(); return; }
   const id = { c: "vouchers", l: "loans", k: "collections" }[k];
   const p = id && PAGES.find(x => x.id === id);
@@ -996,7 +1032,8 @@ function refreshOnEnter(id) {
   else if (id === "stmtan" && u.stmtan) stmtAnalyserPage.refresh(u.stmtan);
   else if (id === "loanrep") loanReportsPage.refresh();
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
-  else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") loadRows(id).then(() => { if (state.view === id) render(); }).catch(() => {});
+  else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") { Object.assign(u[id], { mode: null, formEl: null, saidSaved: "", q: "" });   // opens on New again
+    loadRows(id).then(() => { if (state.view === id) render(); }).catch(() => {}); }
 }
 // A row's "…" menu opens inside a grid that scrolls (Cash / Bank book, collections, dues, lists): it would be cut off
 // at the grid's edge (Delete hidden). Float it over everything next to its button; open it upwards when there is no
