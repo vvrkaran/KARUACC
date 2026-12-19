@@ -1308,3 +1308,28 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 .new-list{display:flex;flex-direction:column;gap:6px;margin:8px 0}
 .new-it{justify-content:flex-start;text-align:left;height:40px;font-size:15px}
 .new-k{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:1px solid var(--line-strong);border-radius:5px;font-size:12px;font-weight:700;color:var(--accent);margin-right:6px}
+/* master screens: the New form on the page (not a popup); the Edit grid rows open on a tap */
+.sheet.fw-inline{max-width:none;border-radius:12px;border:1px solid var(--line);max-height:none;overflow:visible;margin-top:8px}
+.sheet.fw-inline .fw-body{padding-top:12px;overflow:visible}
+.mg-r.mg-click>span:not(.act){cursor:pointer}
+.mg-r.mg-click:hover>span{background:var(--head)}
+/* loan Edit: the customer's loans to choose from */
+.le-sheet{max-width:min(980px,calc(94vw / var(--zoom,1)))}
+.le-sheet h2{margin:0 0 4px;font-size:18px}
+.le-grid{display:grid;grid-template-columns:auto repeat(7,auto) 1fr;margin:10px 0;overflow:auto;max-height:calc(60vh / var(--zoom,1));align-content:start}
+.le-r,.le-row{display:grid;grid-template-columns:subgrid;grid-column:1 / -1}
+.le-r>*,.le-row>*{padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right}
+.le-r>.l,.le-row>.l{text-align:left}
+.le-h>*{font-size:12px;color:var(--muted);font-weight:600;background:var(--head);position:sticky;top:0}
+.le-row{all:unset;display:grid;grid-template-columns:subgrid;grid-column:1 / -1;cursor:pointer;font:inherit;color:var(--ink)}
+.le-row:hover>*,.le-row:focus>*{background:var(--head)}
+.le-row:focus{outline:none}
+.le-row:focus>*:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.le-row.closed>*{color:var(--muted)}
+.le-tag{font-size:12px;padding:1px 6px;border-radius:8px;border:1px solid var(--line)}
+.le-tag.run{color:var(--accent);border-color:var(--accent)}
+@media (max-width:760px){.le-grid{grid-template-columns:auto auto auto 1fr}.le-grid .ph-x{display:none}}
+.le-row>*:last-child,.le-h>*:last-child{overflow:hidden;text-overflow:ellipsis;max-width:240px}
+/* a grid cell with class "main" (the name column) must not pick up the page container rules (.main is also the page) */
+.mgrid .mg-r>span.main{flex:initial;flex-direction:row;padding:9px 8px;max-width:none;overflow:hidden}
+@media (max-width:760px){.mgrid .mg-r>span.main{padding:0;flex-basis:100%}}

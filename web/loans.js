@@ -8,8 +8,8 @@ const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Customer →
   ["Dates"], ["5 · 5/11 · 05112026", "Type the date (dd/mm/yyyy); t = today"], ["↑ / ↓", "In a date: one day later / earlier"], ["PgUp / PgDn", "In a date: one month later / earlier"],
   ["Choosing"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose"], ["↑ / ↓", "On Loan type: Weekly / 10 days / 15 days / Monthly / Every N days"],
   ["Right side"], ["Alt+1", "Dues"], ["Alt+2", "Payout (split into Cash + Bank)"], ["Alt+3", "Shares (Common company) or Accounting"], ["Alt+4", "Accounting"],
-  ["Save"], ["Ctrl+S or F10", "Save and stay on the loan"], ["Shift+F10", "Save & close (back to the list)"], ["Esc", "Close a list / close the form (asks if not saved)"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"]];
-const LIST_KEYS = [["N", "New loan"], ["Alt+L", "Loans from any screen"], ["Enter", "On a loan: open it"]];
+  ["Other loans"], ["Alt+E", "Edit: choose the customer, then the loan"], ["Save"], ["Ctrl+S or F10", "Save and stay on the loan"], ["Shift+F10", "Save & close (back to the list)"], ["Esc", "Close a list / close the form (asks if not saved)"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"]];
+const LIST_KEYS = [["N", "New loan"], ["Alt+E", "Edit: customer, then the loan"], ["Alt+L", "Loans from any screen"], ["Enter", "On a loan: open it"]];
 // Loans: the company's loan list, and the loan entry form laid out as in the owner's design
 // (web: one dense page; tablet: two panes with tabs; phone: a step-by-step wizard).
 // Interest and document charges are deducted at payout; the borrower repays the loan amount in dues.
@@ -112,7 +112,7 @@ export function makeLoansPage(env) {
         ui.day && h("button", { class: "mini ln-day", title: "Show all loans", onclick: () => { ui.day = null; render(); } }, "Loans on " + fmtD(ui.day) + " ✕"),   // opened from a calendar day
         h("div", { class: "grow", style: "min-width:200px" }, h("input", { placeholder: "Search all loans: customer, area, amount", value: ui.q || "", "aria-label": "Search loans", "data-k": "lnq",
           oninput: e => { ui.q = e.target.value; searchSoon(ui); } })),
-        canPost() && h("button", { class: "btn ln-new", title: "New loan (N)", onclick: () => openForm(ui, null) }, "+ New loan"),
+        editBtn(ui), canPost() && h("button", { class: "btn ln-new", title: "New loan (N)", onclick: () => openForm(ui, null) }, "+ New loan"),
         ui.focusNew && ui.rows && (ui.focusNew = false, setTimeout(() => { const b = document.querySelector(".ln-new"); if (b) b.focus(); }, 0), null)),   // after a save: Enter (or N) starts the next loan
       ui.rows && !ui.day && h("div", { class: "s", style: "margin:-4px 0 8px" }, ui.rowsQ ? rows.length + (rows.length === 1 ? " loan found" : " loans found") + (rows.length >= 200 ? " (the first 200: type more to narrow)" : "")
         : "The last " + Math.min(rows.length, RECENT) + " loans. Type in the search box to find any older loan."),
@@ -125,17 +125,74 @@ export function makeLoansPage(env) {
   }
 
   // ---------- form state ----------
-  async function openForm(ui, id) {
+  async function openForm(ui, id, info) {
     ui.error = "";
     if (!id) { ui.form = blankForm(); ui.mode = "form"; render(); return; }
     ui.mode = "form"; ui.form = null; render();
     const { data, error } = await sb.rpc("get_loan", { p_id: id });
     if (error) { ui.mode = "list"; ui.error = niceError(error); render(); return; }
     ui.form = fromSaved(data);
-    const row = (ui.rows || []).find(r => r.id === id);    // imported from the old DOS program (migration 049): may be changed (migration 052)
+    const row = info || (ui.rows || []).find(r => r.id === id);    // imported from the old DOS program (migration 049): may be changed (migration 052)
     if (row && row.imported) Object.assign(ui.form, { imported: true, oldNo: row.old_no });
     render();
   }
+  // ---------- EDIT: customer first, then the customer's loans, then the loan form (owner: "like Collection entry: first the
+  // customer (with the number of loans), then all his loans with detailed columns to select, then the loan edit screen") ----------
+  async function editFlow(ui) {
+    if (ui.mode === "form" && ui.form && ui.form.dirty && !confirm("This loan has changes that are not saved. Leave them and open another loan?")) return;
+    const { data, error } = await sb.from("loans").select("party_id,loan_no,old_no,status,parties(name,code,phone,area,line,old_id,old_code)")
+      .eq("company_id", state.company.id).is("parent_id", null).order("party_id").order("loan_no");
+    if (error) return toast(niceError(error));
+    const by = new Map();
+    for (const r of data || []) { if (!by.has(r.party_id)) by.set(r.party_id, []); by.get(r.party_id).push(r); }
+    if (!by.size) return toast("No loans yet in this company");
+    const items = [...by.entries()].map(([pid, rs]) => { const p = rs[0].parties || {}, run = rs.filter(x => x.status === "ACTIVE").length;
+      return { id: pid, name: p.name || "?", code: "", find: [p.code, p.old_id, p.old_code, ...rs.map(x => x.loan_no), ...rs.map(x => x.old_no)].filter(Boolean).join(" "),
+        sub: [rs.length + (rs.length === 1 ? " loan" : " loans") + (run ? " · " + run + " running" : " · all closed"), p.line, p.area].filter(Boolean).join(" · ") }; })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    env.picker.openPicker({ title: "Change a loan: choose the customer", items, onPick: pid => { if (pid) customerLoans(ui, pid, (items.find(x => x.id === pid) || {}).name); } });
+  }
+  async function customerLoans(ui, pid, name) {
+    const { data, error } = await sb.from("loans").select("id,loan_no,loan_date,loan_amount,interest,documents,frequency,every_days,n_dues,status,imported,old_no,narration")
+      .eq("company_id", state.company.id).eq("party_id", pid).is("parent_id", null).order("loan_date", { ascending: false });
+    if (error) return toast(niceError(error));
+    const loans = data || [];
+    if (loans.length === 1) return openForm(ui, loans[0].id, loans[0]);
+    const ids = loans.map(l => l.id), got = {}, last = {};
+    if (ids.length) {
+      const c = await sb.from("collections").select("loan_id,amount,coll_date").in("loan_id", ids);
+      for (const x of c.data || []) { got[x.loan_id] = (got[x.loan_id] || 0) + Number(x.amount); if (!last[x.loan_id] || x.coll_date > last[x.loan_id]) last[x.loan_id] = x.coll_date; }
+    }
+    // running loans first, then the newest
+    loans.sort((a, b) => (b.status === "ACTIVE") - (a.status === "ACTIVE") || String(b.loan_date).localeCompare(String(a.loan_date)));
+    const typeOf = l => l.frequency === "MONTHLY" ? "Monthly" : repeatText({ mode: "days", every: l.every_days || (l.frequency === "WEEKLY" ? 7 : 1) });
+    const box = h("div", { class: "modal" }), done = () => { document.removeEventListener("keydown", onKey, true); box.remove(); };
+    const cell = (t, cls) => h("span", { class: cls || "" }, t);
+    const rows = loans.map(l => { const col = got[l.id] || 0, bal = Number(l.loan_amount) - col, run = l.status === "ACTIVE";
+      return h("button", { class: "le-row" + (run ? "" : " closed"), onclick: () => { done(); openForm(ui, l.id, l); } },
+        cell(dayName(l.loan_date) + ", " + fmtD(l.loan_date), "l"), cell(R(l.loan_amount)), cell(R(Number(l.interest) + Number(l.documents)), "ph-x"),
+        cell(l.n_dues + " · " + typeOf(l).toLowerCase(), "l ph-x"), cell(col ? R(col) : "–", "ph-x"), cell(run ? R(bal) : "–"),
+        cell(last[l.id] ? fmtD(last[l.id]) : "–", "ph-x"), cell(h("span", { class: "le-tag" + (run ? " run" : "") }, run ? "Running" : "Closed"), "l"),
+        cell(l.narration || "", "l ph-x")); });
+    const onKey = e => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(); return; }
+      const k = rows.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); rows[(k + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length].focus(); }
+    };
+    box.onclick = e => { if (e.target === box) done(); };
+    box.append(h("div", { class: "sheet le-sheet" },
+      h("div", { class: "row" }, h("h2", { class: "grow" }, "Loans of " + (name || "the customer") + " · " + loans.length),
+        h("button", { class: "back-btn", onclick: () => { done(); editFlow(ui); } }, "‹ Another customer")),
+      h("div", { class: "le-grid" },
+        h("div", { class: "le-r le-h" }, ["Loan date", "Loan amount", "Interest + docs", "Dues", "Collected", "Balance", "Last receipt", "Status", "Narration"]
+          .map((t, i) => h("span", { class: ([0, 3, 7, 8].includes(i) ? "l" : "") + ([2, 3, 4, 6, 8].includes(i) ? " ph-x" : "") }, t))),
+        rows),
+      h("div", { class: "s" }, "Tap a loan to open it · ↑ ↓ and Enter · Esc closes")));
+    document.body.append(box); document.addEventListener("keydown", onKey, true);
+    if (rows[0]) rows[0].focus();
+  }
+  const editBtn = ui => h("button", { class: "btn sec ln-edit", title: "Change a saved loan: choose the customer, then the loan (Alt+E)", onclick: () => editFlow(ui) }, "\u270E Edit");
+
   function blankForm() {
     const date = todayISO();
     return { id: null, version: 0, loanNo: null, party: "", date, first: addDays(date, 7), firstTouched: false, mode: "days", every: 7,
@@ -483,7 +540,7 @@ export function makeLoansPage(env) {
     const crumbs = h("div", { class: "ln2-head" },
       h("div", { class: "ln2-tt" }, h("div", { class: "ln2-title" }, h("button", { class: "ln2-crumb", title: "Back to the Loans list", onclick: ui.cancel }, "‹ Loans"), " ", title),
         subTitle && h("div", { class: "s ln2-sub" }, subTitle)),
-      h("div", { class: "row ln2-acts" }, chipEl(), keysButton(h, ui, render, "Loan - keys", LOAN_KEYS), delBtn(), saveBtn()));
+      h("div", { class: "row ln2-acts" }, chipEl(), editBtn(ui), keysButton(h, ui, render, "Loan - keys", LOAN_KEYS), delBtn(), saveBtn()));
 
     // ===== laptop and tablet: the details down the left, the tabs on the right; both fit the window (only the lists scroll) =====
     if (L === "web" || L === "tablet") {
@@ -503,7 +560,7 @@ export function makeLoansPage(env) {
     }
     const rowKV = (k, v) => h("div", { class: "ln2-kv" }, h("span", { class: "s" }, k), h("span", {}, v));
     return h("div", { class: "ln2 phone" },
-      h("div", { class: "ln2-ph" }, h("button", { class: "ln2-crumb", onclick: ui.cancel }, "‹ Loans"), h("span", { class: "s grow", style: "text-align:right" }, "Step " + (si + 1) + " of " + steps.length)),
+      h("div", { class: "ln2-ph" }, h("button", { class: "ln2-crumb", onclick: ui.cancel }, "‹ Loans"), h("span", { class: "s grow", style: "text-align:right" }, "Step " + (si + 1) + " of " + steps.length), si === 0 && editBtn(ui)),
       h("div", { class: "ln2-title" }, steps[si][1]),
       h("div", { class: "ln2-steps" }, steps.map((s, i) => h("span", { class: i <= si ? "on" : "" }))),
       msgs(),
