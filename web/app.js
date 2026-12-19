@@ -1,3 +1,4 @@
+import { toggleCalc, openCalc } from "./calc.js";
 import { makeBankBooks } from "./bankbooks.js";
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
@@ -983,6 +984,7 @@ function newMenu() {
 }
 // keys from any screen (laptop): Alt+C Cash / Bank book, Alt+L Loans, Alt+K Collections, Alt+D the screen's date box, Alt+N New…
 document.addEventListener("keydown", e => {
+  if (e.key === "F9" && !e.altKey && !e.ctrlKey && !e.metaKey && state.me) { e.preventDefault(); openCalc(h); return; }
   if (!e.altKey || e.ctrlKey || e.metaKey || !state.me || !state.company || document.querySelector(".modal")) return;
   const k = (e.code || "").replace("Key", "").toLowerCase();
   if (k === "h") { e.preventDefault(); goHome(); return; }
@@ -1098,11 +1100,17 @@ function render() {
   else if (fk) restoreFocus(fk);
 }
 // ☰ ⌂ company at the start of the screen's title line (the first h2 of the page; else the loan form's head; else a slim line on top)
+// the calculator: 🧮 on every screen (focus bar, top bar, the Collections bar) and F9 anywhere (web/calc.js)
+const calcBtn = cls => h("button", { class: "calc-btn" + (cls ? " " + cls : ""), title: "Calculator (F9). Opened from an amount box, it can put the answer back there.", "aria-label": "Calculator",
+  onmousedown: e => e.preventDefault(),            // keep the cursor in the amount box, so the answer can go back there
+  onclick: () => toggleCalc(h) }, "🧮");
+window.calcBtn = calcBtn;
 function focusBar() {
   const main = $app.querySelector(".main"); if (!main) return;
   const bar = h("span", { class: "fbar" },
     h("button", { class: "btn sec fbar-menu", title: "Menu: show the side menu and the top bar", "aria-label": "Show the menu", onclick: () => { state.showMenu = true; render(); } }, "☰"),
     h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂"),
+    calcBtn(),
     h("button", { class: "fbar-co", title: state.company.name + " · change company", onclick: () => { state.picking = true; render(); } }, state.company.name + (isBranch() ? " (branch)" : "")));
   const t = main.querySelector("h2, .ln2-head > div:first-child");
   if (!t || t.closest(".modal")) { main.prepend(h("div", { class: "fbar-line" }, bar)); return; }
@@ -1134,6 +1142,7 @@ function build() {
       h("h1", {}, "Loan & Accounts"),
       h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: () => { state.picking = true; render(); } }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
       h("span", { class: "who" }, (state.ws ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
+      calcBtn("disp-btn"),
       h("button", { class: "disp-btn", title: "Display: text size, colours, full screen", "aria-label": "Display: text size, colours, full screen", onclick: () => { state.display = true; render(); } }, "Aa"),
       h("button", { class: "disp-btn", title: "Settings", "aria-label": "Settings", onclick: () => { state.page = "prefs"; render(); } }, "\u2699"),
       h("button", { class: "btn sec", style: "height:36px", onclick: () => sb.auth.signOut() }, "Sign out")),

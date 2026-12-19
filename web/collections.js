@@ -16,7 +16,7 @@ const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab"
   ["→", "From Amount to Paid in (Cash / bank) and Narration"], ["Esc", "Undo what was typed in the cell"],
   ["Look up"], ["F3", "Dues of the line's loan (or tap Due)"], ["F4", "All receipts of the line's loan (or tap Balance)"], ["F6", "Totals per Line (or tap the Lines totals)"], ["Esc", "Close the list"],
   ["Lines"], ["Alt+I", "A blank line below"], ["Alt+R", "Delete the line (Undo shows)"], ["↓", "On the last line: adds a blank line"],
-  ["Save"], ["Ctrl+S or F10", "Save and go on (stay on the day)"], ["Shift+F10", "Save & close"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"]];
+  ["Save"], ["Ctrl+S or F10", "Save and go on (stay on the day)"], ["Shift+F10", "Save & close"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"], ["F9", "Calculator (from an amount: Enter twice puts the answer there)"]];
 export function makeCollectionsPage(env) {
   const { h, sb, state, render, toast, niceError } = env;
 
@@ -545,7 +545,7 @@ export function makeCollectionsPage(env) {
           (ui.lineList || []).length > 0 && h("select", { class: "cline", "aria-label": "Line", title: "Show the customers of one line in the pick lists",
             onchange: e => { ui.lineF = e.target.value; render(); } },
             h("option", { value: "" }, "All lines"), ui.lineList.map(x => h("option", { value: x.id, selected: ui.lineF === x.id }, x.name))),
-          slim && [h("span", { class: "grow" }), keysButton(h, ui, render, "Collections - keys", COLL_KEYS),
+          slim && [h("span", { class: "grow" }), window.calcBtn && window.calcBtn("btn sec"), keysButton(h, ui, render, "Collections - keys", COLL_KEYS),
             post ? footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
               saveText: real().length === 0 && ui.ctx && ui.ctx.version > 0 ? "Delete this day's collections" : WORDS.save })
               : h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close)]),
