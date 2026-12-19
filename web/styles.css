@@ -1288,3 +1288,18 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 .fbar-line{margin:0 0 8px}
 @media(max-width:760px){.fbar,.fbar-line{display:none}}
 .cv-chip.cv-cell:empty{border-color:transparent;background:none}
+/* loan form (laptop / tablet): ONE top line: ‹ Loans + customer name (sub line: what the loan is), then the status and every button */
+.ln2-head{flex-wrap:nowrap}
+.ln2-tt{min-width:0;flex:1}
+.ln2-tt .ln2-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ln2-tt .ln2-crumb{font-size:13px;margin-right:4px;vertical-align:middle}
+.ln2-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ln2-acts{flex:none;gap:8px;flex-wrap:nowrap}
+.ln2-acts .ln2-st{white-space:nowrap}
+/* shares split by Amount: a box per branch in the Loan column; Split by % / Amount */
+.ln2-shamt{width:110px;height:32px;text-align:right;padding:0 8px;font-variant-numeric:tabular-nums}
+.ln2-shmode{display:inline-flex;gap:4px}
+.ln2-tools .s{font-size:12px}
+.ln2-acts .btn,.ln2-acts .ln2-save{height:36px;font-size:14px;padding:0 14px}
+.ln2-acts .ln2-st{height:32px;display:inline-flex;align-items:center}
+.vb-hdrow .btn{height:36px;font-size:14px;padding:0 14px}
