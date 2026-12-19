@@ -1230,3 +1230,25 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 .leave-row{justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .leave-drop{color:var(--bad)}
 .vb-foot{gap:8px;flex-wrap:wrap}
+/* COLLECTIONS ON A LAPTOP (owner: "use this area for collection entry, 50+ entries"): focus mode hides the menu and the top bar,
+   one slim bar holds everything, compact one-line rows */
+@media (min-width:761px){
+  body.focus-entry .top,body.focus-entry .nav{display:none!important}
+  body.focus-entry #app>.shell{min-height:100vh}
+}
+.card.cbar{padding:6px 10px;margin-bottom:6px}
+.card.cbar>.row{flex-wrap:wrap;gap:5px;align-items:center}
+.cbar .btn,.cbar .btn.sec,.cbar .home-btn,.cbar .btn.sq{height:34px;min-height:34px;white-space:nowrap;padding:0 10px}
+.cbar .btn.sq{min-width:32px;width:32px;padding:0}
+.cbar .dtb{height:34px;flex:none}.cbar .dtb .dtb-in{width:100px}
+.cbar select.cline{height:34px;width:140px;flex:0 1 140px;min-width:90px}
+@media (min-width:761px){body.focus-entry .main{padding:10px 12px}}
+.cbar-t{font-size:17px;white-space:nowrap}
+.cbar-co{all:unset;cursor:pointer;color:var(--accent);font-weight:600;font-size:14px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cbar-co:hover{text-decoration:underline}
+.cbar-wd{white-space:nowrap}
+.ccompact .vb-lines .vb-r>.c{min-height:30px}
+.ccompact .vb-lines input,.ccompact .vb-lines .pickfld{height:30px}
+.ccompact .vb-lines .cdue{flex-direction:row;align-items:center;gap:8px;padding:0 10px}
+.ccompact .vb-lines .menuwrap,.ccompact .vb-lines .menuwrap>button{height:30px;min-height:30px}
+.cbar .kh-btn{font-size:0;height:34px;padding:0 9px}.cbar .kh-btn::before{content:"⌨";font-size:16px}

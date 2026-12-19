@@ -6,8 +6,8 @@
 // Saving replaces the whole day (save_collections_day -> save_collections, migrations 034, 057: an imported day of the current
 // financial year may be changed too; its old book lines are removed first): Cash / bank Dr and Collections Cr, the day's totals.
 import { dateBox, keysButton, dateTyping } from "./datebox.js";
-import { nf } from "./display.js";   // figures: Settings > Figures
-import { askLeave, footButtons, WORDS } from "./leave.js";
+import { nf, getDisplay } from "./display.js";   // figures: Settings > Figures
+import { askLeave, footButtons, WORDS, nav as leaveNav } from "./leave.js";
 // the "⌨ Keys" list of this screen ([keys, what]; a row with one item is a heading)
 const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab", "Next cell"],
   ["Alt+D", "To the date: type 5 · 5/11 · 05112026 · t = today, then Enter (↑ ↓ a day, PgUp PgDn a month)"], ["Alt+← / Alt+→", "Day before / after"],
@@ -477,26 +477,40 @@ export function makeCollectionsPage(env) {
     const missing = ui.staticDone && (!ui.cashId || !ui.collId);
     const t0 = totals();
     const ab = txt => h("span", {}, txt);
+    // laptop layout chosen in Settings > Collections > Screen (display.js colllay)
+    const lay2 = getDisplay().colllay, slim = wasWide && lay2 !== "std", compact = wasWide && (lay2 === "compact" || lay2 === "focus"), focus = wasWide && lay2 === "focus";
+    state.collFocus = focus;   // app.js hides the menu and the top bar only when this layout really shows the ☰ Menu button
     const page = h("div", {},
-      h("div", { class: "row vb-hdrow" }, h("h2", {}, "Collections - " + co.code), h("span", { class: "grow" }), keysButton(h, ui, render, "Collections - keys", COLL_KEYS)),
+      !slim && h("div", { class: "row vb-hdrow" }, h("h2", {}, "Collections - " + co.code), h("span", { class: "grow" }), keysButton(h, ui, render, "Collections - keys", COLL_KEYS)),
       ui.error && h("div", { class: "err" }, ui.error),
-      h("div", { class: "card" },
+      h("div", { class: "card" + (slim ? " cbar" : "") },
         h("div", { class: "row" },
+          // laptop (owner: "use this area for collection entry, 50+ entries"): ONE slim bar. FOCUS: the side menu and the top bar
+          // are hidden on this screen (app.js body.focus-entry); ☰ Menu brings them back (state.showMenu), ⌂ Home, the company name
+          slim && [focus && h("button", { class: "btn sec cbar-menu", title: state.showMenu ? "Focus: hide the menu and the top bar (more room for the lines)" : "Menu: show the menu and the top bar",
+              onclick: () => { state.showMenu = !state.showMenu; render(); } }, state.showMenu ? "⤢" : "☰"),
+            focus && !state.showMenu && h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard (Alt+H)", "aria-label": "Home", onclick: () => leaveNav.home && leaveNav.home() }, "⌂"),
+            h("b", { class: "cbar-t" }, "Collections"),
+            focus && !state.showMenu && h("button", { class: "cbar-co", title: co.name + " · change company", onclick: () => { state.picking = true; render(); } }, co.name)],
           h("button", { class: "btn sec sq", "aria-label": "Previous day", onclick: () => setDate(addDays(ui.date, -1)) }, "‹"),
           dateBox(h, { key: "cdate", value: ui.date, label: "Collection date", onChange: setDate,
             onEnter: () => { ui.toLines = true; const b = ui.lines.findIndex(isBlank); focusCell(b >= 0 ? b : 0, "cu"); } }),   // Enter: on to the entry line (also once the day has loaded)
           h("button", { class: "btn sec sq", "aria-label": "Next day", onclick: () => setDate(addDays(ui.date, 1)) }, "›"),
-          h("span", { class: "s grow", style: "font-size:14px" }, weekday(ui.date)),
+          h("span", { class: "s" + (slim ? " cbar-wd" : " grow"), style: "font-size:14px" }, slim ? weekday(ui.date).slice(0, 3) : weekday(ui.date)),
           (ui.lineList || []).length > 0 && h("select", { class: "cline", "aria-label": "Line", title: "Show the customers of one line in the pick lists",
             onchange: e => { ui.lineF = e.target.value; render(); } },
-            h("option", { value: "" }, "All lines"), ui.lineList.map(x => h("option", { value: x.id, selected: ui.lineF === x.id }, x.name)))),
+            h("option", { value: "" }, "All lines"), ui.lineList.map(x => h("option", { value: x.id, selected: ui.lineF === x.id }, x.name))),
+          slim && [h("span", { class: "grow" }), keysButton(h, ui, render, "Collections - keys", COLL_KEYS),
+            post ? footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
+              saveText: real().length === 0 && ui.ctx && ui.ctx.version > 0 ? "Delete this day's collections" : WORDS.save })
+              : h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close)]),
         outsideYear && h("div", { class: "err" }, yc.msg),
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
         !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated collection (the date is in the future)."),
         missing && h("div", { class: "warn" }, "The Cash and Collections accounts must be set first: Settings > Posting Accounts Assignment.")),
       !missing && h("div", { class: "card vbook-card" + (stale ? " cstale" : ""), "aria-busy": stale ? "true" : null },
         !ready && !stale ? "Loading..." : [
-          h("div", { class: "vbook cbook", onkeydown: onCellKey },
+          h("div", { class: "vbook cbook" + (compact ? " ccompact" : ""), onkeydown: onCellKey },
             h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Customer"), wasWide && [C("lnc", "Loan date"), ro(C("lam", "Loan amt")), ro(C("due", "Due")), ro(C("bal", "Balance"))], C("dr", "Amount"),
               wasWide && [C("md", "Paid in"), C("na", "Narration")], C("mn", "")),
             h("div", { class: "vb-lines" }, ui.lines.map(lineRow),
@@ -504,11 +518,10 @@ export function makeCollectionsPage(env) {
                 onclick: () => { const b = ui.lines.findIndex(isBlank); if (b >= 0) { ui.refocus = { i: b, c: "cu" }; render(); } else addBlankAt("cu"); } }, "+ Add line"))),
             h("div", { class: "vb-r fx tot " + lay }, C("no", ""), C("pt", (refs.split = ab(t0.n + (t0.n === 1 ? " receipt" : " receipts") + " · Cash " + fig(t0.c) + (t0.b ? " · Bank " + fig(t0.b) : "")))),
               wasWide && [C("lnc", ""), C("lam", ""), C("due", ""), C("bal", "Total")], C("dr", (refs.tot = ab(fig(t0.t)))), wasWide && [C("md", ""), C("na", "")], C("mn", ""))),
-          post && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
-            wasWide && h("span", { class: "vb-keys" }),
+          post && !slim && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
             footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
               saveText: real().length === 0 && ui.ctx.version > 0 ? "Delete this day's collections" : WORDS.save })),
-          !post && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close))]),
+          !post && !slim && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close))]),
       narSheet(), popSheet());
     setTimeout(() => {
       if (fitHook) fitHook();
