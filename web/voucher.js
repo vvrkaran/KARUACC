@@ -129,7 +129,7 @@ export function makeVoucherPage(env) {
     ["Esc", "Undo what was typed in the cell"], ["Delete", "Clears the cell"],
     ["Lines"], ["Click No.", "Selects the line (then the keys below act on it)"], ["Alt+I", "A blank line below"], ["Alt+R or Delete", "Delete the line (Undo shows)"],
     ["↓", "On the last line: adds a blank line"],
-    ["Save"], ["Ctrl+S or F10", "Save and go on (stay on the day)"], ["Shift+F10", "Save & close"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"]];
+    ["Save"], ["Ctrl+S or F10", "Save and go on (stay on the day)"], ["Shift+F10", "Save & close"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"], ["F9", "Calculator (from an amount: Enter twice puts the answer there)"]];
   // the floating narration chips (laptop); closed whenever the page is drawn again
   let narPop = null;
   // keyboard (laptop / tablet): the page of the moment puts its shortcut handler here (Ctrl+S, Alt+R, Alt+I, Alt+arrows)
