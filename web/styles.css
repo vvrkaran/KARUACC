@@ -1219,3 +1219,14 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 .cp-t .cp-ok{color:var(--good)}.cp-t .neg,.cp-chips .neg{color:var(--bad)}
 .cp-t td.cp-na{white-space:normal;max-width:180px;color:var(--muted)}
 .cp-note{margin-top:6px;font-size:12px}
+/* Home button (top bar, Alt+H) and the "Changes not saved" box (web/leave.js) */
+.home-btn{height:36px;padding:0 12px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent);border-radius:10px;cursor:pointer;font-weight:700;font-size:16px;white-space:nowrap;flex:none}
+.home-btn .home-t{font-size:14px}
+@media (max-width:760px){.home-btn{padding:0 10px}.home-btn .home-t{display:none}}
+.leave-modal{align-items:center;z-index:60}
+.leave-sheet{max-width:460px;border-radius:14px}
+.leave-sheet h2{margin:0 0 6px}
+.leave-text{margin-bottom:14px}
+.leave-row{justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.leave-drop{color:var(--bad)}
+.vb-foot{gap:8px;flex-wrap:wrap}

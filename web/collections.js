@@ -7,6 +7,7 @@
 // financial year may be changed too; its old book lines are removed first): Cash / bank Dr and Collections Cr, the day's totals.
 import { dateBox, keysButton, dateTyping } from "./datebox.js";
 import { nf } from "./display.js";   // figures: Settings > Figures
+import { askLeave, footButtons, WORDS } from "./leave.js";
 // the "⌨ Keys" list of this screen ([keys, what]; a row with one item is a heading)
 const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab", "Next cell"],
   ["Alt+D", "To the date: type 5 · 5/11 · 05112026 · t = today, then Enter (↑ ↓ a day, PgUp PgDn a month)"], ["Alt+← / Alt+→", "Day before / after"],
@@ -15,7 +16,7 @@ const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab"
   ["→", "From Amount to Paid in (Cash / bank) and Narration"], ["Esc", "Undo what was typed in the cell"],
   ["Look up"], ["F3", "Dues of the line's loan (or tap Due)"], ["F4", "All receipts of the line's loan (or tap Balance)"], ["Esc", "Close the list"],
   ["Lines"], ["Alt+I", "A blank line below"], ["Alt+R", "Delete the line (Undo shows)"], ["↓", "On the last line: adds a blank line"],
-  ["Save"], ["Ctrl+S or F10", "Save the day"]];
+  ["Save"], ["Ctrl+S or F10", "Save and go on (stay on the day)"], ["Shift+F10", "Save & close"], ["Alt+H", "Home: close everything"]];
 export function makeCollectionsPage(env) {
   const { h, sb, state, render, toast, niceError } = env;
 
@@ -159,6 +160,7 @@ export function makeCollectionsPage(env) {
     const refresh = () => {
       const t = totals();
       if (refs.tot) { refs.tot.textContent = fig(t.t); refs.split.textContent = t.n + (t.n === 1 ? " receipt" : " receipts") + " · Cash " + fig(t.c) + (t.b ? " · Bank " + fig(t.b) : ""); }
+      if (refs.saveClose) refs.saveClose.disabled = !canSave();
       if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = real().length === 0 && ui.ctx && ui.ctx.version > 0 ? "Delete this day's collections" : "Save"; }
       ui.lines.forEach((l, i) => { const r = refs.rows && refs.rows[i]; if (!r) return; r.classList.toggle("bad", lineBad(l, i)); if (r.dueEl) r.dueEl.replaceChildren(...dueText(i));
         if (r.balEl) { r.balEl.textContent = balText(i); r.balEl.classList.toggle("neg", balBad(i)); } });
@@ -311,6 +313,7 @@ export function makeCollectionsPage(env) {
     };
     keyHook = e => {
       const k = (e.key || "").toLowerCase();
+      if (e.key === "F10" && e.shiftKey) { e.preventDefault(); if (canSave()) save(true); return; }
       if (((e.ctrlKey || e.metaKey) && k === "s") || e.key === "F10") { e.preventDefault(); if (canSave()) save(); return; }
       if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); setDate(addDays(ui.date, e.key === "ArrowLeft" ? -1 : 1)); return; }   // also while a day loads
       if (e.key === "F3" || e.key === "F4") {
@@ -445,7 +448,17 @@ export function makeCollectionsPage(env) {
     };
 
     // ----- save -----
-    const save = async () => {
+    // Close / Save & close (web/leave.js): to the Dashboard; the sheet starts fresh next time
+    const closeScreen = () => { delete state.ui.collections; state.page = "dashboard"; render(); };
+    const closeAsk = async () => {
+      if (post && ui.dirty) {
+        const a = await askLeave({ text: "The collections of " + ui.date.split("-").reverse().join("/") + " have changes that are not saved.", canSave: canSave() });
+        if (a === "stay") return;
+        if (a === "save") return save(true);
+      }
+      closeScreen();
+    };
+    const save = async andClose => {
       if (!canSave()) return;
       ui.saving = true; ui.error = ""; refresh();
       const lines = real().map(l => ({ loan_id: l.loan, party_id: l.party, amount: num(l.amt), ledger_id: l.mode, narration: l.nar.trim() || null }));
@@ -456,7 +469,7 @@ export function makeCollectionsPage(env) {
       if (state.ui.dash) Object.assign(state.ui.dash, { calKey: "", balKey: "" });
       if (state.ui.voucher) state.ui.voucher.key = "";      // the cash book shows the new "Other entries"
       if (isWide() && ui.lines.length) { ui.lines.push(newLine(ui.cashId)); ui.refocus = { i: ui.lines.length - 1, c: "cu" }; }
-      render();
+      if (andClose === true) closeScreen(); else render();
       toast(lines.length ? "Collections saved" : "Collections of the day deleted");
     };
 
@@ -493,8 +506,9 @@ export function makeCollectionsPage(env) {
               wasWide && [C("lnc", ""), C("lam", ""), C("due", ""), C("bal", "Total")], C("dr", (refs.tot = ab(fig(t0.t)))), wasWide && [C("md", ""), C("na", "")], C("mn", ""))),
           post && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
             wasWide && h("span", { class: "vb-keys" }),
-            (refs.save = h("button", { class: "btn", disabled: !canSave(), onclick: save, title: "Save (Ctrl+S)" }, real().length === 0 && ui.ctx.version > 0 ? "Delete this day's collections" : "Save"))),
-          !post && h("div", { class: "s", style: "margin-top:8px" }, "You can view the collections but not change them (view-only access).")]),
+            footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
+              saveText: real().length === 0 && ui.ctx.version > 0 ? "Delete this day's collections" : WORDS.save })),
+          !post && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close))]),
       narSheet(), popSheet());
     setTimeout(() => {
       if (fitHook) fitHook();
