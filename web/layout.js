@@ -4,7 +4,9 @@
 //   dash  [ "cal" | page id ]                                   the Dashboard tabs, in order (the first one opens)
 // "dev" = UNDER DEV: those screens (and Dashboard tabs) show ONLY to the owner, in every workspace.
 // Nothing saved = the standard layout below. A workspace's "Hide menu items" (owner, per workspace) still applies on top.
-export const GROUPS = [["work", "Work"], ["masters", "Masters"], ["settings", "Settings"], ["dev", "Under Dev"]];
+// (owner: no Masters menu any more; a layout saved with "masters" puts those screens under Settings)
+export const GROUPS = [["work", "Work"], ["settings", "Settings"], ["dev", "Under Dev"]];
+const MASTER_IDS = new Set(["parties", "lines", "groups", "ledgers", "standing"]);
 const STD_MENU = { statements: "dev" };                    // standard: each screen in its own group; Statements under Under Dev
 export const STD_DASH = ["cal", "ledgeredit", "statements"];
 // screens that can never go to Under Dev (customers always need them; the same list that can never be hidden)
@@ -17,7 +19,8 @@ export function makeLayout(env) {
   const L = () => state.layout || {};
   const isOwner = () => !!(state.ws && state.ws.owner);
   const groupOf = (p, lay = L()) => {
-    const g = (lay.menu && lay.menu[p.id]) || STD_MENU[p.id] || p.group.toLowerCase();
+    let g = (lay.menu && lay.menu[p.id]) || STD_MENU[p.id] || p.group.toLowerCase();
+    if (g === "masters") g = "settings";
     return g === "dev" && FIXED.has(p.id) ? p.group.toLowerCase() : g;
   };
   const devOk = p => groupOf(p) !== "dev" || isOwner();
@@ -26,7 +29,7 @@ export function makeLayout(env) {
   const sorted = (list, lay = L()) => { const ix = pos(lay); return list.slice().sort((a, b) => ix(a.id) - ix(b.id)); };
   const dashIds = (lay = L()) => (Array.isArray(lay.dash) ? lay.dash : STD_DASH);
   const tabOptions = () => [{ id: "cal", label: "Calendar" },
-    ...pages().filter(p => !NO_TAB.has(p.id) && (p.group === "Work" || p.group === "Masters")).map(p => ({ id: p.id, label: p.label, page: p }))];
+    ...pages().filter(p => !NO_TAB.has(p.id) && (p.group === "Work" || MASTER_IDS.has(p.id))).map(p => ({ id: p.id, label: p.label, page: p }))];
   const labelOf = id => (tabOptions().find(o => o.id === id) || { label: id }).label;
 
   // the layout with every screen in it (what the screen edits and saves)
@@ -64,7 +67,7 @@ export function makeLayout(env) {
     const menu = h("div", { class: "card lay-card" }, h("div", { class: "lay-h" }, h("b", {}, "Menu"), h("span", { class: "s" }, "▲ ▼ order inside a group · ⇄ moves a screen to another group")),
       h("div", { class: "lay-cols" }, GROUPS.map(([g, label]) => h("div", { class: "lay-col" + (g === "dev" ? " dev" : "") },
         h("div", { class: "lay-gh" }, label, g === "dev" && h("span", { class: "lay-only" }, "only you")),
-        inGroup(g).length ? inGroup(g).map(id => item(byId[id])) : h("div", { class: "s lay-empty" }, "—")))));
+        inGroup(g).filter(id => byId[id] && byId[id].menu !== false).length ? inGroup(g).filter(id => byId[id] && byId[id].menu !== false).map(id => item(byId[id])) : h("div", { class: "s lay-empty" }, "—")))));
 
     // DASHBOARD TABS: in order, the first opens; + add any Work / Masters screen
     const opts = tabOptions();
@@ -107,7 +110,7 @@ export function makeLayout(env) {
         h("button", { class: "btn sec", disabled: !dirty, onclick: () => { ui.draft = null; render(); } }, "Undo changes"),
         h("button", { class: "btn", disabled: !dirty || ui.saving, onclick: save }, ui.saving ? "Saving…" : "Save")),
       menu, h("div", { class: "lay-grid" }, dash, prev),
-      h("div", { class: "pg-desc" }, "Move screens between Work, Masters, Settings and Under Dev, set their order, and choose the Dashboard tabs. Under Dev screens show only to you, in every workspace, until you move them back. Each workspace's \"Hide menu items\" still applies."));
+      h("div", { class: "pg-desc" }, "Move screens between Work, Settings and Under Dev, set their order, and choose the Dashboard tabs. Under Dev screens show only to you, in every workspace, until you move them back. Each workspace's \"Hide menu items\" still applies."));
   }
 
   return { groupOf, devOk, sorted, dashIds, tabOptions, labelOf, page, refresh: () => { if (state.ui.layout && state.ui.layout.draft && JSON.stringify(state.ui.layout.draft) === JSON.stringify(full(L()))) state.ui.layout.draft = null; } };

@@ -1303,3 +1303,8 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 .ln2-acts .btn,.ln2-acts .ln2-save{height:36px;font-size:14px;padding:0 14px}
 .ln2-acts .ln2-st{height:32px;display:inline-flex;align-items:center}
 .vb-hdrow .btn{height:36px;font-size:14px;padding:0 14px}
+/* Alt+N New… menu (app.js newMenu) */
+.new-sheet{max-width:320px}
+.new-list{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.new-it{justify-content:flex-start;text-align:left;height:40px;font-size:15px}
+.new-k{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:1px solid var(--line-strong);border-radius:5px;font-size:12px;font-weight:700;color:var(--accent);margin-right:6px}

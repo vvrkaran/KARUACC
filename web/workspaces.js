@@ -35,7 +35,7 @@ export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchT
     const box = h("div", { class: "modal" });
     const close = () => box.remove();
     const items = hideable();
-    const lists = ["Work", "Masters", "Settings"].map(g => {
+    const lists = ["Work", "Settings"].map(g => {
       const ps = items.filter(p => p.group === g);
       if (!ps.length) return null;
       return h("div", {}, h("div", { class: "s", style: "font-weight:600;margin:10px 0 4px" }, g),

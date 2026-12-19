@@ -8,7 +8,7 @@ const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Customer →
   ["Dates"], ["5 · 5/11 · 05112026", "Type the date (dd/mm/yyyy); t = today"], ["↑ / ↓", "In a date: one day later / earlier"], ["PgUp / PgDn", "In a date: one month later / earlier"],
   ["Choosing"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose"], ["↑ / ↓", "On Loan type: Weekly / 10 days / 15 days / Monthly / Every N days"],
   ["Right side"], ["Alt+1", "Dues"], ["Alt+2", "Payout (split into Cash + Bank)"], ["Alt+3", "Shares (Common company) or Accounting"], ["Alt+4", "Accounting"],
-  ["Save"], ["Ctrl+S or F10", "Save and stay on the loan"], ["Shift+F10", "Save & close (back to the list)"], ["Esc", "Close a list / close the form (asks if not saved)"], ["Alt+H", "Home: close everything"]];
+  ["Save"], ["Ctrl+S or F10", "Save and stay on the loan"], ["Shift+F10", "Save & close (back to the list)"], ["Esc", "Close a list / close the form (asks if not saved)"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"]];
 const LIST_KEYS = [["N", "New loan"], ["Alt+L", "Loans from any screen"], ["Enter", "On a loan: open it"]];
 // Loans: the company's loan list, and the loan entry form laid out as in the owner's design
 // (web: one dense page; tablet: two panes with tabs; phone: a step-by-step wizard).
@@ -76,32 +76,48 @@ export function makeLoansPage(env) {
     ui.staticDone = true;
     render();
   }
+  // THE LIST LOADS ONLY WHAT IS ASKED FOR (owner: "loading all existing entries is not necessary; most of the time the user wants a
+  // new entry"): the last RECENT loans, or the loans of a calendar day, or what the search finds in the database (customer name /
+  // area, a loan number or old DOS number, an amount); never the whole list (1,500+ loans)
+  const RECENT = 30;
   async function loadList(ui) {
     ui.listStarted = true;
-    const { data, error } = await sb.from("loans").select("id,loan_no,loan_date,loan_amount,frequency,every_days,n_dues,status,old_no,imported,parties(name,code,area,old_id)")
-      .eq("company_id", state.company.id).is("parent_id", null).order("loan_date", { ascending: false }).order("loan_no", { ascending: false });
-    if (error) ui.error = niceError(error);
-    ui.rows = data || [];
+    const seq = (ui.listSeq = (ui.listSeq || 0) + 1), q = (ui.q || "").trim();
+    let rq = sb.from("loans").select("id,loan_no,loan_date,loan_amount,frequency,every_days,n_dues,status,old_no,imported,parties" + (q && !/^\d+$/.test(q) ? "!inner" : "") + "(name,code,area,old_id)")
+      .eq("company_id", state.company.id).is("parent_id", null);
+    if (ui.day) rq = rq.eq("loan_date", ui.day);
+    if (q && /^\d+$/.test(q)) rq = rq.or("loan_no.eq." + q + ",old_no.eq." + q + ",loan_amount.eq." + q);
+    else if (q) { const w = q.replace(/[%,()]/g, " ").trim(); rq = rq.or("name.ilike.%" + w + "%,area.ilike.%" + w + "%,code.ilike." + w + ",old_id.ilike." + w, { referencedTable: "parties" }); }
+    rq = rq.order("loan_date", { ascending: false }).order("loan_no", { ascending: false });
+    if (!ui.day) rq = rq.limit(q ? 200 : RECENT);
+    const { data, error } = await rq;
+    if (seq !== ui.listSeq) return;                // a newer search is on its way
+    if (error) ui.error = niceError(error); else ui.error = "";
+    ui.rows = data || []; ui.rowsQ = q;
     render();
   }
+  let searchT = null;
+  const searchSoon = ui => { clearTimeout(searchT); searchT = setTimeout(() => loadList(ui), 300); };
   const repeatText = f => f.mode === "month" ? "Every month" : f.every === 7 ? "Every week" : f.every === 1 ? "Every day" : "Every " + f.every + " days";
 
   // ---------- list ----------
   function listView(ui) {
     const co = state.company;
     if (!ui.listStarted) loadList(ui);
-    const q = (ui.q || "").toLowerCase().split(/\s+/).filter(Boolean);
-    const rows = (ui.rows || []).filter(r => !ui.day || r.loan_date === ui.day).filter(r => { const t = [r.loan_no, r.old_no, r.parties && r.parties.name, r.parties && r.parties.code, r.parties && r.parties.area, r.parties && r.parties.old_id].join(" ").toLowerCase(); return q.every(w => t.includes(w)); });
+    const rows = ui.rows || [], qNow = (ui.q || "").trim();
     return h("div", {},
       h("div", { class: "row vb-hdrow" }, h("h2", {}, "Loans - " + co.code), h("span", { class: "grow" }), keysButton(h, ui, render, "Loans - keys", LIST_KEYS)),
       ui.error && h("div", { class: "err" }, ui.error),
       h("div", { class: "row", style: "margin-bottom:12px" },
         ui.day && h("button", { class: "mini ln-day", title: "Show all loans", onclick: () => { ui.day = null; render(); } }, "Loans on " + fmtD(ui.day) + " ✕"),   // opened from a calendar day
-        h("div", { class: "grow", style: "min-width:200px" }, h("input", { placeholder: "Search", value: ui.q || "", "aria-label": "Search loans", oninput: e => { ui.q = e.target.value; render(); } })),
+        h("div", { class: "grow", style: "min-width:200px" }, h("input", { placeholder: "Search all loans: customer, area, amount", value: ui.q || "", "aria-label": "Search loans", "data-k": "lnq",
+          oninput: e => { ui.q = e.target.value; searchSoon(ui); } })),
         canPost() && h("button", { class: "btn ln-new", title: "New loan (N)", onclick: () => openForm(ui, null) }, "+ New loan"),
         ui.focusNew && ui.rows && (ui.focusNew = false, setTimeout(() => { const b = document.querySelector(".ln-new"); if (b) b.focus(); }, 0), null)),   // after a save: Enter (or N) starts the next loan
+      ui.rows && !ui.day && h("div", { class: "s", style: "margin:-4px 0 8px" }, ui.rowsQ ? rows.length + (rows.length === 1 ? " loan found" : " loans found") + (rows.length >= 200 ? " (the first 200: type more to narrow)" : "")
+        : "The last " + Math.min(rows.length, RECENT) + " loans. Type in the search box to find any older loan."),
       h("div", { class: "card" },
-        !ui.rows ? "Loading..." : rows.length === 0 ? h("div", { class: "s" }, ui.rows.length ? "No loan matches the search." : "No loans yet.") :
+        !ui.rows ? "Loading..." : rows.length === 0 ? h("div", { class: "s" }, qNow ? "No loan matches the search." : "No loans yet.") :
         rows.map(r => h("button", { class: "item ln-item", onclick: () => openForm(ui, r.id) },
           h("span", { class: "grow" }, h("span", { class: "t" }, r.parties ? r.parties.name : "?"),
             h("span", { class: "s", style: "display:block" }, fmtD(r.loan_date) + " · " + r.n_dues + " dues · " + repeatText({ mode: r.frequency === "MONTHLY" ? "month" : "days", every: r.every_days || 1 }).toLowerCase() + (r.parties && r.parties.area ? " · " + r.parties.area : ""))),
@@ -580,8 +596,11 @@ export function makeLoansPage(env) {
 
   // ---------- the page ----------
   return function loansPage() {
-    const ui = (state.ui.loans ||= { mode: "list", rows: null, q: "", error: "" });
-    if (ui.coId !== state.company.id) Object.assign(ui, { coId: state.company.id, mode: "list", rows: null, listStarted: false, staticStarted: false, staticDone: false, form: null, q: "" });
+    // LOANS OPENS ON A NEW LOAN (owner agreed: "loan direct launch"): from the menu / Alt+L / Alt+N the screen starts with a blank
+    // New loan form; "‹ Loans" shows the recent loans and the search. A calendar day still opens its list (openLoans sets mode list)
+    const ui = (state.ui.loans ||= { mode: "list", rows: null, q: "", error: "", fresh: true });
+    if (ui.coId !== state.company.id) Object.assign(ui, { coId: state.company.id, mode: "list", rows: null, listStarted: false, staticStarted: false, staticDone: false, form: null, q: "", fresh: !ui.day });
+    if (ui.fresh) { ui.fresh = false; if (canPost()) { ui.mode = "form"; ui.form = blankForm(); } }
     loadStatic(ui);
     if (ui.mode === "form") {
       if (!ui.staticDone || !ui.form) return h("div", {}, h("h2", {}, "Loan"), h("div", { class: "card" }, ui.error ? h("div", { class: "err" }, ui.error) : "Loading..."));
