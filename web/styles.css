@@ -1252,3 +1252,10 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 .ccompact .vb-lines .cdue{flex-direction:row;align-items:center;gap:8px;padding:0 10px}
 .ccompact .vb-lines .menuwrap,.ccompact .vb-lines .menuwrap>button{height:30px;min-height:30px}
 .cbar .kh-btn{font-size:0;height:34px;padding:0 9px}.cbar .kh-btn::before{content:"⌨";font-size:16px}
+/* Collections: totals per Line in the total row (laptop / tablet), as many as fit, "+N ›" for the rest; a tap or F6 = the full list */
+.vb-r.fx>.c.clt{grid-column:span 3;min-width:0;border:0;background:none;font:inherit;font-weight:400;font-size:13px;color:var(--muted);cursor:pointer;text-align:left;justify-content:flex-start;padding:0 8px}
+.vb-r.fx>.c.clt:hover,.vb-r.fx>.c.clt:focus-visible{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.clt-box{display:flex;gap:12px;align-items:center;overflow:hidden;white-space:nowrap;min-width:0;width:100%}
+.clt-i{flex:none}.clt-i b{color:var(--ink);font-weight:600}.clt-n{color:var(--accent)}
+.clt-more{flex:none;margin-left:auto;color:var(--accent);font-weight:600}
+.clt-i.shr{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
