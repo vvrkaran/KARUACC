@@ -54,3 +54,12 @@ set local role authenticated; set local app.uid = '22222222-2222-2222-2222-22222
 savepoint e; select purge_activity(activity_purge_limit(), 'CLEAR'); rollback to e;
 savepoint f; select count(*) from rpt_activity_before(activity_purge_limit()); rollback to f;
 rollback;
+
+-- Loan activity (migration 077): every collection line added / changed / deleted, and the loan's history for Loan detail
+\echo == each collection line (expect add / change / delete rows of the SF loan; a change shows the amount old -> new)
+select kind, title, detail - 'date' as detail from activity_log where area = 'Collection lines' order by id;
+begin;
+set local role authenticated; set local app.uid = '11111111-1111-1111-1111-111111111111';
+\echo == the loan history, newest first (expect the collection lines and the loan as entered)
+select kind, area, title, src from rpt_loan_history((select id from loans where company_id = (select id from companies where code = 'SF') and parent_id is null order by loan_no limit 1));
+rollback;

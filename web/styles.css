@@ -1547,3 +1547,5 @@ html[data-font]:not([data-font="dev"]) :is(button,input,select,textarea){font-fa
 /* Collections: why Save is off (collections.js whyNot), in red next to the buttons */
 .cwhy{color:var(--bad);font-size:13px;font-weight:600;max-width:340px;line-height:1.2;align-self:center}.cwhy:empty{display:none}
 .cwhy.over{color:var(--warn,var(--bad));font-weight:500}
+/* Loan detail: Activity on this loan (loanreports.js historyCard, migration 077) */
+.lr-hist{margin-top:14px}.lr-hist .lr-t td{white-space:normal}

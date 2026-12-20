@@ -59,6 +59,45 @@ export function makeLoanReportsPage(env) {
   // a branch only reads its share; NPA marks are set in the Common company (migration 061)
   const canMark = () => state.me && ["admin", "manager"].includes(state.me.role) && state.company && state.company.company_type !== "BRANCH";
 
+  // ---------- LOAN ACTIVITY (owner: "Activity log should show in Loan Details: who entered the loan / changed it further /
+  // who entered, deleted or changed each collection"; migration 077 rpt_loan_history; administrator and manager, not in a branch) ----------
+  const canHist = () => state.me && ["admin", "manager"].includes(state.me.role) && state.company && state.company.company_type !== "BRANCH";
+  const whenT = t => { const d = new Date(t); return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+  const HF = { loan_amount: "loan amount", n_dues: "dues", every_days: "every (days)", loan_date: "loan date", first_due: "first due", party_id: "customer",
+    mediator_name: "mediator", mediator_amount: "mediator amount", share_pct: "share %" };
+  const hv = (k, v) => v == null || v === "" ? "–" : typeof v === "object" ? JSON.stringify(v) : (k === "amount" || /amount|interest|documents/.test(k)) && !isNaN(Number(v)) ? nf(Math.round(Number(v))) : /date|due$/.test(k) && /^\d{4}-\d\d-\d\d/.test(String(v)) ? fD(String(v)) : String(v);
+  const hDetail = r => { const d = r.detail; if (!d || typeof d !== "object") return "";
+    return Object.entries(d).filter(([k]) => k !== "date" && k !== "saved").map(([k, x]) => Array.isArray(x) ? (HF[k] || k.replace(/_/g, " ")) + ": " + hv(k, x[0]) + " → " + hv(k, x[1]) : (HF[k] || k.replace(/_/g, " ")) + " " + hv(k, x)).join(" · "); };
+  const hWhat = r => { const coll = r.area === "Collection lines", day = coll && r.detail && r.detail.date ? " " + fD(String(r.detail.date)) : "";
+    if (r.npa) return "NPA mark";
+    const w = { add: coll ? "Collection entered" : "Loan entered", change: coll ? "Collection changed" : "Loan changed", delete: coll ? "Collection deleted" : "Loan deleted",
+      import: coll ? "Collection imported" : "Loan imported" }[r.kind] || r.kind;
+    return w + day; };
+  // the latest person who entered / changed each collection day (Loan detail's Collections "By" column)
+  // per collection day: who entered it (the oldest entered / imported row) and who changed it last (the newest change row)
+  const byDay = rows => { const m = new Map();
+    for (const r of rows) { if (r.area !== "Collection lines" || !r.detail || !r.detail.date) continue;   // rows come newest first
+      const k = String(r.detail.date).slice(0, 10), e = m.get(k) || {};
+      if (r.kind === "add" || r.kind === "import") e.first = r.person;
+      if (r.kind === "change" && !e.who) { e.who = r.person; e.changed = true; }
+      m.set(k, e); }
+    return m; };
+  function historyCard(ui) {
+    if (!canHist()) return null;
+    const x = ui.data.lh; if (!x || x.loading) return h("div", { class: "card s" }, "Loading the activity...");
+    const nh = ((ui.data.nh && ui.data.nh.rows) || []).map(g => ({ at: g.at, person: g.by || "?", npa: true, title: "", detail: null,
+      txt: ({ NPA: "NPA by hand", LIVE: "Keep live" }[g.old] || "Automatic") + " → " + ({ NPA: "NPA by hand", LIVE: "Keep live" }[g.new] || "Automatic") + (g.note ? " · " + g.note : "") }));
+    const rows = [...(x.rows || []), ...nh].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    const filt = ui.lhOnly || "all";
+    const shown = rows.filter(r => filt === "all" || (filt === "coll" ? r.area === "Collection lines" : r.area !== "Collection lines"));
+    const chip = (k, t) => h("button", { class: "seg" + (filt === k ? " on" : ""), onclick: () => { ui.lhOnly = k; render(); } }, t);
+    return h("div", { class: "lr-hist" }, h("div", { class: "row", style: "align-items:center;gap:8px;flex-wrap:wrap" }, h("h3", { class: "lr-h3", style: "margin:0" }, "Activity on this loan"),
+        chip("all", "All"), chip("loan", "Loan"), chip("coll", "Collections"), h("span", { class: "s" }, shown.length + (shown.length === 1 ? " entry" : " entries"))),
+      shown.length ? table([{ t: "When", v: r => whenT(r.at) }, { t: "Who", v: r => r.person || "?" }, { t: "What", v: r => hWhat(r), cls: r => r.kind === "delete" ? "badr" : r.kind === "change" ? "warnr" : "" },
+        { t: "Details", v: r => r.npa ? r.txt : hDetail(r) + (r.src === "record" ? (hDetail(r) ? " · " : "") + (r.area === "Loans" ? "(before the activity log)" : "(before the activity log: last saved)") : "") }], shown)
+        : h("div", { class: "card s" }, "No activity recorded."));
+  }
+
   // ---------- table ----------
   // cols: [{ t, v(row), num, ph: false = hidden on a phone, cls }]; rows: data rows (row._k: 'grp' heading / 'tot' total; row._go: tap)
   function table(cols, rows, foot, cls) {
@@ -95,6 +134,7 @@ export function makeLoanReportsPage(env) {
     if (ui.tab === "forecast") need.push(["fc", "rpt_loan_forecast", { p_company: co.id, p_ason: ui.ason, p_to: ui.fto < ui.ason ? ui.ason : ui.fto, p_step: ui.step }]);
     if (ui.tab === "forecast" && ui.fcList) { const [f, t] = fcRange(ui, ui.fcList.p); need.push(["fl", "rpt_loan_due_list", { p_company: co.id, p_ason: ui.ason, p_from: f, p_to: t }]); }
     if (ui.tab === "detail" && ui.loan) need.push(["dt", "rpt_loan_detail", { p_loan: ui.loan, p_ason: ui.ason, p_company: co.id }]);
+    if (ui.tab === "detail" && ui.loan && canHist()) need.push(["lh", "rpt_loan_history", { p_loan: ui.loan }]);
     // Loan status (Full): each loan's dues and collections for the Rate given / Rate now columns (migration 055)
     if ((ui.tab === "status" && (ui.fmt === "full" || ui.cond === "low")) || ui.tab === "npl") need.push(["rf", "rpt_loan_flows", { p_company: co.id, p_ason: ui.ason }]);
     // LOANS & COLLECTIONS (owner): loans given = rpt_loan_status as on the To date (each loan, a branch its share) by loan date; collections = rpt_collections
@@ -468,6 +508,7 @@ export function makeLoanReportsPage(env) {
     if (isN) { const loss = Math.max(0, net - collected), stop = stopPM([{ date: L.loan_date, amt: net }], d.collections.map(c => ({ date: c.coll_date, amt: N(c.amount) })));
       chips.push(["Eff. loss", M(loss) + " · " + (pct(loss, net) || "0%") + " of paid out", "If the balance is never collected: paid out " + M(net) + " - collected " + M(collected), loss > 0 ? "bad" : ""],
         ["Rate if no more", pmSigned(stop), "Effective interest per month if nothing more is collected" + (stop != null && stop > -1 ? " (" + paText(stop) + ")" : ""), stop != null && stop < 0 ? "bad" : ""]); }
+    const BY = canHist() && ui.data.lh && ui.data.lh.rows ? byDay(ui.data.lh.rows) : null;
     return h("div", {},
       h("div", { class: "card lr-head" },
         h("div", {}, h("b", {}, cust(L)), h("span", { class: "s" }, " · " + (L.line_name || NOLINE)), " ", npaBar(ui, L, bal)),
@@ -479,12 +520,14 @@ export function makeLoanReportsPage(env) {
       h("div", { class: "lr-side" },
       h("div", {}, h("h3", { class: "lr-h3" }, "Collections"),
       d.collections.length ? table([{ t: "Date", v: r => fDs(r.coll_date) }, { t: "Amount", num: true, v: r => M(r.amount) }, { t: "Paid in", v: r => r.book || "" },
-        { t: "Narration", v: r => r.narration || "", ph: false }], d.collections, [{ coll_date: "", amount: collected, book: d.collections.length + " receipts", narration: "" }])
+        { t: "Narration", v: r => r.narration || "", ph: false },
+        ...(BY ? [{ t: "By", v: r => { const b = BY.get(String(r.coll_date).slice(0, 10)); return b ? (b.first || "") + (b.changed ? (b.first ? " · " : "") + "changed by " + b.who : "") : ""; } }] : [])], d.collections, [{ coll_date: "", amount: collected, book: d.collections.length + " receipts", narration: "" }])
         : empty("No collections up to " + fD(ason) + ".")),
       h("div", {}, h("h3", { class: "lr-h3" }, "Dues"),
       table([{ t: "Due", v: r => r.due_no }, { t: "Date", v: r => fDs(r.due_date) }, { t: "Amount", num: true, v: r => M(r.amount) },
         { t: "Paid", num: true, v: r => Mz(r.paid) }, { t: "Still to pay", num: true, v: r => Mz(r.left) }, { t: "Status", v: r => r.st, cls: "st" }], dues,
-        [{ due_no: "", due_date: "", amount: sum(dues, "amount"), paid: sum(dues, "paid"), left: sum(dues, "left"), st: "" }]))));
+        [{ due_no: "", due_date: "", amount: sum(dues, "amount"), paid: sum(dues, "paid"), left: sum(dues, "left"), st: "" }]))),
+      historyCard(ui));
   }
 
   // Loan detail: Live / NPA and the hand marks (administrator / manager, a reason each time)
