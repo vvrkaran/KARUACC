@@ -42,8 +42,12 @@ select l.code, sum(p.amount), min(p.narration) from postings p join ledger_accou
 select collection_context((select id from companies where code = 'SF'), '2026-08-15')->'loans'->0->>'paid';
 \echo == an old version is refused (expect ERROR changed by someone else)
 select save_collections((select id from companies where code = 'SF'), '2026-08-08', jsonb_build_array(pg_temp.line(1000, 'CASH')), 0);
-\echo == more than the loan amount is refused (expect ERROR more than the loan amount 3000, balance 1500)
-select save_collections((select id from companies where code = 'SF'), '2026-08-15', jsonb_build_array(pg_temp.line(1600, 'CASH')), 0);
+\echo == more than the loan balance is ALLOWED since migration 076 (expect a saved day; the loan CLOSED)
+select save_collections((select id from companies where code = 'SF'), '2026-08-15', jsonb_build_array(pg_temp.line(2600, 'CASH')), 0) is not null;
+select status from loans where id = (select loan_id from collections where coll_date = '2026-08-15' and company_id = (select id from companies where code = 'SF'));
+\echo == ... and removed again (expect the loan ACTIVE)
+select save_collections((select id from companies where code = 'SF'), '2026-08-15', '[]'::jsonb, 1) is not null;
+select string_agg(distinct status, ',') from loans where company_id = (select id from companies where code = 'SF') and parent_id is null and exists (select 1 from collections c where c.loan_id = loans.id);
 \echo == part rupees, a non-bank account, a date before the loan are refused (expect ERROR x3)
 select save_collections((select id from companies where code = 'SF'), '2026-08-15', jsonb_build_array(pg_temp.line(10.5, 'CASH')), 0);
 select save_collections((select id from companies where code = 'SF'), '2026-08-15', jsonb_build_array(pg_temp.line(100, 'EXP')), 0);
