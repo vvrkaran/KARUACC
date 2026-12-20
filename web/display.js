@@ -27,7 +27,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -58,6 +58,8 @@ function normDisplay(d) {
     colllay: ["std", "slim", "compact", "focus"].includes(d.colllay) ? d.colllay : "focus",
     // NPA after N days late (migration 059, ONE number per WORKSPACE = per client; the owner: "NPA is a workspace level setting")
     npa_days: /^[0-9]{1,4}$/.test(String(d.npa_days || "")) && Number(d.npa_days) > 0 ? String(Number(d.npa_days)) : "90",
+    prsize: ["s", "n", "l", "xl"].includes(d.prsize) ? d.prsize : "n",   // printed reports: text size for the whole workspace (owner)
+    prweight: d.prweight === "b" ? "b" : "n",                            // printed reports: Normal / Dark (thicker) text
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
     calstyle: CALSTYLE.some(c => c[0] === d.calstyle) ? d.calstyle : "boxes",   // the Dashboard calendar's look   // Dashboard Statements tab (Balance Sheet / Working Capital / P&L) shown or hidden
@@ -151,6 +153,8 @@ export function applyDisplay() {
   numCfg = { loc: d.figs === "intl" ? "en-US" : "en-IN", paise: d.paise, units: d.units };
   document.documentElement.dataset.theme = d.theme;
   document.documentElement.dataset.runbal = d.runbal;      // phone ledger: running balance shown or hidden
+  document.documentElement.dataset.prsize = d.prsize;      // print text size and weight (styles.css @media print)
+  document.documentElement.dataset.prweight = d.prweight;
   document.documentElement.style.setProperty("--zoom", String(z));
   window.appZoom = z;
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t.c.accent;
@@ -308,6 +312,11 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         ["slim", "Slim bar", "Title, date, Line and the Close / Save buttons in ONE slim bar on top: about 2 more lines."],
         ["compact", "Compact", "The slim bar and compact one-line rows: almost twice the lines on the screen."],
         ["focus", "Focus", "Compact, and the side menu and top bar are hidden on this screen even when they show elsewhere (☰ Menu and ⌂ Home in the bar): the most lines, full width."]])),
+    card("Print", "Printed reports, the whole workspace",
+      row("Text size", "prsize", [["s", "Small", "Printed reports a little smaller (90%): more lines on a page."], ["n", "Normal", "Printed reports at the normal size."],
+        ["l", "Large", "Printed reports 115%: easier to read; wide reports may need landscape."], ["xl", "Extra large", "Printed reports 130%: for weak eyesight; choose landscape for wide reports."]]),
+      row("Text weight", "prweight", [["n", "Normal", "Clear black text."], ["b", "Dark", "Thicker, darker text: for printers that print light."]]),
+      h("div", { class: "s fig-eg" }, "Only paper changes; the screen keeps each person's own text size (Aa).")),
     card("Loans", "The whole workspace",
       row("Flag NPA after", "npa_days", [...new Set(["90", "120", "150", "180", d.npa_days])].sort((a, b) => a - b).map(n => [n, n + " days",
         "A running loan is NPA when its oldest unpaid due is more than " + n + " days late (Loan reports, Collections; it goes back to Live by itself when paid up). Any other number: Loan reports > NPA."]))),

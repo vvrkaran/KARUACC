@@ -1506,5 +1506,9 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
     -webkit-font-smoothing:auto;text-rendering:geometricPrecision}
   .main,.main *{opacity:1!important;text-shadow:none!important;filter:none!important}
   .main{-webkit-text-stroke:.25px currentColor}
+  /* Settings > Print (workspace): the paper's text size replaces the device's screen text size (Aa); Dark = thicker text */
+  body{zoom:1!important}
+  html[data-prsize="s"] .main{zoom:.9}html[data-prsize="l"] .main{zoom:1.15}html[data-prsize="xl"] .main{zoom:1.3}
+  html[data-prweight="b"] .main{-webkit-text-stroke:.6px currentColor}
   .main b,.main strong,.main th,.main h1,.main h2,.main h3{font-weight:700}
 }
