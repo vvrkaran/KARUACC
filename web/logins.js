@@ -89,6 +89,37 @@ export function makeLogins({ h, sb, toast, niceError }) {
     } catch (err) { toast(err.message); }
   }
 
+  // "Change sign-in": a new user name and / or mobile for an existing login (migration 072 login_change); the password stays.
+  // User names sign in without a workspace, so they are unique across ALL workspaces: when one is taken, the owner is told by
+  // whom and where (change that one first), an administrator only that it is taken.
+  function changeSignIn(r, onDone) {
+    const box = h("div", { class: "modal" });
+    const close = () => box.remove();
+    const login = h("input", { value: r.login_name || "", autocomplete: "off", placeholder: "e.g. ravi" });
+    const mobile = h("input", { value: r.mobile || "", inputmode: "numeric", autocomplete: "off", placeholder: "10 digits" });
+    const msg = h("div");
+    const save = async e => {
+      msg.replaceChildren(); e.target.disabled = true;
+      const { data, error } = await sb.rpc("login_change", { p_user: r.user_id, p_login: login.value, p_mobile: mobile.value });
+      e.target.disabled = false;
+      if (error) return msg.replaceChildren(h("div", { class: "err" }, niceError(error)));
+      close();
+      toast((r.name || "The person") + " now signs in with " + [data && data.login_name, data && data.mobile].filter(Boolean).join(" or ") + " (same password)");
+      if (onDone) onDone();
+    };
+    const keys = e => { if (e.key === "Enter") save({ target: e.target }); else if (e.key === "Escape") close(); };
+    login.addEventListener("keydown", keys); mobile.addEventListener("keydown", keys);
+    box.append(h("div", { class: "sheet", style: "max-width:460px" },
+      h("h2", {}, "Change sign-in · " + person(r)),
+      h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "The password stays the same. Tell the person their new user name. A user name is used by one login only, in all workspaces."),
+      h("label", {}, "User name"), login, h("label", {}, "Mobile number"), mobile,
+      msg,
+      h("div", { class: "row", style: "margin-top:16px;justify-content:flex-end;gap:8px" },
+        h("button", { class: "btn sec", onclick: close }, "Cancel"), h("button", { class: "btn", onclick: save }, "Save"))));
+    box.addEventListener("click", e => { if (e.target === box) close(); });
+    document.body.append(box); setTimeout(() => { login.focus(); login.select(); }, 0);
+  }
+
   // a person's name for the screen (never the internal ...@login.invalid address)
   const person = r => r.name || r.login_name || r.mobile || (r.email && !/@login\.invalid$/.test(r.email) ? r.email : "") || "user";
 
@@ -106,13 +137,14 @@ export function makeLogins({ h, sb, toast, niceError }) {
       list.replaceChildren(...(data.length ? data.map(r => h("div", { class: "item", style: "flex-wrap:wrap;gap:8px" },
         h("div", { class: "grow", style: "min-width:180px" }, h("div", { class: "t" }, r.name || signInText(r)),
           h("div", { class: "s" }, signInText(r) + " · " + r.role + (r.active ? "" : " · not active") + (r.must_change_pw ? " · has not chosen own password yet" : ""))),
+        h("button", { class: "btn sec", style: "height:36px;padding:0 12px", onclick: () => changeSignIn(r, load) }, "Change sign-in"),
         h("button", { class: "btn sec", style: "height:36px;padding:0 12px", onclick: () => resetPassword(r, load) }, "Reset password")))
         : [h("div", { class: "s" }, "No logins yet. Make the customer's administrator login first.")]));
     };
     box.append(h("div", { class: "sheet", style: "max-height:90vh;overflow:auto;max-width:640px" },
       h("div", { class: "row", style: "align-items:center;gap:8px" }, h("h2", { class: "grow", style: "margin:0" }, "Logins · " + ws.name),
         h("button", { class: "btn", onclick: () => newLogin(ws.id, load, ws.name) }, "+ New login")),
-      h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin:6px 0 10px" }, "Making a login and resetting a password are recorded; the customer's administrator can see it."),
+      h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin:6px 0 10px" }, "Making a login, changing a sign-in and resetting a password are recorded; the customer's administrator can see it."),
       list,
       h("div", { class: "row", style: "margin-top:12px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: close }, "Close"))));
     box.addEventListener("click", e => { if (e.target === box) close(); });
@@ -144,5 +176,5 @@ export function makeLogins({ h, sb, toast, niceError }) {
           h("button", { class: "btn sec", onclick: () => sb.auth.signOut() }, "Sign out"))));
   }
 
-  return { newLogin, resetPassword, ownerList, changePasswordPage, signInText, person };
+  return { newLogin, resetPassword, changeSignIn, ownerList, changePasswordPage, signInText, person };
 }
