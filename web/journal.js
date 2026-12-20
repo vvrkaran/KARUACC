@@ -33,7 +33,7 @@ export function makeJournalPage(env) {
         dir.value = l.dir;
         const led = h("div", { class: "grow", style: "min-width:150px" }, env.picker.pickerField({ items: env.picker.ledgerItems(ui.ledgers), value: l.ledger, placeholder: "Account...", title: "Choose the account",
           onPick: id => { l.ledger = id; upd(); } }));
-        const amt = h("input", { inputmode: "decimal", placeholder: "Amount", style: "width:120px", value: l.amt, oninput: e => { l.amt = e.target.value; upd(); } });
+        const amt = h("input", { inputmode: "decimal", "data-money": "1", placeholder: "Amount", style: "width:120px", value: l.amt, oninput: e => { l.amt = e.target.value; upd(); } });
         return h("div", { class: "row", style: "margin-bottom:6px;flex-wrap:wrap" }, dir, led, amt,
           lines.length > 2 && h("button", { class: "btn sec sq", "aria-label": "Remove line", onclick: () => { lines.splice(i, 1); drawLines(); } }, "×"));
       }));

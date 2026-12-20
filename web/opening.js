@@ -25,7 +25,7 @@ export function makeOpening(env) {
   function amountControl(signed) {
     const side = h("select", { style: "width:90px" }, h("option", { value: "DR" }, dcWords().dr), h("option", { value: "CR" }, dcWords().cr));
     side.value = signed < 0 ? "CR" : "DR";
-    const amt = h("input", { inputmode: "decimal", placeholder: "Amount", value: signed ? String(Math.abs(signed)) : "", style: "text-align:right" });
+    const amt = h("input", { inputmode: "decimal", "data-money": "1", placeholder: "Amount", value: signed ? String(Math.abs(signed)) : "", style: "text-align:right" });
     return { side, amt, el: h("div", { class: "row" }, side, h("div", { class: "grow" }, amt)), value: () => { const a = num(amt.value); return Math.round((side.value === "CR" ? -a : a) * 100) / 100; } };
   }
 
