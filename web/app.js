@@ -10,6 +10,7 @@ import { makeJournalPage } from "./journal.js";
 import { makeReportsPage } from "./reports.js";
 import { makeLoanReportsPage } from "./loanreports.js";
 import { makeCoaPage } from "./coa.js";
+import { makeActivityPage } from "./activity.js";
 import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
@@ -129,6 +130,7 @@ const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
 const loanReportsPage = makeLoanReportsPage({ h, sb, state, render, niceError, picker });
 const coaPage = makeCoaPage({ h, sb, state, render, toast, niceError, openForm: (...a) => openForm(...a) });
+const activityPage = makeActivityPage({ h, sb, state, render, niceError });
 const ledgerEditPage = makeLedgerEditPage({ h, sb, state, render, toast, niceError, picker, years });
 // Dashboard -> "Open in the Cash / Bank book": show that book on that date
 // Menu & Dashboard layout (migration 045): one for all workspaces, set by the owner
@@ -918,6 +920,7 @@ const PAGES = [
   { id: "prefs", label: "App settings", group: "Settings", view: () => settingsPage(h, render, calAccountField(), bankBooks.row(), closeSettings) },
   { id: "lock", hide: true, label: "Period lock", group: "Settings", view: lockPage },
   { id: "users", label: "Users", group: "Settings", roles: ["admin"], view: usersPage },
+  { id: "activity", label: "Activity log", group: "Settings", roles: ["admin", "manager"], view: () => activityPage() },
   { id: "import", hide: true, label: "Import (old DOS)", group: "Settings", roles: ["admin"], view: importPage },
   { id: "workspaces", label: "Workspaces", group: "Settings", owner: true, view: () => workspaces.page() },
   { id: "layout", label: "Menu & Dashboard", group: "Settings", owner: true, view: () => layout.page() },
@@ -1072,6 +1075,7 @@ function refreshOnEnter(id) {
   else if (id === "stmtan" && u.stmtan) stmtAnalyserPage.refresh(u.stmtan);
   else if (id === "loanrep") loanReportsPage.refresh();
   else if (id === "coa") coaPage.refresh();
+  else if (id === "activity") activityPage.refresh();
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
   else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") { Object.assign(u[id], { mode: null, formEl: null, saidSaved: "", q: "" });   // opens on New again
     loadRows(id).then(() => { if (state.view === id) render(); }).catch(() => {}); }
@@ -1129,6 +1133,7 @@ function render() {
   document.body.classList.toggle("focus-entry", focusOn);
   if (focusOn && window.matchMedia("(min-width:761px)").matches && !$app.querySelector(".main .cbar-menu")) focusBar();
   if (shownPage && shownPage !== state.page && shownPage !== "prefs") state.prevPage = shownPage;   // Settings > Done goes back there
+  if (state.page !== shownPage) logOpen(state.page);
   shownPage = state.page;
   if (state.page !== "vouchers" && state.page !== "prefs") state.bookBack = null;   // left the book another way: no Back button next time
   const nm = $app.querySelector(".main"), nn = $app.querySelector(".nav");
@@ -1214,6 +1219,27 @@ function calAccountField() {
     onPick: id => { const l = state.dispLedgers.find(x => x.id === id); setDisplay({ calacc: id || "", calaccName: l ? l.name : "" }).catch(e => toast(niceError(e))); render(); } });
 }
 
+// ACTIVITY LOG (migration 070): sign-ins and screens opened, for the Activity log (administrator / manager). Fire and forget:
+// a failure never stops the app. A screen is logged at most once in 10 minutes per company (the database checks it too).
+const actOpened = {};
+function logAct(kind, area, title, company) {
+  if (!state.me || !state.me.active) return;
+  sb.rpc("log_activity", { p_kind: kind, p_area: area, p_title: title, p_company: company || null }).then(() => {}, () => {});
+}
+function logOpen(id) {
+  const p = PAGES.find(x => x.id === id); if (!p || !state.me || !state.me.active) return;
+  const co = p.needsCompany && state.company ? state.company.id : null, k = id + "|" + (co || ""), now = Date.now();
+  if (actOpened[k] && now - actOpened[k] < 600000) return;
+  actOpened[k] = now; logAct("open", "Screen", p.label, co);
+}
+function logSignin() {
+  const k = "act-signin:" + state.me.user_id;
+  try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch (e) {}
+  const ua = navigator.userAgent || "", dev = /Android/i.test(ua) ? "Android" : /iPhone|iPad/i.test(ua) ? "iPhone / iPad" : /Windows/i.test(ua) ? "Windows"
+    : /Mac OS/i.test(ua) ? "Mac" : /Linux/i.test(ua) ? "Linux" : "Other";
+  const br = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "browser";
+  logAct("signin", "Sign-in", dev + " · " + br + (window.innerWidth < 761 ? " (phone size)" : ""));
+}
 async function loadMe() {
   const { data, error } = await sb.from("app_users").select("*").eq("user_id", state.session.user.id).maybeSingle();
   state.me = data || { user_id: state.session.user.id, email: state.session.user.email, role: "viewer", active: false };
@@ -1224,6 +1250,7 @@ async function loadMe() {
     const [w, lay] = await Promise.all([sb.rpc("my_workspace"), sb.rpc("ui_layout")]);
     if (!w.error) state.ws = w.data;
     state.layout = lay.error ? {} : lay.data || {};     // (database not updated yet: the standard layout)
+    logSignin();
     if (state.ws && state.ws.acting) state.me.role = "admin";   // the owner sets up a customer's workspace as its administrator
     // the Settings screen's choices belong to the workspace (migration 035); only the administrator saves them
     if (state.ws && state.ws.settings) {   // (no settings key = database not updated yet: keep the device's own)

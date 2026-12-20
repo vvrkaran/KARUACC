@@ -1461,3 +1461,24 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 .set-hd .fbar .fbar-menu,.set-hd .fbar .btn{min-width:32px}
 /* Ledger: the closing balance under its own side (Dr / Cr); phone: next to "Closing balance" with its word */
 @media (max-width:760px){.lg-r.lg-close .bl{display:none}.lg-r.lg-close .n{grid-area:bl;align-self:end}}
+
+/* ACTIVITY LOG (web/activity.js, migration 070) */
+.act-top{align-items:baseline;gap:12px}
+.act-ctl{align-items:flex-end;gap:10px;flex-wrap:wrap}
+.act-f{display:flex;flex-direction:column;gap:2px}
+.act-f label{font-size:12px;color:var(--muted)}
+.act-f select.mini{height:36px}
+.act-q{width:170px}
+.act-ctl input[type=date]{width:150px}
+.act-wrap{padding:0;overflow:auto}
+.act-t{width:100%;border-collapse:collapse;font-size:13px}
+.act-t th{position:sticky;top:0;background:var(--card);text-align:left;font-size:12px;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line)}
+.act-t td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.act-t .act-when{white-space:nowrap;color:var(--muted)}
+.act-t .act-det{color:var(--muted);max-width:420px;word-break:break-word}
+.act-did{font-size:11px;padding:1px 6px;border-radius:8px;border:1px solid var(--line);white-space:nowrap}
+.act-did.add{color:var(--good);border-color:currentColor}
+.act-did.delete{color:var(--bad);border-color:currentColor}
+.act-did.change{color:var(--accent);border-color:currentColor}
+@media (max-width:760px){.act-t td:nth-child(4),.act-t th:nth-child(4){display:none}.act-q{width:100%}.act-ctl{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px}.act-ctl .pq-w,.act-ctl .act-f:last-child{grid-column:1 / -1}.act-f{min-width:0}.act-f select{max-width:none}
+  .act-ctl input[type=date]{width:100%}.act-t{font-size:12px}.act-t .act-when{white-space:normal;width:70px}.act-t td{padding:4px 5px}}
