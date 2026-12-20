@@ -545,7 +545,7 @@ export function makeCollectionsPage(env) {
           (ui.lineList || []).length > 0 && h("select", { class: "cline", "aria-label": "Line", title: "Show the customers of one line in the pick lists",
             onchange: e => { ui.lineF = e.target.value; render(); } },
             h("option", { value: "" }, "All lines"), ui.lineList.map(x => h("option", { value: x.id, selected: ui.lineF === x.id }, x.name))),
-          slim && [h("span", { class: "grow" }), window.calcBtn && window.calcBtn("btn sec"), keysButton(h, ui, render, "Collections - keys", COLL_KEYS),
+          slim && [h("span", { class: "grow" }), window.updateBtn && window.updateBtn(), window.calcBtn && window.calcBtn("btn sec"), keysButton(h, ui, render, "Collections - keys", COLL_KEYS),
             post ? footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
               saveText: real().length === 0 && ui.ctx && ui.ctx.version > 0 ? "Delete this day's collections" : WORDS.save })
               : h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close)]),

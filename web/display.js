@@ -167,7 +167,7 @@ export function setDisplay(patch) {
 export const viewWidth = () => window.innerWidth / (window.appZoom || 1);
 
 // The Aa box: only text size, colours and full screen. Everything else is on the Settings screen (settingsPage).
-export function displaySheet(h, close, render, openSettings) {
+export function displaySheet(h, close, render, openSettings, onUpdate) {
   const d = getDisplay();
   const pick = patch => { setDisplay(patch); render(); };
   const fs = !!document.fullscreenElement;
@@ -193,6 +193,8 @@ export function displaySheet(h, close, render, openSettings) {
           fs ? "Leave full screen" : "Use full screen"),
         h("div", { class: "s", style: "margin-top:6px" }, "Hides the browser bars so the app uses the whole screen. Press Esc (or F11) to leave.")]
         : h("div", { class: "s" }, "This browser cannot switch to full screen. On an iPhone or iPad: Share \u2192 Add to Home Screen, then open the app from its icon."),
+      onUpdate && h("button", { class: "disp-more", title: "Reloads the app with the newest version (asks first if something is not saved)", onclick: onUpdate },
+        h("span", { class: "grow" }, h("b", {}, "\u27F3 Get the latest version"), h("span", { class: "s", style: "display:block" }, "Reload the app with the newest build. Use it when told a new version is out.")), h("span", { "aria-hidden": "true" }, "\u203a")),
       h("button", { class: "disp-more", onclick: () => { close(); openSettings(); } },
         h("span", { class: "grow" }, h("b", {}, "\u2699 More settings"), h("span", { class: "s", style: "display:block" }, "Dr / Cr words, dashboard, Cash / Bank book, ledger and statements (whole workspace)")), h("span", { "aria-hidden": "true" }, "\u203a"))));
 }

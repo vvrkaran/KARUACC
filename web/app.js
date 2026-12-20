@@ -927,12 +927,51 @@ const PAGES = [
 // HOME (owner: "a Home button - it should close all active windows / refresh / go home"; ⌂ in the top bar, Alt+H): screens with
 // unsaved changes are named first (Keep working / Close without saving); then every open sheet, form and screen state is
 // dropped, the lists are read again and the Dashboard opens with fresh figures. A running import is never cut off.
-async function goHome() {
+// the screens with changes not saved yet (Home and Update ask first)
+function unsavedList() {
   const u = state.ui, open = [];
-  if (u.import && (u.import.busy || (u.import.loans && u.import.loans.busy))) { toast("The import is still running. Go Home when it has finished."); return; }
   if (u.voucher && u.voucher.dirty) open.push("Cash / Bank book");
   if (u.collections && u.collections.dirty) open.push("Collections");
   if (u.loans && u.loans.mode === "form" && u.loans.form && u.loans.form.dirty) open.push("Loan");
+  return open;
+}
+const importBusy = () => { const u = state.ui; return !!(u.import && (u.import.busy || (u.import.loans && u.import.loans.busy))); };
+// NEW VERSION (owner: "users must refresh so the latest build reaches them; some button to cleanly do that"): the app asks the
+// server for a new version every 5 minutes and whenever the window comes back to the front (service worker update; sw.js V is
+// bumped with every change). When one is in, "⟳ Update" shows in the top bar and in each screen's own bar. Update (also in the
+// Aa box, any time): asks first if something is not saved, clears the stored app files and reloads with the newest build.
+let updateReady = false;
+async function updateApp() {
+  if (importBusy()) { toast("The import is still running. Update when it has finished."); return; }
+  const open = unsavedList();
+  if (open.length) {
+    const a = await askLeave({ title: "Update the app?", text: "Not saved yet: " + open.join(", ") + ". Save first, then Update. Updating now closes " + (open.length > 1 ? "them" : "it") + " without saving.", canSave: false });
+    if (a !== "discard") return;
+  }
+  toast("Updating to the latest version…");
+  try {
+    const r = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    if (r) await r.update().catch(() => {});
+    if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
+  } catch (e) { /* reload anyway */ }
+  location.reload();
+}
+window.updateApp = updateApp;
+window.updateBtn = () => updateBtn();
+const updateBtn = () => updateReady && h("button", { class: "btn upd-btn", title: "A new version of the app is ready: reload it now (asks first if something is not saved)", onclick: updateApp }, "⟳ Update");
+function watchUpdates() {
+  if (!("serviceWorker" in navigator) || !location.protocol.startsWith("http")) return;
+  let ctl = navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {   // a new version took over (the first install is not an update)
+    if (ctl && !updateReady) { updateReady = true; render(); }
+    ctl = navigator.serviceWorker.controller; });
+  const check = () => navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
+  setInterval(check, 5 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+}
+async function goHome() {
+  const open = unsavedList();
+  if (importBusy()) { toast("The import is still running. Go Home when it has finished."); return; }
   if (open.length) {
     const a = await askLeave({ title: "Go Home?", text: "Not saved yet: " + open.join(", ") + ". Going Home closes " + (open.length > 1 ? "them" : "it") + " without saving.", canSave: false });
     if (a !== "discard") return;
@@ -1117,7 +1156,7 @@ function focusBar() {
   const bar = h("span", { class: "fbar" },
     h("button", { class: "btn sec fbar-menu", title: "Not focus: show the side menu and the top bar", "aria-label": "Show the menu", onclick: () => setFocus(false) }, "☰"),
     h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂"),
-    calcBtn(),
+    calcBtn(), updateBtn(),
     h("button", { class: "fbar-co", title: state.company.name + " · change company", onclick: () => { state.picking = true; render(); } }, state.company.name + (isBranch() ? " (branch)" : "")));
   const t = main.querySelector("h2, .ln2-head > div:first-child");
   if (!t || t.closest(".modal")) { main.prepend(h("div", { class: "fbar-line" }, bar)); return; }
@@ -1149,12 +1188,12 @@ function build() {
       h("h1", {}, "Loan & Accounts"),
       h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: () => { state.picking = true; render(); } }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
       h("span", { class: "who" }, (state.ws ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
-      calcBtn("disp-btn"),
+      updateBtn(), calcBtn("disp-btn"),
       h("button", { class: "disp-btn", title: "Display: text size, colours, full screen", "aria-label": "Display: text size, colours, full screen", onclick: () => { state.display = true; render(); } }, "Aa"),
       h("button", { class: "disp-btn", title: "Settings", "aria-label": "Settings", onclick: () => { state.page = "prefs"; render(); } }, "\u2699"),
       h("button", { class: "btn sec", style: "height:36px", onclick: () => sb.auth.signOut() }, "Sign out")),
     h("div", { class: "shell" }, h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.yearsMissing && h("div", { class: "err" }, "The database update 009 (financial years) has not been run yet. Run sql/1_FINAL_database_script.sql in Supabase."), cur.view())),
-    state.display && displaySheet(h, () => { state.display = false; render(); }, render, () => { state.page = "prefs"; render(); }),
+    state.display && displaySheet(h, () => { state.display = false; render(); }, render, () => { state.page = "prefs"; render(); }, () => { state.display = false; render(); updateApp(); }),
     state.toast && h("div", { class: "toast" }, state.toast.text, state.toast.undo && h("button", { onclick: state.toast.undo }, "Undo")),
   ].filter(Boolean);
 }
@@ -1223,7 +1262,8 @@ async function start() {
     });
   }
   render();
-  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
+  watchUpdates();
 }
 // "Auto" text size follows the window width; re-draw when it changes
 let lastZoom = window.appZoom;
