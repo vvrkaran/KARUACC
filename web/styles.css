@@ -1433,3 +1433,11 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 .set-row.chg .set-l>b::after{content:" \2022 changed";font-weight:600;font-size:11px;color:var(--accent)}
 @container (min-width:900px){.set-cards .set-row{padding:5px 12px}.set-cards .set-h{padding:6px 12px}.set-cards .seg-g button{padding:4px 10px;font-size:13px;min-height:28px}}
 @container (min-width:1400px){.set-cards{columns:3}}
+/* QUICK PERIODS next to every From - To (datebox.js periodQuick): Current month / Last month / Last 3 months */
+.pq{display:inline-flex;gap:4px;flex-wrap:wrap;align-self:flex-end;align-items:center}
+.pq-w{align-self:flex-end}
+.pq-b{font:inherit;font-size:12px;padding:4px 9px;min-height:30px;border:1px solid var(--line-strong);border-radius:999px;background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
+.pq-b:hover{border-color:var(--accent)}
+.pq-b.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.le-top .pq{align-self:center}.le-top .pq-b{font-size:11px;padding:3px 8px;min-height:28px}
+@media (max-width:760px){.pq-w{flex:1 1 100%}.pq{flex-wrap:nowrap;width:100%}.pq-b{flex:1 1 0;padding:4px 4px;font-size:12px}}

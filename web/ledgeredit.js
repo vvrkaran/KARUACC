@@ -6,6 +6,7 @@
 // column moves the line to that side), Narration and the Bill (attach / open / remove). Save sends the changed lines, one
 // call per book day (edit_voucher_lines -> save_voucher, so every Cash / Bank book rule applies: role, access, period lock,
 // financial year, the bill belongs to the company). Journals, loans, collections and openings are read-only here.
+import { periodQuick } from "./datebox.js";
 import { dcWords, getDisplay, arrangeNegatives, nf, sideSwap } from "./display.js";
 import { pickAndUpload, openBill } from "./bills.js";
 
@@ -215,6 +216,7 @@ export function makeLedgerEditPage(env) {
     const top = h("div", { class: "le-top" }, h("h2", {}, "Reconciliation"), mode,
       ui.mode === "asof" ? date("asof", "As on") : [date("from", "From"), date("to", "To")],
       h("div", { class: "le-acc" }, acc),
+      ui.mode === "asof" ? null : periodQuick(h, ui.from, ui.to, (f, t) => { if (!okToLeave(ui)) return; ui.from = f; ui.to = t; ui.key = ""; render(); }),
       led && h("input", { type: "search", class: "le-q", placeholder: "Find in narration, particulars, amount", value: ui.q,
         oninput: e => { ui.q = e.target.value; clearTimeout(ui.qt); ui.qt = setTimeout(() => { render(); const s = document.querySelector(".le-q"); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 250); } }));
 
