@@ -750,6 +750,7 @@ function usersPage() {
         r.role !== "admin" && h("button", { class: "btn sec", style: "width:130px", onclick: () => openUserCompanies(r, ui) }, "Companies"),
         h("button", { class: r.active ? "btn sec" : "btn", style: "width:110px", disabled: r.user_id === state.me.user_id,
           onclick: () => upd(r, { active: !r.active }) }, r.active ? "Switch off" : "Switch on"),
+        h("button", { class: "btn sec", style: "width:150px", onclick: () => logins.changeSignIn(r, reload) }, "Change sign-in"),
         r.user_id !== state.me.user_id && h("button", { class: "btn sec", style: "width:150px", onclick: () => logins.resetPassword(r, reload) }, "Reset password"));
     })),
     h("div", { class: "s pg-desc" }, "admin: everything, all companies · manager: masters and entries · agent: collections and entries · viewer: read only. Everyone except the admin works only in the companies you assign."),
