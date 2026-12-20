@@ -127,6 +127,13 @@ export function makeDashboardPage(env) {
   function openLedger(ui, id, name) { ui.stack = [{ t: "ledger", id, name }]; ui.lkey = ""; window.scrollTo(0, 0); render(); }
   function openEntry(ui, type, sid, label) { ui.stack = ui.stack.filter(s => s.t !== "entry").concat([{ t: "entry", type, sid, label }]); ui.ekey = ""; window.scrollTo(0, 0); render(); }
 
+  // CLOSING BALANCE ON ITS SIDE (owner: "move closing balance to the correct side Dr / Cr"): under the Dr column when
+  // the balance is Dr (or 0), under Cr when it is Cr, no Dr / Cr word there; the Balance cell stays empty. Phone (the Dr / Cr
+  // columns are hidden): the balance with its word in the amount spot, as before.
+  const closeRow = (c, fmt) => { const v = Number(c) || 0, cr = v < 0;
+    return h("div", { class: "lg-r tot lg-close" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Closing balance"),
+      h("span", { class: "am dr w" }, cr ? "" : fmt(v)), h("span", { class: "am cr w" }, cr ? fmt(-v) : ""),
+      h("span", { class: "am n" }, drcr(c)), h("span", { class: "am bl" }, "")); };
   function ledgerEl(ui, d) {
     let bal = Number(d.opening);
     const body = d.rows.map(r => { bal = r2(bal + Number(r.dr) - Number(r.cr));
@@ -146,7 +153,7 @@ export function makeDashboardPage(env) {
       h("div", { class: "lg-r" }, h("span", { class: "dt" }), h("span", { class: "ds" }, h("b", {}, "Opening balance")), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.opening))),
       body.length ? body : h("div", { class: "s", style: "padding:10px 4px" }, "No entries in this period."),
       h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), h("span", { class: "am dr w" }, fig(d.dr)), h("span", { class: "am cr w" }, fig(d.cr)), h("span", { class: "am n" }, dcWords().dr + " " + fig(d.dr) + " · " + dcWords().cr + " " + fig(d.cr)), h("span", { class: "am bl" }, "")),
-      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Closing balance"), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.closing))),
+      closeRow(d.closing, fig),
       body.length ? h("div", { class: "s noprint", style: "margin-top:8px" }, getDisplay().grpdrill === "on" ? "Tap a line to see the whole entry." : "Tap a Cash / Bank book line to see that day's entry.") : null);
   }
 

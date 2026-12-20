@@ -213,6 +213,13 @@ export function makeReportsPage(env) {
       out,
       h("div", { class: "s dbk-note" }, "Opening Balance = " + (data.cash || "Cash") + " at the start of the day. Cr total − Dr total = " + (data.cash || "Cash") + " at the end of the day."));
   }
+  // CLOSING BALANCE ON ITS SIDE (owner: "move closing balance to the correct side Dr / Cr"): under the Dr column when
+  // the balance is Dr (or 0), under Cr when it is Cr, no Dr / Cr word there; the Balance cell stays empty. Phone (the Dr / Cr
+  // columns are hidden): the balance with its word in the amount spot, as before.
+  const closeRow = (c, fmt) => { const v = Number(c) || 0, cr = v < 0;
+    return h("div", { class: "lg-r tot lg-close" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Closing balance"),
+      h("span", { class: "am dr w" }, cr ? "" : fmt(v)), h("span", { class: "am cr w" }, cr ? fmt(-v) : ""),
+      h("span", { class: "am n" }, drcr(c)), h("span", { class: "am bl" }, "")); };
   function ledgerView(d) {
     let bal = Number(d.opening);
     const body = d.rows.map(r => { bal = r2(bal + Number(r.dr) - Number(r.cr));
@@ -228,7 +235,7 @@ export function makeReportsPage(env) {
       h("div", { class: "lg-r" }, h("span", { class: "dt" }), h("span", { class: "ds" }, h("b", {}, "Opening balance")), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.opening))),
       body.length ? body : h("div", { class: "s", style: "padding:10px 4px" }, "No entries in this period."),
       h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), h("span", { class: "am dr w" }, moneyZ(d.dr)), h("span", { class: "am cr w" }, moneyZ(d.cr)), h("span", { class: "am n" }, dcWords().dr + " " + moneyZ(d.dr) + " · " + dcWords().cr + " " + moneyZ(d.cr)), h("span", { class: "am bl" }, "")),
-      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Closing balance"), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.closing))));
+      closeRow(d.closing, moneyZ));
   }
 
   // ---------- page ----------
