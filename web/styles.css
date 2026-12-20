@@ -1433,3 +1433,9 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 .set-row.chg .set-l>b::after{content:" \2022 changed";font-weight:600;font-size:11px;color:var(--accent)}
 @container (min-width:900px){.set-cards .set-row{padding:5px 12px}.set-cards .set-h{padding:6px 12px}.set-cards .seg-g button{padding:4px 10px;font-size:13px;min-height:28px}}
 @container (min-width:1400px){.set-cards{columns:3}}
+/* NPA after N days: each user's own choice (Loan reports > NPA, migration 067) */
+.lr-npachoose{gap:6px;flex-wrap:wrap;align-items:center}
+.lr-npachoose .seg-g button{min-width:46px;min-height:30px;padding:4px 10px;font-size:13px}
+.lr-f .lr-npaother{width:70px}
+.lr-npaother.on{border-color:var(--accent);font-weight:700}
+.lr-npaf label .s{font-weight:400}

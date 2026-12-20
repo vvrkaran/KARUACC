@@ -179,6 +179,11 @@ export function setSides(p) { try { localStorage.setItem(sideKey(), JSON.stringi
 // kind "bs" (Balance Sheet, Working Capital) or "pl" (Trading, P&L): true = draw the right-hand side on the left
 export const sideSwap = kind => kind === "pl" ? getSides().plside === "ie" : getSides().bsside === "al";
 export const SIDE_KEYS = ["bsside", "plside"];
+// NPA days per USER (migration 067, saved with the login in app_users.npa_days): app.js hands over
+// { show() (a loan business is in the list), mine() (a number or null = follow the workspace), ws() (the workspace's number), save(v) -> Promise }
+let npaPref = null;
+export function setNpaPref(p) { npaPref = p; }
+const MINE_KEYS = [...SIDE_KEYS, "mynpa"];
 
 // The Aa box: only text size, colours and full screen. Everything else is on the Settings screen (settingsPage).
 export function displaySheet(h, close, render, openSettings) {
@@ -232,25 +237,29 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
   const draft = (drafts[dk] ||= {});
   const base = other ? normDisplay(other.settings || {}) : getDisplay();
   Object.assign(base, getSides());
+  const npaRow = !other && npaPref && npaPref.show() ? { mine: npaPref.mine(), ws: npaPref.ws() } : null;
+  if (npaRow) base.mynpa = npaRow.mine ? String(npaRow.mine) : "ws";
   // one row for two settings: Statements tab Hide, or Show opening on a statement ("dashv" -> dashstmts + start)
   base.dashv = base.dashstmts === "hide" ? "hide" : base.start;
   const d = { ...base, ...draft };
   const can = other ? true : canChangeSettings();
   const changed = Object.keys(draft).filter(k => draft[k] !== base[k]);
   const pick = patch => { const k = Object.keys(patch)[0];
-    if (!can && !SIDE_KEYS.includes(k)) return;
+    if (!can && !MINE_KEYS.includes(k)) return;
     if (patch[k] === base[k]) delete draft[k]; else draft[k] = patch[k];
     render(); };
   const undo = () => { for (const k of Object.keys(draft)) delete draft[k]; render(); };
   const apply = () => {
     const mine = {}, ws = {};
-    for (const k of changed) (SIDE_KEYS.includes(k) ? mine : ws)[k] = draft[k];
+    for (const k of changed) (MINE_KEYS.includes(k) ? mine : ws)[k] = draft[k];
     if ("dashv" in ws) { const v = ws.dashv; delete ws.dashv; Object.assign(ws, v === "hide" ? { dashstmts: "hide" } : { dashstmts: "show", start: v }); }
+    const jobs = [];
+    if ("mynpa" in mine) { const v = mine.mynpa; delete mine.mynpa; jobs.push(npaPref.save(v === "ws" ? null : Number(v))); }
     if (Object.keys(mine).length) setSides(mine);
     const fin = () => { for (const k of Object.keys(draft)) delete draft[k]; render(); };
-    if (!Object.keys(ws).length) return fin();
-    const p = other ? (other.settings = { ...other.settings, ...ws }, other.save(ws)) : setDisplay(ws);
-    p.then(fin, e => { alert("Could not save the settings: " + (e && e.message || e)); render(); });
+    if (Object.keys(ws).length) jobs.push(other ? (other.settings = { ...other.settings, ...ws }, other.save(ws)) : setDisplay(ws));
+    if (!jobs.length) return fin();
+    Promise.all(jobs).then(fin, e => { alert("Could not save the settings: " + (e && e.message || e)); render(); });
   };
   const leave = () => { if (changed.length && !confirm(changed.length + (changed.length === 1 ? " change is" : " changes are") + " not applied. Leave without applying them?")) return; undo(); done(); };
   // laptop: the explanation of the row under the mouse (or keyboard) shows in the bottom bar
@@ -261,7 +270,7 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
   const tell = t => () => { foot.textContent = t || footText; };
   // one setting: label, the chosen option's explanation, and the options as a segmented control
   const row = (label, key, opts, extra) => { const cur = opts.find(o => o[0] === d[key]) || opts[0];
-    const mine = SIDE_KEYS.includes(key), lock = !can && !mine;
+    const mine = MINE_KEYS.includes(key), lock = !can && !mine;
     return h("div", { class: "set-row" + (key in draft ? " chg" : ""), onmouseenter: tell(label + ": " + (cur[2] || "")), onmouseleave: tell(), onfocusin: tell(label + ": " + (cur[2] || "")) },
       h("div", { class: "set-l" }, h("b", {}, label), cur[2] && h("span", { class: "s" }, cur[2])),
       h("div", { class: "set-r" }, h("div", { class: "seg-g", role: "radiogroup", "aria-label": label }, opts.map(([id, text]) =>
@@ -277,9 +286,11 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       done && h("button", { class: "btn sec", onclick: leave }, "Close")),
     foot,
     h("div", { class: "set-cards" },
-    !other && card("Just for you", "Your own view on this device; others keep theirs",
+    !other && card("Just for you", "Your own view; others keep theirs",
       row("Balance Sheet", "bsside", [["la", "Liabilities | Assets", "Liabilities on the left, Assets on the right (also Working Capital)."], ["al", "Assets | Liabilities", "Assets on the left, Liabilities on the right (also Working Capital)."]]),
-      row("Profit & Loss", "plside", [["ei", "Expenses | Income", "Expenses (Dr, loss side) on the left, Income (Cr, profit side) on the right (also Trading)."], ["ie", "Income | Expenses", "Income on the left, Expenses on the right (also Trading)."]])),
+      row("Profit & Loss", "plside", [["ei", "Expenses | Income", "Expenses (Dr, loss side) on the left, Income (Cr, profit side) on the right (also Trading)."], ["ie", "Income | Expenses", "Income on the left, Expenses on the right (also Trading)."]]),
+      npaRow ? row("Flag NPA after", "mynpa", [["ws", "Default (" + npaRow.ws + ")", "A running loan is NPA when its oldest unpaid due is more than " + npaRow.ws + " days late: the workspace's number. Saved with your login (all your devices)."],
+        ...[...new Set([90, 120, 150, 180, npaRow.mine || 90])].filter(n => n !== npaRow.ws || npaRow.mine === n).sort((a, b) => a - b).map(n => [String(n), n + " days", "You see a loan as NPA when its oldest unpaid due is more than " + n + " days late (Loan reports, Collections). Others keep their own number. Any number: Loan reports > NPA."])]) : null),
     card("Words on screen", "Every screen",
       row("Words", "words", [["en", "Payments / Receipts", "The Cash / Bank book says Pymts / Rcpts (columns Payments / Receipts); reports and other screens say Dr / Cr."],
         ["ta", "பற்று / வரவு", "Tamil on every screen: பற்று = paid out (Cr), வரவு = received (Dr)."],
