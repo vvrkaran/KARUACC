@@ -24,6 +24,10 @@ export function makeLoanReportsPage(env) {
   const days = (a, b) => Math.round((P(b) - P(a)) / 86400000);       // b - a
   const fD = s => (s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) : "");
   const fDs = s => (s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(2, 4) : "");
+  const fDm = s => (s ? s.slice(8, 10) + "/" + s.slice(5, 7) : "");
+  // a loan as on the Collections entry screen: the loan date as 6 digits and its repeat (160226 14D, 050126 MLY)
+  const loanD = r => (r.loan_date ? r.loan_date.slice(8, 10) + r.loan_date.slice(5, 7) + r.loan_date.slice(2, 4) : "") +
+    (!r.frequency ? "" : r.frequency === "MONTHLY" ? " MLY" : " " + (r.every_days || 1) + "D");
   const mon = s => P(s).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
   const dm = s => P(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const N = v => Number(v) || 0;
@@ -510,9 +514,17 @@ export function makeLoanReportsPage(env) {
     const books = [...new Set(rows.map(r => r.book || ""))].map(b => [b, sum(rows.filter(r => (r.book || "") === b), "amount")]);
     return h("div", {}, table([
       { t: "Date", v: r => fDs(r.coll_date), ph: by !== "date" ? undefined : false }, { t: "Customer", v: r => r._k ? r.customer : cust(r), cls: "nm" },
+      // the same loan information as the Collections ENTRY screen (owner; migration 068): Loan date + repeat ("050126 MLY"),
+      // Loan amt, Due ("7/20 · 03/08" = the due this receipt paid into, "Overdue X" in red under it), the balance after it
+      { t: "Loan", v: r => r._k || !r.loan_date ? "" : h("span", { title: "Loan of " + fD(r.loan_date) }, loanD(r)), cls: "lr-ld", ph: false },
+      { t: "Loan amt", num: true, v: r => r._k ? "" : Mz(r.loan_amount), ph: false, cls: "lr-fill" },
+      { t: "Due", v: r => r._k || r.loan_date == null ? "" : [h("span", { class: "lr-due1" }, r.due_no ? r.due_no + "/" + (r.n_dues || "?") + " · " + fDm(r.due_date) : "All paid"),
+          N(r.overdue) > 0 ? h("span", { class: "lr-due2 neg" }, "Overdue " + M(r.overdue)) : null], cls: "lr-fill lr-duec" },
       { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false },
-      { t: "Paid in", v: r => r.book || "" }, { t: "Amount", num: true, v: r => M(r.amount) }, { t: "Narration", v: r => r.narration || "", ph: false }], out,
-      [{ _k: "tot", coll_date: "", customer: rows.length + " receipts", loan_no: "", book: "Total", amount: sum(rows, "amount"), narration: "" }]),
+      { t: "Paid in", v: r => r.book || "" }, { t: "Amount", num: true, v: r => M(r.amount) },
+      { t: "Balance", num: true, v: r => r._k || r.balance == null ? "" : M(r.balance), ph: false, cls: "lr-fill" },
+      { t: "Narration", v: r => r.narration || "", ph: false }], out,
+      [{ _k: "tot", coll_date: "", customer: rows.length + (rows.length === 1 ? " receipt" : " receipts"), loan_no: "", book: "Total", amount: sum(rows, "amount"), narration: "" }]),
       h("div", { class: "lr-books" }, books.map(([b, a]) => h("span", { class: "lr-chip" }, h("small", {}, b || "?"), M(a))),
         (() => { const rec = sum(rows.filter(r => { const x = NP.get(r.loan_id); return x && x.npa && x.since && r.coll_date >= x.since; }), "amount");
           return rec ? h("span", { class: "lr-chip npa", title: "Receipts of loans that are NPA (as on the To date), taken after they became NPA" }, h("small", {}, "Recovered from NPA loans"), M(rec)) : null; })()));
