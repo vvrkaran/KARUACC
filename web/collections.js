@@ -147,13 +147,27 @@ export function makeCollectionsPage(env) {
     const lineBad = (l, i) => {
       if (isBlank(l)) return false;
       if (!l.party || !l.loan || !(num(l.amt) > 0) || !l.mode) return true;
-      if (num(l.amt) % 1) return true;
-      const d = dueInfo(i); return !!(d && d.after < 0);
+      // more than the loan's balance is ALLOWED (owner, migration 076: reconciliation; fix later): the Balance shows the
+      // minus in red and a note says so next to Save (overNote), but the line does not block Save
+      return !!(num(l.amt) % 1);
     };
     const yc = env.years.check(co, ui.date);
     const outsideYear = !!yc.msg;
     const real = () => ui.lines.filter(l => !isBlank(l));
     const valid = () => !outsideYear && ui.lines.every((l, i) => !lineBad(l, i));
+    // WHY SAVE IS OFF (owner: "I changed a collection amount but Save is not enabled"): the first reason, in red next to Save
+    const lineWhy = (l, i) => {
+      if (isBlank(l)) return "";
+      if (!l.party) return "choose the customer"; if (!l.loan) return "choose the loan";
+      if (!(num(l.amt) > 0)) return "type the amount"; if (num(l.amt) % 1) return "whole rupees only"; if (!l.mode) return "choose Paid in";
+      return "";
+    };
+    const overNote = () => { const o = []; ui.lines.forEach((l, i) => { if (isBlank(l)) return; const d = dueInfo(i); if (d && !d.loading && d.after < 0) o.push(i + 1); });
+      if (!o.length) return ""; const d = dueInfo(o[0] - 1);
+      return o.length === 1 ? "Line " + o[0] + ": " + fig(-d.after) + " over the loan balance – allowed, check later" : "Lines " + o.join(", ") + ": over the loan balance – allowed, check later"; };
+    const whyNot = () => { if (outsideYear) return ""; for (let i = 0; i < ui.lines.length; i++) { const w = lineWhy(ui.lines[i], i); if (w) return "Line " + (i + 1) + ": " + w; } return ""; };
+    const setWhy = el => { const w = whyNot(), o = w ? "" : overNote(); el.textContent = w || o; el.className = "cwhy" + (o ? " over" : ""); return el; };
+    const whyEl = () => (refs.why = setWhy(h("span", { class: "cwhy", role: "status" })));
     const canSave = () => post && ready && !ui.saving && valid() && (real().length > 0 || ui.ctx.version > 0) && ui.dirty;
     const totals = () => { let c = 0, b = 0, n = 0; for (const l of real()) { const a = num(l.amt); n++; if (l.mode === ui.cashId) c += a; else b += a; } return { c, b, t: c + b, n }; };
 
@@ -202,6 +216,7 @@ export function makeCollectionsPage(env) {
     const refresh = () => {
       const t = totals(); fillLT();
       if (refs.tot) { refs.tot.textContent = fig(t.t); refs.split.textContent = t.n + (t.n === 1 ? " receipt" : " receipts") + " · Cash " + fig(t.c) + (t.b ? " · Bank " + fig(t.b) : ""); }
+      if (refs.why) setWhy(refs.why);
       if (refs.saveClose) refs.saveClose.disabled = !canSave();
       if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = real().length === 0 && ui.ctx && ui.ctx.version > 0 ? "Delete this day's collections" : "Save"; }
       ui.lines.forEach((l, i) => { const r = refs.rows && refs.rows[i]; if (!r) return; r.classList.toggle("bad", lineBad(l, i)); if (r.dueEl) r.dueEl.replaceChildren(...dueText(i));
@@ -287,7 +302,7 @@ export function makeCollectionsPage(env) {
       // laptop / tablet: "7/20 · 03/08", the overdue under it in red (the balance is in its own column)
       // Settings > Screen > Overdue in Collections (workspace): Show (default) / Hide (owner: optional)
       const showOd = d.overdue > 0 && getDisplay().collod !== "hide", odc = " neg";
-      if (wasWide) return [h("span", { class: "cd1" }, due), showOd && h("span", { class: "cd2" + odc }, "Overdue " + fig(d.overdue))];
+      if (wasWide) return [h("span", { class: "cd1" }, due), showOd ? h("span", { class: "cd2" + odc }, "Overdue " + fig(d.overdue)) : null].filter(Boolean);
       // phone (narrow): "7/20 · 03/08" or, when behind, "Overdue 1,500" in red (unless hidden in Settings); under it the balance
       return [showOd ? h("span", { class: "cd1" + odc }, "Overdue " + fig(d.overdue)) : h("span", { class: "cd1" }, due),
         h("span", { class: "cd2" + (d.after < 0 ? " neg" : "") }, bal)];
@@ -565,7 +580,7 @@ export function makeCollectionsPage(env) {
             onchange: e => { ui.lineF = e.target.value; render(); } },
             h("option", { value: "" }, "All lines"), ui.lineList.map(x => h("option", { value: x.id, selected: ui.lineF === x.id }, x.name))),
           slim && [h("span", { class: "grow" }), window.updateBtn && window.updateBtn(), window.calcBtn && window.calcBtn("btn sec"), keysButton(h, ui, render, "Collections - keys", COLL_KEYS),
-            post ? footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
+            post && whyEl(), post ? footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
               saveText: real().length === 0 && ui.ctx && ui.ctx.version > 0 ? "Delete this day's collections" : WORDS.save })
               : h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close)]),
         outsideYear && h("div", { class: "err" }, yc.msg),
@@ -584,7 +599,7 @@ export function makeCollectionsPage(env) {
               wasWide && [showLT() ? h("button", { class: "c clt", title: "Totals per Line (F6)", onclick: openLT }, (refs.lt = h("span", { class: "clt-box" })))
                 : [C("lnc", ""), C("lam", ""), C("due", "")], C("bal", "Total")], C("dr", (refs.tot = ab(fig(t0.t)))), wasWide && [C("md", ""), C("na", "")], C("mn", ""))),
           post && !slim && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
-            footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
+            whyEl(), footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
               saveText: real().length === 0 && ui.ctx.version > 0 ? "Delete this day's collections" : WORDS.save })),
           !post && !slim && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close))]),
       narSheet(), popSheet(), ltSheet());

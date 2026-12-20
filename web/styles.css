@@ -1544,3 +1544,6 @@ html[data-font]:not([data-font="dev"]) :is(button,input,select,textarea){font-fa
 .cm-note{margin:6px 2px}
 @media (max-width:760px){.rp-ctl .row>div.cm-sub{flex-wrap:nowrap;overflow-x:auto}.cm-sub .seg{flex:0 0 auto}.cm-tbl tr.sec td{white-space:nowrap}.cm-tbl .nm{min-width:130px;max-width:150px}.cm-tbl .am{min-width:80px}.cm-tbl th,.cm-tbl td{padding:4px 6px}}
 @media print{.cm-wrap{overflow:visible}.cm-tbl{font-size:12px}.cm-tbl .nm{position:static}}
+/* Collections: why Save is off (collections.js whyNot), in red next to the buttons */
+.cwhy{color:var(--bad);font-size:13px;font-weight:600;max-width:340px;line-height:1.2;align-self:center}.cwhy:empty{display:none}
+.cwhy.over{color:var(--warn,var(--bad));font-weight:500}
