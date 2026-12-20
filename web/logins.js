@@ -89,6 +89,30 @@ export function makeLogins({ h, sb, toast, niceError }) {
     } catch (err) { toast(err.message); }
   }
 
+  // "Change name" (owner: "the descriptive name is wrong; change the name text only, not the user name"; migration 073
+  // login_set_name): the name the screens show; sign-in and password stay.
+  function changeName(r, onDone) {
+    const box = h("div", { class: "modal" });
+    const close = () => box.remove();
+    const name = h("input", { value: r.name || "", maxlength: 60, autocomplete: "off", placeholder: "e.g. Ravi Kumar" });
+    const msg = h("div");
+    const save = async () => {
+      msg.replaceChildren();
+      const { data, error } = await sb.rpc("login_set_name", { p_user: r.user_id, p_name: name.value });
+      if (error) return msg.replaceChildren(h("div", { class: "err" }, niceError(error)));
+      close(); toast("Name changed to " + data); if (onDone) onDone();
+    };
+    name.addEventListener("keydown", e => { if (e.key === "Enter") save(); else if (e.key === "Escape") close(); });
+    box.append(h("div", { class: "sheet", style: "max-width:420px" },
+      h("h2", {}, "Change name"),
+      h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "The name shown on the screens. How they sign in (" + (signInText(r) || "-") + ") and the password stay the same."),
+      h("label", {}, "Name"), name, msg,
+      h("div", { class: "row", style: "margin-top:16px;justify-content:flex-end;gap:8px" },
+        h("button", { class: "btn sec", onclick: close }, "Cancel"), h("button", { class: "btn", onclick: save }, "Save"))));
+    box.addEventListener("click", e => { if (e.target === box) close(); });
+    document.body.append(box); setTimeout(() => { name.focus(); name.select(); }, 0);
+  }
+
   // "Change sign-in": a new user name and / or mobile for an existing login (migration 072 login_change); the password stays.
   // User names sign in without a workspace, so they are unique across ALL workspaces: when one is taken, the owner is told by
   // whom and where (change that one first), an administrator only that it is taken.
@@ -137,6 +161,7 @@ export function makeLogins({ h, sb, toast, niceError }) {
       list.replaceChildren(...(data.length ? data.map(r => h("div", { class: "item", style: "flex-wrap:wrap;gap:8px" },
         h("div", { class: "grow", style: "min-width:180px" }, h("div", { class: "t" }, r.name || signInText(r)),
           h("div", { class: "s" }, signInText(r) + " · " + r.role + (r.active ? "" : " · not active") + (r.must_change_pw ? " · has not chosen own password yet" : ""))),
+        h("button", { class: "btn sec", style: "height:36px;padding:0 12px", onclick: () => changeName(r, load) }, "Change name"),
         h("button", { class: "btn sec", style: "height:36px;padding:0 12px", onclick: () => changeSignIn(r, load) }, "Change sign-in"),
         h("button", { class: "btn sec", style: "height:36px;padding:0 12px", onclick: () => resetPassword(r, load) }, "Reset password")))
         : [h("div", { class: "s" }, "No logins yet. Make the customer's administrator login first.")]));
@@ -176,5 +201,5 @@ export function makeLogins({ h, sb, toast, niceError }) {
           h("button", { class: "btn sec", onclick: () => sb.auth.signOut() }, "Sign out"))));
   }
 
-  return { newLogin, resetPassword, changeSignIn, ownerList, changePasswordPage, signInText, person };
+  return { newLogin, resetPassword, changeName, changeSignIn, ownerList, changePasswordPage, signInText, person };
 }

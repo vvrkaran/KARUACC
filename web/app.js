@@ -742,8 +742,8 @@ function usersPage() {
     h("div", { class: "card" }, !ui.rows ? "Loading..." : ui.rows.length === 0 ? h("div", { class: "s" }, "No users in this workspace yet.") : ui.rows.map(r => {
       const n = countFor(r);
       return h("div", { class: "item", style: "flex-wrap:wrap" },
-        h("div", { class: "grow", style: "min-width:200px" }, h("div", { class: "t" }, r.name && (r.login_name || r.mobile) ? r.name : logins.signInText(r)),
-          h("div", { class: "s" }, (r.name && (r.login_name || r.mobile) ? logins.signInText(r) + " · " : "") + (r.active ? "Active" : "Switched off") + (r.must_change_pw ? " · has not chosen own password yet" : "")),
+        h("div", { class: "grow", style: "min-width:200px" }, h("div", { class: "t" }, r.name || logins.signInText(r)),
+          h("div", { class: "s" }, (r.name && logins.signInText(r) ? logins.signInText(r) + " · " : "") + (r.active ? "Active" : "Switched off") + (r.must_change_pw ? " · has not chosen own password yet" : "")),
           r.role === "admin" ? h("div", { class: "s" }, "All companies") :
           h("div", { class: "s", style: n === 0 && r.active ? "color:var(--warn)" : "" }, n === 0 ? "No companies assigned" : n + (n === 1 ? " company" : " companies"))),
         h("select", { style: "width:120px", onchange: e => upd(r, { role: e.target.value }), value: r.role },
@@ -751,6 +751,7 @@ function usersPage() {
         r.role !== "admin" && h("button", { class: "btn sec", style: "width:130px", onclick: () => openUserCompanies(r, ui) }, "Companies"),
         h("button", { class: r.active ? "btn sec" : "btn", style: "width:110px", disabled: r.user_id === state.me.user_id,
           onclick: () => upd(r, { active: !r.active }) }, r.active ? "Switch off" : "Switch on"),
+        h("button", { class: "btn sec", style: "width:130px", onclick: () => logins.changeName(r, reload) }, "Change name"),
         h("button", { class: "btn sec", style: "width:150px", onclick: () => logins.changeSignIn(r, reload) }, "Change sign-in"),
         r.user_id !== state.me.user_id && h("button", { class: "btn sec", style: "width:150px", onclick: () => logins.resetPassword(r, reload) }, "Reset password"));
     })),
