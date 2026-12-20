@@ -1379,3 +1379,6 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 .ln2-two .ln2-sh .grow{flex:1.7 1 0}
 .ln2-two .ln2-shin.amt .c-pct{width:58px}
 @media (max-width:760px){.top .top-focus{display:none}}
+/* "⟳ Update": a new version of the app is ready */
+.upd-btn{height:32px;padding:0 10px;font-size:13px;font-weight:700;background:var(--good);border-color:var(--good);color:var(--on-accent);animation:updPulse 2s ease-in-out 3}
+@keyframes updPulse{50%{opacity:.6}}
