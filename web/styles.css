@@ -27,7 +27,7 @@
 /* text size: the whole page is scaled (Normal 100%, Large 115%, Extra large 130%) */
 body{zoom:var(--zoom,1)}
 *{box-sizing:border-box}
-html,body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);font-size:16px}
+html,body{margin:0;font-family:var(--font,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);color:var(--ink);background:var(--bg);font-size:16px}
 button,input,select,textarea{font:inherit;color:inherit}
 .top{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top))}
 .top h1{font-size:18px;margin:0;flex:1}
@@ -1512,3 +1512,6 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
   html[data-prweight="b"] .main{-webkit-text-stroke:.6px currentColor}
   .main b,.main strong,.main th,.main h1,.main h2,.main h3{font-weight:700}
 }
+
+/* Settings > Font (workspace): boxes and buttons follow the chosen font too */
+html[data-font]:not([data-font="dev"]) :is(button,input,select,textarea){font-family:inherit}
