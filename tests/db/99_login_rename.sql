@@ -36,4 +36,15 @@ savepoint e; select login_change('55555555-5555-5555-5555-555555555555', '', '')
 select login_change('55555555-5555-5555-5555-555555555555', 'ravik', '');
 \echo == a direct update of login_name is still not allowed (expect ERROR permission denied)
 savepoint f; update app_users set login_name = 'zzz' where user_id = '55555555-5555-5555-5555-555555555555'; rollback to f;
+\echo == CHANGE NAME (migration 073): the customer admin cannot rename Sita in another workspace (expect ERROR Only the workspace administrator)
+savepoint g; select login_set_name('66666666-6666-6666-6666-666666666666', 'Sita R'); rollback to g;
+set local app.uid = '11111111-1111-1111-1111-111111111111';
+\echo == the owner renames Ravi (other workspace); spaces tidied; sign-in unchanged (expect Ravi Kumar | ravik)
+select login_set_name('55555555-5555-5555-5555-555555555555', '  Ravi    Kumar ');
+reset role;
+select name, login_name from app_users where user_id = '55555555-5555-5555-5555-555555555555';
+select note from workspace_access_log where note like 'Name changed%';
+set local role authenticated; set local app.uid = '11111111-1111-1111-1111-111111111111';
+\echo == empty name refused (expect ERROR Type the name)
+savepoint h; select login_set_name('55555555-5555-5555-5555-555555555555', '  '); rollback to h;
 rollback;
