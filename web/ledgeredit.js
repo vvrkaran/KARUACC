@@ -6,7 +6,7 @@
 // column moves the line to that side), Narration and the Bill (attach / open / remove). Save sends the changed lines, one
 // call per book day (edit_voucher_lines -> save_voucher, so every Cash / Bank book rule applies: role, access, period lock,
 // financial year, the bill belongs to the company). Journals, loans, collections and openings are read-only here.
-import { dcWords, getDisplay, arrangeNegatives, nf } from "./display.js";
+import { dcWords, getDisplay, arrangeNegatives, nf, sideSwap } from "./display.js";
 import { pickAndUpload, openBill } from "./bills.js";
 
 export function makeLedgerEditPage(env) {
@@ -175,7 +175,8 @@ export function makeLedgerEditPage(env) {
     if (op) for (const k of it.kids) out.push(...rowEl(ui, w, k, depth + 1));
     return out;
   }
-  const twoSides = (ui, w, lt, rt, L, R) => {
+  const twoSides = (ui, w, lt, rt, L, R, kind) => {
+    if (sideSwap(kind || "bs")) [lt, rt, L, R] = [rt, lt, R, L];   // the user's own left / right choice (Settings > Just for you)
     const side = (title, list) => h("div", { class: "rc-side" }, h("div", { class: "rc-h" }, h("b", {}, title)),
       list.length ? list.flatMap(it => rowEl(ui, w, it, 0)) : h("div", { class: "s" }, "—"),
       h("div", { class: "rc-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, sideAmt(r2(list.reduce((a, x) => a + x.amt, 0))))));
@@ -264,7 +265,7 @@ export function makeLedgerEditPage(env) {
     root.append(h("div", { class: "card rc-bs rc-sec " + k }, h("div", { class: "rc-t" },
         h("b", {}, wc ? "Working Capital as on " + fmtD(p.to) : "Profit & Loss " + plStart(ui) + " to " + fmtD(p.to)),
         h("span", { class: "s" }, " · ledgers open " + fmtD(p.from) + " to " + fmtD(p.to))),
-      wc ? twoSides(ui, w, "Current Liabilities", "Current Assets", it.L, it.R) : twoSides(ui, w, w.dr + " (expenses)", w.cr + " (income)", it.L, it.R)),
+      wc ? twoSides(ui, w, "Current Liabilities", "Current Assets", it.L, it.R) : twoSides(ui, w, w.dr + " (expenses)", w.cr + " (income)", it.L, it.R, "pl")),
       h("div", { class: "pg-desc" }, "Tap a group for its accounts, an account for its ledger."));
     return root;
   }
