@@ -225,7 +225,7 @@ const MASTERS = {
       { k: "normal_side", label: "Should come in", type: "select", get options() { return [["DR", dcWords().dr], ["CR", dcWords().cr]]; }, def: "DR" },
       { k: "show_schedule", label: "Show as a schedule with a heading", type: "check" },
       { k: "with_address", label: "Ask address details", hint: "Accounts in this group get address, phone and similar fields.", type: "check" },
-      { k: "chart_line_id", label: "Account chart line", hint: "Decides the report: Balance Sheet, Trading P&L or Profit & Loss.", type: "ref", ref: "chart_lines", req: true },
+      { k: "chart_line_id", label: "Account chart line", hint: "Decides the report: Balance Sheet, Trading P&L or Profit & Loss. Can be changed any time: past figures then show under the new line too.", type: "ref", ref: "chart_lines", req: true },
     ],
   },
   ledgers: {
