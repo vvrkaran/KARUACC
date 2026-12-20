@@ -19,10 +19,12 @@ export function makeReportsPage(env) {
   // ---------- figures -> two sides ----------
   // rows: [{ id, name, group_id, group_name, show_schedule, chart_code, chart_name, amt }]  (amt already signed for its side)
   // returns display rows [{k:'sec'|'grp'|'acc'|'line', name, amt, id}] and the total
-  // ui.openG: groups opened by a tap (a group shown as one line opens to its accounts; tap the group again to close it)
+  // GROUPS follow the Settings screen "Statement groups" (Closed / Open, getDisplay().groups); ui.mode "detail" = all open,
+  // "groups" = all closed; a tap on a group opens / closes it (ui.openG: { group id: true / false }, cleared when Show changes)
   function side(rows, mode, ui) {
-    const open = (ui && (ui.openG = ui.openG || new Set())) || new Set();
-    const tog = id => () => { open.has(id) ? open.delete(id) : open.add(id); render(); };
+    const open = (ui && (ui.openG && !(ui.openG instanceof Set) ? ui.openG : (ui.openG = {}))) || {};
+    const dflt = mode === "detail" ? true : mode === "groups" ? false : getDisplay().groups === "open";
+    const tog = (id, was) => () => { open[id] = !was; render(); };
     const out = []; let total = 0;
     const secs = [];
     for (const r of rows) { let s = secs.find(x => x.code === r.chart_code); if (!s) secs.push(s = { code: r.chart_code, name: r.chart_name, rows: [] }); s.rows.push(r); }
@@ -30,16 +32,13 @@ export function makeReportsPage(env) {
       const st = r2(s.rows.reduce((a, r) => a + r.amt, 0)); total += st;
       if (secs.filter(x => !/m$/.test(x.code)).length > 1 && !/m$/.test(s.code)) out.push({ k: "sec", name: s.name, amt: st });   // moved groups: no heading
       const gs = [];
-      for (const r of s.rows) { let g = gs.find(x => x.id === r.group_id); if (!g) gs.push(g = { id: r.group_id, name: r.group_name, sched: r.show_schedule, rows: [] }); g.rows.push(r); }
+      for (const r of s.rows) { let g = gs.find(x => x.id === r.group_id); if (!g) gs.push(g = { id: r.group_id, name: r.group_name, rows: [] }); g.rows.push(r); }
       for (const g of gs) {
         const gt = r2(g.rows.reduce((a, r) => a + r.amt, 0));
-        const collapse = mode === "groups" || (mode === "normal" && g.sched);
-        if (collapse && !open.has(g.id)) out.push({ k: "line", name: "▸ " + g.name, amt: gt, tog: tog(g.id) });
-        else {
-          if (collapse) out.push({ k: "grp", name: "▾ " + g.name, amt: gt, tog: tog(g.id) });
-          else if (g.rows.length > 1 || mode === "detail") out.push({ k: "grp", name: g.name, amt: g.rows.length > 1 ? gt : null });
-          for (const r of g.rows) out.push({ k: "acc", name: r.name, amt: r.amt, id: r.id, indent: collapse || g.rows.length > 1 || mode === "detail" });
-        }
+        const isOpen = g.id in open ? !!open[g.id] : dflt;
+        if (!isOpen) { out.push({ k: "line", name: "▸ " + g.name, amt: gt, tog: tog(g.id, false) }); continue; }
+        out.push({ k: "grp", name: "▾ " + g.name, amt: gt, tog: tog(g.id, true) });
+        for (const r of g.rows) out.push({ k: "acc", name: r.name, amt: r.amt, id: r.id, indent: true });
       }
     }
     return { rows: out, total: r2(total) };
@@ -233,7 +232,7 @@ export function makeReportsPage(env) {
   // ---------- page ----------
   return function reportsPage() {
     const co = state.company;
-    const ui = (state.ui.reports ||= { kind: "ledger", mode: "normal", branches: false, ledgers: null, data: null, error: "", key: "", loading: false });
+    const ui = (state.ui.reports ||= { kind: "ledger", mode: "set", branches: false, ledgers: null, data: null, error: "", key: "", loading: false });
     if (ui.coId !== co.id) { Object.assign(ui, { coId: co.id, from: null, to: null, dbFrom: null, dbTo: null, asof: null, data: null, key: "", error: "", branches: false, ledger: null }); }
     const cy = years.currentYear(co.id);
     if (!ui.from) {
@@ -283,7 +282,7 @@ export function makeReportsPage(env) {
       h("button", { class: "btn sec", onclick: () => { const d = new Date(ui.dbTo + "T00:00:00"); d.setDate(d.getDate() + 1); const s = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; ui.dbFrom = s; ui.dbTo = s; set("dbTo", s); } }, "Day ›")));
     if (ui.kind === "ledger") ctr.push(h("div", { class: "grow", style: "min-width:200px" }, h("label", {}, "Account"),
       picker.pickerField({ items: picker.ledgerItems(ui.ledgers), value: ui.ledger || "", placeholder: ui.ledgers ? "Choose the account..." : "Loading...", title: "Choose the account", disabled: !ui.ledgers, onPick: id => { ui.ledger = id; set("ledger", id); } })));
-    if (isStm) { const s = h("select", { onchange: e => set("mode", e.target.value) }, h("option", { value: "normal" }, "Normal (as set in groups)"), h("option", { value: "detail" }, "Detailed (all accounts)"), h("option", { value: "groups" }, "Groups only")); s.value = ui.mode;
+    if (isStm) { const s = h("select", { onchange: e => { ui.openG = {}; set("mode", e.target.value); } }, h("option", { value: "set" }, "Groups " + (getDisplay().groups === "open" ? "open" : "closed") + " (Settings)"), h("option", { value: "detail" }, "All groups open"), h("option", { value: "groups" }, "All groups closed")); if (!["set", "detail", "groups"].includes(ui.mode)) ui.mode = "set"; s.value = ui.mode;
       ctr.push(h("div", {}, h("label", {}, "Show"), s)); }
     if (ui.kind === "tb") { const s = h("select", { onchange: e => { ui.tbMode = e.target.value; render(); } }, h("option", { value: "accounts" }, "Accounts under their groups"), h("option", { value: "groups" }, "Groups only")); s.value = ui.tbMode || "accounts";
       ctr.push(h("div", {}, h("label", {}, "Show"), s)); }
