@@ -1,0 +1,247 @@
+// Reports > Common (owner: "refer my old DOS source and create reports under Common"; the old program had
+// "REPORTS FOR SELECTED COMPANY / ALL COMPANY"). For a Common company and its branches, BRANCH-WISE COLUMNS:
+// one column per branch, "Branches total" (the branches added up, each figure counted once), then the Common
+// company's own books for checking. Trial Balance, Profit & Loss, Balance Sheet, Working Capital (the database's
+// rpt_balances / rpt_prior_pl per company) and Loans & collections (rpt_loan_status / rpt_collections / rpt_loan_npa
+// per company: a branch gets its share). Read only, no drill-down; a company the person may not open shows "No access".
+import { periodQuick } from "./datebox.js";
+import { getDisplay, dcWords, nfu, nf, unitNote } from "./display.js";
+
+export function makeCommonReports(env) {
+  const { h, sb, state, render, niceError, years } = env;
+  const r2 = n => Math.round(Number(n || 0) * 100) / 100;
+  const fmtD = d => (d ? d.split("-").reverse().join("/") : "");
+  const pad = n => String(n).padStart(2, "0");
+  const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const SUB = [["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["ln", "Loans & collections"]];
+
+  // the Common company of the working company (itself, or its parent) and its branches; null when it has none
+  function group(co) {
+    if (!co) return null;
+    const cid = co.company_type === "COMMON" ? co.id : co.company_type === "BRANCH" ? co.parent_id : null;
+    if (!cid) return null;
+    const all = state.companies || [];
+    const common = all.find(c => c.id === cid) || null;
+    const branches = all.filter(c => c.parent_id === cid && c.company_type === "BRANCH" && c.active !== false)
+      .sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true }));
+    if (!branches.length) return null;
+    return { cid, common, commonName: common ? common.name : "Common company", branches };
+  }
+
+  // fetch each company's figures; a failure for one company (no access, no financial year) stays in that column
+  async function fetchAll(g, ui) {
+    const ids = g.branches.map(b => b.id).concat(g.common ? [g.cid] : []);
+    const one = async id => {
+      try {
+        if (ui.sub === "ln") {
+          const [st, co, np] = await Promise.all([sb.rpc("rpt_loan_status", { p_company: id, p_ason: ui.cTo }),
+            sb.rpc("rpt_collections", { p_company: id, p_from: ui.cFrom, p_to: ui.cTo }), sb.rpc("rpt_loan_npa", { p_company: id, p_ason: ui.cTo })]);
+          const e = st.error || co.error || np.error; if (e) return { err: niceError(e) };
+          return { st: st.data || [], co: co.data || [], np: np.data || [] };
+        }
+        if (ui.sub === "pl") {
+          const a = await sb.rpc("rpt_balances", { p_company: id, p_from: ui.cFrom, p_to: ui.cTo, p_branches: false });
+          return a.error ? { err: niceError(a.error) } : { rows: a.data || [] };
+        }
+        const y = years.yearFor(id, ui.cAsof);
+        if (!y) return { err: "No financial year on " + fmtD(ui.cAsof) };
+        const [a, b] = await Promise.all([sb.rpc("rpt_balances", { p_company: id, p_from: y.start_date, p_to: ui.cAsof, p_branches: false }),
+          sb.rpc("rpt_prior_pl", { p_company: id, p_asof: ui.cAsof, p_branches: false })]);
+        const e = a.error || b.error; if (e) return { err: niceError(e) };
+        return { rows: a.data || [], prior: Number(b.data || 0) };
+      } catch (e) { return { err: niceError(e) }; }
+    };
+    const res = await Promise.all(ids.map(one));
+    const out = {}; ids.forEach((id, i) => { out[id] = res[i]; });
+    return out;
+  }
+
+  // ---------- a table: rows of figures, one cell per column ----------
+  // cols: [{ key, label, tip, cls }]; rows: [{ k: 'grp'|'acc'|'gtot'|'tot'|'line'|'sec', name, v: { colKey: number } }]
+  function table(cols, rows, fmt, first) {
+    return h("div", { class: "card cm-wrap" }, h("table", { class: "cm-tbl" },
+      h("thead", {}, h("tr", {}, h("th", { class: "nm" }, first || "Account"), cols.map(c => h("th", { class: "am " + (c.cls || ""), title: c.tip || "" }, c.label)))),
+      h("tbody", {}, rows.map(r => h("tr", { class: r.k },
+        h("td", { class: "nm" }, r.name),
+        r.k === "sec" ? cols.map(() => h("td", {})) : cols.map(c => {
+          const v = r.v[c.key];
+          return h("td", { class: "am " + (c.cls || "") }, v === undefined || v === null ? "" : typeof v === "string" ? v : fmt(v, r));
+        }))))));
+  }
+
+  // columns: each branch, Branches total, the Common company
+  function columns(g, data) {
+    const cols = g.branches.map(b => ({ key: b.id, label: b.code || b.name, tip: b.name }));
+    cols.push({ key: "T", label: "Branches total", tip: "The branches added up", cls: "cm-t" });
+    if (g.common) cols.push({ key: g.cid, label: (g.common.code || "Common") + " (Common)", tip: g.common.name + ": its own books, for checking", cls: "cm-c" });
+    return cols;
+  }
+  const okIds = (g, data) => g.branches.map(b => b.id).filter(id => data[id] && !data[id].err);
+
+  // add one value per company (and the branches' total) to a row
+  function fill(g, data, fn) {
+    const v = {}; let t = 0;
+    for (const b of g.branches) { const d = data[b.id]; if (!d || d.err) { v[b.id] = "–"; continue; } const x = r2(fn(d, b.id)); v[b.id] = x; t += x; }
+    v.T = r2(t);
+    if (g.common) { const d = data[g.cid]; v[g.cid] = !d || d.err ? "–" : r2(fn(d, g.cid)); }
+    return v;
+  }
+
+  // the accounts of all companies, grouped by group in chart order; pick(row) = the figure of that account
+  function accountRows(g, data, filter, sign, ui, label) {
+    const acc = new Map();
+    for (const id of Object.keys(data)) { const d = data[id]; if (!d || d.err) continue;
+      for (const r of d.rows) if (filter(r)) { if (!acc.has(r.ledger_id)) acc.set(r.ledger_id, r); } }
+    const list = [...acc.values()].sort((a, b) => (a.chart_ord - b.chart_ord) || String(a.group_name).localeCompare(String(b.group_name)) || String(a.ledger_name).localeCompare(String(b.ledger_name)));
+    const fig = (d, lid) => { const r = d.rows.find(x => x.ledger_id === lid); return r ? sign(r) : 0; };
+    const out = [], groups = [];
+    for (const r of list) { let gr = groups.find(x => x.id === r.group_id); if (!gr) groups.push(gr = { id: r.group_id, name: r.group_name, acc: [] }); gr.acc.push(r); }
+    for (const gr of groups) {
+      const rowsA = gr.acc.map(r => ({ k: "acc", name: r.ledger_name, v: fill(g, data, d => fig(d, r.ledger_id)) }))
+        .filter(x => Object.values(x.v).some(n => typeof n === "number" && n !== 0));
+      if (!rowsA.length) continue;
+      const gv = fill(g, data, d => gr.acc.reduce((a, r) => a + fig(d, r.ledger_id), 0));
+      if (ui.cMode === "groups") { out.push({ k: "grp1", name: gr.name, v: gv }); continue; }
+      out.push({ k: "grp", name: gr.name, v: {} });
+      out.push(...rowsA);
+      if (rowsA.length > 1) out.push({ k: "gtot", name: "Total " + gr.name, v: gv });
+    }
+    return out;
+  }
+
+  const isPL = r => r.report_type !== "BS" || r.nature === "Income" || r.nature === "Expense";
+
+  function tbRows(g, data, ui) {
+    const W = dcWords();
+    const rows = accountRows(g, data, r => r2(r.closing) !== 0, r => r2(r.closing), ui);
+    rows.push({ k: "line", name: "Profit / loss of earlier years (not yet closed to Capital)", v: fill(g, data, d => r2(d.prior || 0)) });
+    const dr = d => r2(d.rows.reduce((a, r) => a + (r.closing > 0 ? Number(r.closing) : 0), 0) + (d.prior > 0 ? d.prior : 0));
+    const cr = d => r2(d.rows.reduce((a, r) => a + (r.closing < 0 ? -Number(r.closing) : 0), 0) + (d.prior < 0 ? -d.prior : 0));
+    rows.push({ k: "tot", name: W.dr + " total", v: fill(g, data, dr), plain: true });
+    rows.push({ k: "tot", name: W.cr + " total", v: fill(g, data, cr), plain: true });
+    rows.push({ k: "line diff", name: "Difference (opening balances)", v: fill(g, data, d => r2(dr(d) - cr(d))), plain: true });
+    return rows;
+  }
+  function plRows(g, data, ui) {
+    const inc = r => isPL(r) && r.nature === "Income", exp = r => isPL(r) && r.nature !== "Income";
+    const rows = [{ k: "sec", name: "Income", v: {} }];
+    rows.push(...accountRows(g, data, r => inc(r) && r2(r.dr) - r2(r.cr) !== 0, r => r2(Number(r.cr) - Number(r.dr)), ui));
+    const ti = d => d.rows.filter(inc).reduce((a, r) => a + Number(r.cr) - Number(r.dr), 0);
+    const te = d => d.rows.filter(exp).reduce((a, r) => a + Number(r.dr) - Number(r.cr), 0);
+    rows.push({ k: "tot", name: "Total income", v: fill(g, data, ti), plain: true });
+    rows.push({ k: "sec", name: "Expenses", v: {} });
+    rows.push(...accountRows(g, data, r => exp(r) && r2(r.dr) - r2(r.cr) !== 0, r => r2(Number(r.dr) - Number(r.cr)), ui));
+    rows.push({ k: "tot", name: "Total expenses", v: fill(g, data, te), plain: true });
+    rows.push({ k: "tot np", name: "Net profit (loss in brackets)", v: fill(g, data, d => ti(d) - te(d)), plain: true });
+    return rows;
+  }
+  function bsRows(g, data, ui) {
+    const bs = r => !isPL(r);
+    const liab = r => bs(r) && ["3", "4", "5"].includes(r.chart_code), asset = r => bs(r) && !liab(r);
+    const profit = d => -d.rows.filter(isPL).reduce((a, r) => a + Number(r.closing), 0);
+    const rows = [{ k: "sec", name: "Liabilities", v: {} }];
+    rows.push(...accountRows(g, data, r => liab(r) && r2(r.closing) !== 0, r => -r2(r.closing), ui));
+    rows.push({ k: "line", name: "Net profit this year (loss in brackets)", v: fill(g, data, profit) });
+    rows.push({ k: "line", name: "Profit of earlier years (not yet closed to Capital)", v: fill(g, data, d => -r2(d.prior || 0)) });
+    const tl = d => d.rows.filter(liab).reduce((a, r) => a - Number(r.closing), 0) + profit(d) - r2(d.prior || 0);
+    rows.push({ k: "tot", name: "Total liabilities", v: fill(g, data, tl), plain: true });
+    rows.push({ k: "sec", name: "Assets", v: {} });
+    rows.push(...accountRows(g, data, r => asset(r) && r2(r.closing) !== 0, r => r2(r.closing), ui));
+    const ta = d => d.rows.filter(asset).reduce((a, r) => a + Number(r.closing), 0);
+    rows.push({ k: "tot", name: "Total assets", v: fill(g, data, ta), plain: true });
+    rows.push({ k: "line diff", name: "Difference (opening balances)", v: fill(g, data, d => ta(d) - tl(d)), plain: true });
+    return rows;
+  }
+  function wcRows(g, data, ui) {
+    const wc = r => r.report_type === "BS" && r.subtype === "WC";
+    const cl = r => wc(r) && r.chart_code === "3", ca = r => wc(r) && r.chart_code === "1";
+    const rows = [{ k: "sec", name: "Current assets", v: {} }];
+    rows.push(...accountRows(g, data, r => ca(r) && r2(r.closing) !== 0, r => r2(r.closing), ui));
+    const tA = d => d.rows.filter(ca).reduce((a, r) => a + Number(r.closing), 0), tL = d => d.rows.filter(cl).reduce((a, r) => a - Number(r.closing), 0);
+    rows.push({ k: "tot", name: "Total current assets", v: fill(g, data, tA), plain: true });
+    rows.push({ k: "sec", name: "Current liabilities", v: {} });
+    rows.push(...accountRows(g, data, r => cl(r) && r2(r.closing) !== 0, r => -r2(r.closing), ui));
+    rows.push({ k: "tot", name: "Total current liabilities", v: fill(g, data, tL), plain: true });
+    rows.push({ k: "tot np", name: "Working capital (shortfall in brackets)", v: fill(g, data, d => tA(d) - tL(d)), plain: true });
+    return rows;
+  }
+  function lnRows(g, data) {
+    const run = d => d.st.filter(r => Number(r.balance) > 0);
+    const inP = d => d.st.filter(r => r.loan_date >= state.ui.reports.cFrom && r.loan_date <= state.ui.reports.cTo);
+    const npaIds = d => new Set(d.np.filter(x => x.npa).map(x => x.loan_id));
+    const cnt = true;
+    // a Common loan is shared by several branches (rows keep the Common loan's id), so the Branches total of a COUNT is
+    // the number of different loans / receipts, not the branch counts added up
+    const uniq = (v, keys) => { const s = new Set(); for (const b of g.branches) { const d = data[b.id]; if (d && !d.err) keys(d).forEach(k => s.add(k)); } v.T = s.size; return v; };
+    const cntRow = (name, keys) => ({ k: "acc", name, cnt, v: uniq(fill(g, data, d => keys(d).length), keys) });
+    return [
+      { k: "sec", name: "Loans given " + fmtD(state.ui.reports.cFrom) + " to " + fmtD(state.ui.reports.cTo), v: {} },
+      cntRow("Number of loans", d => inP(d).map(r => r.loan_id)),
+      { k: "acc", name: "Loan amount", v: fill(g, data, d => inP(d).reduce((a, r) => a + Number(r.loan_amount), 0)) },
+      { k: "acc", name: "Interest", v: fill(g, data, d => inP(d).reduce((a, r) => a + Number(r.interest), 0)) },
+      { k: "acc", name: "Documents", v: fill(g, data, d => inP(d).reduce((a, r) => a + Number(r.documents), 0)) },
+      { k: "sec", name: "Collections " + fmtD(state.ui.reports.cFrom) + " to " + fmtD(state.ui.reports.cTo), v: {} },
+      cntRow("Receipts", d => d.co.map(r => r.coll_date + "|" + r.line_no + "|" + r.loan_id)),
+      { k: "tot", name: "Collected", v: fill(g, data, d => d.co.reduce((a, r) => a + Number(r.amount), 0)) },
+      { k: "sec", name: "Running loans as on " + fmtD(state.ui.reports.cTo), v: {} },
+      cntRow("Running loans", d => run(d).map(r => r.loan_id)),
+      { k: "tot", name: "Balance to collect", v: fill(g, data, d => run(d).reduce((a, r) => a + Number(r.balance), 0)) },
+      { k: "acc", name: "Overdue (dues not paid on time)", v: fill(g, data, d => run(d).reduce((a, r) => a + Number(r.pending), 0)) },
+      cntRow("NPA loans", d => [...npaIds(d)].filter(id => run(d).some(r => r.loan_id === id))),
+      { k: "acc", name: "NPA balance", v: fill(g, data, d => { const s = npaIds(d); return run(d).filter(r => s.has(r.loan_id)).reduce((a, r) => a + Number(r.balance), 0); }) },
+    ];
+  }
+
+  // ---------- the tab ----------
+  // returns { ctr: controls, body, period } for reports.js; ui = state.ui.reports
+  function view(ui, co) {
+    const g = group(co);
+    if (!g) return { ctr: [], body: h("div", { class: "card s" }, "This company has no branches."), period: "" };
+    if (!ui.sub) ui.sub = "tb";
+    if (!ui.cAsof) ui.cAsof = ui.asof || todayISO();
+    if (!ui.cFrom) { ui.cFrom = ui.from || todayISO(); ui.cTo = ui.to || todayISO(); }
+    const isAsOn = ["tb", "bs", "wc"].includes(ui.sub);
+    const key = JSON.stringify([g.cid, ui.sub, isAsOn ? ui.cAsof : [ui.cFrom, ui.cTo]]);
+    if (ui.cKey !== key) {
+      ui.cKey = key; ui.cLoading = true; ui.cErr = "";
+      fetchAll(g, ui).then(d => { if (ui.cKey !== key) return; ui.cData = d; ui.cLoading = false; render(); })
+        .catch(e => { if (ui.cKey !== key) return; ui.cLoading = false; ui.cErr = niceError(e); render(); });
+    }
+    const setK = (k, v) => { ui[k] = v; render(); };
+    const dateIn = (v, on) => h("input", { type: "date", class: "dateinp", value: v, onchange: e => e.target.value && on(e.target.value) });
+    const ctr = [h("div", { class: "cm-sub" }, SUB.map(([k, t]) => h("button", { class: "seg" + (ui.sub === k ? " on" : ""), onclick: () => setK("sub", k) }, t)))];
+    if (isAsOn) ctr.push(h("div", {}, h("label", {}, "As on"), dateIn(ui.cAsof, v => setK("cAsof", v))));
+    else ctr.push(h("div", {}, h("label", {}, "From"), dateIn(ui.cFrom, v => { ui.cFrom = v; if (ui.cTo < v) ui.cTo = v; render(); })),
+      h("div", {}, h("label", {}, "To"), dateIn(ui.cTo, v => { ui.cTo = v; if (ui.cFrom > v) ui.cFrom = v; render(); })),
+      h("div", { class: "pq-w" }, periodQuick(h, ui.cFrom, ui.cTo, (f, t) => { ui.cFrom = f; ui.cTo = t; render(); })));
+    if (ui.sub !== "ln") { const s = h("select", { onchange: e => setK("cMode", e.target.value) }, h("option", { value: "accounts" }, "Accounts under their groups"), h("option", { value: "groups" }, "Groups only"));
+      s.value = ui.cMode || "accounts"; ctr.push(h("div", {}, h("label", {}, "Show"), s)); }
+    const period = isAsOn ? "as on " + fmtD(ui.cAsof) : fmtD(ui.cFrom) + " to " + fmtD(ui.cTo);
+    const title = (SUB.find(x => x[0] === ui.sub) || [])[1];
+    let body;
+    if (ui.cErr) body = h("div", { class: "err" }, ui.cErr);
+    else if (ui.cLoading || !ui.cData) body = h("div", { class: "card s" }, "Loading...");
+    else {
+      const data = ui.cData, cols = columns(g, data);
+      const U = ui.sub !== "ln";
+      const F = (n, o) => (U ? nfu : nf)(n, o);
+      const fmt = (v, r) => {
+        if (r.cnt) return nf(v, { count: true });
+        if (r2(v) === 0) return r.plain || r.k === "tot" ? (U ? "0.00" : "0") : "";
+        const s = F(Math.abs(v), { minimumFractionDigits: U ? 2 : 0, maximumFractionDigits: U ? 2 : 0 });
+        if (ui.sub === "tb" && !r.plain) return s + " " + (v > 0 ? dcWords().dr : dcWords().cr);
+        return v < 0 ? "(" + s + ")" : s;
+      };
+      const rows = ui.sub === "tb" ? tbRows(g, data, ui) : ui.sub === "pl" ? plRows(g, data, ui) : ui.sub === "bs" ? bsRows(g, data, ui) : ui.sub === "wc" ? wcRows(g, data, ui) : lnRows(g, data);
+      const bad = Object.entries(data).filter(([, d]) => d && d.err).map(([id, d]) => { const c = (state.companies || []).find(x => x.id === id); return (c ? c.code || c.name : "?") + ": " + d.err; });
+      body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its column): " + bad.join(" · ")) : null,
+        table(cols, rows, fmt, ui.sub === "ln" ? "Loans and collections" : "Account"),
+        h("div", { class: "s cm-note noprint" }, "Branches total = the branches added up. " + g.commonName + " (Common) = its own books, shown for checking"
+          + (ui.sub === "ln" ? "; a branch's loan figures are its share; the counts in Branches total are different loans (a loan shared by two branches counts once)." : ": they need not equal the total, as a branch may have entries of its own."))];
+      if (!okIds(g, data).length) body = h("div", { class: "err" }, "No branch figures: " + bad.join(" · "));
+    }
+    return { ctr, body, period, title: "Common · " + title, unit: ui.sub !== "ln" && unitNote() ? unitNote() : "", name: g.commonName + " and its branches" };
+  }
+
+  return { group, view };
+}

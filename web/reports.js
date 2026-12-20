@@ -2,6 +2,7 @@
 // The database does the adding up (rpt_* functions, which also check the user may see the company);
 // this file lays the figures out: two-sided statements on a wide screen, stacked on a phone.
 import { periodQuick } from "./datebox.js";
+import { makeCommonReports } from "./commonreports.js";
 import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf, nfu, unitNote } from "./display.js";
 export function makeReportsPage(env) {
   const { h, sb, state, render, niceError, years, picker } = env;
@@ -10,6 +11,7 @@ export function makeReportsPage(env) {
   const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
   const fmtD = d => (d ? d.split("-").reverse().join("/") : "");
   const r2 = n => Math.round(Number(n || 0) * 100) / 100;
+  const common = makeCommonReports(env);
   // U: this screen is a summary (TB, P&L, BS, WC): figures follow Settings > Figures > Show in (lakhs etc.)
   let U = false;
   const F = (n, o) => (U ? nfu : nf)(n, o);
@@ -238,11 +240,22 @@ export function makeReportsPage(env) {
       closeRow(d.closing, moneyZ));
   }
 
+  // ---------- Common tab (web/commonreports.js) ----------
+  function commonTab(co, ui, kinds) {
+    const v = common.view(ui, co);
+    return h("div", {}, h("div", { class: "row noprint rp-top" }, h("h2", {}, "Reports - " + co.code),
+        h("div", { class: "rp-tabs" }, kinds.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.back = null; ui.key = ""; ui.data = null; render(); } }, t)))),
+      h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row", style: "align-items:flex-end;flex-wrap:wrap" }, v.ctr,
+        h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print"))),
+      h("div", { class: "rep-title" }, h("b", {}, v.name || co.name), h("span", {}, (v.title || "Common") + (v.period ? " · " + v.period : "") + (v.unit ? " · " + v.unit : ""))),
+      v.body);
+  }
+
   // ---------- page ----------
   return function reportsPage() {
     const co = state.company;
     const ui = (state.ui.reports ||= { kind: "ledger", mode: "set", branches: false, ledgers: null, data: null, error: "", key: "", loading: false });
-    if (ui.coId !== co.id) { Object.assign(ui, { coId: co.id, from: null, to: null, dbFrom: null, dbTo: null, asof: null, data: null, key: "", error: "", branches: false, ledger: null }); }
+    if (ui.coId !== co.id) { Object.assign(ui, { coId: co.id, from: null, to: null, dbFrom: null, dbTo: null, asof: null, data: null, key: "", error: "", branches: false, ledger: null, cKey: "", cData: null, cAsof: null, cFrom: null, cTo: null }); }
     const cy = years.currentYear(co.id);
     if (!ui.from) {
       const t = todayISO(), s = cy ? cy.start_date : t.slice(0, 4) + "-04-01", e = cy ? cy.end_date : t;
@@ -251,12 +264,15 @@ export function makeReportsPage(env) {
     // the day book keeps its own period: the last 3 months up to today
     if (!ui.dbFrom) { const t = todayISO(), d = new Date(t + "T00:00:00"); d.setMonth(d.getMonth() - 3); d.setDate(d.getDate() + 1);
       ui.dbFrom = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; ui.dbTo = t; }
+    // Reports > Common: only for a Common company or a branch of one
+    const kinds = common.group(co) ? KINDS.concat([["common", "Common"]]) : KINDS;
+    if (ui.kind === "common" && !common.group(co)) ui.kind = "ledger";
+    if (ui.kind === "common") return commonTab(co, ui, kinds);
     const DB = ui.kind === "daybook", FK = DB ? "dbFrom" : "from", TK = DB ? "dbTo" : "to";
     if (!ui.ledgers && !ui.ledgersStarted) {
       ui.ledgersStarted = true;
       sb.from("ledger_accounts").select("id,name,code,nature,kind,account_groups(name)").eq("active", true).order("name").then(({ data }) => { ui.ledgers = data || []; render(); });
     }
-    const canBranches = co.company_type === "COMMON";
     const isStm = ["pl", "bs", "wc"].includes(ui.kind);
     const set = (k, v) => { ui[k] = v; ui.key = ""; render(); };
     // laptop: .main scrolls; phone: the page
@@ -313,14 +329,13 @@ export function makeReportsPage(env) {
     const titleOf = { daybook: "Day book", ledger: "Ledger", tb: "Trial Balance", pl: "Profit & Loss", bs: "Balance Sheet", wc: "Working Capital" }[ui.kind];
     const period = (isStm && ui.kind !== "pl") || ui.kind === "tb" ? "as on " + fmtD(ui.asof) : fmtD(ui[FK]) + (ui[TK] !== ui[FK] ? " to " + fmtD(ui[TK]) : "");
     return h("div", {}, h("div", { class: "row noprint rp-top" }, h("h2", {}, "Reports - " + co.code),
-        h("div", { class: "rp-tabs" }, KINDS.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.back = null; ui.key = ""; ui.data = null; render(); } }, t)))),
+        h("div", { class: "rp-tabs" }, kinds.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.back = null; ui.key = ""; ui.data = null; render(); } }, t)))),
       h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row", style: "align-items:flex-end;flex-wrap:wrap" }, ctr,
-          canBranches && h("label", { class: "chk" }, h("input", { type: "checkbox", checked: ui.branches, style: "width:18px;height:18px", onchange: e => set("branches", e.target.checked) }), " Include branches"),
           h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print"))),
       ui.back && ui.kind === "ledger" && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null;
         Object.assign(ui, { kind: b.kind, from: b.from, to: b.to, ledger: b.ledger, key: "", data: null, restoreY: b.y }); render(); } },
         "‹ Back to " + titleOf2(ui.back.kind)),
-      h("div", { class: "rep-title" }, h("b", {}, co.name + (ui.branches ? " (with branches)" : "")), h("span", {}, titleOf + " · " + period + (U && unitNote() ? " · " + unitNote() : ""))),
+      h("div", { class: "rep-title" }, h("b", {}, co.name), h("span", {}, titleOf + " · " + period + (U && unitNote() ? " · " + unitNote() : ""))),
       body);
   };
 }
