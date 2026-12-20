@@ -1524,12 +1524,18 @@ html[data-font]:not([data-font="dev"]) :is(button,input,select,textarea){font-fa
    the account names stay in view (sticky); Branches total and the Common column stand out */
 .cm-sub{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
 .rp-ctl .row>div.cm-sub{flex:0 0 100%;max-width:100%;min-width:0}
-.cm-wrap{overflow-x:auto;padding:6px 8px}
+.cm-wrap{overflow:auto;padding:0 8px 6px;max-width:100%;min-width:0;scrollbar-width:auto}
 .cm-tbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .cm-tbl th,.cm-tbl td{padding:5px 8px;border-bottom:1px solid var(--head);white-space:nowrap}
 .cm-tbl th{font-size:12px;color:var(--muted);border-bottom:2px solid var(--ink);vertical-align:bottom}
 .cm-tbl .nm{text-align:left;position:sticky;left:0;background:var(--card);min-width:180px;max-width:280px;white-space:normal;z-index:1}
 .cm-tbl .am{text-align:right;min-width:96px}
+.cm-tbl thead th{position:sticky;top:0;z-index:2;background:var(--card);padding-top:8px}
+.cm-tbl thead th.nm{z-index:3}
+.cm-tbl thead th.cm-t{background:var(--head)}
+.cm-tbl .cm-dc{display:inline-block;width:2.4em;text-align:left;padding-left:5px;font-size:.88em;color:var(--muted)}
+.cm-tbl .cm-rp{display:inline-block;width:.45em;text-align:left}.cm-tbl .cm-rp.off{visibility:hidden}
+.cm-tbl .cm-ld{color:var(--muted);font-size:.86em;white-space:nowrap}
 .cm-tbl .cm-t{background:var(--head);font-weight:600}
 .cm-tbl .cm-c{color:var(--muted);border-left:2px solid var(--line)}
 .cm-tbl tr.grp td{font-weight:700;border-bottom:none;padding-top:9px}
@@ -1543,7 +1549,7 @@ html[data-font]:not([data-font="dev"]) :is(button,input,select,textarea){font-fa
 .cm-tbl tr.np td{border-bottom:3px double var(--ink)}
 .cm-note{margin:6px 2px}
 @media (max-width:760px){.rp-ctl .row>div.cm-sub{flex-wrap:nowrap;overflow-x:auto}.cm-sub .seg{flex:0 0 auto}.cm-tbl tr.sec td{white-space:nowrap}.cm-tbl .nm{min-width:130px;max-width:150px}.cm-tbl .am{min-width:80px}.cm-tbl th,.cm-tbl td{padding:4px 6px}}
-@media print{.cm-wrap{overflow:visible}.cm-tbl{font-size:12px}.cm-tbl .nm{position:static}}
+@media print{.cm-wrap{overflow:visible;max-height:none!important}.cm-tbl thead th{position:static}.cm-tbl{font-size:12px}.cm-tbl .nm{position:static}}
 /* Collections: why Save is off (collections.js whyNot), in red next to the buttons */
 .cwhy{color:var(--bad);font-size:13px;font-weight:600;max-width:340px;line-height:1.2;align-self:center}.cwhy:empty{display:none}
 .cwhy.over{color:var(--warn,var(--bad));font-weight:500}
