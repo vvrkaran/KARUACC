@@ -26,6 +26,7 @@ import { makeLayout, GROUPS } from "./layout.js";
 import { focusDateBox } from "./datebox.js";
 import { pwBox } from "./pwbox.js";
 import { askLeave, nav as leaveNav } from "./leave.js";
+import { initAmountHelp } from "./amtwords.js";
 applyDisplay();
 
 const $app = document.getElementById("app");
@@ -1295,6 +1296,7 @@ async function start() {
   render();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
   watchUpdates();
+  initAmountHelp();   // every money box: the figure in words while typing; 50K / 1.5L / 2C
 }
 // "Auto" text size follows the window width; re-draw when it changes
 let lastZoom = window.appZoom;

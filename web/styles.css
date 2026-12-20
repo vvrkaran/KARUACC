@@ -1493,6 +1493,10 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 .login-brand{display:flex;align-items:center;gap:10px}
 .login-brand img{border-radius:9px;flex:none}
 
+/* AMOUNT HELP (web/amtwords.js): the figure in commas and in words under the money box being typed in */
+.amt-tip{position:fixed;z-index:2000;display:none;max-width:min(520px,92vw);padding:3px 8px;border-radius:6px;background:var(--ink);color:var(--card);
+  font-size:13px;font-weight:600;line-height:1.35;pointer-events:none;white-space:normal}
+@media print{.amt-tip{display:none!important}}
 /* PRINT CLEAR AND DARK (owner: "printing reports looks faded"): whatever colour theme is on screen, the paper gets
    black text on white, dark rules and full-strength colours; grey "quieter" text prints near-black; shaded rows keep
    their tint (print-color-adjust); nothing is printed half-transparent. */
