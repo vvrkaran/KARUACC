@@ -217,6 +217,7 @@ export function makeImportPage(env) {
       });
       if (ui.loans.a) await loansImport.runAfterAccounts(ui.loans, st, virtualCos(ui, st.companies), log);
       log("Finished.");
+      sb.rpc("log_activity", { p_kind: "import", p_area: "Import", p_title: "Full import from the old DOS files" + (ui.loans.a ? " (accounts and loans)" : " (accounts)") }).then(() => {}, () => {});
       ui.confirm = "";                                  // so it is not run twice by accident
       await env.reload();
     } catch (e) { ui.err = niceError(e); }
