@@ -17,7 +17,7 @@ export function makeActivityPage(env) {
   const iso = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
   const today = () => iso(new Date());
   const phone = () => window.innerWidth / (window.appZoom || 1) < 761;
-  const ENTRY = ["Loans", "Collections", "Cash book", "Bank book", "Journals"];
+  const ENTRY = ["Loans", "Collections", "Collection lines", "Cash book", "Bank book", "Journals"];
   const ACCESS = ["Sign-in", "Screen", "Import"];
   const DID = { add: "Added", change: "Changed", delete: "Deleted", signin: "Signed in", open: "Opened", import: "Imported", purge: "Cleared" };
   const when = t => { const d = new Date(t); return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
@@ -34,6 +34,9 @@ export function makeActivityPage(env) {
     if (d.more != null && !r.ref) return "";
     if (r.area === "Cash book" || r.area === "Bank book") return (d.entries ?? 0) + " entries · In " + money(d.in) + " · Out " + money(d.out);
     if (r.area === "Collections") return (d.receipts ?? 0) + " receipts · " + money(d.total);
+    // one collection line (migration 077): amount / paid in / narration, a change as old → new (the date is in the Item)
+    if (r.area === "Collection lines") return Object.entries(d).filter(([k]) => k !== "date").map(([k, x]) => {
+      const f = v => k === "amount" ? money(v) : val(v); return Array.isArray(x) ? k + ": " + f(x[0]) + " → " + f(x[1]) : k + " " + f(x); }).join(" · ");
     if (r.kind === "purge") return nf(d.records || 0, { count: true }) + (d.records === 1 ? " record" : " records") + " removed";
     if (r.area === "Journals") return (d.lines ?? 0) + " lines · " + money(d.total);
     return Object.entries(d).filter(([k]) => k !== "saved").map(([k, x]) => Array.isArray(x) ? fieldName(k) + ": " + val(x[0]) + " → " + val(x[1]) : fieldName(k) + ": " + val(x)).join(" · ");
