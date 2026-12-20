@@ -1433,6 +1433,12 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 .set-row.chg .set-l>b::after{content:" \2022 changed";font-weight:600;font-size:11px;color:var(--accent)}
 @container (min-width:900px){.set-cards .set-row{padding:5px 12px}.set-cards .set-h{padding:6px 12px}.set-cards .seg-g button{padding:4px 10px;font-size:13px;min-height:28px}}
 @container (min-width:1400px){.set-cards{columns:3}}
+/* Collections report: the loan columns of the Collections entry screen (Loan date + repeat, Loan amt, Due, Balance) */
+.lr-t td.lr-ld,.lr-t td.lr-duec{white-space:nowrap}
+.lr-t td.lr-duec span{display:block;line-height:1.25}
+.lr-t td.lr-duec .lr-due2{font-size:12px;color:var(--bad)}
+.lr-t td.lr-fill{color:var(--muted)}
+.lr-t tr.go:hover td.lr-fill{color:var(--ink)}
 /* QUICK PERIODS next to every From - To (datebox.js periodQuick): Current month / Last month / Last 3 months */
 .pq{display:inline-flex;gap:4px;flex-wrap:wrap;align-self:flex-end;align-items:center}
 .pq-w{align-self:flex-end}
