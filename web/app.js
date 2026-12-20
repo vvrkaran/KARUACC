@@ -882,7 +882,7 @@ function loginPage() {
   };
   [who, pass].forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter") go(); }));
   return h("div", { class: "login" },
-    h("h2", {}, "Loan & Accounts"),
+    h("h2", { class: "login-brand" }, h("img", { src: "icon.svg", alt: "", width: 40, height: 40 }), "FINyx Books"),
     h("div", { class: "card" },
       h("label", {}, "User name or mobile number"), who, h("label", {}, "Password"), pwBox(h, pass), msg,
       h("div", { class: "row", style: "margin-top:14px" },
@@ -1191,7 +1191,7 @@ function build() {
     workspaces.banner(),
     h("div", { class: "top" }, state.company && h("button", { class: "btn sec fbar-menu top-focus", title: "Focus: hide the menu and the top bar (full screen for this screen)", "aria-label": "Focus: hide the menu", onclick: () => setFocus(true) }, "⤢"),
       h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard with fresh figures (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂", h("span", { class: "home-t" }, " Home")),
-      h("h1", {}, "Loan & Accounts"),
+      h("h1", {}, "FINyx Books"),
       h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: () => { state.picking = true; render(); } }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
       h("span", { class: "who" }, (state.ws ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
       calcBtn("disp-btn"),

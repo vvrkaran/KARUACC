@@ -1488,3 +1488,7 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 .act-clr{width:110px}
 @media (max-width:760px){.act-top .act-acts{margin-left:0;width:100%}}
 .act-purge .act-x{margin-left:auto}
+
+/* FINyx Books sign-in heading with the app icon */
+.login-brand{display:flex;align-items:center;gap:10px}
+.login-brand img{border-radius:9px;flex:none}
