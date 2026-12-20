@@ -23,8 +23,8 @@ self.addEventListener("fetch", e => {
       if (r.ok && (r.type === "basic" || r.type === "default")) { const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)).catch(() => {}); }
       return r;
     } catch (err) {
-      const m = await caches.match(e.request) || (nav && (await caches.match("index.html") || await caches.match("./")));
-      if (m) return m;
+      const m = await caches.match(e.request) || (nav && (await caches.match("./") || await caches.match("index.html")));
+      if (m) return m.redirected ? new Response(await m.blob(), { status: m.status, statusText: m.statusText, headers: m.headers }) : m;   // (the server sends /index.html on to /)
       return nav ? new Response(OFFLINE, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } }) : Response.error();
     }
   })());
