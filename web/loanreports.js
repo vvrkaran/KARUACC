@@ -9,7 +9,7 @@
 //   Collections     the receipts of a period by date, line or customer, with Cash / bank totals
 //   Closed loans    loans fully collected, when, and how early or late against the last due
 // Dues are paid OLDEST FIRST from what was collected (as on the Collections screen). Read only, every role.
-import { dateBox } from "./datebox.js";
+import { dateBox, periodQuick } from "./datebox.js";
 import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
 import { nf, nfu, unitNote } from "./display.js";   // figures: Settings > Figures
 export function makeLoanReportsPage(env) {
@@ -128,9 +128,11 @@ export function makeLoanReportsPage(env) {
     if (ui.tab === "npl") ctl.push(lineSel(), npaDaysBox(ui));
     if (ui.tab === "coll") ctl.push(lab("From", dateBox(h, { key: "lr-cf", value: ui.cfrom, onChange: v => set("cfrom", v) })),
       lab("To", dateBox(h, { key: "lr-ct", value: ui.cto, onChange: v => set("cto", v) })),
+      periodQuick(h, ui.cfrom, ui.cto, (f, t) => { ui.cfrom = f; set("cto", t); }),
       lab("Group by", sel(ui.cby, [["date", "Date"], ["line", "Line"], ["cust", "Customer"]], v => set("cby", v))), lineSel());
     if (ui.tab === "sum") ctl.push(lab("From", dateBox(h, { key: "lr-sf", value: ui.cfrom, onChange: v => { ui.sumList = null; set("cfrom", v); } })),
       lab("To", dateBox(h, { key: "lr-st", value: ui.cto, onChange: v => { ui.sumList = null; set("cto", v); } })),
+      periodQuick(h, ui.cfrom, ui.cto, (f, t) => { ui.sumList = null; ui.cfrom = f; set("cto", t); }),
       lab("Totals by", sel(ui.sby, [["day", "Day"], ["week", "Week"], ["month", "Month"], ["cust", "Customer"]], v => { ui.sumList = null; set("sby", v); })), lineSel());
     if (ui.tab === "closed") ctl.push(lineSel());
     if (ui.tab === "detail") {

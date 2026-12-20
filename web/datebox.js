@@ -120,3 +120,20 @@ export function keysButton(h, ui, render, title, rows) {
         ? h("tr", { class: "kh-sec" }, h("td", { colspan: "2" }, r[0]))
         : h("tr", {}, h("td", {}, String(r[0]).split(/ (\/|or|·) /).map((k, j) => j % 2 ? h("span", { class: "kh-j" }, " " + k + " ") : h("kbd", {}, k))), h("td", {}, r[1]))))));
 }
+
+// QUICK PERIODS (owner: "wherever From - To date: give the options current month / last month / last three months"):
+// a small row of buttons next to every From - To; a tap sets both dates. Current month = the 1st .. today,
+// Last month = that whole month, Last 3 months = the 1st of the month two months back .. today.
+// The button whose dates are on screen is marked. NEW From - To screens must add it: periodQuick(h, from, to, (f, t) => ...).
+const isoQ = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+export function quickPeriods(today) {
+  const t = today ? new Date(today + "T00:00:00") : new Date(), y = t.getFullYear(), m = t.getMonth();
+  return [["cur", "Current month", isoQ(new Date(y, m, 1)), isoQ(t)],
+    ["last", "Last month", isoQ(new Date(y, m - 1, 1)), isoQ(new Date(y, m, 0))],
+    ["3m", "Last 3 months", isoQ(new Date(y, m - 2, 1)), isoQ(t)]];
+}
+export function periodQuick(h, from, to, onPick) {
+  return h("div", { class: "pq", role: "group", "aria-label": "Quick period" }, quickPeriods().map(([id, label, f, t]) =>
+    h("button", { type: "button", class: "pq-b" + (from === f && to === t ? " on" : ""), title: showDate(f) + " – " + showDate(t),
+      onclick: () => onPick(f, t) }, label)));
+}
