@@ -1188,12 +1188,13 @@ function build() {
       h("h1", {}, "Loan & Accounts"),
       h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: () => { state.picking = true; render(); } }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
       h("span", { class: "who" }, (state.ws ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
-      updateBtn(), calcBtn("disp-btn"),
+      calcBtn("disp-btn"),
       h("button", { class: "disp-btn", title: "Display: text size, colours, full screen", "aria-label": "Display: text size, colours, full screen", onclick: () => { state.display = true; render(); } }, "Aa"),
+      h("button", { class: "disp-btn upd-icon" + (updateReady ? " ready" : ""), title: updateReady ? "A new version is ready: tap to update (asks first if something is not saved)" : "Get the latest version: reload the app with the newest build (asks first if something is not saved)", "aria-label": "Get the latest version", onclick: updateApp }, "\u27F3"),
       h("button", { class: "disp-btn", title: "Settings", "aria-label": "Settings", onclick: () => { state.page = "prefs"; render(); } }, "\u2699"),
       h("button", { class: "btn sec", style: "height:36px", onclick: () => sb.auth.signOut() }, "Sign out")),
     h("div", { class: "shell" }, h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.yearsMissing && h("div", { class: "err" }, "The database update 009 (financial years) has not been run yet. Run sql/1_FINAL_database_script.sql in Supabase."), cur.view())),
-    state.display && displaySheet(h, () => { state.display = false; render(); }, render, () => { state.page = "prefs"; render(); }, () => { state.display = false; render(); updateApp(); }),
+    state.display && displaySheet(h, () => { state.display = false; render(); }, render, () => { state.page = "prefs"; render(); }),
     state.toast && h("div", { class: "toast" }, state.toast.text, state.toast.undo && h("button", { onclick: state.toast.undo }, "Undo")),
   ].filter(Boolean);
 }
