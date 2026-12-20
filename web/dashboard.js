@@ -2,7 +2,7 @@
 // Each statement shows its GROUPS (closed); tap a group to open its accounts (A/C heads); tap an account to see
 // its ledger; tap a ledger line to see the whole voucher / journal behind it. A path at the top goes back.
 // The database adds up (rpt_balances, rpt_prior_pl, rpt_ledger, rpt_entry); this file only lays it out.
-import { getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf, nfu, unitNote } from "./display.js";
+import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf, nfu, unitNote } from "./display.js";
 import { makeCalendar } from "./calendar.js";
 export function makeDashboardPage(env) {
   const { h, sb, state, render, niceError, years } = env;
@@ -82,13 +82,13 @@ export function makeDashboardPage(env) {
     if (trade.length) {
       const L = dr(trade), R = cr(trade); gp = r2(R.total - L.total);
       if (gp >= 0) addLine(L, "Gross Profit c/d", gp, "pl"); else addLine(R, "Gross Loss c/d", -gp, "pl");
-      out.push({ title: "Trading Account", left: [dcWords().dr, L], right: [dcWords().cr, R] });
+      out.push({ title: "Trading Account", kind: "pl", left: [dcWords().dr, L], right: [dcWords().cr, R] });
     }
     const L = dr(pl), R = cr(pl);
     if (trade.length) { if (gp >= 0) addLine(R, "Gross Profit b/d", gp, "pl"); else addLine(L, "Gross Loss b/d", -gp, "pl"); }
     const np = r2(R.total - L.total);
     if (np >= 0) addLine(L, "Net Profit", np, "pl"); else addLine(R, "Net Loss", -np, "pl");
-    out.push({ title: trade.length ? "Profit & Loss Account" : "", left: [dcWords().dr + " (Expenses)", L], right: [dcWords().cr + " (Income)", R] });
+    out.push({ title: trade.length ? "Profit & Loss Account" : "", kind: "pl", left: [dcWords().dr + " (Expenses)", L], right: [dcWords().cr + " (Income)", R] });
     return { blocks: out, np, empty: !all.length };
   }
 
@@ -116,8 +116,10 @@ export function makeDashboardPage(env) {
   }
   function blockEl(ui, b) {
     const t = Math.max(b.left[1].total, b.right[1].total);
+    // the user's own left / right choice (Settings > Just for you): P&L / Trading blocks have a Dr / Cr left title, the others are Balance Sheet / Working Capital
+    const [l, r] = sideSwap(b.kind || "bs") ? [b.right, b.left] : [b.left, b.right];
     return h("div", { class: "card dsh-blk" }, b.title && h("div", { class: "stm-title" }, b.title),
-      h("div", { class: "dsh-grid" }, sideEl(ui, b.left[0], b.left[1], t), sideEl(ui, b.right[0], b.right[1], t)));
+      h("div", { class: "dsh-grid" }, sideEl(ui, l[0], l[1], t), sideEl(ui, r[0], r[1], t)));
   }
 
 

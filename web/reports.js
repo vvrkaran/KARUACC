@@ -1,7 +1,7 @@
 // Reports: Day book, Ledger, Trial Balance, Profit & Loss (with Trading), Balance Sheet, Working Capital.
 // The database does the adding up (rpt_* functions, which also check the user may see the company);
 // this file lays the figures out: two-sided statements on a wide screen, stacked on a phone.
-import { getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf, nfu, unitNote } from "./display.js";
+import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf, nfu, unitNote } from "./display.js";
 export function makeReportsPage(env) {
   const { h, sb, state, render, niceError, years, picker } = env;
   const KINDS = [["ledger", "Ledger"], ["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["daybook", "Day book"]];
@@ -55,7 +55,8 @@ export function makeReportsPage(env) {
       h("div", { class: "stm-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, moneyZ(total))));
   }
   // one two-sided block; left and right are display-row lists, kept the same length for the wide layout
-  function block(titleL, titleR, L, R, onAcc, head) {
+  function block(titleL, titleR, L, R, onAcc, head, kind) {
+    if (sideSwap(kind)) [titleL, titleR, L, R] = [titleR, titleL, R, L];   // the user's own left / right choice (Settings > Just for you)
     const a = L.rows.slice(), b = R.rows.slice();
     while (a.length < b.length) a.push({ k: "pad" });
     while (b.length < a.length) b.push({ k: "pad" });
@@ -81,13 +82,13 @@ export function makeReportsPage(env) {
       gp = r2(R.total - L.total);
       if (gp >= 0) L.rows.push(line("Gross Profit c/d", gp)); else R.rows.push(line("Gross Loss c/d", -gp));
       if (gp >= 0) L.total = r2(L.total + gp); else R.total = r2(R.total - gp);
-      els.push(block(dcWords().dr, dcWords().cr, L, R, drill, "Trading Account"));
+      els.push(block(dcWords().dr, dcWords().cr, L, R, drill, "Trading Account", "pl"));
     }
     const L = side(sideRows(pl, 1), ui.mode, ui), R = side(sideRows(pl, -1), ui.mode, ui);
     if (hasT) { if (gp >= 0) { R.rows.unshift(line("Gross Profit b/d", gp)); R.total = r2(R.total + gp); } else { L.rows.unshift(line("Gross Loss b/d", -gp)); L.total = r2(L.total - gp); } }
     const np = r2(R.total - L.total);
     balance(L, R, "Net Profit", "Net Loss");
-    els.push(block(dcWords().dr, dcWords().cr, L, R, drill, hasT ? "Profit & Loss Account" : null));
+    els.push(block(dcWords().dr, dcWords().cr, L, R, drill, hasT ? "Profit & Loss Account" : null, "pl"));
     els.push(h("div", { class: "card " + (np >= 0 ? "ok" : "warn"), style: "font-weight:700" }, (np >= 0 ? "Net profit " : "Net loss ") + moneyZ(np) + " for the period"));
     if (!trade.length && !pl.length) return [h("div", { class: "card s" }, "No income or expense entries in this period.")];
     return els;
@@ -117,7 +118,7 @@ export function makeReportsPage(env) {
     if (diff !== 0) { if (diff > 0) { sL.rows.push(line("Difference in opening balances", diff)); sL.total = r2(sL.total + diff); } else { sA.rows.push(line("Difference in opening balances", -diff)); sA.total = r2(sA.total - diff); } }
     const els = [];
     if (diff !== 0) els.push(h("div", { class: "note-bad" }, "Sides differ by " + moneyZ(diff) + " (opening balances; shown as a separate line)"));
-    els.push(block("Liabilities", "Assets", sL, sA, drill));
+    els.push(block("Liabilities", "Assets", sL, sA, drill, null, "bs"));
     return { els, diff };
   }
 
@@ -130,7 +131,7 @@ export function makeReportsPage(env) {
     const ca = r2(A0.reduce((a, x) => a + x.amt, 0)), cl = r2(L0.reduce((a, x) => a + x.amt, 0));     // current ratio from the true figures
     if (net >= 0) { sL.rows.push(line("- Working Capital -", net)); sL.total = r2(sL.total + net); }
     else { sA.rows.push(line("- Working Capital (shortfall) -", -net)); sA.total = r2(sA.total - net); }
-    return [block("Current Liabilities", "Current Assets", sL, sA, drill),
+    return [block("Current Liabilities", "Current Assets", sL, sA, drill, null, "bs"),
       h("div", { class: "card " + (net >= 0 ? "ok" : "warn"), style: "font-weight:700" }, "Working capital " + (net < 0 ? "shortfall " : "") + moneyZ(net) + (cl > 0 ? " · Current ratio " + (ca / cl).toFixed(2) + " : 1" : ""))];
   }
 

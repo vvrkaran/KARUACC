@@ -14,7 +14,7 @@ import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
 import { makeCollectionsPage } from "./collections.js";
-import { applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords, useWorkspaceSettings, deviceWsValues, canChangeSettings, nf } from "./display.js";
+import { setSideUser, settingsDirty, dropSettingsDrafts, applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords, useWorkspaceSettings, deviceWsValues, canChangeSettings, nf } from "./display.js";
 import { makeImportPage } from "./import.js";
 import { makeBankImportPage } from "./bankimport.js";
 import { makeStmtAnalyserPage } from "./stmtanalyser.js";
@@ -930,6 +930,7 @@ function unsavedList() {
   const u = state.ui, open = [];
   if (u.voucher && u.voucher.dirty) open.push("Cash / Bank book");
   if (u.collections && u.collections.dirty) open.push("Collections");
+  if (settingsDirty()) open.push("Settings (changes not applied)");
   if (u.loans && u.loans.mode === "form" && u.loans.form && u.loans.form.dirty) open.push("Loan");
   return open;
 }
@@ -975,7 +976,7 @@ async function goHome() {
     if (a !== "discard") return;
   }
   document.querySelectorAll(".modal").forEach(m => m.remove());
-  Object.keys(cache).forEach(k => delete cache[k]);
+  Object.keys(cache).forEach(k => delete cache[k]); dropSettingsDrafts();
   state.ui = {}; state.bookBack = null; state.display = false; state.picking = false; state.prevPage = null; state.toast = null;
   state.page = "dashboard"; render();
   try { await loadCompanies(); } catch (e) { /* the Dashboard is open; the lists load again on the next screen */ }
@@ -1216,6 +1217,7 @@ function calAccountField() {
 async function loadMe() {
   const { data, error } = await sb.from("app_users").select("*").eq("user_id", state.session.user.id).maybeSingle();
   state.me = data || { user_id: state.session.user.id, email: state.session.user.email, role: "viewer", active: false };
+  setSideUser(state.me.user_id || state.session.user.id);   // Balance Sheet / P&L left-right: each user's own choice
   if (error) console.error(error);
   state.ws = null;
   if (state.me.active) {
