@@ -27,7 +27,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -56,6 +56,8 @@ function normDisplay(d) {
     // Collections screen on a laptop (owner: more lines for 50+ entries; "make it different options in settings"):
     // std = as before · slim = one bar on top · compact = one bar + compact rows · focus (default) = compact, menu and top bar hidden
     colllay: ["std", "slim", "compact", "focus"].includes(d.colllay) ? d.colllay : "focus",
+    // NPA after N days late (migration 059, ONE number per WORKSPACE = per client; the owner: "NPA is a workspace level setting")
+    npa_days: /^[0-9]{1,4}$/.test(String(d.npa_days || "")) && Number(d.npa_days) > 0 ? String(Number(d.npa_days)) : "90",
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
     calstyle: CALSTYLE.some(c => c[0] === d.calstyle) ? d.calstyle : "boxes",   // the Dashboard calendar's look   // Dashboard Statements tab (Balance Sheet / Working Capital / P&L) shown or hidden
@@ -179,11 +181,6 @@ export function setSides(p) { try { localStorage.setItem(sideKey(), JSON.stringi
 // kind "bs" (Balance Sheet, Working Capital) or "pl" (Trading, P&L): true = draw the right-hand side on the left
 export const sideSwap = kind => kind === "pl" ? getSides().plside === "ie" : getSides().bsside === "al";
 export const SIDE_KEYS = ["bsside", "plside"];
-// NPA days per USER (migration 067, saved with the login in app_users.npa_days): app.js hands over
-// { show() (a loan business is in the list), mine() (a number or null = follow the workspace), ws() (the workspace's number), save(v) -> Promise }
-let npaPref = null;
-export function setNpaPref(p) { npaPref = p; }
-const MINE_KEYS = [...SIDE_KEYS, "mynpa"];
 
 // The Aa box: only text size, colours and full screen. Everything else is on the Settings screen (settingsPage).
 export function displaySheet(h, close, render, openSettings) {
@@ -237,24 +234,21 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
   const draft = (drafts[dk] ||= {});
   const base = other ? normDisplay(other.settings || {}) : getDisplay();
   Object.assign(base, getSides());
-  const npaRow = !other && npaPref && npaPref.show() ? { mine: npaPref.mine(), ws: npaPref.ws() } : null;
-  if (npaRow) base.mynpa = npaRow.mine ? String(npaRow.mine) : "ws";
   // one row for two settings: Statements tab Hide, or Show opening on a statement ("dashv" -> dashstmts + start)
   base.dashv = base.dashstmts === "hide" ? "hide" : base.start;
   const d = { ...base, ...draft };
   const can = other ? true : canChangeSettings();
   const changed = Object.keys(draft).filter(k => draft[k] !== base[k]);
   const pick = patch => { const k = Object.keys(patch)[0];
-    if (!can && !MINE_KEYS.includes(k)) return;
+    if (!can && !SIDE_KEYS.includes(k)) return;
     if (patch[k] === base[k]) delete draft[k]; else draft[k] = patch[k];
     render(); };
   const undo = () => { for (const k of Object.keys(draft)) delete draft[k]; render(); };
   const apply = () => {
     const mine = {}, ws = {};
-    for (const k of changed) (MINE_KEYS.includes(k) ? mine : ws)[k] = draft[k];
+    for (const k of changed) (SIDE_KEYS.includes(k) ? mine : ws)[k] = draft[k];
     if ("dashv" in ws) { const v = ws.dashv; delete ws.dashv; Object.assign(ws, v === "hide" ? { dashstmts: "hide" } : { dashstmts: "show", start: v }); }
     const jobs = [];
-    if ("mynpa" in mine) { const v = mine.mynpa; delete mine.mynpa; jobs.push(npaPref.save(v === "ws" ? null : Number(v))); }
     if (Object.keys(mine).length) setSides(mine);
     const fin = () => { for (const k of Object.keys(draft)) delete draft[k]; render(); };
     if (Object.keys(ws).length) jobs.push(other ? (other.settings = { ...other.settings, ...ws }, other.save(ws)) : setDisplay(ws));
@@ -270,7 +264,7 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
   const tell = t => () => { foot.textContent = t || footText; };
   // one setting: label, the chosen option's explanation, and the options as a segmented control
   const row = (label, key, opts, extra) => { const cur = opts.find(o => o[0] === d[key]) || opts[0];
-    const mine = MINE_KEYS.includes(key), lock = !can && !mine;
+    const mine = SIDE_KEYS.includes(key), lock = !can && !mine;
     return h("div", { class: "set-row" + (key in draft ? " chg" : ""), onmouseenter: tell(label + ": " + (cur[2] || "")), onmouseleave: tell(), onfocusin: tell(label + ": " + (cur[2] || "")) },
       h("div", { class: "set-l" }, h("b", {}, label), cur[2] && h("span", { class: "s" }, cur[2])),
       h("div", { class: "set-r" }, h("div", { class: "seg-g", role: "radiogroup", "aria-label": label }, opts.map(([id, text]) =>
@@ -286,11 +280,9 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       done && h("button", { class: "btn sec", onclick: leave }, "Close")),
     foot,
     h("div", { class: "set-cards" },
-    !other && card("Just for you", "Your own view; others keep theirs",
+    !other && card("Just for you", "Your own view on this device; others keep theirs",
       row("Balance Sheet", "bsside", [["la", "Liabilities | Assets", "Liabilities on the left, Assets on the right (also Working Capital)."], ["al", "Assets | Liabilities", "Assets on the left, Liabilities on the right (also Working Capital)."]]),
-      row("Profit & Loss", "plside", [["ei", "Expenses | Income", "Expenses (Dr, loss side) on the left, Income (Cr, profit side) on the right (also Trading)."], ["ie", "Income | Expenses", "Income on the left, Expenses on the right (also Trading)."]]),
-      npaRow ? row("Flag NPA after", "mynpa", [["ws", "Default (" + npaRow.ws + ")", "A running loan is NPA when its oldest unpaid due is more than " + npaRow.ws + " days late: the workspace's number. Saved with your login (all your devices)."],
-        ...[...new Set([90, 120, 150, 180, npaRow.mine || 90])].filter(n => n !== npaRow.ws || npaRow.mine === n).sort((a, b) => a - b).map(n => [String(n), n + " days", "You see a loan as NPA when its oldest unpaid due is more than " + n + " days late (Loan reports, Collections). Others keep their own number. Any number: Loan reports > NPA."])]) : null),
+      row("Profit & Loss", "plside", [["ei", "Expenses | Income", "Expenses (Dr, loss side) on the left, Income (Cr, profit side) on the right (also Trading)."], ["ie", "Income | Expenses", "Income on the left, Expenses on the right (also Trading)."]])),
     card("Words on screen", "Every screen",
       row("Words", "words", [["en", "Payments / Receipts", "The Cash / Bank book says Pymts / Rcpts (columns Payments / Receipts); reports and other screens say Dr / Cr."],
         ["ta", "பற்று / வரவு", "Tamil on every screen: பற்று = paid out (Cr), வரவு = received (Dr)."],
@@ -316,6 +308,9 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         ["slim", "Slim bar", "Title, date, Line and the Close / Save buttons in ONE slim bar on top: about 2 more lines."],
         ["compact", "Compact", "The slim bar and compact one-line rows: almost twice the lines on the screen."],
         ["focus", "Focus", "Compact, and the side menu and top bar are hidden on this screen even when they show elsewhere (☰ Menu and ⌂ Home in the bar): the most lines, full width."]])),
+    card("Loans", "The whole workspace",
+      row("Flag NPA after", "npa_days", [...new Set(["90", "120", "150", "180", d.npa_days])].sort((a, b) => a - b).map(n => [n, n + " days",
+        "A running loan is NPA when its oldest unpaid due is more than " + n + " days late (Loan reports, Collections; it goes back to Live by itself when paid up). Any other number: Loan reports > NPA."]))),
     card("Figures", "Every screen and print",
       row("Grouping", "figs", [["in", "1,00,000", "Indian: lakh and crore commas (1,00,000 · 1,00,00,000)."], ["intl", "100,000", "International: thousand commas (100,000 · 10,000,000)."]]),
       row("Paise (.00)", "paise", [["none", "No .00", "No .00 on any screen: 1,500 (an amount with paise still shows them: 1,500.50)."],
