@@ -228,7 +228,6 @@ export function makeDashboardPage(env) {
     if (!ui.asof) { const t = todayISO(), cy = years.currentYear(co.id); ui.asof = cy ? (t < cy.start_date ? cy.start_date : t > cy.end_date ? cy.end_date : t) : t; }
     const y = years.yearFor(co.id, ui.asof);
     ui.from = y ? y.start_date : null;
-    const canBranches = co.company_type === "COMMON";
     if (!ui.calMonth) ui.calMonth = ui.asof.slice(0, 7);
     if (!fixed) cal.load(ui, co.id);
 
@@ -305,13 +304,12 @@ export function makeDashboardPage(env) {
       h("div", { class: "dsh-hd noprint" }, h("h2", {}, (fixed ? "Statements - " : "Dashboard - ") + co.code), tabs,
         h("div", { class: "dsh-top noprint" },
           !isCal && h("label", { class: "s" }, "As on"), !isCal && dateIn,
-          canBranches && h("label", { class: "chk" }, h("input", { type: "checkbox", checked: ui.branches, style: "width:18px;height:18px", onchange: e => { ui.branches = e.target.checked; render(); } }), " Include branches"),
           h("span", { class: "grow" }), h("button", { class: "mini", onclick: () => window.print() }, "Print"))),
       !isCal && tiles,
       h("div", { class: "dsh-bar" + (isCal && !ui.stack.length ? " root" : "") },
         ui.stack.length ? h("button", { class: "mini noprint dsh-back back-btn", "aria-label": "Back one step", onclick: () => { ui.stack.pop(); render(); } },
           "‹ Back to " + (ui.stack.length > 1 ? (s => (s.t === "ledger" ? s.name : s.label))(ui.stack[ui.stack.length - 2]) : rootName)) : null,
-        h("div", { class: "crumbs" }, crumbs, h("span", { class: "s when" }, " · " + co.name + (ui.branches ? " (with branches)" : "") +
+        h("div", { class: "crumbs" }, crumbs, h("span", { class: "s when" }, " · " + co.name +
           (isCal ? "" : " · " + (ui.view === "pl" || ui.stack.length ? fmtD(ui.from) + " to " + fmtD(ui.asof) : "as on " + fmtD(ui.asof))))),
       ),
       body);
