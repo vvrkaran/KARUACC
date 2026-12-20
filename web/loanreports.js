@@ -14,7 +14,7 @@ import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
 import { nf, nfu, unitNote } from "./display.js";   // figures: Settings > Figures
 export function makeLoanReportsPage(env) {
   const { h, sb, state, render, niceError, picker } = env;
-  const TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["coll", "Collections"], ["closed", "Closed loans"]];
+  const TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
   const pad = n => String(n).padStart(2, "0");
   const isoOf = d => d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate());
   const P = s => { const [y, m, d] = String(s).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
@@ -75,7 +75,7 @@ export function makeLoanReportsPage(env) {
     const co = state.company;
     const ui = (state.ui.loanrep ||= { tab: "status" });
     if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, ason: todayISO(), line: "", q: "", cond: "all", condN: "", fmt: "full", show: "run",
-      fto: addMonths(todayISO().slice(0, 8) + "01", 3), step: "week", open: new Set(), lv: "live", bucket: null,
+      fto: addMonths(todayISO().slice(0, 8) + "01", 3), step: "week", open: new Set(), lv: "all", bucket: null, sby: "day", sumList: null,
       cfrom: todayISO().slice(0, 8) + "01", cto: todayISO(), cby: "date", loan: null, cust: null, back: null, key: "", data: {}, err: "" });
     const set = (k, v) => { ui[k] = v; render(); };
     const go = (tab, extra) => { ui.back = { tab: ui.tab, y: scroller().scrollTop, label: TABS.find(t => t[0] === ui.tab)[1] }; Object.assign(ui, extra || {}, { tab }); render(); scroller().scrollTop = 0; };
@@ -93,6 +93,10 @@ export function makeLoanReportsPage(env) {
     if (ui.tab === "detail" && ui.loan) need.push(["dt", "rpt_loan_detail", { p_loan: ui.loan, p_ason: ui.ason, p_company: co.id }]);
     // Loan status (Full): each loan's dues and collections for the Rate given / Rate now columns (migration 055)
     if ((ui.tab === "status" && (ui.fmt === "full" || ui.cond === "low")) || ui.tab === "npl") need.push(["rf", "rpt_loan_flows", { p_company: co.id, p_ason: ui.ason }]);
+    // LOANS & COLLECTIONS (owner): loans given = rpt_loan_status as on the To date (each loan, a branch its share) by loan date; collections = rpt_collections
+    const sumLong = ui.tab === "sum" && days(ui.cfrom, ui.cto) > 400;
+    if (ui.tab === "sum" && !sumLong) { const to = ui.cto < ui.cfrom ? ui.cfrom : ui.cto;
+      need.push(["ss", "rpt_loan_status", { p_company: co.id, p_ason: to }], ["sc", "rpt_collections", { p_company: co.id, p_from: ui.cfrom, p_to: to }]); }
     if (ui.tab === "coll") need.push(["cl", "rpt_collections", { p_company: co.id, p_from: ui.cfrom, p_to: ui.cto < ui.cfrom ? ui.cfrom : ui.cto }]);
     let loading = false;
     for (const [k, fn, args] of need) {
@@ -111,7 +115,7 @@ export function makeLoanReportsPage(env) {
     const sel = (val, opts, on) => { const s = h("select", { onchange: e => on(e.target.value) }, opts.map(([v, t]) => h("option", { value: v }, t))); s.value = val; return s; };
     const lines = [...new Set(st.map(lineOf))].sort((a, b) => (a === NOLINE) - (b === NOLINE) || a.localeCompare(b));
     const lineSel = () => lab("Line", sel(ui.line, [["", "All lines"], ...lines.map(l => [l, l])], v => set("line", v)));
-    if (ui.tab !== "coll") ctl.push(lab("As on", dateBox(h, { key: "lr-ason", value: ui.ason, onChange: v => set("ason", v) })));
+    if (ui.tab !== "coll" && ui.tab !== "sum") ctl.push(lab("As on", dateBox(h, { key: "lr-ason", value: ui.ason, onChange: v => set("ason", v) })));
     if (ui.tab === "status") {
       ctl.push(lineSel(), lab("Show", sel(ui.lv, [["live", "Live loans"], ["npa", "NPA loans"], ["all", "Live and NPA"]], v => set("lv", v))),
         lab("Loans", sel(ui.show, [["run", "Running"], ["all", "All"]], v => set("show", v))),
@@ -125,6 +129,9 @@ export function makeLoanReportsPage(env) {
     if (ui.tab === "coll") ctl.push(lab("From", dateBox(h, { key: "lr-cf", value: ui.cfrom, onChange: v => set("cfrom", v) })),
       lab("To", dateBox(h, { key: "lr-ct", value: ui.cto, onChange: v => set("cto", v) })),
       lab("Group by", sel(ui.cby, [["date", "Date"], ["line", "Line"], ["cust", "Customer"]], v => set("cby", v))), lineSel());
+    if (ui.tab === "sum") ctl.push(lab("From", dateBox(h, { key: "lr-sf", value: ui.cfrom, onChange: v => { ui.sumList = null; set("cfrom", v); } })),
+      lab("To", dateBox(h, { key: "lr-st", value: ui.cto, onChange: v => { ui.sumList = null; set("cto", v); } })),
+      lab("Totals by", sel(ui.sby, [["day", "Day"], ["week", "Week"], ["month", "Month"], ["cust", "Customer"]], v => { ui.sumList = null; set("sby", v); })), lineSel());
     if (ui.tab === "closed") ctl.push(lineSel());
     if (ui.tab === "detail") {
       // CUSTOMER FIRST, then the loan (owner): one loan is taken at once, several open the loan list
@@ -172,15 +179,18 @@ export function makeLoanReportsPage(env) {
     else if (ui.tab === "forecast") body = wait("fc") || wait("st") || wait("np") ? loadingEl() : [strip(st), forecastView(ui, (ui.data.fc.rows || []).filter(r => lnOk(r)))];
     else if (ui.tab === "npl") body = wait("st") || wait("np") ? loadingEl() : nplView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan, collsOf(ui));
     else if (ui.tab === "detail") body = !ui.loan ? h("div", { class: "card s" }, "Choose the customer, then the loan, to see its dues, what was paid and when.") : wait("dt") || wait("np") ? loadingEl() : detailView(ui, ui.data.dt.rows);
+    else if (ui.tab === "sum" && sumLong) body = h("div", { class: "err" }, "Choose at most about a year (From – To).");
+    else if (ui.tab === "sum") body = wait("ss") || wait("sc") ? loadingEl() : sumView(ui, ((ui.data.ss.rows || []).filter(r => lnOk(r) && r.loan_date >= ui.cfrom && r.loan_date <= (ui.cto < ui.cfrom ? ui.cfrom : ui.cto))),
+      (ui.data.sc.rows || []).filter(lnOk), openLoan);
     else if (ui.tab === "coll") body = wait("cl") || wait("np") ? loadingEl() : collView(ui, (ui.data.cl.rows || []).filter(r => lnOk(r) && qOk(r)), openLoan);
     else body = wait("st") ? loadingEl() : closedView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan);
 
     const tabName = TABS.find(t => t[0] === ui.tab)[1];
     const listOf = ui.tab === "forecast" && ui.fcList ? " · Collection list " + fcLabel(ui, ui.fcList.p) + (ui.fcList.line != null ? " · " + ui.fcList.line : "") : "";
-    const period = ui.tab === "coll" ? fD(ui.cfrom) + (ui.cto !== ui.cfrom ? " to " + fD(ui.cto) : "") : ui.tab === "forecast" ? fD(ui.ason) + " to " + fD(ui.fto) : "as on " + fD(ui.ason);
+    const period = ui.tab === "coll" || ui.tab === "sum" ? fD(ui.cfrom) + (ui.cto !== ui.cfrom ? " to " + fD(ui.cto) : "") : ui.tab === "forecast" ? fD(ui.ason) + " to " + fD(ui.fto) : "as on " + fD(ui.ason);
     return h("div", { class: "lr" },
       h("div", { class: "row noprint rp-top" }, h("h2", {}, "Loan reports - " + co.code),
-        h("div", { class: "rp-tabs" }, TABS.map(([k, t]) => h("button", { class: "seg" + (ui.tab === k ? " on" : ""), onclick: () => { ui.back = null; ui.bucket = null; ui.fcList = null; set("tab", k); } }, t)))),
+        h("div", { class: "rp-tabs" }, TABS.map(([k, t]) => h("button", { class: "seg" + (ui.tab === k ? " on" : ""), onclick: () => { ui.back = null; ui.bucket = null; ui.fcList = null; ui.sumList = null; set("tab", k); } }, t)))),
       h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row lr-ctl" }, ctl, h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print"))),
       ui.back && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null; ui.tab = b.tab; render(); scroller().scrollTop = b.y; } }, "‹ Back to " + ui.back.label),
       h("div", { class: "rep-title" }, h("b", {}, co.name), h("span", {}, (co.company_type === "BRANCH" ? "Branch share · " : "") + tabName + listOf + (ui.line && ui.tab !== "detail" ? " · " + ui.line : "") + " · " + period + (U && unitNote() ? " · " + unitNote() : ""))),
@@ -506,6 +516,49 @@ export function makeLoanReportsPage(env) {
       h("div", { class: "lr-books" }, books.map(([b, a]) => h("span", { class: "lr-chip" }, h("small", {}, b || "?"), M(a))),
         (() => { const rec = sum(rows.filter(r => { const x = NP.get(r.loan_id); return x && x.npa && x.since && r.coll_date >= x.since; }), "amount");
           return rec ? h("span", { class: "lr-chip npa", title: "Receipts of loans that are NPA (as on the To date), taken after they became NPA" }, h("small", {}, "Recovered from NPA loans"), M(rec)) : null; })()));
+  }
+
+  // ---------- Loans & Collections: totals per Day / Week / Month / Customer (owner); tap Loans or Collections for the list, a loan for its Loan detail ----------
+  function sumView(ui, loans, colls, openLoan) {
+    const by = ui.sby;
+    const wkStart = d => { const x = P(d), w = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - w); return isoOf(x); };
+    const ck = r => r.customer + "\u0001" + (r.party_code || "");
+    const keyOf = d => by === "day" ? d : by === "week" ? wkStart(d) : d.slice(0, 7);
+    const lk = r => by === "cust" ? ck(r) : keyOf(r.loan_date), ckey = r => by === "cust" ? ck(r) : keyOf(r.coll_date);
+    const label = k => by === "cust" ? k.split("\u0001")[0] : by === "day" ? fD(k) + " · " + P(k).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" })
+      : by === "week" ? (() => { const e = addDays(k, 6); return dm(k) + (e.slice(0, 4) !== k.slice(0, 4) ? " " + k.slice(0, 4) : "") + " – " + dm(e) + " " + e.slice(0, 4); })() : mon(k + "-01");
+    if (ui.sumList) {   // the loans or the collections of one row
+      const L = ui.sumList, back = h("button", { class: "mini noprint back-btn", onclick: () => { ui.sumList = null; render(); } }, "‹ Back to Loans & Collections");
+      const ttl = h("div", { class: "s", style: "margin:4px 0" }, (L.kind === "loans" ? "Loans given" : "Collections") + (L.key == null ? " · all" : " · " + label(L.key)));
+      if (L.kind === "coll") { const rs = colls.filter(r => L.key == null || ckey(r) === L.key);
+        return h("div", {}, back, ttl, collView(Object.assign({}, ui, { cby: by === "cust" ? "cust" : "date" }), rs, openLoan)); }
+      const rs = loans.filter(r => L.key == null || lk(r) === L.key).sort((a, b) => String(a.loan_date).localeCompare(String(b.loan_date)) || a.customer.localeCompare(b.customer));
+      if (!rs.length) return h("div", {}, back, empty("No loans."));
+      return h("div", {}, back, ttl, table([
+        { t: "Date", v: r => fDs(r.loan_date) }, { t: "Customer", v: r => r._k ? r.customer : [cust(r), npaTag(r)], cls: "nm" }, { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false },
+        { t: "Type", v: r => r._k ? "" : typeOf(r), ph: false }, { t: "Loan", num: true, v: r => M(r.loan_amount) },
+        { t: "Interest", num: true, v: r => Mz(r.interest), ph: false }, { t: "Documents", num: true, v: r => Mz(r.documents), ph: false },
+        { t: "Collected", num: true, v: r => Mz(r.collected), ph: false }, { t: "Balance", num: true, v: r => r._k ? Mz(r.balance) : N(r.balance) > 0 ? M(r.balance) : "Closed" }],
+        rs.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })),
+        [{ _k: "tot", loan_date: "", customer: rs.length + (rs.length === 1 ? " loan" : " loans"), loan_amount: sum(rs, "loan_amount"), interest: sum(rs, "interest"), documents: sum(rs, "documents"), collected: sum(rs, "collected"), balance: sum(rs, "balance") }]),
+        h("div", { class: "s lr-note noprint" }, "Tap a loan for its dues and collections."));
+    }
+    const m = new Map(), row = k => { if (!m.has(k)) m.set(k, { k, ln: 0, la: 0, cn: 0, ca: 0 }); return m.get(k); };
+    for (const r of loans) { const x = row(lk(r)); x.ln++; x.la += N(r.loan_amount); }
+    for (const r of colls) { const x = row(ckey(r)); x.cn++; x.ca += N(r.amount); }
+    const rows = [...m.values()].sort((a, b) => by === "cust" ? a.k.localeCompare(b.k) : a.k < b.k ? -1 : 1);
+    if (!rows.length) return empty("No loans or collections in this period.");
+    const lnk = (n, amt, kind, key) => n ? h("button", { class: "linkbtn lr-lnk", title: kind === "loans" ? "See these loans" : "See these collections",
+      onclick: e => { e.stopPropagation(); ui.sumList = { kind, key }; render(); scroller().scrollTop = 0; } }, M(amt)) : "";
+    const tot = { _k: "tot", k: null, ln: sum(rows, "ln"), la: sum(rows, "la"), cn: sum(rows, "cn"), ca: sum(rows, "ca") };
+    return h("div", {}, table([
+      { t: by === "cust" ? "Customer" : by === "day" ? "Date" : by === "week" ? "Week (Mon – Sun)" : "Month", v: r => r._k ? "Total · " + rows.length + (by === "cust" ? " customers" : by === "day" ? " days" : by === "week" ? " weeks" : " months") : label(r.k), cls: "nm" },
+      { t: "Loans", num: true, v: r => r.ln ? nf(r.ln, { count: true }) : "" },
+      { t: "Loans given", num: true, v: r => lnk(r.ln, r.la, "loans", r.k) },
+      { t: "Receipts", num: true, v: r => r.cn ? nf(r.cn, { count: true }) : "", ph: false },
+      { t: "Collections", num: true, v: r => lnk(r.cn, r.ca, "coll", r.k) }],
+      rows, [tot]),
+      h("div", { class: "s lr-note noprint" }, "Loans given by loan date; collections by receipt date. Tap an amount for the loans or the collections; a loan opens its Loan detail."));
   }
 
   // ---------- Closed loans (DOS CLOSED LOANS - STATUS REPORT) ----------

@@ -1385,3 +1385,4 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 @keyframes updPulse{50%{opacity:.6}}
 /* phone top bar: room for the company name next to 🧮 Aa ⟳ ⚙ */
 @media (max-width:760px){.top{gap:6px;padding-left:10px;padding-right:10px}.top .disp-btn{min-width:34px;padding:0 6px}.top .home-btn{padding:0 8px}.top>.btn.sec[style*="height:36px"]{padding:0 8px;font-size:12px}.top .chip{min-width:90px}}
+.lr-t .lr-lnk{padding:0;font-size:inherit;text-decoration:underline;text-underline-offset:2px}
