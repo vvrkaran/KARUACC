@@ -4,18 +4,22 @@
 // From - To (with the quick periods), Person, What (entries / masters / sign-ins and screens / one area), Company, a search;
 // one row per action: When · Person · Did · Area · Item · Details (a change shows "field: old → new"; a saved day its
 // summary). Newest first, at most 5,000 rows per period.
+// DOWNLOAD AND CLEAR (owner: "to save space, we can download & purge the log"; migration 071): "⬇ Download" saves the list on
+// screen (with its filters) as a CSV for Excel; the ADMINISTRATOR has "Clear old records": only records older than 12 months,
+// the whole workspace; step 1 downloads them (rpt_activity_before), step 2 type CLEAR (purge_activity); the clearing itself
+// is a row in the log.
 import { periodQuick } from "./datebox.js";
 import { nf } from "./display.js";
 
 export function makeActivityPage(env) {
-  const { h, sb, state, render, niceError } = env;
+  const { h, sb, state, render, niceError, toast } = env;
   const pad = n => String(n).padStart(2, "0");
   const iso = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
   const today = () => iso(new Date());
   const phone = () => window.innerWidth / (window.appZoom || 1) < 761;
   const ENTRY = ["Loans", "Collections", "Cash book", "Bank book", "Journals"];
   const ACCESS = ["Sign-in", "Screen", "Import"];
-  const DID = { add: "Added", change: "Changed", delete: "Deleted", signin: "Signed in", open: "Opened", import: "Imported" };
+  const DID = { add: "Added", change: "Changed", delete: "Deleted", signin: "Signed in", open: "Opened", import: "Imported", purge: "Cleared" };
   const when = t => { const d = new Date(t); return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
   const FIELD = { group_id: "group", line_id: "line", party_id: "customer", ledger_id: "account", header_ledger_id: "book", bank_id: "bank",
     chart_line_id: "chart line", company_id: "company", loan_amount: "loan amount", n_dues: "dues", every_days: "every (days)",
@@ -30,8 +34,62 @@ export function makeActivityPage(env) {
     if (d.more != null && !r.ref) return "";
     if (r.area === "Cash book" || r.area === "Bank book") return (d.entries ?? 0) + " entries · In " + money(d.in) + " · Out " + money(d.out);
     if (r.area === "Collections") return (d.receipts ?? 0) + " receipts · " + money(d.total);
+    if (r.kind === "purge") return nf(d.records || 0, { count: true }) + (d.records === 1 ? " record" : " records") + " removed";
     if (r.area === "Journals") return (d.lines ?? 0) + " lines · " + money(d.total);
     return Object.entries(d).filter(([k]) => k !== "saved").map(([k, x]) => Array.isArray(x) ? fieldName(k) + ": " + val(x[0]) + " → " + val(x[1]) : fieldName(k) + ": " + val(x)).join(" · ");
+  }
+
+  // CSV for Excel (a BOM so Excel reads ₹ / Tamil correctly)
+  const csvCell = v => { const t = String(v ?? ""); return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  function downloadCsv(rows, name) {
+    const head = ["When", "Person", "Did", "Area", "Item", "Details", "Company"];
+    const lines = [head, ...rows.map(r => [when(r.at), r.person, DID[r.kind] || r.kind, r.area, r.title || "", details(r), r.company || ""])]
+      .map(a => a.map(csvCell).join(","));
+    const url = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  const dmy = s => s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4);
+  // the latest "before" date allowed: 12 months back from today (the database checks it too)
+  const purgeLimit = () => { const t = new Date(); return iso(new Date(t.getFullYear(), t.getMonth() - 12, t.getDate())); };
+
+  async function purgeDownload(ui) {
+    const p = ui.purge; p.busy = true; p.err = ""; render();
+    const { data, error } = await sb.rpc("rpt_activity_before", { p_before: p.before });
+    p.busy = false;
+    if (error) { p.err = niceError(error); render(); return; }
+    p.n = (data || []).length; p.got = p.before;
+    if (p.n) downloadCsv(data, "activity-log-before-" + p.before + ".csv");
+    render();
+  }
+  async function purgeRun(ui) {
+    const p = ui.purge; p.busy = true; p.err = ""; render();
+    const { data, error } = await sb.rpc("purge_activity", { p_before: p.got, p_confirm: p.confirm });
+    p.busy = false;
+    if (error) { p.err = niceError(error); render(); return; }
+    ui.purge = null; ui.key = "";
+    if (toast) toast((data || 0) + " old records cleared"); render();
+  }
+  function purgeCard(ui) {
+    const p = ui.purge, lim = purgeLimit();
+    const ready = p.got === p.before && p.n > 0;
+    return h("div", { class: "card act-purge" },
+      h("div", { class: "row" }, h("b", {}, "Clear old records"),
+        h("span", { class: "s" }, "Only records older than 12 months, for the whole workspace. Download them first; the clearing itself stays in the log."),
+        h("button", { class: "btn sec mini act-x", onclick: () => { ui.purge = null; render(); } }, "Cancel")),
+      h("div", { class: "row" },
+        h("label", { class: "s" }, "Records before"),
+        h("input", { type: "date", class: "dateinp", value: p.before, max: lim, onchange: e => { if (!e.target.value) return;
+          p.before = e.target.value > lim ? lim : e.target.value; p.got = null; p.n = null; p.confirm = ""; render(); } }),
+        h("button", { class: "btn sec", disabled: p.busy, onclick: () => purgeDownload(ui) }, "1. ⬇ Download them"),
+        p.got === p.before && p.n === 0 ? h("span", { class: "s" }, "Nothing before " + dmy(p.before) + ".") : null,
+        p.got === p.before && p.n > 0 ? h("span", { class: "ok" }, nf(p.n, { count: true }) + " records downloaded") : null),
+      ready ? h("div", { class: "row" },
+        h("label", { class: "s" }, "2. Type CLEAR"),
+        h("input", { class: "act-clr", value: p.confirm || "", "data-k": "act-clr", oninput: e => { const ok = c => (c || "").trim().toUpperCase() === "CLEAR", was = ok(p.confirm); p.confirm = e.target.value; if (was !== ok(p.confirm)) render(); } }),
+        h("button", { class: "btn danger-btn", disabled: p.busy || (p.confirm || "").trim().toUpperCase() !== "CLEAR", onclick: () => purgeRun(ui) },
+          "Clear " + nf(p.n, { count: true }) + " records before " + dmy(p.before))) : null,
+      p.err ? h("div", { class: "err" }, p.err) : null);
   }
 
   async function load(ui) {
@@ -69,7 +127,13 @@ export function makeActivityPage(env) {
         phone() ? null : h("td", { class: "s" }, r.company || "")))));
     return h("div", { class: "act-page" },
       h("div", { class: "row act-top" }, h("h2", {}, "Activity log"),
-        h("span", { class: "s" }, ui.loading ? "Loading…" : list.length + (list.length === 1 ? " action" : " actions") + (rows.length >= 5000 ? " (the newest 5,000: choose a shorter period)" : ""))),
+        h("span", { class: "s" }, ui.loading ? "Loading…" : list.length + (list.length === 1 ? " action" : " actions") + (rows.length >= 5000 ? " (the newest 5,000: choose a shorter period)" : "")),
+        h("span", { class: "act-acts" },
+          h("button", { class: "btn sec mini", disabled: !list.length, title: "Save this list (with its filters) as a spreadsheet",
+            onclick: () => downloadCsv(list, "activity-log-" + ui.from + "-to-" + ui.to + ".csv") }, "⬇ Download"),
+          state.me && state.me.role === "admin" && !ui.purge ? h("button", { class: "btn sec mini", title: "Download and remove records older than 12 months",
+            onclick: () => { ui.purge = { before: purgeLimit(), confirm: "" }; render(); } }, "Clear old records…") : null)),
+      ui.purge ? purgeCard(ui) : null,
       h("div", { class: "card act-ctl row" },
         lab("From", dateIn("from")), lab("To", dateIn("to")),
         h("div", { class: "pq-w" }, periodQuick(h, ui.from, ui.to, (f, t) => { ui.from = f; ui.to = t; render(); })),

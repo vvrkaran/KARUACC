@@ -130,7 +130,7 @@ const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
 const loanReportsPage = makeLoanReportsPage({ h, sb, state, render, niceError, picker });
 const coaPage = makeCoaPage({ h, sb, state, render, toast, niceError, openForm: (...a) => openForm(...a) });
-const activityPage = makeActivityPage({ h, sb, state, render, niceError });
+const activityPage = makeActivityPage({ h, sb, state, render, niceError, toast });
 const ledgerEditPage = makeLedgerEditPage({ h, sb, state, render, toast, niceError, picker, years });
 // Dashboard -> "Open in the Cash / Bank book": show that book on that date
 // Menu & Dashboard layout (migration 045): one for all workspaces, set by the owner

@@ -30,3 +30,27 @@ update app_users set role = 'agent', active = true where user_id = '22222222-222
 set local role authenticated; set local app.uid = '22222222-2222-2222-2222-222222222222';
 select count(*) from rpt_activity(current_date - 1, current_date);
 rollback;
+-- CLEAR OLD RECORDS (migration 071)
+\echo == clearing: two records 14 months old, one 2 months old (expect old_found 2, cleared 2, recent kept t, a "Cleared" row)
+begin;
+insert into activity_log (workspace_id, user_id, at, kind, area, title)
+select default_ws(), '11111111-1111-1111-1111-111111111111', now() - x.age, 'open', 'Screen', 'Old ' || x.n
+  from (values (1, interval '14 months'), (2, interval '14 months'), (3, interval '2 months')) x(n, age);
+set local role authenticated; set local app.uid = '11111111-1111-1111-1111-111111111111';
+select count(*) as old_found from rpt_activity_before(activity_purge_limit());
+\echo (expect ERROR Only records older than 12 months)
+savepoint c; select purge_activity(current_date - 30, 'CLEAR'); rollback to c;
+\echo (expect ERROR Type CLEAR to confirm)
+savepoint d; select purge_activity(activity_purge_limit(), 'yes'); rollback to d;
+select purge_activity(activity_purge_limit(), 'clear') as cleared;
+select count(*) = 0 as old_gone from rpt_activity_before(activity_purge_limit());
+select count(*) = 1 as recent_kept from rpt_activity(current_date - 70, current_date - 50) where title = 'Old 3';
+select kind, title, detail from rpt_activity(current_date, current_date) where kind = 'purge';
+rollback;
+\echo == a MANAGER cannot clear or download the old records (expect two ERRORs Only the administrator can clear)
+begin;
+update app_users set role = 'manager', active = true where user_id = '22222222-2222-2222-2222-222222222222';
+set local role authenticated; set local app.uid = '22222222-2222-2222-2222-222222222222';
+savepoint e; select purge_activity(activity_purge_limit(), 'CLEAR'); rollback to e;
+savepoint f; select count(*) from rpt_activity_before(activity_purge_limit()); rollback to f;
+rollback;
