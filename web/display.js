@@ -27,7 +27,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -58,6 +58,9 @@ function normDisplay(d) {
     colllay: ["std", "slim", "compact", "focus"].includes(d.colllay) ? d.colllay : "focus",
     // NPA after N days late (migration 059, ONE number per WORKSPACE = per client; the owner: "NPA is a workspace level setting")
     npa_days: /^[0-9]{1,4}$/.test(String(d.npa_days || "")) && Number(d.npa_days) > 0 ? String(Number(d.npa_days)) : "90",
+    prsize: ["s", "n", "l", "xl"].includes(d.prsize) ? d.prsize : "n",   // printed reports: text size for the whole workspace (owner)
+    prweight: d.prweight === "b" ? "b" : "n",
+    font: FONTS.some(f => f[0] === d.font) ? d.font : "dev",            // letter shape for the whole workspace, screen and print (owner)                            // printed reports: Normal / Dark (thicker) text
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
     calstyle: CALSTYLE.some(c => c[0] === d.calstyle) ? d.calstyle : "boxes",   // the Dashboard calendar's look   // Dashboard Statements tab (Balance Sheet / Working Capital / P&L) shown or hidden
@@ -122,6 +125,22 @@ export function arrangeNegatives(left, right, mode) {
   const flip = word => r => ({ ...r, amt: -r.amt, moved: true, chart_code: r.chart_code + "m", ord: (r.ord || 0) + 0.5, chart_name: r.chart_name + " (" + word + " balance)" });
   return [left.filter(r => !nl.has(r)).concat([...nr].map(flip("credit"))), right.filter(r => !nr.has(r)).concat([...nl].map(flip("debit")))];
 }
+// FONT (owner: "lot of fonts available, why don't we use different fonts"; chose a WORKSPACE setting, Inter / Roboto /
+// Noto Sans, the same on paper): id, label, CSS stack (Tamil letters from Noto Sans Tamil), Google Fonts family list, explanation.
+// The font file is fetched only when chosen; offline or blocked, the device font shows instead.
+const TAMIL = '"Noto Sans Tamil"';
+export const FONTS = [["dev", "Device font", 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', null, "Each device's own font (Segoe on Windows, Roboto on Android, San Francisco on Apple)."],
+  ["inter", "Inter", '"Inter",' + TAMIL + ',system-ui,sans-serif', "Inter:wght@400;500;600;700;800", "Clean and modern, very clear figures."],
+  ["roboto", "Roboto", '"Roboto",' + TAMIL + ',system-ui,sans-serif', "Roboto:wght@400;500;700;900", "Android's own font: familiar to phone users, also on laptops."],
+  ["noto", "Noto Sans", '"Noto Sans",' + TAMIL + ',system-ui,sans-serif', "Noto+Sans:wght@400;500;600;700;800", "The same family as the Tamil letters: Tamil and English look alike."]];
+const fontLinks = {};
+export function loadFont(id) {
+  const f = FONTS.find(x => x[0] === id);
+  if (!f || !f[3] || fontLinks[id]) return;
+  const l = document.createElement("link"); l.rel = "stylesheet";
+  l.href = "https://fonts.googleapis.com/css2?family=" + f[3] + "&family=Noto+Sans+Tamil:wght@400;600;700&display=swap";
+  document.head.appendChild(l); fontLinks[id] = l;
+}
 export function zoomOf(d) {
   const s = SIZES.find(x => x[0] === d.size);
   return s && s[2] ? s[2] : (window.innerWidth >= 1100 ? 1.15 : 1);
@@ -151,6 +170,10 @@ export function applyDisplay() {
   numCfg = { loc: d.figs === "intl" ? "en-US" : "en-IN", paise: d.paise, units: d.units };
   document.documentElement.dataset.theme = d.theme;
   document.documentElement.dataset.runbal = d.runbal;      // phone ledger: running balance shown or hidden
+  document.documentElement.dataset.prsize = d.prsize;      // print text size and weight (styles.css @media print)
+  document.documentElement.dataset.prweight = d.prweight;
+  const fo = FONTS.find(x => x[0] === d.font) || FONTS[0];   // workspace font, screen and print
+  loadFont(fo[0]); document.documentElement.dataset.font = fo[0]; document.documentElement.style.setProperty("--font", fo[2]);
   document.documentElement.style.setProperty("--zoom", String(z));
   window.appZoom = z;
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t.c.accent;
@@ -268,7 +291,7 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
     return h("div", { class: "set-row" + (key in draft ? " chg" : ""), onmouseenter: tell(label + ": " + (cur[2] || "")), onmouseleave: tell(), onfocusin: tell(label + ": " + (cur[2] || "")) },
       h("div", { class: "set-l" }, h("b", {}, label), cur[2] && h("span", { class: "s" }, cur[2])),
       h("div", { class: "set-r" }, h("div", { class: "seg-g", role: "radiogroup", "aria-label": label }, opts.map(([id, text]) =>
-        h("button", { class: d[key] === id ? "on" : "", role: "radio", "aria-checked": d[key] === id ? "true" : "false", disabled: lock && d[key] !== id ? true : null, lang: key === "words" && id === "ta" ? "ta" : null,
+        h("button", { class: d[key] === id ? "on" : "", role: "radio", "aria-checked": d[key] === id ? "true" : "false", disabled: lock && d[key] !== id ? true : null, lang: key === "words" && id === "ta" ? "ta" : null, style: key === "font" ? "font-family:" + (FONTS.find(f => f[0] === id) || FONTS[0])[2] : null,
           onclick: () => pick({ [key]: id }) }, text))), extra || null)); };
   const card = (title, sub, ...rows) => h("section", { class: "card set-card" }, h("div", { class: "set-h" }, h("h3", {}, title), sub && h("span", { class: "s" }, sub)), ...rows);
   return h("div", { class: "set-page" },
@@ -308,6 +331,15 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         ["slim", "Slim bar", "Title, date, Line and the Close / Save buttons in ONE slim bar on top: about 2 more lines."],
         ["compact", "Compact", "The slim bar and compact one-line rows: almost twice the lines on the screen."],
         ["focus", "Focus", "Compact, and the side menu and top bar are hidden on this screen even when they show elsewhere (☰ Menu and ⌂ Home in the bar): the most lines, full width."]])),
+    (FONTS.forEach(f => loadFont(f[0])), null),   // each choice shows in its own font
+    card("Font", "Every screen and print, the whole workspace",
+      row("Font style", "font", FONTS.map(([id, label, , , desc]) => [id, label, desc])),
+      h("div", { class: "s fig-eg", style: "font-family:var(--font)" }, "Looks like: RENT FOR NOVEMBER 1,600.00 · வரவு / பற்று 4,49,750.00")),
+    card("Print", "Printed reports, the whole workspace",
+      row("Text size", "prsize", [["s", "Small", "Printed reports a little smaller (90%): more lines on a page."], ["n", "Normal", "Printed reports at the normal size."],
+        ["l", "Large", "Printed reports 115%: easier to read; wide reports may need landscape."], ["xl", "Extra large", "Printed reports 130%: for weak eyesight; choose landscape for wide reports."]]),
+      row("Text weight", "prweight", [["n", "Normal", "Clear black text."], ["b", "Dark", "Thicker, darker text: for printers that print light."]]),
+      h("div", { class: "s fig-eg" }, "Only paper changes; the screen keeps each person's own text size (Aa).")),
     card("Loans", "The whole workspace",
       row("Flag NPA after", "npa_days", [...new Set(["90", "120", "150", "180", d.npa_days])].sort((a, b) => a - b).map(n => [n, n + " days",
         "A running loan is NPA when its oldest unpaid due is more than " + n + " days late (Loan reports, Collections; it goes back to Live by itself when paid up). Any other number: Loan reports > NPA."]))),

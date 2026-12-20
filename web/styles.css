@@ -27,7 +27,7 @@
 /* text size: the whole page is scaled (Normal 100%, Large 115%, Extra large 130%) */
 body{zoom:var(--zoom,1)}
 *{box-sizing:border-box}
-html,body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);font-size:16px}
+html,body{margin:0;font-family:var(--font,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);color:var(--ink);background:var(--bg);font-size:16px}
 button,input,select,textarea{font:inherit;color:inherit}
 .top{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top))}
 .top h1{font-size:18px;margin:0;flex:1}
@@ -655,7 +655,7 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 .tb-r.line{font-style:italic}
 .tb-r.tot{font-weight:700;border-top:2px solid var(--ink);border-bottom:3px double var(--ink)}
 @media (max-width:760px){.tb-r{grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px}.tb-r .w{display:none}.tb-r .am{min-width:84px}.tb-r.acc .nm,.tb-r.gtot .nm{padding-left:10px}}
-@media print{.tb-r{grid-template-columns:minmax(0,1fr) 110px 100px 100px 110px 110px;font-size:12px}.tb-r .w{display:block}}
+@media print{.tb-r{grid-template-columns:minmax(0,1fr) 110px 100px 100px 110px 110px;font-size:13px}.tb-r .w{display:block}}
 /* Trial Balance, App setting "Closing Dr / Cr" (default): only the two closing columns, kept close to the names */
 .tb.closing{max-width:860px}
 .tb.closing .tb-r{grid-template-columns:minmax(0,1fr) minmax(110px,170px) minmax(110px,170px)}
@@ -1492,3 +1492,26 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 /* FINyx Books sign-in heading with the app icon */
 .login-brand{display:flex;align-items:center;gap:10px}
 .login-brand img{border-radius:9px;flex:none}
+
+/* PRINT CLEAR AND DARK (owner: "printing reports looks faded"): whatever colour theme is on screen, the paper gets
+   black text on white, dark rules and full-strength colours; grey "quieter" text prints near-black; shaded rows keep
+   their tint (print-color-adjust); nothing is printed half-transparent. */
+@media print{
+  :root,html[data-theme]{--bg:#fff!important;--card:#fff!important;--head:#C4C9D1!important;--head-soft:#EEF0F3!important;
+    --ink:#000!important;--muted:#1A1A1A!important;--line:#555!important;--line-soft:#888!important;--line-strong:#222!important;
+    --accent:#0033A0!important;--accent-ink:#002277!important;--accent-soft:#E2E9FB!important;--accent-line:#0033A0!important;
+    --hover:#fff!important;--disabled:#444!important;--bad:#A00000!important;--bad-soft:#FBE3E3!important;
+    --good:#004D1A!important;--good-soft:#DFF1E5!important;--warn:#6B2E00!important;--warn-soft:#FBEBD2!important}
+  html,body{background:#fff!important;color:#000!important;-webkit-print-color-adjust:exact;print-color-adjust:exact;
+    -webkit-font-smoothing:auto;text-rendering:geometricPrecision}
+  .main,.main *{opacity:1!important;text-shadow:none!important;filter:none!important}
+  .main{-webkit-text-stroke:.25px currentColor}
+  /* Settings > Print (workspace): the paper's text size replaces the device's screen text size (Aa); Dark = thicker text */
+  body{zoom:1!important}
+  html[data-prsize="s"] .main{zoom:.9}html[data-prsize="l"] .main{zoom:1.15}html[data-prsize="xl"] .main{zoom:1.3}
+  html[data-prweight="b"] .main{-webkit-text-stroke:.6px currentColor}
+  .main b,.main strong,.main th,.main h1,.main h2,.main h3{font-weight:700}
+}
+
+/* Settings > Font (workspace): boxes and buttons follow the chosen font too */
+html[data-font]:not([data-font="dev"]) :is(button,input,select,textarea){font-family:inherit}
