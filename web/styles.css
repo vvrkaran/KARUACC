@@ -1459,3 +1459,5 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 .set-page .set-hd h2{font-size:18px}
 .set-page .set-h h3{font-size:15px}
 .set-hd .fbar .fbar-menu,.set-hd .fbar .btn{min-width:32px}
+/* Ledger: the closing balance under its own side (Dr / Cr); phone: next to "Closing balance" with its word */
+@media (max-width:760px){.lg-r.lg-close .bl{display:none}.lg-r.lg-close .n{grid-area:bl;align-self:end}}
