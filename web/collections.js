@@ -15,7 +15,7 @@ const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab"
   ["Enter", "Amount: keeps the amount due and goes to the next line's Customer (or type another amount, then Enter)"], ["F2", "Change the amount without clearing it"],
   ["→", "From Amount to Paid in (Cash / bank) and Narration"], ["Esc", "Undo what was typed in the cell"],
   ["Look up"], ["F3", "Dues of the line's loan (or tap Due)"], ["F4", "All receipts of the line's loan (or tap Balance)"], ["F6", "Totals per Line (or tap the Lines totals)"], ["Esc", "Close the list"],
-  ["Lines"], ["Alt+I", "A blank line below"], ["Alt+R", "Delete the line (Undo shows)"], ["↓", "On the last line: adds a blank line"],
+  ["Lines"], ["Click the line No.", "Select the line; then Delete removes it (Undo shows)"], ["Alt+I", "A blank line below"], ["Alt+R", "Delete the line (Undo shows)"], ["↓", "On the last line: adds a blank line"],
   ["Save"], ["Ctrl+S or F10", "Save and go on (stay on the day)"], ["Shift+F10", "Save & close"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"], ["F9", "Calculator (from an amount: Enter twice puts the answer there)"]];
 export function makeCollectionsPage(env) {
   const { h, sb, state, render, toast, niceError } = env;
@@ -285,9 +285,11 @@ export function makeCollectionsPage(env) {
       const due = [ui.npa && ui.npa.has(ui.lines[i].loan) && h("span", { class: "ctag-npa", title: "NPA loan: collect whatever comes in" }, "NPA"),
         d.next ? d.next.due_no + "/" + d.n + " · " + shortD(d.next.due_date) : "All paid"];
       // laptop / tablet: "7/20 · 03/08", the overdue under it in red (the balance is in its own column)
-      if (wasWide) return [h("span", { class: "cd1" }, due), d.overdue > 0 && h("span", { class: "cd2 neg" }, "Overdue " + fig(d.overdue))];
-      // phone (narrow): "7/20 · 03/08" or, when behind, "Overdue 1,500" in red; under it the balance
-      return [d.overdue > 0 ? h("span", { class: "cd1 neg" }, "Overdue " + fig(d.overdue)) : h("span", { class: "cd1" }, due),
+      // Settings > Screen > Overdue in Collections (workspace): Show (default) / Hide (owner: optional)
+      const showOd = d.overdue > 0 && getDisplay().collod !== "hide", odc = " neg";
+      if (wasWide) return [h("span", { class: "cd1" }, due), showOd && h("span", { class: "cd2" + odc }, "Overdue " + fig(d.overdue))];
+      // phone (narrow): "7/20 · 03/08" or, when behind, "Overdue 1,500" in red (unless hidden in Settings); under it the balance
+      return [showOd ? h("span", { class: "cd1" + odc }, "Overdue " + fig(d.overdue)) : h("span", { class: "cd1" }, due),
         h("span", { class: "cd2" + (d.after < 0 ? " neg" : "") }, bal)];
     };
     const balText = i => { const d = dueInfo(i); return !d || d.loading ? "" : fig(d.after); };
@@ -319,6 +321,20 @@ export function makeCollectionsPage(env) {
       if (last && isBlank(last)) { focusCell(ui.lines.length - 1, c); return; }
       ui.lines.push(newLine(ui.cashId)); ui.refocus = { i: ui.lines.length - 1, c }; render();
     };
+    // the LINE NUMBER selects the line (owner: "like Cash book / Bank book, click selection at sl. no. so the user can delete the line"):
+    // the row is marked, then Delete / Alt+R deletes it (Undo), Alt+I inserts below, Up / Down move the selection, Right goes to Customer
+    const noBtn = i => !post || !wasWide ? String(i + 1) : h("button", { class: "vno", "data-c": "no", type: "button",
+      title: "Select line " + (i + 1) + ": then Delete or Alt+R deletes it, Alt+I inserts a line below", "aria-label": "Select line " + (i + 1),
+      onmousedown: e => { e.preventDefault(); e.currentTarget.focus(); ui.cur = { i, c: "no" }; },
+      onfocus: e => { const r = e.currentTarget.closest(".vb-r"); if (r) r.classList.add("sel"); },
+      onblur: e => { const r = e.currentTarget.closest(".vb-r"); if (r) r.classList.remove("sel"); } }, String(i + 1));
+    const delLine = at => {
+      const snap = ui.lines.map(x => ({ ...x }));
+      ui.lines.splice(at.i, 1); ui.dirty = true;
+      if (!ui.lines.length) ui.lines.push(newLine(ui.cashId));
+      ui.refocus = { i: Math.min(at.i, ui.lines.length - 1), c: at.c };
+      toast("Line deleted", () => { ui.lines = snap; ui.dirty = true; state.toast = null; ui.refocus = { i: at.i, c: at.c }; render(); });
+    };
     const startEdit = (inp, clear) => { inp.dataset.edit = "1"; inp.dataset.orig = inp.value; inp.classList.add("editing");
       if (clear) inp.value = ""; else { const n = inp.value.length; inp.setSelectionRange(n, n); } };
     const stopEdit = inp => { delete inp.dataset.edit; inp.classList.remove("editing"); };
@@ -336,6 +352,14 @@ export function makeCollectionsPage(env) {
         return;
       }
       const plain = !e.ctrlKey && !e.altKey && !e.metaKey;
+      if (c === "no") {   // the selected line: Delete deletes it, Right / Enter go to its Customer, Up / Down move the selection
+        if (plain && (e.key === "Delete" || e.key === "Backspace")) { e.preventDefault(); delLine({ i, c: "no" }); }
+        else if (e.key === "ArrowRight" || e.key === "Tab" || e.key === "Enter") go(i, "cu");
+        else if (e.key === "ArrowUp" && plain) { e.preventDefault(); if (i > 0) focusCell(i - 1, "no"); }
+        else if (e.key === "ArrowDown" && plain) { e.preventDefault(); if (i + 1 < ui.lines.length) focusCell(i + 1, "no"); }
+        return;
+      }
+      if (e.key === "ArrowLeft" && k === 0 && plain && cellEl(i, "no")) { go(i, "no"); return; }
       if (e.key === "ArrowLeft" || (e.key === "Tab" && e.shiftKey)) { if (k > 0) go(i, COLS[k - 1]); else if (e.key === "Tab" && i > 0) go(i - 1, COLS[COLS.length - 1]); else e.preventDefault(); }
       else if (e.key === "ArrowRight" || e.key === "Tab") { if (k < COLS.length - 1) go(i, COLS[k + 1]); else if (e.key === "Tab" && i + 1 < ui.lines.length) go(i + 1, COLS[0]); else e.preventDefault(); }
       else if (e.key === "ArrowUp" && plain) { if (i > 0) go(i - 1, c); else e.preventDefault(); }
@@ -371,12 +395,7 @@ export function makeCollectionsPage(env) {
       const at = (() => { const r = document.activeElement && document.activeElement.closest && document.activeElement.closest(".vbook .vb-r[data-i]");
         return r ? { i: Number(r.dataset.i), c: document.activeElement.dataset.c || "cu" } : ui.cur && ui.cur.i < ui.lines.length ? ui.cur : null; })();
       if (e.altKey && (k === "r" || e.code === "KeyR") && at) {
-        e.preventDefault();
-        const snap = ui.lines.map(x => ({ ...x }));
-        ui.lines.splice(at.i, 1); ui.dirty = true;
-        if (!ui.lines.length) ui.lines.push(newLine(ui.cashId));
-        ui.refocus = { i: Math.min(at.i, ui.lines.length - 1), c: at.c };
-        toast("Line deleted", () => { ui.lines = snap; ui.dirty = true; state.toast = null; ui.refocus = { i: at.i, c: at.c }; render(); });
+        e.preventDefault(); delLine(at);
       } else if (e.altKey && (k === "i" || e.code === "KeyI")) {
         e.preventDefault();
         const i = at ? at.i : ui.lines.length - 1;
@@ -425,7 +444,7 @@ export function makeCollectionsPage(env) {
           oninput: e => { l.nar = e.target.value; touch(); }, onblur: e => stopEdit(e.target),
           onmousedown: e => { if (!e.target.dataset.edit) startEdit(e.target, false); } });
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
-          C("no", String(i + 1)), C("pt", partyField(l)), C("lnc", loanField(l)), C("lam", l.loan && loanOf(l.loan) ? fig(loanOf(l.loan).loan_amount) : ""),
+          C("no", noBtn(i)), C("pt", partyField(l)), C("lnc", loanField(l)), C("lam", l.loan && loanOf(l.loan) ? fig(loanOf(l.loan).loan_amount) : ""),
           tapC(C("due", dueEl), "dues", l, i), (row_bal = tapC(C("bal" + (balBad(i) ? " neg" : ""), balText(i)), "recs", l, i)), C("dr", amtI), C("md", modeField(l)), C("na", narI), C("mn", rowMenu(i)));
       } else {
         const bank = l.mode && l.mode !== ui.cashId;
