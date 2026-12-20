@@ -4,7 +4,7 @@
 //   Line balances   one line per Line (collection route): loans, given, collected, balance, overdue
 //   Forecast        what is still to come in, week by week or month by month (first row: already overdue)
 //   NPA             LIVE / NPA (migration 059): a running loan is NPA when its oldest unpaid due is more than N days late
-//                   (App setting npa_days) or marked by hand; the reports show Live loans and say what NPA left out; plus ageing
+//                   (each user's own choice, migration 067, else App setting npa_days) or marked by hand; the reports show Live loans and say what NPA left out; plus ageing
 //   Loan detail     one loan: each due with paid / still to pay / paid on / days late, and its collections
 //   Collections     the receipts of a period by date, line or customer, with Cash / bank totals
 //   Closed loans    loans fully collected, when, and how early or late against the last due
@@ -203,27 +203,49 @@ export function makeLoanReportsPage(env) {
   function npaStrip(rows, onTap) {
     if (!rows.length) return null;
     return h("button", { class: "lr-npastrip noprint", onclick: onTap },
-      "Not shown: ", h("b", {}, rows.length + (rows.length === 1 ? " NPA loan" : " NPA loans")), " · balance " + M(sum(rows, "balance")) +
+      "Not shown: ", h("b", {}, rows.length + (rows.length === 1 ? " NPA loan" : " NPA loans")), " (over " + effNpa() + " days late or marked)", " · balance " + M(sum(rows, "balance")) +
       " · eff. loss " + M(sum(rows, capital)) + " ›");
   }
-  // NPA after N days: one App setting for the whole workspace (npa_days); only the administrator changes it
+  // NPA after N days (migration 067): EACH USER flags NPA after their own number of days late (app_users.npa_days,
+  // set_my_npa_days; the database's npa_days() reads it, so every NPA figure follows); empty = the workspace's App
+  // setting npa_days (default 90), which only the administrator changes ("Make N everyone's default").
+  const wsNpa = () => Number(((state.ws && state.ws.settings) || {}).npa_days) || 90;
+  const myNpa = () => (state.me && Number(state.me.npa_days)) || null;
+  const effNpa = () => myNpa() || wsNpa();
+  const NPA_CHIPS = [90, 120, 150, 180];
   function npaDaysBox(ui) {
-    const cur = String(((state.ws && state.ws.settings) || {}).npa_days || "90");
-    const admin = state.me && state.me.role === "admin";
-    if (!admin) return h("div", { class: "lr-f" }, h("label", {}, "NPA after"), h("span", { class: "lr-ro", title: "Set by your administrator" }, cur + " days late"));
-    const inp = h("input", { class: "lr-n", inputmode: "numeric", value: ui.npaEdit != null ? ui.npaEdit : cur, "data-k": "lr-npad",
-      oninput: e => { ui.npaEdit = e.target.value.replace(/[^0-9]/g, "").slice(0, 4); e.target.value = ui.npaEdit; },
-      onkeydown: e => { if (e.key === "Enter") save(); } });
-    const save = async () => {
-      const v = String(Number(ui.npaEdit != null ? ui.npaEdit : cur) || 0);
-      if (v === "0") { window.alert("Type the number of days"); return; }
-      const { data, error } = await sb.rpc("set_app_settings", { p_settings: { npa_days: v } });
+    const eff = effNpa(), ws = wsNpa(), mine = myNpa(), admin = state.me && state.me.role === "admin";
+    const saveMine = async v => {
+      const { error } = await sb.rpc("set_my_npa_days", { p_days: v });
+      if (error) { ui.err = niceError(error); render(); return; }
+      state.me.npa_days = v; ui.npaEdit = null; ui.data = {}; render();
+    };
+    const saveAll = async () => {
+      if (!window.confirm("Make " + eff + " days the NPA default for everyone in this workspace?\n(People who chose their own number keep theirs.)")) return;
+      const { data, error } = await sb.rpc("set_app_settings", { p_settings: { npa_days: String(eff) } });
       if (error) { ui.err = niceError(error); render(); return; }
       if (state.ws) state.ws.settings = data;
-      ui.npaEdit = null; ui.data = {}; render();
+      await saveMine(null);
     };
-    return h("div", { class: "lr-f" }, h("label", {}, "NPA after (days late)"),
-      h("div", { class: "row", style: "gap:4px;flex-wrap:nowrap" }, inp, h("button", { class: "mini", onclick: save, disabled: ui.npaEdit == null || ui.npaEdit === cur }, "Save for everyone")));
+    const pick = n => (n === ws && !mine) || n === mine ? null : saveMine(n === ws ? null : n);
+    const typed = () => { const n = Number(ui.npaEdit); if (!n) return; if (n > 3650) { window.alert("At most 3650 days"); return; } pick(n); };
+    const custom = !NPA_CHIPS.includes(eff);
+    const inp = h("input", { class: "lr-n lr-npaother" + (custom ? " on" : ""), inputmode: "numeric", placeholder: "Other", "data-k": "lr-npad",
+      value: ui.npaEdit != null ? ui.npaEdit : custom ? String(eff) : "", title: "Type any number of days, then Enter",
+      oninput: e => { ui.npaEdit = e.target.value.replace(/[^0-9]/g, "").slice(0, 4); e.target.value = ui.npaEdit; },
+      onkeydown: e => { if (e.key === "Enter") typed(); if (e.key === "Escape") { ui.npaEdit = null; render(); } } });
+    const note = mine ? "your own choice · workspace " + ws : "workspace default";
+    return h("div", { class: "lr-f lr-npaf" },
+      h("label", { title: "A running loan is flagged NPA when its oldest unpaid due is more than this many days late. This is YOUR view: others keep their own number. Nothing is posted." },
+        "Flag NPA after (days late) ", h("span", { class: "s" }, "· " + note)),
+      h("div", { class: "row lr-npachoose" },
+        h("div", { class: "seg-g", role: "radiogroup", "aria-label": "Flag NPA after" }, NPA_CHIPS.map(n =>
+          h("button", { class: eff === n ? "on" : "", role: "radio", "aria-checked": eff === n ? "true" : "false", onclick: () => pick(n),
+            title: n === ws ? "The workspace default" : "Just for you" }, String(n) + (n === ws ? " ★" : "")))),
+        inp,
+        ui.npaEdit != null && ui.npaEdit !== "" ? h("button", { class: "mini", onclick: typed }, "Use") : null,
+        mine ? h("button", { class: "mini sec", onclick: () => saveMine(null), title: "Follow the workspace default again" }, "↺ Workspace " + ws) : null,
+        admin && eff !== ws ? h("button", { class: "mini sec", onclick: saveAll, title: "Set the workspace default (administrator)" }, "Make " + eff + " everyone's default") : null));
   }
   const scroller = () => { const m = document.querySelector(".main"); return m && m.scrollHeight > m.clientHeight + 1 && getComputedStyle(m).overflowY !== "visible" ? m : document.scrollingElement; };
   const empty = t => h("div", { class: "card s" }, t);
@@ -380,7 +402,7 @@ export function makeLoanReportsPage(env) {
   function nplView(ui, st, openLoan, colls) {
     const all = st.filter(r => N(r.balance) > 0);
     if (!all.length) return empty("No running loans on this date.");
-    const nd = Number(((state.ws && state.ws.settings) || {}).npa_days) || 90;
+    const nd = effNpa();
     const od = r => (r.oldest_unpaid ? days(r.oldest_unpaid, ui.ason) : 0);
     const npa = all.filter(isNpa).sort((a, b) => od(b) - od(a) || (a.customer || "").localeCompare(b.customer || ""));
     const x = r => NP.get(r.loan_id) || {};

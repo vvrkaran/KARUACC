@@ -14,7 +14,7 @@ import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
 import { makeCollectionsPage } from "./collections.js";
-import { setSideUser, settingsDirty, dropSettingsDrafts, applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords, useWorkspaceSettings, deviceWsValues, canChangeSettings, nf } from "./display.js";
+import { setSideUser, setNpaPref, settingsDirty, dropSettingsDrafts, applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords, useWorkspaceSettings, deviceWsValues, canChangeSettings, nf } from "./display.js";
 import { makeImportPage } from "./import.js";
 import { makeBankImportPage } from "./bankimport.js";
 import { makeStmtAnalyserPage } from "./stmtanalyser.js";
@@ -1218,6 +1218,11 @@ async function loadMe() {
   const { data, error } = await sb.from("app_users").select("*").eq("user_id", state.session.user.id).maybeSingle();
   state.me = data || { user_id: state.session.user.id, email: state.session.user.email, role: "viewer", active: false };
   setSideUser(state.me.user_id || state.session.user.id);   // Balance Sheet / P&L left-right: each user's own choice
+  // NPA after N days late: each user's own number (migration 067), on the Settings screen's "Just for you" card
+  setNpaPref({ show: () => (state.companies || []).some(c => c.company_type === "BRANCH" || loansAllowed(c)),
+    mine: () => (state.me && Number(state.me.npa_days)) || null,
+    ws: () => Number(((state.ws && state.ws.settings) || {}).npa_days) || 90,
+    save: async v => { const { error } = await sb.rpc("set_my_npa_days", { p_days: v }); if (error) throw error; state.me.npa_days = v; } });
   if (error) console.error(error);
   state.ws = null;
   if (state.me.active) {
