@@ -1386,6 +1386,45 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 /* phone top bar: room for the company name next to 🧮 Aa ⟳ ⚙ */
 @media (max-width:760px){.top{gap:6px;padding-left:10px;padding-right:10px}.top .disp-btn{min-width:34px;padding:0 6px}.top .home-btn{padding:0 8px}.top>.btn.sec[style*="height:36px"]{padding:0 8px;font-size:12px}.top .chip{min-width:90px}}
 .lr-t .lr-lnk{padding:0;font-size:inherit;text-decoration:underline;text-underline-offset:2px}
+/* CHART OF ACCOUNTS (web/coa.js): chart lines and their groups on the left, the chosen group's accounts on the right */
+.coa-top{align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.coa-top h2{margin:0}
+.coa-q{max-width:320px;height:34px}
+.coa-grid{display:grid;grid-template-columns:minmax(280px,38%) 1fr;gap:12px;align-items:start}
+.coa-left{display:flex;flex-direction:column;gap:10px}
+.coa-sec{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.coa-st{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:var(--head);padding:6px 10px;border-bottom:1px solid var(--line)}
+.coa-st.bad{color:var(--bad)}
+.coa-line{border-bottom:1px solid var(--line-soft);padding:4px 0}
+.coa-line:last-child{border-bottom:none}
+.coa-lh{display:flex;align-items:center;gap:8px;padding:4px 10px}
+.coa-lh .linkbtn{font-size:13px;padding:2px 4px}
+.coa-book{font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;border:1px solid var(--line-strong);color:var(--muted)}
+.coa-book.b-WC{color:var(--accent);border-color:var(--accent)}
+.coa-book.b-PL{color:var(--good);border-color:var(--good)}
+.coa-book.b-TPL{color:var(--warn);border-color:var(--warn)}
+.coa-g{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:none;border-radius:6px;padding:5px 10px 5px 22px;cursor:pointer;color:var(--ink);font-size:14px}
+.coa-g:hover{background:var(--hover)}
+.coa-g.on{background:var(--accent);color:var(--on-accent)}
+.coa-g.on .n{color:var(--on-accent)}
+.coa-g .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.coa-g .n{font-size:12px;color:var(--muted);min-width:24px;text-align:right}
+.coa-g.off,.coa-a.off{opacity:.55}
+.coa-none{padding:2px 10px 4px 22px;font-size:12px}
+.coa-bank{font-size:11px;font-weight:700;color:var(--accent)}
+.coa-panel{position:sticky;top:0}
+.coa-ph{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.coa-ph h3{margin:0}
+.coa-ah{display:flex;align-items:center;gap:8px;margin:10px 0 6px}
+.coa-accs{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:4px 10px}
+.coa-a{display:flex;align-items:center;gap:8px;text-align:left;background:none;border:1px solid var(--line-soft);border-radius:6px;padding:6px 8px;cursor:pointer;color:var(--ink);font-size:14px}
+.coa-a:hover{border-color:var(--accent);background:var(--hover)}
+.coa-a .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.coa-a:disabled{cursor:default}
+.coa-ed{background:var(--head);border:1px solid var(--line);border-radius:8px;padding:10px;margin:4px 10px;display:flex;flex-direction:column;gap:8px}
+.coa-ed .row{gap:10px;flex-wrap:wrap;align-items:flex-end}
+.coa-ed label{font-size:12px;display:block}
+@media (max-width:760px){.coa-q{max-width:none;flex:1 1 100%}}
 /* Settings: changes wait for Apply (owner: "till Apply it should not change"); a slimmer screen */
 .set-hd h2{flex:none}
 .set-hd .btn{min-width:84px;height:34px}
