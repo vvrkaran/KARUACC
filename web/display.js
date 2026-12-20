@@ -166,6 +166,20 @@ export function setDisplay(patch) {
 // the width the screens can use, after the text size is applied
 export const viewWidth = () => window.innerWidth / (window.appZoom || 1);
 
+// STATEMENT SIDES (owner: "a user preference: Assets / Liabilities, Profit / Loss left / right; one user wants Assets
+// left, another right"): kept for EACH USER on this device (localStorage "sides:<user id>"), not for the workspace.
+// bs: "la" Liabilities left | Assets right (default, the Indian way) or "al"; pl: "ei" Expenses (Dr) left | Income (Cr) right (default) or "ie".
+// Balance Sheet, Working Capital, Trading and P&L on Reports, the Dashboard and Reconciliation use sideSwap(kind).
+let sideUser = "";
+export function setSideUser(uid) { sideUser = uid || ""; }
+const sideKey = () => "sides:" + sideUser;
+export function getSides() { let s = {}; try { s = JSON.parse(localStorage.getItem(sideKey()) || "{}") || {}; } catch (e) {}
+  return { bsside: s.bsside === "al" ? "al" : "la", plside: s.plside === "ie" ? "ie" : "ei" }; }
+export function setSides(p) { try { localStorage.setItem(sideKey(), JSON.stringify({ ...getSides(), ...p })); } catch (e) {} }
+// kind "bs" (Balance Sheet, Working Capital) or "pl" (Trading, P&L): true = draw the right-hand side on the left
+export const sideSwap = kind => kind === "pl" ? getSides().plside === "ie" : getSides().bsside === "al";
+export const SIDE_KEYS = ["bsside", "plside"];
+
 // The Aa box: only text size, colours and full screen. Everything else is on the Settings screen (settingsPage).
 export function displaySheet(h, close, render, openSettings) {
   const d = getDisplay();
@@ -207,36 +221,65 @@ function calPreview(h, st) {
 // The Settings screen: every other per-device choice, grouped by screen. Each row: what it is + a segmented choice.
 // accountField: a picker for the calendar's balance account (made by app.js, which has the accounts list)
 // other = { name, settings, save(patch) -> Promise }: the owner sets ANOTHER workspace's settings (Settings > Workspaces)
+// APPLY (owner: "a proper slim screen to do the settings and apply; till Apply it should not change"): a tap only
+// changes the DRAFT (marked on screen); "Apply" saves every change at once, "Undo changes" drops them; leaving with
+// changes asks first. Your own statement sides (SIDE_KEYS) are saved for you only (setSides), the rest for the workspace.
+const drafts = {};
+export function dropSettingsDrafts() { for (const k of Object.keys(drafts)) delete drafts[k]; }
+export function settingsDirty(other) { const k = other ? "ws:" + other.id : "own"; return !!drafts[k] && Object.keys(drafts[k]).length > 0; }
 export function settingsPage(h, render, accountField, bankRow, done, other) {
-  const d = other ? normDisplay(other.settings || {}) : getDisplay();
-  const can = other ? true : canChangeSettings();
-  const fail = e => { alert("Could not save the setting: " + (e && e.message || e)); render(); };
+  const dk = other ? "ws:" + other.id : "own";
+  const draft = (drafts[dk] ||= {});
+  const base = other ? normDisplay(other.settings || {}) : getDisplay();
+  Object.assign(base, getSides());
   // one row for two settings: Statements tab Hide, or Show opening on a statement ("dashv" -> dashstmts + start)
-  d.dashv = d.dashstmts === "hide" ? "hide" : d.start;
-  const pick = patch => { if (!can) return;
-    if ("dashv" in patch) patch = patch.dashv === "hide" ? { dashstmts: "hide" } : { dashstmts: "show", start: patch.dashv };
-    if (other) { other.settings = { ...other.settings, ...patch }; other.save(patch).catch(fail); render(); return; }
-    setDisplay(patch).catch(fail); render(); };
+  base.dashv = base.dashstmts === "hide" ? "hide" : base.start;
+  const d = { ...base, ...draft };
+  const can = other ? true : canChangeSettings();
+  const changed = Object.keys(draft).filter(k => draft[k] !== base[k]);
+  const pick = patch => { const k = Object.keys(patch)[0];
+    if (!can && !SIDE_KEYS.includes(k)) return;
+    if (patch[k] === base[k]) delete draft[k]; else draft[k] = patch[k];
+    render(); };
+  const undo = () => { for (const k of Object.keys(draft)) delete draft[k]; render(); };
+  const apply = () => {
+    const mine = {}, ws = {};
+    for (const k of changed) (SIDE_KEYS.includes(k) ? mine : ws)[k] = draft[k];
+    if ("dashv" in ws) { const v = ws.dashv; delete ws.dashv; Object.assign(ws, v === "hide" ? { dashstmts: "hide" } : { dashstmts: "show", start: v }); }
+    if (Object.keys(mine).length) setSides(mine);
+    const fin = () => { for (const k of Object.keys(draft)) delete draft[k]; render(); };
+    if (!Object.keys(ws).length) return fin();
+    const p = other ? (other.settings = { ...other.settings, ...ws }, other.save(ws)) : setDisplay(ws);
+    p.then(fin, e => { alert("Could not save the settings: " + (e && e.message || e)); render(); });
+  };
+  const leave = () => { if (changed.length && !confirm(changed.length + (changed.length === 1 ? " change is" : " changes are") + " not applied. Leave without applying them?")) return; undo(); done(); };
   // laptop: the explanation of the row under the mouse (or keyboard) shows in the bottom bar
-  const footText = other ? "Settings of the workspace " + other.name + ": every user of it sees the same. Saved as you choose."
-    : can ? "For the whole workspace: every user and every laptop or phone sees the same. Text size and colours (Aa) stay on each device."
-    : "Set by your administrator for the whole workspace. Text size and colours (Aa) are yours to choose on each device.";
+  const footText = other ? "Settings of the workspace " + other.name + ": every user of it sees the same. Changes take effect when you tap Apply."
+    : can ? "For the whole workspace: every user and every laptop or phone sees the same (except “Just for you”). Changes take effect when you tap Apply."
+    : "Set by your administrator for the whole workspace. “Just for you” and text size / colours (Aa) are yours to choose.";
   const foot = h("div", { class: "s pg-desc" }, footText);
   const tell = t => () => { foot.textContent = t || footText; };
   // one setting: label, the chosen option's explanation, and the options as a segmented control
   const row = (label, key, opts, extra) => { const cur = opts.find(o => o[0] === d[key]) || opts[0];
-    return h("div", { class: "set-row", onmouseenter: tell(label + ": " + (cur[2] || "")), onmouseleave: tell(), onfocusin: tell(label + ": " + (cur[2] || "")) },
+    const mine = SIDE_KEYS.includes(key), lock = !can && !mine;
+    return h("div", { class: "set-row" + (key in draft ? " chg" : ""), onmouseenter: tell(label + ": " + (cur[2] || "")), onmouseleave: tell(), onfocusin: tell(label + ": " + (cur[2] || "")) },
       h("div", { class: "set-l" }, h("b", {}, label), cur[2] && h("span", { class: "s" }, cur[2])),
       h("div", { class: "set-r" }, h("div", { class: "seg-g", role: "radiogroup", "aria-label": label }, opts.map(([id, text]) =>
-        h("button", { class: d[key] === id ? "on" : "", role: "radio", "aria-checked": d[key] === id ? "true" : "false", disabled: !can && d[key] !== id ? true : null, lang: key === "words" && id === "ta" ? "ta" : null,
+        h("button", { class: d[key] === id ? "on" : "", role: "radio", "aria-checked": d[key] === id ? "true" : "false", disabled: lock && d[key] !== id ? true : null, lang: key === "words" && id === "ta" ? "ta" : null,
           onclick: () => pick({ [key]: id }) }, text))), extra || null)); };
   const card = (title, sub, ...rows) => h("section", { class: "card set-card" }, h("div", { class: "set-h" }, h("h3", {}, title), sub && h("span", { class: "s" }, sub)), ...rows);
   return h("div", { class: "set-page" },
-    // every choice is saved the moment it is tapped; Done only closes the screen (back to where you were)
-    h("div", { class: "set-hd" }, h("h2", {}, other ? "Settings · " + other.name : "Settings"), h("span", { class: "s set-saved" }, "Saved as you choose"),
-      done && h("button", { class: "btn", onclick: done }, "Done")),
+    h("div", { class: "set-hd" }, h("h2", {}, other ? "Settings · " + other.name : "Settings"),
+      changed.length ? h("span", { class: "set-pend" }, changed.length + (changed.length === 1 ? " change" : " changes") + " not applied") : h("span", { class: "s set-saved" }, "Tap a choice, then Apply"),
+      h("span", { class: "grow" }),
+      changed.length ? h("button", { class: "btn sec", onclick: undo }, "Undo changes") : null,
+      h("button", { class: "btn", disabled: changed.length ? null : true, onclick: apply }, "Apply"),
+      done && h("button", { class: "btn sec", onclick: leave }, "Close")),
     foot,
     h("div", { class: "set-cards" },
+    !other && card("Just for you", "Your own view on this device; others keep theirs",
+      row("Balance Sheet", "bsside", [["la", "Liabilities | Assets", "Liabilities on the left, Assets on the right (also Working Capital)."], ["al", "Assets | Liabilities", "Assets on the left, Liabilities on the right (also Working Capital)."]]),
+      row("Profit & Loss", "plside", [["ei", "Expenses | Income", "Expenses (Dr, loss side) on the left, Income (Cr, profit side) on the right (also Trading)."], ["ie", "Income | Expenses", "Income on the left, Expenses on the right (also Trading)."]])),
     card("Words on screen", "Every screen",
       row("Words", "words", [["en", "Payments / Receipts", "The Cash / Bank book says Pymts / Rcpts (columns Payments / Receipts); reports and other screens say Dr / Cr."],
         ["ta", "பற்று / வரவு", "Tamil on every screen: பற்று = paid out (Cr), வரவு = received (Dr)."],

@@ -1386,3 +1386,11 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 /* phone top bar: room for the company name next to 🧮 Aa ⟳ ⚙ */
 @media (max-width:760px){.top{gap:6px;padding-left:10px;padding-right:10px}.top .disp-btn{min-width:34px;padding:0 6px}.top .home-btn{padding:0 8px}.top>.btn.sec[style*="height:36px"]{padding:0 8px;font-size:12px}.top .chip{min-width:90px}}
 .lr-t .lr-lnk{padding:0;font-size:inherit;text-decoration:underline;text-underline-offset:2px}
+/* Settings: changes wait for Apply (owner: "till Apply it should not change"); a slimmer screen */
+.set-hd h2{flex:none}
+.set-hd .btn{min-width:84px;height:34px}
+.set-pend{font-size:13px;font-weight:700;color:var(--warn);background:var(--warn-soft);border:1px solid var(--line-strong);border-radius:999px;padding:3px 10px}
+.set-row.chg{box-shadow:inset 4px 0 0 var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--card))}
+.set-row.chg .set-l>b::after{content:" \2022 changed";font-weight:600;font-size:11px;color:var(--accent)}
+@container (min-width:900px){.set-cards .set-row{padding:5px 12px}.set-cards .set-h{padding:6px 12px}.set-cards .seg-g button{padding:4px 10px;font-size:13px;min-height:28px}}
+@container (min-width:1400px){.set-cards{columns:3}}
