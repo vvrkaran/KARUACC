@@ -9,6 +9,7 @@ import { makePicker } from "./picker.js";
 import { makeJournalPage } from "./journal.js";
 import { makeReportsPage } from "./reports.js";
 import { makeLoanReportsPage } from "./loanreports.js";
+import { makeCoaPage } from "./coa.js";
 import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
@@ -127,6 +128,7 @@ const stmtAnalyserPage = makeStmtAnalyserPage({ h, sb, state, render, toast, nic
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
 const loanReportsPage = makeLoanReportsPage({ h, sb, state, render, niceError, picker });
+const coaPage = makeCoaPage({ h, sb, state, render, toast, niceError, openForm: (...a) => openForm(...a) });
 const ledgerEditPage = makeLedgerEditPage({ h, sb, state, render, toast, niceError, picker, years });
 // Dashboard -> "Open in the Cash / Bank book": show that book on that date
 // Menu & Dashboard layout (migration 045): one for all workspaces, set by the owner
@@ -170,7 +172,6 @@ const yes = v => (v ? "Yes" : "");
 // EVERY master list is a grid (gridList): each master declares its columns in `cols`
 // ({ label, v: row -> text, main: the name column, num: right-aligned figure, sort: row -> value to sort on }).
 // A new master only needs its `cols`. Phone: each row is a small card (name, then "Label value" pairs).
-const wantsAddress = id => !!((cache.groupInfo || {})[id] || {}).with_address;
 const MASTERS = {
   companies: {
     title: "Companies", one: "company", table: "companies", writeRoles: ["admin", "manager"],
@@ -213,18 +214,14 @@ const MASTERS = {
     title: "Account groups", one: "account group", table: "account_groups", order: "name", writeRoles: ["admin", "manager"],
     select: "*, chart_lines(name, report_type, subtype), ledger_accounts(count), bank_book_groups(group_id)",
     cols: [{ label: "Group name", v: r => r.name, main: true }, { label: "Chart line", v: r => r.chart_lines && r.chart_lines.name },
-      { label: "Report", v: r => r.chart_lines && lab(REPORTS, r.chart_lines.report_type) }, { label: "Comes in", v: r => r.normal_side === "DR" ? dcWords().dr : dcWords().cr, w: "90px" },
-      { label: "Bank book", v: r => yes(Array.isArray(r.bank_book_groups) ? r.bank_book_groups.length : r.bank_book_groups), w: "90px" }, { label: "Schedule", v: r => yes(r.show_schedule), w: "85px" },
-      { label: "Address", v: r => yes(r.with_address), w: "80px" }, { label: "Accounts", v: r => cnt(r.ledger_accounts), num: true, w: "85px" }],
+      { label: "Report", v: r => r.chart_lines && lab(REPORTS, r.chart_lines.report_type) }, 
+      { label: "Bank book", v: r => yes(Array.isArray(r.bank_book_groups) ? r.bank_book_groups.length : r.bank_book_groups), w: "90px" }, { label: "Accounts", v: r => cnt(r.ledger_accounts), num: true, w: "85px" }],
     title1: r => r.name,
-    sub1: r => (STATEMENTS.find(x => x[0] === r.statement) || [, r.statement])[1] + " · " + (r.normal_side === "DR" ? dcWords().dr : dcWords().cr) + (r.chart_lines ? " · " + r.chart_lines.name : ""),
-    tags: r => (r.with_address ? [["Address", "head"]] : []).concat(r.show_schedule ? [["Schedule", "head"]] : []),
+    sub1: r => (STATEMENTS.find(x => x[0] === r.statement) || [, r.statement])[1] + (r.chart_lines ? " · " + r.chart_lines.name : ""),
+    tags: r => [],
     searchText: r => [r.name, r.chart_lines && r.chart_lines.name].join(" "),
     fields: [
       { k: "name", label: "Group name", req: true },
-      { k: "normal_side", label: "Should come in", type: "select", get options() { return [["DR", dcWords().dr], ["CR", dcWords().cr]]; }, def: "DR" },
-      { k: "show_schedule", label: "Show as a schedule with a heading", type: "check" },
-      { k: "with_address", label: "Ask address details", hint: "Accounts in this group get address, phone and similar fields.", type: "check" },
       { k: "chart_line_id", label: "Account chart line", hint: "Decides the report: Balance Sheet, Trading P&L or Profit & Loss. Can be changed any time: past figures then show under the new line too.", type: "ref", ref: "chart_lines", req: true },
     ],
   },
@@ -242,12 +239,12 @@ const MASTERS = {
     fields: [
       { k: "name", label: "Account name", req: true },
       { k: "group_id", label: "Account group", type: "ref", ref: "account_groups", req: true },
-      { k: "address1", label: "Address", showIf: v => wantsAddress(v.group_id) },
-      { k: "address2", label: "Address line 2", showIf: v => wantsAddress(v.group_id) },
-      { k: "address3", label: "Address line 3", showIf: v => wantsAddress(v.group_id) },
-      { k: "phone", label: "Phone", showIf: v => wantsAddress(v.group_id) },
-      { k: "cell", label: "Cell", showIf: v => wantsAddress(v.group_id) },
-      { k: "pincode", label: "Pincode", showIf: v => wantsAddress(v.group_id) },
+      { k: "address1", label: "Address" },
+      { k: "address2", label: "Address line 2" },
+      { k: "address3", label: "Address line 3" },
+      { k: "phone", label: "Phone" },
+      { k: "cell", label: "Cell" },
+      { k: "pincode", label: "Pincode" },
     ],
   },
   parties: {
@@ -393,7 +390,7 @@ function masterPage(key) {
   const can = canWrite(m);
   if (!can) ui.mode = "list"; else if (!ui.mode) ui.mode = "new";
   const goMode = md => { ui.mode = md; ui.formEl = null; ui.q = ""; ui.pg = 0; ui.focusQ = md === "list"; render(); };
-  const extra = [key === "ledgers" && h("button", { class: "btn sec", title: "The groups the accounts belong to", onclick: () => { state.page = "groups"; render(); } }, "Account groups ›"),
+  const extra = [key === "ledgers" && h("button", { class: "btn sec", title: "The groups the accounts belong to", onclick: () => { state.page = "coa"; render(); } }, "Chart of accounts ›"),
     key === "groups" && h("button", { class: "back-btn", onclick: () => { state.page = "ledgers"; render(); } }, "‹ Back to A/C Master")];
   const scopedT = m.scoped ? " - " + state.company.code : "";
   if (ui.mode === "new") {
@@ -912,11 +909,12 @@ const PAGES = [
   { id: "parties", hide: true, label: "Customers", group: "Settings", needsCompany: true, feature: "main", view: () => masterPage("parties") },
   { id: "lines", hide: true, label: "Line Master", group: "Settings", view: () => masterPage("lines") },
   { id: "groups", hide: true, menu: false, label: "Account groups", group: "Settings", view: () => masterPage("groups") },
+  { id: "coa", label: "Chart of accounts", group: "Settings", view: () => coaPage() },
   { id: "ledgers", label: "A/C Master", group: "Settings", view: () => masterPage("ledgers") },
   { id: "companies", label: "Companies", group: "Settings", view: companiesPage },
   { id: "heads", label: "Posting Accounts Assignment", group: "Settings", view: headsPage },
   { id: "standing", hide: true, label: "Standing entries", group: "Settings", needsCompany: true, view: () => masterPage("standing") },
-  { id: "chart", hide: true, label: "Account chart", group: "Settings", view: () => masterPage("chart") },
+  { id: "chart", hide: true, menu: false, label: "Account chart", group: "Settings", view: () => masterPage("chart") },
   { id: "prefs", label: "App settings", group: "Settings", view: () => settingsPage(h, render, calAccountField(), bankBooks.row(), closeSettings) },
   { id: "lock", hide: true, label: "Period lock", group: "Settings", view: lockPage },
   { id: "users", label: "Users", group: "Settings", roles: ["admin"], view: usersPage },
@@ -1072,6 +1070,7 @@ function refreshOnEnter(id) {
   else if (id === "workspaces" && u.workspaces) u.workspaces.setWs = null;
   else if (id === "stmtan" && u.stmtan) stmtAnalyserPage.refresh(u.stmtan);
   else if (id === "loanrep") loanReportsPage.refresh();
+  else if (id === "coa") coaPage.refresh();
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
   else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") { Object.assign(u[id], { mode: null, formEl: null, saidSaved: "", q: "" });   // opens on New again
     loadRows(id).then(() => { if (state.view === id) render(); }).catch(() => {}); }
