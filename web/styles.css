@@ -1439,3 +1439,17 @@ h2.fbar-h{display:flex;align-items:center;flex-wrap:wrap}
 .lr-t td.lr-duec .lr-due2{font-size:12px;color:var(--bad)}
 .lr-t td.lr-fill{color:var(--muted)}
 .lr-t tr.go:hover td.lr-fill{color:var(--ink)}
+/* QUICK PERIODS next to every From - To (datebox.js periodQuick): Current month / Last month / Last 3 months */
+.pq{display:inline-flex;gap:4px;flex-wrap:wrap;align-self:flex-end;align-items:center}
+.pq-w{align-self:flex-end}
+.pq-b{font:inherit;font-size:12px;padding:4px 9px;min-height:30px;border:1px solid var(--line-strong);border-radius:999px;background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
+.pq-b:hover{border-color:var(--accent)}
+.pq-b.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.le-top .pq{align-self:center}.le-top .pq-b{font-size:11px;padding:3px 8px;min-height:28px}
+@media (max-width:760px){.pq-w{flex:1 1 100%}.pq{flex-wrap:nowrap;width:100%}.pq-b{flex:1 1 0;padding:4px 4px;font-size:12px}}
+/* NPA after N days: each user's own choice (Loan reports > NPA, migration 067) */
+.lr-npachoose{gap:6px;flex-wrap:wrap;align-items:center}
+.lr-npachoose .seg-g button{min-width:46px;min-height:30px;padding:4px 10px;font-size:13px}
+.lr-f .lr-npaother{width:70px}
+.lr-npaother.on{border-color:var(--accent);font-weight:700}
+.lr-npaf label .s{font-weight:400}
