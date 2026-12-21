@@ -3,10 +3,10 @@ import { dateBox, keysButton } from "./datebox.js";
 import { effPM, pmText } from "./rate.js";   // effective interest per month (IRR)
 import { askLeave, footButtons, WORDS } from "./leave.js";
 // the "⌨ Keys" lists ([keys, what]; a row with one item is a heading)
-const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Customer → Loan type → Amount → Interest → Documents → Mediator → Number of dues → Narration → Save)"],
+const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Loan type → Customer → Amount → Interest → Documents → Mediator → Number of dues → Narration → Dues → Save)"], ["↑", "Back to the previous field (not in a date)"],
   ["Tab / Shift+Tab", "Next / previous field"],
   ["Dates"], ["5 · 5/11 · 05112026", "Type the date (dd/mm/yyyy); t = today"], ["↑ / ↓", "In a date: one day later / earlier"], ["PgUp / PgDn", "In a date: one month later / earlier"],
-  ["Choosing"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose"], ["↑ / ↓", "On Loan type: Weekly / 10 days / 15 days / Monthly / Every N days"],
+  ["Choosing"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose"], ["↓ or Alt+↓", "On Loan type: the next type / open the list"],
   ["Right side"], ["Alt+1", "Dues"], ["Alt+2", "Payout (split into Cash + Bank)"], ["Alt+3", "Shares (Common company) or Accounting"], ["Alt+4", "Accounting"],
   ["Other loans"], ["Alt+E", "Edit: choose the customer, then the loan"], ["Save"], ["Ctrl+S or F10", "Save and stay on the loan"], ["Shift+F10", "Save & close (back to the list)"], ["Esc", "Close a list / close the form (asks if not saved)"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"], ["F9", "Calculator (from an amount: Enter twice puts the answer there)"]];
 const LIST_KEYS = [["N", "New loan"], ["Alt+E", "Edit: customer, then the loan"], ["Alt+L", "Loans from any screen"], ["Enter", "On a loan: open it"]];
@@ -276,7 +276,7 @@ export function makeLoansPage(env) {
     const partyMeta = p => [p.line, p.area].filter(Boolean).join(" · ");
     const openParty = query => env.picker.openPicker({ title: "Select customer", items: env.picker.partyItems(ui.parties), value: f.party, query,
         onClose: () => setTimeout(() => { const b = document.querySelector('[data-k="party"]'); if (b && (!document.activeElement || document.activeElement === document.body)) b.focus(); }, 0),
-        onPick: id => { set({ party: id }); setTimeout(() => goNext("party"), 0); } });   // chosen: on to the Loan type
+        onPick: id => { set({ party: id }); setTimeout(() => goNext("party"), 0); } });   // chosen: on to the Loan amount
     const partyBtn = () => h("button", { class: "ln2-party", "data-k": "party", disabled: !post, onclick: () => openParty(),
         onkeydown: e => { if (e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); openParty(e.key); } } },
       h("span", { class: "grow" }, party ? [h("b", {}, party.name), h("span", { class: "s" }, " · " + partyMeta(party))] : h("span", { class: "s" }, "Choose the customer")),
@@ -338,7 +338,7 @@ export function makeLoansPage(env) {
               toast("Due " + (i + 1) + " deleted", () => { Object.assign(f, snap); state.toast = null; render(); }); })));
       });
         if (L === "phone") return [head(), rowsOf(0)];
-        return h("div", { class: "ln2-dcols" }, Array.from({ length: Math.ceil(page.length / per) || 1 }, (_, k) => h("div", { class: "ln2-dcol" }, head(), rowsOf(k)))); })(),
+        return h("div", { class: "ln2-dcols" + (f.dfit ? " d" + f.dfit : "") }, Array.from({ length: Math.ceil(page.length / per) || 1 }, (_, k) => h("div", { class: "ln2-dcol" }, head(), rowsOf(k)))); })(),
       pages > 1 && h("div", { class: "ln2-pager" },
         h("button", { class: "btn sec", disabled: pg === 0, onclick: () => set({ pg: pg - 1 }) }, "Prev"),
         h("span", { class: "s" }, (pg * PS + 1) + " to " + Math.min(cnt, pg * PS + PS) + " of " + cnt),
@@ -490,8 +490,8 @@ export function makeLoansPage(env) {
     // the loan details: always these fields, in this order (laptop / tablet: one block on top; phone: step 1)
     const details = () => h("div", { class: "card ln2-det" + (f.tight ? " t" + f.tight : "") },
       lbl("Loan date", dateIn()),
-      h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Customer"), partyBtn()),
       h("div", { class: "ln2-lbl" + (typeVal === "other" ? " span2" : "") }, "Loan type", typeIn()),
+      h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Customer"), partyBtn()),
       lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()),
       showMed && medIn(), showMed && medAmtIn(),
       lbl("Number of dues", nIn()),
@@ -589,16 +589,30 @@ export function makeLoansPage(env) {
             : h("button", { class: "btn grow", onclick: () => set({ step: si + 1 }) }, "Next"))));
   }
 
-  // Enter = the next field, in the form's order (Loan date, Customer, Loan type, amounts, Mediator,
-  // Number of dues, Narration, then Save); in the right side the next box down. `from` = a data-k / data-dk name or an element
+  // Enter = the next field, in the form's order (Loan date, Loan type, Customer, amounts, Mediator,
+  // Number of dues, Narration, then the DUES (owner: "Narration: Enter -> focus to Dues"), then Save); Up = the field before. `from` = a data-k / data-dk name or an element
   const FIELDS = ".ln2 .ln2-det .dtb-in:not([disabled]), .ln2 .ln2-det button.ln2-party:not([disabled]), .ln2 .ln2-det select:not([disabled]), "
     + ".ln2 .ln2-det input:not([type=date]):not(.dtb-in):not(.dtb-native):not([disabled]), .ln2 .ln2-body .dtb-in:not([disabled]), .ln2 .ln2-body input:not([type=date]):not(.dtb-in):not(.dtb-native):not([disabled])";
   function goNext(from) {
     const el = typeof from === "string" ? document.querySelector('.ln2 [data-k="' + from + '"], .ln2 .dtb-in[data-dk="' + from + '"]') : from;
     if (!el) return;
-    if (el.dataset.k === "nar") { const s = document.querySelector(".ln2-save:not([disabled])"); if (s) s.focus(); return; }   // the end: Save (Enter saves)
+    const toSave = () => { const s = document.querySelector(".ln2-save:not([disabled])"); if (s) s.focus(); };   // the end: Save (Enter saves)
+    if (el.dataset.k === "nar") {   // on to the first due (the Dues tab opens); no dues: Save
+      const ui = state.ui.loans, f = ui && ui.form;
+      const first = () => document.querySelector('.ln2 .ln2-body .dtb-in[data-dk="dd0"]:not([disabled])');
+      if (f && f.tab && f.tab !== "dues") { if (f.narration !== el.value) f.narration = el.value; f.tab = "dues"; render(); }
+      const d = first(); if (d) { d.focus(); d.select && d.select(); } else toSave();
+      return;
+    }
     const all = [...document.querySelectorAll(FIELDS)], i = all.indexOf(el), n = all[i + 1];
     if (i >= 0 && n && !(el.closest(".ln2-det") && !n.closest(".ln2-det"))) { n.focus(); if (n.select) n.select(); }
+    else if (i >= 0 && !el.closest(".ln2-det") && el.closest('[class*="ln2-dcol"], .ln2-dr')) toSave();   // after the last due
+  }
+  // Up arrow = back to the previous stop (owner), in the details block and on a due amount (a date box keeps Up = a day later)
+  function goPrev(el) {
+    const all = [...document.querySelectorAll(FIELDS)], i = all.indexOf(el), p = all[i - 1];
+    if (i > 0 && p && !!p.closest(".ln2-det") === !!el.closest(".ln2-det")) { p.focus(); if (p.select) p.select(); return true; }
+    return false;
   }
   // keys on the loan form: Ctrl+S / F10 save, Esc goes back (not while a list or menu is open), Enter next field, Alt+1..4 the right-side tabs;
   // on the list: N = new loan
@@ -618,6 +632,13 @@ export function makeLoansPage(env) {
       if (k) { e.preventDefault(); const a = document.activeElement, fk = a && a.dataset && (a.dataset.k || a.dataset.dk);
         ui.form.tab = k; render();      // the cursor stays where it was
         if (fk) { const n = document.querySelector('.ln2 [data-k="' + fk + '"], .ln2 .dtb-in[data-dk="' + fk + '"]'); if (n) n.focus(); } } }
+    else if (e.key === "ArrowUp" && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      const t = e.target;
+      if (!t || !t.closest || !t.closest(".ln2") || t.classList.contains("dtb-in") || t.tagName === "TEXTAREA") return;
+      if (!(t.closest(".ln2-det") || t.classList.contains("c-amt"))) return;
+      if (t.tagName === "INPUT" && t.list && t.value) return;   // the Mediator name box: Up walks its suggestions
+      if (goPrev(t)) e.preventDefault();
+    }
     else if (e.key === "Enter" && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       const t = e.target;
       if (!t || !t.closest || !t.closest(".ln2") || t.tagName === "BUTTON" || t.tagName === "TEXTAREA" || t.classList.contains("dtb-in")) return;
@@ -647,10 +668,17 @@ export function makeLoansPage(env) {
     if (!f || !body || !col || !row) return;
     const n = two.querySelectorAll(".ln2-dcol .ln2-dr").length, hd = col.querySelector(".ln2-dh");
     const note = body.querySelector(".ln2-note"), bh = body.getBoundingClientRect().height - (note ? note.getBoundingClientRect().height + 8 * z : 0) - (hd ? hd.getBoundingClientRect().height : 0) - 6 * z;
+    // STRICTLY NO SCROLL BAR (owner): first as many columns as fit across; when they still do not fit, smaller rows (d1),
+    // then narrower columns without the Day and the calendar button (d2), then the smallest (d3); only a very long list scrolls
+    const sizeKey = n + ":" + Math.round(body.clientWidth) + "x" + Math.round(body.clientHeight);
+    if (fitLoan.reset || f.dfitKey !== sizeKey) { f.dfitKey = sizeKey; if (f.dfit) { f.dfit = 0; f.dcols = 1; render(); return; } }
+    // getBoundingClientRect and clientWidth both in the page's own pixels (the Aa zoom is on body)
+    const rw = x => x.getBoundingClientRect().width, cw = rw(body.closest(".ln2-body") || body);
     const fitRows = Math.max(1, Math.floor(bh / row.getBoundingClientRect().height));
-    const maxC = Math.max(1, Math.floor((body.clientWidth * z + 10 * z) / (col.getBoundingClientRect().width + 10 * z)));
-    const want = Math.max(1, Math.min(maxC, Math.ceil(n / fitRows)));
-    if (want !== (f.dcols || 1)) { f.dcols = want; render(); }
+    const maxC = Math.max(1, Math.floor((cw + 10 * z) / (rw(col) + 10 * z)));
+    const need = Math.ceil(n / fitRows), want = Math.max(1, Math.min(maxC, need));
+    if (want !== (f.dcols || 1)) { f.dcols = want; render(); return; }
+    if (need > maxC && (f.dfit || 0) < 3) { f.dfit = (f.dfit || 0) + 1; f.dfitKey = sizeKey; render(); }
   }
   window.addEventListener("resize", () => { if (state.view === "loans") { fitLoan.reset = true; fitLoan(); } });
   let lastLayout = layout();

@@ -1151,6 +1151,21 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 .ln2-dcol .ln2-dh .c-dt{width:112px;flex:none}
 .ln2-dcol .c-amt{width:64px}.ln2-dcol input.c-amt{height:28px;font-size:13px;padding:0 5px}
 .ln2-dcol .c-act{width:26px}.ln2-dcol .ln2-dots{width:26px;height:28px;font-size:13px;padding:0}
+/* dues that still do not fit (fitLoan f.dfit): d1 smaller rows, d2 also narrower columns (no Day, no calendar button), d3 smallest */
+.ln2-dcols.d1 .ln2-dr{padding:0 4px}
+.ln2-dcols.d1 .dtb,.ln2-dcols.d1 input.c-amt,.ln2-dcols.d1 .ln2-dots{height:24px}
+.ln2-dcols.d1 .dtb .dtb-in,.ln2-dcols.d1 input.c-amt{font-size:12px}
+.ln2-dcols.d1 .ln2-dh{padding:2px 4px}
+.ln2-dcols.d2 .ln2-dcol,.ln2-dcols.d3 .ln2-dcol{width:206px}
+.ln2-dcols.d2 .c-day,.ln2-dcols.d3 .c-day,.ln2-dcols.d2 .dtb .dtb-cal,.ln2-dcols.d3 .dtb .dtb-cal{display:none}
+.ln2-dcols.d2 .dtb,.ln2-dcols.d3 .dtb,.ln2-dcols.d2 .ln2-dh .c-dt,.ln2-dcols.d3 .ln2-dh .c-dt{width:82px}
+.ln2-dcols.d2 .ln2-dr,.ln2-dcols.d3 .ln2-dr{padding:0 4px}
+.ln2-dcols.d2 .dtb,.ln2-dcols.d2 input.c-amt,.ln2-dcols.d2 .ln2-dots{height:24px}
+.ln2-dcols.d2 .dtb .dtb-in,.ln2-dcols.d2 input.c-amt{font-size:12px}
+.ln2-dcols.d3 .dtb,.ln2-dcols.d3 input.c-amt,.ln2-dcols.d3 .ln2-dots{height:21px}
+.ln2-dcols.d3 .dtb .dtb-in,.ln2-dcols.d3 input.c-amt{font-size:11px}
+.ln2-dcols.d3 .ln2-dr{border-top:none}.ln2-dcols.d3 .c-no{font-size:11px}
+.ln2-dcols.d2 .ln2-dh,.ln2-dcols.d3 .ln2-dh{padding:2px 4px}
 .ln2-two~.ln2-foot{padding:6px 12px;font-size:13px}.ln2-two~.ln2-foot .ln2-net{font-size:16px}.ln2-two~.ln2-foot .ln2-save{height:36px}
 .ln2-two>.ln2-det .ln2-lbl{margin-top:0;line-height:1.25}
 .ln2-two>.ln2-det .ln2-netbox.sm .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
