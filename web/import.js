@@ -288,7 +288,8 @@ export function makeImportPage(env) {
     const codesOk = a && new Set(a.sites.map(s => ui.map[s.site].id || ui.map[s.site].code.trim().toUpperCase())).size === a.sites.length;
     const yearOk = ui.year && ui.year.start && ui.year.end && ui.year.end > ui.year.start;
     const L = ui.loans || {}, lnFiles = [...loansImport.NEED, ...loansImport.OPT];
-    const lnMiss = lnFiles.some(([k]) => ui.files[k]) ? loansImport.NEED.filter(([k]) => !ui.files[k]).map(([k]) => k + ".DBF") : [];
+    const lnMiss = lnFiles.some(([k]) => k !== "PMODE" && ui.files[k]) ? loansImport.NEED.filter(([k]) => !ui.files[k]).map(([k]) => k + ".DBF") : [];
+    if (a) L.banksL = a.accounts.filter(x => x.kind === "Bank").map(x => ({ code: x.code, name: x.name }));   // for the receipt modes (Paid in)
     const lnStop = lnMiss.length ? "Choose these loans files too: " + lnMiss.join(", ") : loansImport.blocker(L);
     const canRun = a && !ui.busy && namesOk && codesOk && yearOk && ui.confirm.trim() === "CLEAR ALL" && a.problems.length === 0 && !lnStop;
 
