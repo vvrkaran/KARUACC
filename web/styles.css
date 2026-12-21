@@ -1588,3 +1588,21 @@ html[data-font]:not([data-font="dev"]) :is(button,input,select,textarea){font-fa
 
 /* PAGE NUMBERS ON EVERY PRINT (owner: "in all printing give page no"): "Page 2 of 5" at the bottom right of each sheet */
 @page{margin:12mm 10mm 14mm;@bottom-right{content:"Page " counter(page) " of " counter(pages);font-size:9pt;color:#000}}
+
+/* RECENT ENTRIES (recent.js): the person's own latest money entries, a tap opens it */
+.rc-top{gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.rc-top h2{margin:0}
+.rc-kinds{display:flex;gap:6px;flex-wrap:wrap}
+.rc-wrap{padding:0;overflow:auto}
+.rc-tbl{width:100%;border-collapse:collapse}
+.rc-tbl th{text-align:left;font-size:12px;color:var(--muted);padding:6px 10px;border-bottom:2px solid var(--line)}
+.rc-tbl td{padding:6px 10px;border-bottom:1px solid var(--line-soft)}
+.rc-tbl tr.go{cursor:pointer}.rc-tbl tr.go:hover td{background:var(--head)}
+.rc-tbl tr.gone td{color:var(--muted)}
+.rc-when{white-space:nowrap}
+.rc-go{color:var(--accent);white-space:nowrap;text-align:right;font-size:13px}
+.rc-did{font-size:12px;padding:1px 8px;border-radius:10px;background:var(--head);white-space:nowrap}
+.rc-did.add{color:var(--good)}.rc-did.delete{color:var(--bad)}
+.rc-cards{display:flex;flex-direction:column;gap:6px}
+.rc-card{display:block;width:100%;text-align:left;padding:8px 10px;margin:0;font:inherit;color:inherit}
+.rc-card.gone{opacity:.75}.rc-card .rc-go{text-align:left;margin-top:2px}
+@media print{.rc-go,.rc-kinds{display:none}}
