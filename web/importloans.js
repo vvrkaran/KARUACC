@@ -199,7 +199,7 @@ export function makeLoansImport(env) {
     const companies = [...new Set(a.loans.map(x => x.c.id).concat(a.custs.map(c => siteMap[c.site]).filter(Boolean)))];
     if (!companies.length) { log("No loans in the files."); return; }
     log("Adding lines and customers...");
-    const { data: s1, error: e1 } = await sb.rpc("import_loans_start", { p: { confirm: "IMPORT LOANS", companies,
+    const { data: s1, error: e1 } = await sb.rpc("import_loans_start", { p: { confirm: "IMPORT LOANS", companies, mode: ui.mode === "add" ? "add" : "full",
       lines: a.lines, parties: a.custs.filter(c => siteMap[c.site]).map(c => ({ ...c, company_id: siteMap[c.site] })) } });
     if (e1) throw e1;
     log(`Lines: ${s1.lines_new} new. Customers: ${s1.parties_new} new.`);
@@ -207,7 +207,8 @@ export function makeLoansImport(env) {
     for (let i = 0; i < a.loans.length; i += 40) {
       const part = a.loans.slice(i, i + 40).map(x => ({ old_no: x.old_no, company_id: x.c.id, party_id: s1.parties[x.l.party], loan_date: x.l.date,
         frequency: x.freq, every_days: x.freq === "DAYS" ? x.l.days : null, loan_amount: x.l.amt, interest: x.l.int, documents: x.l.doc,
-        mediator_name: x.l.med, mediator_amount: x.l.medamt, narration: x.l.nar, dues: x.ds.map(d => [d.date, d.amt]), payouts: x.payouts, shares: x.shares }));
+        mediator_name: x.l.med, mediator_amount: x.l.medamt, narration: x.l.nar, dues: x.ds.map(d => [d.date, d.amt]),
+        payouts: x.payouts.map(q => ({ ...q, ledger_id: q.ledger_code && st.ledgers[q.ledger_code] || null })), shares: x.shares }));
       const { data, error } = await sb.rpc("import_loans_batch", { p_loans: part });
       if (error) throw error;
       Object.assign(ids, data);
@@ -235,7 +236,8 @@ export function makeLoansImport(env) {
     await check(ui);
   }
   async function check(ui) {
-    const { data, error } = await sb.rpc("import_loans_verify");
+    // after an import: only its companies (old loan numbers may repeat in another folder added to the workspace)
+    const { data, error } = ui.coIds ? await sb.rpc("import_loans_verify_in", { p_companies: ui.coIds }) : await sb.rpc("import_loans_verify");
     if (error) { ui.err = niceError(error); render(); return; }
     ui.cmp = compare(ui.a, data || []); render();
   }

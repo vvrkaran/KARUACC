@@ -52,7 +52,7 @@ export function makeImportPage(env) {
     return Object.fromEntries(Object.entries(files).map(([n, rows]) => [n, !MONEY[n] ? rows : rows.map(r => { const o = { ...r };
       for (const f of MONEY[n]) if (typeof o[f] === "number") o[f] = Math.round(o[f] * k * 100) / 100; return o; })])); };
   // the name shown for a site: an existing company's own name, else the name typed for the new one
-  const coName = site => { const m = (state.ui.import || {}).map[site], c = m.id && (state.companies || []).find(x => x.id === m.id); return c ? c.name : m.name; };
+  const coName = site => { const ui = state.ui.import || {}, m = ui.map[site], c = ui.mode !== "add" && m.id && (state.companies || []).find(x => x.id === m.id); return c ? c.name : m.name; };
   const loansImport = makeLoansImport({ h, sb, state, render, niceError, readDbf, scaleFiles, mult });   // the loans part
   const code = v => String(v == null ? "" : v).trim().replace(/^0+(?=\d)/, "");
   const r2 = x => Math.round(x * 100) / 100;
@@ -178,18 +178,21 @@ export function makeImportPage(env) {
     const a = ui.a; ui.busy = true; ui.err = ""; ui.log = []; ui.result = null;
     const log = t => { ui.log.push(t); render(); };
     try {
-      log("Clearing all data (except the companies) and creating groups, accounts, companies and opening balances...");
-      const companies = a.sites.map(s => { const m = ui.map[s.site];
+      const add = ui.mode === "add";
+      log(add ? "Adding the companies, the new groups and accounts and the opening balances (nothing is removed)..."
+        : "Clearing all data (except the companies) and creating groups, accounts, companies and opening balances...");
+      const companies = a.sites.map(s => { const m = add ? { ...ui.map[s.site], id: "" } : ui.map[s.site];
         // an existing company keeps its own name and short code (the owner may have renamed them for reading)
         const was = m.id && (state.companies || []).find(c => c.id === m.id);
         return { site: s.site, id: m.id || null, name: was ? was.name : m.name, code: was ? was.code : m.code, type: s.type, parent_site: s.parentSite || null,
           business: s.type === "INDIVIDUAL" ? m.business : "LOANS", opening: Object.entries(s.opening).map(([c, v]) => ({ code: c, amount: v })) }; });
-      const { data: st, error: e1 } = await sb.rpc("import_full_start", { p: { confirm: ui.confirm.trim(), year: ui.year, heads: a.heads,
+      const { data: st, error: e1 } = await sb.rpc(add ? "import_add_start" : "import_full_start", { p: { confirm: ui.confirm.trim(), year: ui.year, heads: a.heads,
         groups: a.groups.map(g => ({ code: g.code, name: g.name, side: g.side, schedule: g.schedule, address: g.address, chart: ui.charts[g.code] })),
         accounts: a.accounts.map(({ code, name, group, kind, add1, add2, add3, phone, cell, pincode }) => ({ code, name, group, kind, add1, add2, add3, phone, cell, pincode })),
         companies } });
       if (e1) throw e1;
-      log(`Done: ${st.groups} groups, ${st.accounts} accounts, ${st.opening_lines} opening balances.`);
+      log(add ? `Done: ${a.sites.length} companies added; groups ${st.groups} new, ${st.groups_matched} already there; accounts ${st.accounts} new, ${st.accounts_matched} already there (used as they are); ${st.opening_lines} opening balances.`
+        : `Done: ${st.groups} groups, ${st.accounts} accounts, ${st.opening_lines} opening balances.`);
       for (const s of a.sites) {
         const cid = st.companies[s.site], vs = [], by = {};
         for (const e of s.entries) {
@@ -207,17 +210,24 @@ export function makeImportPage(env) {
         }
       }
       log("Checking the balances against the old closing balances...");
-      const { data: bal, error: e3 } = await sb.rpc("import_accounts_balances");
+      // by account id: when adding, a folder account may be an existing account with another code
+      const { data: bal, error: e3 } = await sb.rpc("import_accounts_balances_by_id", { p_companies: Object.values(st.companies) });
       if (e3) throw e3;
       ui.result = a.sites.map(s => {
-        const cid = st.companies[s.site], now = {};
-        for (const b of bal) if (b.company_id === cid) now[b.code] = r2(Number(b.amount));
-        const rows = s.check.map(x => ({ ...x, now: now[x.code] || 0 })).map(x => ({ ...x, same: Math.abs(x.now - x.close) < 0.01 }));
+        const cid = st.companies[s.site], now = {}, old = {};
+        for (const b of bal) if (b.company_id === cid) now[b.ledger_id] = r2(Number(b.amount));
+        // two folder accounts that went into one account are compared together
+        for (const x of s.check) { const id = st.ledgers[x.code]; old[id] = r2((old[id] || 0) + x.close); }
+        const seen = new Set();
+        const rows = s.check.filter(x => { const id = st.ledgers[x.code]; if (seen.has(id)) return false; seen.add(id); return true; })
+          .map(x => { const id = st.ledgers[x.code]; return { ...x, close: old[id], now: now[id] || 0 }; }).map(x => ({ ...x, same: Math.abs(x.now - x.close) < 0.01 }));
         return { name: coName(s.site), rows };
       });
+      ui.loans.mode = ui.mode; ui.loans.coIds = Object.values(st.companies);
       if (ui.loans.a) await loansImport.runAfterAccounts(ui.loans, st, virtualCos(ui, st.companies), log);
       log("Finished.");
-      sb.rpc("log_activity", { p_kind: "import", p_area: "Import", p_title: "Full import from the old DOS files" + (ui.loans.a ? " (accounts and loans)" : " (accounts)") }).then(() => {}, () => {});
+      sb.rpc("log_activity", { p_kind: "import", p_area: "Import", p_title: (add ? "Companies added from the old DOS files: " + a.sites.map(s => coName(s.site)).join(", ") : "Full import from the old DOS files")
+        + (ui.loans.a ? " (accounts and loans)" : " (accounts)") }).then(() => {}, () => {});
       ui.confirm = "";                                  // so it is not run twice by accident
       await env.reload();
     } catch (e) { ui.err = niceError(e); }
@@ -226,8 +236,8 @@ export function makeImportPage(env) {
 
   // the companies the sites go to: before the import the chosen / new ones ("new:<site>"), after it (ids) the real ones
   function virtualCos(ui, ids) {
-    const cos = state.companies || [], idOf = site => ids ? ids[site] : (ui.map[site].id || "new:" + site);
-    return ui.a.sites.map(s => { const m = ui.map[s.site], was = m.id && cos.find(c => c.id === m.id);
+    const cos = state.companies || [], idOf = site => ids ? ids[site] : (ui.mode !== "add" && ui.map[site].id || "new:" + site);
+    return ui.a.sites.map(s => { const m = ui.map[s.site], was = ui.mode !== "add" && m.id && cos.find(c => c.id === m.id);
       return { id: idOf(s.site), name: was ? was.name : m.name, code: was ? was.code : m.code, company_type: s.type,
         business: s.type === "INDIVIDUAL" ? (was ? was.business : m.business) : "LOANS", parent_id: s.parentSite ? idOf(s.parentSite) : null }; });
   }
@@ -241,8 +251,25 @@ export function makeImportPage(env) {
 
   // ---------- page ----------
   return function importPage() {
-    const ui = (state.ui.import ||= { files: {}, names: [], skipped: [], a: null, map: {}, charts: {}, year: null, confirm: "", busy: false, log: [], result: null, err: "" });
+    const ui = (state.ui.import ||= { files: {}, names: [], skipped: [], a: null, map: {}, charts: {}, year: null, confirm: "", busy: false, log: [], result: null, err: "", mode: "add" });
     if (state.me.role !== "admin") return h("div", { class: "card" }, "Only the administrator can import.");
+    // ADD (migration 083): nothing is removed; the folder's companies are added as new companies. The groups and accounts
+    // already in the workspace (same name) are used as they are, so they are read once to show what is new.
+    const add = ui.mode === "add", word = add ? "ADD" : "CLEAR ALL";
+    if (add && !ui.ws) { ui.ws = { groups: new Map(), accounts: new Map(), loading: true };
+      Promise.all([sb.from("account_groups").select("name,chart_lines(code,name)"), sb.from("ledger_accounts").select("name")]).then(([g, l]) => {
+        ui.ws = { groups: new Map((g.data || []).map(x => [x.name.trim().toLowerCase(), x.chart_lines ? x.chart_lines.code + " · " + x.chart_lines.name : ""])),
+          accounts: new Map((l.data || []).map(x => [x.name.trim().toLowerCase(), 1])) }; render(); }); }
+    const setMode = m => { if (ui.busy || m === ui.mode) return; ui.mode = m;
+      if (m === "add" && ui.a && !ui.a.error) { const ls = new Set((ui.files.LOAN || []).map(r => String(r.COMP == null ? "" : r.COMP).trim()));
+        ui.a.sites.forEach(s => { if (s.type === "INDIVIDUAL" && ls.has(s.site)) ui.map[s.site].business = "LOANS"; }); } ui.confirm = ""; ui.result = null; ui.log = []; ui.ws = null; relink(ui); render(); };
+    const modeCard = h("div", { class: "card imp-mode" },
+      h("div", { class: "row", style: "gap:8px;flex-wrap:wrap;align-items:center" }, h("b", {}, "How "),
+        h("button", { class: "seg" + (add ? " on" : ""), disabled: ui.busy, onclick: () => setMode("add") }, "Add companies (keep existing)"),
+        h("button", { class: "seg" + (!add ? " on" : ""), disabled: ui.busy, onclick: () => setMode("full") }, "Clear and import everything")),
+      h("div", { class: "s", style: "margin-top:4px" }, add
+        ? "Every company in the folder is added as a NEW company with its accounts, entries, loans and collections. Nothing that is already in the app is removed or changed."
+        : "Everything of this workspace except the companies is removed first, then the folder is imported."));
     const kindTabs = h("div", { class: "row rp-top" }, h("h2", {}, "Import from the old DOS program"));
     const multBox = h("div", { class: "card imp-mult" },
       h("div", { class: "row", style: "gap:8px;flex-wrap:wrap;align-items:center" },
@@ -276,7 +303,7 @@ export function makeImportPage(env) {
           ui.map[s.site] = { id: was ? was.id : "", name: s.name || "Company " + s.site, code, business: "ACCOUNTS" }; });
         // a company on its own with loans in the files gives loans
         const lsites = new Set(((ui.files.LOAN) || []).map(r => String(r.COMP == null ? "" : r.COMP).trim()));
-        ui.a.sites.forEach(s => { if (s.type === "INDIVIDUAL" && lsites.has(s.site) && !ui.map[s.site].id) ui.map[s.site].business = "LOANS"; });
+        ui.a.sites.forEach(s => { if (s.type === "INDIVIDUAL" && lsites.has(s.site) && (!ui.map[s.site].id || ui.mode === "add")) ui.map[s.site].business = "LOANS"; });
       }
       relink(ui);
       render();
@@ -284,17 +311,26 @@ export function makeImportPage(env) {
     const a = ui.a && !ui.a.error ? ui.a : null;
     const cos = state.companies || [];
     const badCheck = a ? a.sites.reduce((n, s) => n + s.check.filter(x => !x.ok).length, 0) : 0;
-    const namesOk = a && a.sites.every(s => { const m = ui.map[s.site]; return m.id || (m.name.trim() && m.code.trim()); });
-    const codesOk = a && new Set(a.sites.map(s => ui.map[s.site].id || ui.map[s.site].code.trim().toUpperCase())).size === a.sites.length;
+    const mid = s => add ? "" : ui.map[s.site].id;
+    const namesOk = a && a.sites.every(s => { const m = ui.map[s.site]; return mid(s) || (m.name.trim() && m.code.trim()); });
+    const codesOk = a && new Set(a.sites.map(s => mid(s) || ui.map[s.site].code.trim().toUpperCase())).size === a.sites.length;
+    // adding: a short code already used, or the same old site with the same name (imported before) stops it
+    const usedCode = s => add && cos.some(c => String(c.code || "").toUpperCase() === ui.map[s.site].code.trim().toUpperCase());
+    const sameSite = s => cos.find(c => String(c.old_code || "") === s.site && c.name.trim().toLowerCase() === ui.map[s.site].name.trim().toLowerCase());
+    const oldSite = s => cos.find(c => String(c.old_code || "") === s.site);
+    const addStop = !a || !add ? null : a.sites.filter(s => sameSite(s)).map(s => "Site " + s.site + " is already in the app as \u201c" + sameSite(s).name + "\u201d: this folder was imported before.")
+      .concat(a.sites.filter(usedCode).map(s => "Site " + s.site + ": the short code " + ui.map[s.site].code.trim().toUpperCase() + " is already used by another company.")).join(" ") || null;
     const yearOk = ui.year && ui.year.start && ui.year.end && ui.year.end > ui.year.start;
     const L = ui.loans || {}, lnFiles = [...loansImport.NEED, ...loansImport.OPT];
     const lnMiss = lnFiles.some(([k]) => k !== "PMODE" && ui.files[k]) ? loansImport.NEED.filter(([k]) => !ui.files[k]).map(([k]) => k + ".DBF") : [];
     if (a) L.banksL = a.accounts.filter(x => x.kind === "Bank").map(x => ({ code: x.code, name: x.name }));   // for the receipt modes (Paid in)
     const lnStop = lnMiss.length ? "Choose these loans files too: " + lnMiss.join(", ") : loansImport.blocker(L);
-    const canRun = a && !ui.busy && namesOk && codesOk && yearOk && ui.confirm.trim() === "CLEAR ALL" && a.problems.length === 0 && !lnStop;
+    const canRun = a && !ui.busy && namesOk && codesOk && yearOk && ui.confirm.trim() === word && a.problems.length === 0 && !lnStop && !addStop && !(add && ui.ws && ui.ws.loading);
+    const gOld = g => add && ui.ws && ui.ws.groups.has(g.name.trim().toLowerCase());
+    const accOld = x => add && ui.ws && ui.ws.accounts.has(x.name.trim().toLowerCase());
 
     return h("div", { class: "imp" },
-      kindTabs, multBox,
+      kindTabs, modeCard, multBox,
       h("div", { class: "card" },
         h("div", {}, "Choose ALL the files of ONE folder of the old program (one year) at once: the accounts and the loans together."),
         h("div", { class: "imp-kv", style: "margin:6px 0" }, [...NEED, ...lnFiles].map(([k, t]) => [h("b", { style: ui.files[k] ? "color:var(--good)" : "" }, (ui.files[k] ? "✓ " : "") + k + ".DBF"), h("span", { class: "s" }, t)])),
@@ -320,8 +356,20 @@ export function makeImportPage(env) {
           a.problems.length > 0 && h("div", { class: "err" }, h("b", {}, "Please fix these in the old program first:"), a.problems.slice(0, 15).map(p => h("div", {}, "• " + p)))),
 
         h("div", { class: "card" }, h("h3", {}, "1. Companies"),
-          h("div", { class: "s" }, "From SITEMAS.DBF: each old SITE is one company. New companies get the app's own short codes (you may change them). A Common company's loans are kept in full in its own books and shared by its branches."),
-          a.sites.map(s => { const m = ui.map[s.site], pm = s.parentSite ? ui.map[s.parentSite] : null;
+          h("div", { class: "s" }, add ? "From SITEMAS.DBF: each old SITE is added as a NEW company with the app's own short code (you may change the name and the code). The companies already in the app stay as they are."
+            : "From SITEMAS.DBF: each old SITE is one company. New companies get the app's own short codes (you may change them). A Common company's loans are kept in full in its own books and shared by its branches."),
+          add && a.sites.map(s => { const m = ui.map[s.site], o = oldSite(s), biz = s.type === "INDIVIDUAL" && h("select", { onchange: e => { m.business = e.target.value; relink(ui); render(); } },
+              h("option", { value: "ACCOUNTS" }, "Accounts only"), h("option", { value: "LOANS" }, "Gives loans"));
+            if (biz) biz.value = m.business;
+            return h("div", { class: "imp-co" + (s.type === "BRANCH" ? " imp-br" : "") }, h("b", {}, "Site " + s.site),
+              h("span", { class: "s" }, TYPE_LABEL[s.type] + (s.parentSite ? " of site " + s.parentSite : "") + " · " + s.entries.length + " entries · opening total " + fmt(s.openTotal)),
+              h("span", { class: "s" }, "New company"),
+              h("input", { placeholder: "Company name", value: m.name, oninput: e => { m.name = e.target.value; }, onchange: () => render() }),
+              h("input", { placeholder: "Short code", value: m.code, maxlength: 6, style: "max-width:120px", oninput: e => { m.code = e.target.value; }, onchange: () => render() }),
+              biz,
+              (sameSite(s) || usedCode(s)) ? h("span", { class: "note-bad" }, sameSite(s) ? "Already in the app: imported before" : "Short code already used")
+                : o && h("span", { class: "s" }, "Note: \u201c" + o.name + "\u201d has the same old site code. If it is the same company, do not add it again.")); }),
+          !add && a.sites.map(s => { const m = ui.map[s.site], pm = s.parentSite ? ui.map[s.parentSite] : null;
             const choices = cos.filter(c => c.company_type === s.type && (s.type !== "BRANCH" || (pm && pm.id && c.parent_id === pm.id)));
             if (m.id && !choices.some(c => c.id === m.id)) m.id = "";
             const sel = h("select", { onchange: e => { m.id = e.target.value; relink(ui); render(); } }, h("option", { value: "" }, "New company"), choices.map(c => h("option", { value: c.id }, c.name + " (" + c.code + ")")));
@@ -342,16 +390,31 @@ export function makeImportPage(env) {
 
         h("div", { class: "card" }, h("h3", {}, "2. Account groups → chart lines"),
           h("div", { class: "s" }, "Where each old group appears in the reports. Suggested from the group name; change any that are wrong. (Can also be changed later under Account groups.)"),
+          add && h("div", { class: "s" }, ui.ws && ui.ws.loading ? "Reading the groups and accounts already in the app..."
+            : "Groups and accounts with the SAME NAME as one already in the app are used as they are (not added twice; their chart line stays): "
+              + a.groups.filter(gOld).length + " of " + a.groups.length + " groups and " + a.accounts.filter(accOld).length + " of " + a.accounts.length + " accounts are already there. The rest are added."),
           h("div", { class: "imp-g" }, a.groups.map(g => {
+            if (gOld(g)) return [h("span", {}, g.name), h("span", { class: "s" }, a.accounts.filter(x => x.group === g.code).length + " accounts"), h("span", { class: "s" }, "Already in the app · " + ui.ws.groups.get(g.name.trim().toLowerCase()))];
             const sel = h("select", { onchange: e => { ui.charts[g.code] = e.target.value; } }, ui.chart.map(c => h("option", { value: c.code }, c.code + " · " + c.name)));
             sel.value = ui.charts[g.code];
             return [h("span", {}, g.name), h("span", { class: "s" }, (g.side === "DR" ? dcWords().dr : dcWords().cr) + " · " + a.accounts.filter(x => x.group === g.code).length + " accounts"), sel]; }))),
 
         h("div", { class: "card" }, h("h3", {}, "3. Posting Accounts Assignment"),
+          add && h("div", { class: "s" }, "Kept as it is in the app: the folder's Cash, Loan, Interest ... accounts go into the app's own Cash, Loan, Interest ... accounts (a head not set in the app yet is set from the folder)."),
           h("div", { class: "imp-kv" }, Object.keys(HEAD_LABEL).map(k => [h("span", {}, HEAD_LABEL[k]), h("b", {}, a.heads[k] ? a.acc[a.heads[k]].name : "— not set (can be chosen later)")]))),
 
         loansImport.cards(L, a.accounts.filter(x => x.kind === "Bank").map(x => ({ code: x.code, name: x.name }))),
 
+        add ? h("div", { class: "card imp-danger imp-add" }, h("h3", {}, "4. Add these companies"),
+          h("div", {}, h("b", {}, "Nothing in the app is removed or changed. "), "The " + a.sites.length + " companies above are added with their opening balances, Cash / Bank book entries, loans, customers and collections; new account groups, accounts and lines are added to the shared lists."),
+          addStop && h("div", { class: "err" }, addStop),
+          lnStop && a.problems.length === 0 && h("div", { class: "warn" }, lnStop),
+          h("label", {}, "Type ADD to confirm"),
+          h("input", { value: ui.confirm, style: "max-width:240px", oninput: e => { const was = ui.confirm.trim() === word; ui.confirm = e.target.value; if (was !== (ui.confirm.trim() === word)) render(); } }),
+          h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "btn", disabled: !canRun, onclick: () => run(ui) }, ui.busy ? "Adding..." : "Add these companies")),
+          ui.log.length > 0 && h("div", { class: "imp-log" }, ui.log.map(t => h("div", {}, t))),
+          ui.err && h("div", { class: "err" }, ui.err),
+          L.err && h("div", { class: "err" }, L.err)) :
         h("div", { class: "card imp-danger" }, h("h3", {}, "4. Clear and import everything"),
           h("div", {}, h("b", {}, "This removes ALL data of this workspace first, except the companies: "), "every ledger account and group, Cash / Bank book entries, journals, opening balances, loans, collections, customers, lines and standing entries, in every company. Then the accounts, the loans and the collections come in from the files, the old book lines keeping their link to their loan / collection day. Users and settings stay."),
           lnStop && a.problems.length === 0 && h("div", { class: "warn" }, lnStop),
