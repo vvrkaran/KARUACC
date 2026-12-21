@@ -14,7 +14,7 @@ const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab"
   ["Alt+D", "To the date: type 5 · 5/11 · 05112026 · t = today, then Enter (↑ ↓ a day, PgUp PgDn a month)"], ["Alt+← / Alt+→", "Day before / after"],
   ["Entering a line"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose (one open loan is taken at once, else Enter picks the loan)"],
   ["Enter", "Amount: keeps the amount due and goes to the next line's Customer (or type another amount, then Enter)"], ["F2", "Change the amount without clearing it"],
-  ["→", "From Amount to Mode and Narration (and Paid in with Multiple selection)"], ["C / R / Q / G", "On Mode: Cash / RTGS / Cheque / GPay (Space or Enter: the next one)"], ["Esc", "Undo what was typed in the cell"],
+  ["→", "From Amount to Mode and Narration (and Paid in with Multiple selection)"], ["C / R / Q / G", "On Mode: Cash / RTGS / Cheque / GPay (Alt+↓ or a click opens the list; Enter goes on to Narration)"], ["Esc", "Undo what was typed in the cell"],
   ["Look up"], ["F3", "Dues of the line's loan (or tap Due)"], ["F4", "All receipts of the line's loan (or tap Balance)"], ["F6", "Totals per Line or per Mode (or tap the totals at the bottom)"], ["Esc", "Close the list"],
   ["Lines"], ["Click the line No.", "Select the line; then Delete removes it (Undo shows)"], ["Alt+I", "A blank line below"], ["Alt+R", "Delete the line (Undo shows)"], ["↓", "On the last line: adds a blank line"],
   ["Save"], ["Ctrl+S or F10", "Save and go on (stay on the day)"], ["Shift+F10", "Save & close"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"], ["F9", "Calculator (from an amount: Enter twice puts the answer there)"]];
@@ -310,14 +310,21 @@ export function makeCollectionsPage(env) {
       b.dataset.c = "md"; return b;
     };
     // the MODE cell: a click (or Space / Enter) moves to the next mode, C / R / Q / G set one
-    const setPm = (l, v, back) => { if (l.pm === v) return; l.pm = v; touch(); const i = ui.lines.indexOf(l); if (back) ui.refocus = { i, c: "pm" }; render(); };
-    const nextPm = l => PMODES[(PMODES.findIndex(m => m[0] === (l.pm || "CASH")) + 1) % PMODES.length][0];
-    const pmField = l => h("button", { type: "button", class: "cpm pm-" + (l.pm || "CASH").toLowerCase(), "data-c": "pm", disabled: !post,
-      title: "Mode: " + pmName(l.pm) + " (a label for the totals). Click or Space: next · C Cash · R RTGS · Q Cheque · G GPay",
-      onclick: () => setPm(l, nextPm(l), true),
-      onkeydown: e => { if (e.ctrlKey || e.altKey || e.metaKey) return; const m = PMODES.find(x => x[2] === (e.key || "").toLowerCase());
-        if (m) { e.preventDefault(); e.stopPropagation(); setPm(l, m[0], true); }
-        else if (e.key === " ") { e.preventDefault(); e.stopPropagation(); setPm(l, nextPm(l), true); } } }, pmName(l.pm));
+    // the MODE cell (owner: "jolting when we click; make a simple list"): a small drop-down list; choosing changes the line
+    // IN PLACE (no redraw of the sheet), C / R / Q / G pick one from the keyboard, Enter goes on to the Narration
+    const setPm = (l, v, back) => { if (l.pm === v) return; l.pm = v; touch(); if (!back) render(); };
+    const pmField = l => {
+      const s = h("select", { class: "cpm pm-" + (l.pm || "CASH").toLowerCase(), "data-c": "pm", disabled: !post, "aria-label": "Mode",
+        title: "Mode (a label for the totals): C Cash · R RTGS · Q Cheque · G GPay, or open the list" },
+        PMODES.map(([v, n]) => h("option", { value: v, selected: (l.pm || "CASH") === v }, n)));
+      const put = v => { s.value = v; s.className = "cpm pm-" + v.toLowerCase(); setPm(l, v, true); };
+      s.addEventListener("change", () => put(s.value));
+      s.addEventListener("keydown", e => { if (e.ctrlKey || e.altKey || e.metaKey) return;
+        const m = PMODES.find(x => x[2] === (e.key || "").toLowerCase());
+        if (m) { e.preventDefault(); e.stopPropagation(); put(m[0]); }
+        else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); const i = ui.lines.indexOf(l); focusCell(i, "na"); } });
+      return s;
+    };
     // the Due column, kept clean (owner): "Due 3/10 · 15/08" (due 3 of 10 and its date), under it in red only what is overdue;
     // laptop / tablet show the balance after this line in its own Balance column, the phone under the due
     const dueText = i => {
