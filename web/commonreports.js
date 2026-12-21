@@ -13,7 +13,15 @@ export function makeCommonReports(env) {
   const fmtD = d => (d ? d.split("-").reverse().join("/") : "");
   const pad = n => String(n).padStart(2, "0");
   const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-  const SUB = [["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["ln", "Loans & collections"]];
+  const SUB = [["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["ln", "Loans & collections"],
+    ["ls", "Loan status"], ["lc", "Collections"], ["lg", "Loans given"]];
+  const LOAN = ["ln", "ls", "lc", "lg"];   // the loan reports: whole rupees, never in lakhs
+  const AS_ON = ["tb", "bs", "wc", "ls"];
+  const phone = () => window.innerWidth / (window.appZoom || 1) < 761;
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  // a loan as on the Collections entry screen: the loan date as 6 digits and its repeat (160226 14D, 050126 MLY)
+  const loanD = r => (r.loan_date ? r.loan_date.slice(8, 10) + r.loan_date.slice(5, 7) + r.loan_date.slice(2, 4) : "") +
+    (!r.frequency ? "" : r.frequency === "MONTHLY" ? " MLY" : " " + (r.every_days || 1) + "D");
 
   // the Common company of the working company (itself, or its parent) and its branches; null when it has none
   function group(co) {
@@ -29,24 +37,43 @@ export function makeCommonReports(env) {
   }
 
   // fetch each company's figures; a failure for one company (no access, no financial year) stays in that column
+  // AT MOST 3 database calls at a time (owner's PDF: with every company asked at once, the big ones stopped with
+  // "statement timeout"); a call that still times out is tried once more on its own
+  const SLOTS = 3;
   async function fetchAll(g, ui) {
     const ids = g.branches.map(b => b.id).concat(g.common ? [g.cid] : []);
+    let busy = 0; const wait = [];
+    const slot = () => new Promise(res => { if (busy < SLOTS) { busy++; res(); } else wait.push(res); });
+    const free = () => { const n = wait.shift(); if (n) n(); else busy--; };
+    const slow = e => e && (e.code === "57014" || /statement timeout/i.test(e.message || ""));
+    const rpc = async (fn, args) => {
+      await slot();
+      try { let r = await sb.rpc(fn, args); if (slow(r.error)) r = await sb.rpc(fn, args); return r; } finally { free(); }
+    };
     const one = async id => {
       try {
+        if (ui.sub === "ls" || ui.sub === "lg") {
+          const st = await rpc("rpt_loan_status", { p_company: id, p_ason: ui.sub === "ls" ? ui.cAsof : ui.cTo });
+          return st.error ? { err: niceError(st.error) } : { st: st.data || [] };
+        }
+        if (ui.sub === "lc") {
+          const co = await rpc("rpt_coll_lines", { p_company: id, p_from: ui.cFrom, p_to: ui.cTo });
+          return co.error ? { err: niceError(co.error) } : { co: co.data || [] };
+        }
         if (ui.sub === "ln") {
-          const [st, co, np] = await Promise.all([sb.rpc("rpt_loan_status", { p_company: id, p_ason: ui.cTo }),
-            sb.rpc("rpt_collections", { p_company: id, p_from: ui.cFrom, p_to: ui.cTo }), sb.rpc("rpt_loan_npa", { p_company: id, p_ason: ui.cTo })]);
+          const [st, co, np] = await Promise.all([rpc("rpt_loan_status", { p_company: id, p_ason: ui.cTo }),
+            rpc("rpt_coll_lines", { p_company: id, p_from: ui.cFrom, p_to: ui.cTo }), rpc("rpt_loan_npa", { p_company: id, p_ason: ui.cTo })]);
           const e = st.error || co.error || np.error; if (e) return { err: niceError(e) };
           return { st: st.data || [], co: co.data || [], np: np.data || [] };
         }
         if (ui.sub === "pl") {
-          const a = await sb.rpc("rpt_balances", { p_company: id, p_from: ui.cFrom, p_to: ui.cTo, p_branches: false });
+          const a = await rpc("rpt_balances", { p_company: id, p_from: ui.cFrom, p_to: ui.cTo, p_branches: false });
           return a.error ? { err: niceError(a.error) } : { rows: a.data || [] };
         }
         const y = years.yearFor(id, ui.cAsof);
         if (!y) return { err: "No financial year on " + fmtD(ui.cAsof) };
-        const [a, b] = await Promise.all([sb.rpc("rpt_balances", { p_company: id, p_from: y.start_date, p_to: ui.cAsof, p_branches: false }),
-          sb.rpc("rpt_prior_pl", { p_company: id, p_asof: ui.cAsof, p_branches: false })]);
+        const [a, b] = await Promise.all([rpc("rpt_balances", { p_company: id, p_from: y.start_date, p_to: ui.cAsof, p_branches: false }),
+          rpc("rpt_prior_pl", { p_company: id, p_asof: ui.cAsof, p_branches: false })]);
         const e = a.error || b.error; if (e) return { err: niceError(e) };
         return { rows: a.data || [], prior: Number(b.data || 0) };
       } catch (e) { return { err: niceError(e) }; }
@@ -58,8 +85,22 @@ export function makeCommonReports(env) {
 
   // ---------- a table: rows of figures, one cell per column ----------
   // cols: [{ key, label, tip, cls }]; rows: [{ k: 'grp'|'acc'|'gtot'|'tot'|'line'|'sec', name, v: { colKey: number } }]
+  // the table scrolls INSIDE its card (both scroll bars in view, owner: "scroll bars not there"): laptop / tablet
+  // up to the bottom of the window, phone most of the screen; the heads and the names stay in view
+  function fitWrap(w) {
+    if (!w || !w.isConnected) return;
+    const z = window.appZoom || 1;
+    if (phone()) { w.style.maxHeight = Math.max(window.innerHeight * 0.78 / z, 260) + "px"; return; }
+    w.style.maxHeight = "none";
+    const r = w.getBoundingClientRect(), mn = w.closest(".main");
+    const bottom = Math.min(mn ? mn.getBoundingClientRect().bottom : window.innerHeight, window.innerHeight);
+    let after = mn ? parseFloat(getComputedStyle(mn).paddingBottom) * z || 0 : 0;
+    for (let n = w.nextElementSibling; n; n = n.nextElementSibling) after += n.getBoundingClientRect().height + 6 * z;
+    w.style.maxHeight = Math.max((bottom - r.top - after - 4 * z) / z, 260) + "px";
+  }
+  window.addEventListener("resize", () => fitWrap(document.querySelector(".cm-wrap")));
   function table(cols, rows, fmt, first) {
-    return h("div", { class: "card cm-wrap" }, h("table", { class: "cm-tbl" },
+    const w = h("div", { class: "card cm-wrap" }, h("table", { class: "cm-tbl" },
       h("thead", {}, h("tr", {}, h("th", { class: "nm" }, first || "Account"), cols.map(c => h("th", { class: "am " + (c.cls || ""), title: c.tip || "" }, c.label)))),
       h("tbody", {}, rows.map(r => h("tr", { class: r.k },
         h("td", { class: "nm" }, r.name),
@@ -67,6 +108,8 @@ export function makeCommonReports(env) {
           const v = r.v[c.key];
           return h("td", { class: "am " + (c.cls || "") }, v === undefined || v === null ? "" : typeof v === "string" ? v : fmt(v, r));
         }))))));
+    requestAnimationFrame(() => fitWrap(w));
+    return w;
   }
 
   // columns: each branch, Branches total, the Common company
@@ -192,6 +235,64 @@ export function makeCommonReports(env) {
     ];
   }
 
+  // ---------- loan lists (owner: "I have loans / collections also in common reports", the old DOS ALL COMPANY loan
+  // reports): one row per loan / day / month / customer / line, under their Line when grouped, with totals ----------
+  // o.recs(d) = a company's records; o.key(r) = its row; o.info(r) = { name, grp, sort } (taken once per row);
+  // o.val(r) = the figure; a Common loan keeps its id in every branch, so a branch's share lands on the same row
+  function listRows(g, data, o) {
+    const sums = {}, info = new Map();
+    for (const id of Object.keys(data)) { const d = data[id]; if (!d || d.err) continue; const m = sums[id] = new Map();
+      for (const r of o.recs(d)) { const k = o.key(r); if (!info.has(k)) info.set(k, o.info(r)); m.set(k, (m.get(k) || 0) + Number(o.val(r) || 0)); } }
+    const gs = x => (x.grp ? "0" + x.grp : "1");   // "No line" last
+    const keys = [...info.keys()].sort((a, b) => { const x = info.get(a), y = info.get(b);
+      return (o.grouped ? gs(x).localeCompare(gs(y)) : 0) || String(x.sort).localeCompare(String(y.sort)); });
+    const sumOf = ks => fill(g, data, (d, id) => { const m = sums[id]; return m ? ks.reduce((a, k) => a + (m.get(k) || 0), 0) : 0; });
+    const row = k => ({ k: "acc", name: info.get(k).name, v: fill(g, data, (d, id) => (sums[id] && sums[id].get(k)) || 0) });
+    const out = [];
+    if (o.grouped) {
+      const groups = []; for (const k of keys) { const n = info.get(k).grp || "No line"; let gr = groups[groups.length - 1];
+        if (!gr || gr.n !== n) groups.push(gr = { n, ks: [] }); gr.ks.push(k); }
+      for (const gr of groups) {
+        if (o.grpOnly) { out.push({ k: "grp1", name: gr.n + " · " + o.count(gr.ks.length), v: sumOf(gr.ks) }); continue; }
+        out.push({ k: "grp", name: gr.n, v: {} }, ...gr.ks.map(row), { k: "gtot", name: "Total " + gr.n + " · " + o.count(gr.ks.length), v: sumOf(gr.ks) });
+      }
+    } else out.push(...keys.map(row));
+    out.push({ k: "tot", name: keys.length ? "Total · " + o.count(keys.length) : "Nothing in this period", v: keys.length ? sumOf(keys) : {} });
+    return out;
+  }
+  const loanName = r => h("span", {}, r.customer || "", h("span", { class: "cm-ld", title: "Loan of " + fmtD(r.loan_date) }, " " + loanD(r)),
+    Number(r.balance) > 0 ? null : h("span", { class: "cm-ld" }, " · closed"));
+  const nLoans = n => n + (n === 1 ? " loan" : " loans");
+  const monName = m => MON[Number(m.slice(5, 7)) - 1] + " " + m.slice(0, 4);
+  const dayName = d => fmtD(d) + " " + new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
+  // Loan status as on a date: each loan under its Line (or the Lines only); Show = Balance / Loan amount / Collected / Overdue
+  function lsRows(g, data, ui) {
+    const f = { bal: "balance", amt: "loan_amount", col: "collected", od: "pending" }[ui.lsShow || "bal"];
+    return listRows(g, data, { grouped: true, grpOnly: ui.lsList === "grp", count: nLoans,
+      recs: d => (ui.lsRun === "all" ? d.st : d.st.filter(r => Number(r.balance) > 0)),
+      key: r => r.loan_id, info: r => ({ name: loanName(r), grp: r.line_name, sort: String(r.customer || "").toLowerCase() + "|" + r.loan_date }), val: r => r[f] });
+  }
+  // Collections in a period: totals by Day / Month / Customer (under its Line) / Line
+  function lcRows(g, data, ui) {
+    const by = ui.lcBy || "day", n = by === "day" ? "days" : by === "mon" ? "months" : by === "cus" ? "customers" : "lines";
+    const one = { days: "day", months: "month", customers: "customer", lines: "line" }[n];
+    return listRows(g, data, { grouped: by === "cus", count: x => x + " " + (x === 1 ? one : n), recs: d => d.co, val: r => r.amount,
+      key: r => by === "day" ? r.coll_date : by === "mon" ? r.coll_date.slice(0, 7) : by === "cus" ? (r.party_code || "") + "|" + r.customer : r.line_name || "",
+      info: r => by === "day" ? { name: dayName(r.coll_date), sort: r.coll_date } : by === "mon" ? { name: monName(r.coll_date), sort: r.coll_date.slice(0, 7) }
+        : by === "cus" ? { name: r.customer, grp: r.line_name, sort: String(r.customer || "").toLowerCase() } : { name: r.line_name || "No line", sort: r.line_name ? "0" + r.line_name : "1" } });
+  }
+  // Loans given in a period: each loan (by date) / Day / Month / Line; Show = Loan amount / Interest / Documents / Paid out
+  function lgRows(g, data, ui) {
+    const by = ui.lgBy || "loan", sh = ui.lgShow || "amt";
+    const val = r => sh === "int" ? r.interest : sh === "doc" ? r.documents : sh === "net" ? Number(r.loan_amount) - Number(r.interest) - Number(r.documents) : r.loan_amount;
+    return listRows(g, data, { grouped: false, count: x => by === "loan" ? nLoans(x) : x + " " + ({ day: "days", mon: "months", line: "lines" }[by]), val,
+      recs: d => d.st.filter(r => r.loan_date >= ui.cFrom && r.loan_date <= ui.cTo),
+      key: r => by === "loan" ? r.loan_id : by === "day" ? r.loan_date : by === "mon" ? r.loan_date.slice(0, 7) : r.line_name || "",
+      info: r => by === "loan" ? { name: h("span", {}, h("span", { class: "cm-ld" }, fmtD(r.loan_date) + " "), loanName(r)), sort: r.loan_date + "|" + String(r.customer || "").toLowerCase() }
+        : by === "day" ? { name: dayName(r.loan_date), sort: r.loan_date } : by === "mon" ? { name: monName(r.loan_date), sort: r.loan_date.slice(0, 7) }
+        : { name: r.line_name || "No line", sort: r.line_name ? "0" + r.line_name : "1" } });
+  }
+
   // ---------- the tab ----------
   // returns { ctr: controls, body, period } for reports.js; ui = state.ui.reports
   function view(ui, co) {
@@ -200,7 +301,7 @@ export function makeCommonReports(env) {
     if (!ui.sub) ui.sub = "tb";
     if (!ui.cAsof) ui.cAsof = ui.asof || todayISO();
     if (!ui.cFrom) { ui.cFrom = ui.from || todayISO(); ui.cTo = ui.to || todayISO(); }
-    const isAsOn = ["tb", "bs", "wc"].includes(ui.sub);
+    const isAsOn = AS_ON.includes(ui.sub), isLoan = LOAN.includes(ui.sub);
     const key = JSON.stringify([g.cid, ui.sub, isAsOn ? ui.cAsof : [ui.cFrom, ui.cTo]]);
     if (ui.cKey !== key) {
       ui.cKey = key; ui.cLoading = true; ui.cErr = "";
@@ -214,33 +315,47 @@ export function makeCommonReports(env) {
     else ctr.push(h("div", {}, h("label", {}, "From"), dateIn(ui.cFrom, v => { ui.cFrom = v; if (ui.cTo < v) ui.cTo = v; render(); })),
       h("div", {}, h("label", {}, "To"), dateIn(ui.cTo, v => { ui.cTo = v; if (ui.cFrom > v) ui.cFrom = v; render(); })),
       h("div", { class: "pq-w" }, periodQuick(h, ui.cFrom, ui.cTo, (f, t) => { ui.cFrom = f; ui.cTo = t; render(); })));
-    if (ui.sub !== "ln") { const s = h("select", { onchange: e => setK("cMode", e.target.value) }, h("option", { value: "accounts" }, "Accounts under their groups"), h("option", { value: "groups" }, "Groups only"));
-      s.value = ui.cMode || "accounts"; ctr.push(h("div", {}, h("label", {}, "Show"), s)); }
+    const sel = (k, label, opts, def) => { const s = h("select", { onchange: e => setK(k, e.target.value) }, opts.map(([v, t]) => h("option", { value: v }, t)));
+      s.value = ui[k] || def; ctr.push(h("div", {}, h("label", {}, label), s)); };
+    if (!isLoan) sel("cMode", "Show", [["accounts", "Accounts under their groups"], ["groups", "Groups only"]], "accounts");
+    if (ui.sub === "ls") { sel("lsShow", "Show", [["bal", "Balance"], ["amt", "Loan amount"], ["col", "Collected"], ["od", "Overdue"]], "bal");
+      sel("lsRun", "Loans", [["run", "Running"], ["all", "All (closed too)"]], "run");
+      sel("lsList", "List", [["each", "Each loan under its Line"], ["grp", "Lines only"]], "each"); }
+    if (ui.sub === "lc") sel("lcBy", "Totals by", [["day", "Day"], ["mon", "Month"], ["cus", "Customer"], ["line", "Line"]], "day");
+    if (ui.sub === "lg") { sel("lgBy", "Totals by", [["loan", "Each loan"], ["day", "Day"], ["mon", "Month"], ["line", "Line"]], "loan");
+      sel("lgShow", "Show", [["amt", "Loan amount"], ["int", "Interest"], ["doc", "Documents"], ["net", "Paid out (less interest, documents)"]], "amt"); }
     const period = isAsOn ? "as on " + fmtD(ui.cAsof) : fmtD(ui.cFrom) + " to " + fmtD(ui.cTo);
-    const title = (SUB.find(x => x[0] === ui.sub) || [])[1];
+    const title = ((SUB.find(x => x[0] === ui.sub) || [])[1] || "") + (ui.sub === "ls" ? " · " + { bal: "Balance", amt: "Loan amount", col: "Collected", od: "Overdue" }[ui.lsShow || "bal"] + (ui.lsRun === "all" ? " · all loans" : " · running loans")
+      : ui.sub === "lc" ? " by " + { day: "day", mon: "month", cus: "customer", line: "line" }[ui.lcBy || "day"]
+      : ui.sub === "lg" ? " · " + { amt: "Loan amount", int: "Interest", doc: "Documents", net: "Paid out" }[ui.lgShow || "amt"] : "");
     let body;
     if (ui.cErr) body = h("div", { class: "err" }, ui.cErr);
     else if (ui.cLoading || !ui.cData) body = h("div", { class: "card s" }, "Loading...");
     else {
       const data = ui.cData, cols = columns(g, data);
-      const U = ui.sub !== "ln";
+      const U = !isLoan;
       const F = (n, o) => (U ? nfu : nf)(n, o);
       const fmt = (v, r) => {
         if (r.cnt) return nf(v, { count: true });
         if (r2(v) === 0) return r.plain || r.k === "tot" ? (U ? "0.00" : "0") : "";
         const s = F(Math.abs(v), { minimumFractionDigits: U ? 2 : 0, maximumFractionDigits: U ? 2 : 0 });
-        if (ui.sub === "tb" && !r.plain) return s + " " + (v > 0 ? dcWords().dr : dcWords().cr);
-        return v < 0 ? "(" + s + ")" : s;
+        // the Dr / Cr word and the bracket sit in their own fixed-width place, so the figures line up
+        if (ui.sub === "tb" && !r.plain) return h("span", {}, s, h("span", { class: "cm-dc" }, v > 0 ? dcWords().dr : dcWords().cr));
+        return h("span", {}, v < 0 ? "(" + s : s, h("span", { class: "cm-rp" + (v < 0 ? "" : " off") }, ")"));
       };
-      const rows = ui.sub === "tb" ? tbRows(g, data, ui) : ui.sub === "pl" ? plRows(g, data, ui) : ui.sub === "bs" ? bsRows(g, data, ui) : ui.sub === "wc" ? wcRows(g, data, ui) : lnRows(g, data);
+      const RB = { tb: tbRows, pl: plRows, bs: bsRows, wc: wcRows, ls: lsRows, lc: lcRows, lg: lgRows };
+      const rows = RB[ui.sub] ? RB[ui.sub](g, data, ui) : lnRows(g, data);
+      const first = ui.sub === "ln" ? "Loans and collections" : ui.sub === "ls" ? (ui.lsList === "grp" ? "Line" : "Customer · loan")
+        : ui.sub === "lc" ? { day: "Day", mon: "Month", cus: "Customer", line: "Line" }[ui.lcBy || "day"]
+        : ui.sub === "lg" ? { loan: "Loan date · customer", day: "Day", mon: "Month", line: "Line" }[ui.lgBy || "loan"] : "Account";
       const bad = Object.entries(data).filter(([, d]) => d && d.err).map(([id, d]) => { const c = (state.companies || []).find(x => x.id === id); return (c ? c.code || c.name : "?") + ": " + d.err; });
       body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its column): " + bad.join(" · ")) : null,
-        table(cols, rows, fmt, ui.sub === "ln" ? "Loans and collections" : "Account"),
+        table(cols, rows, fmt, first),
         h("div", { class: "s cm-note noprint" }, "Branches total = the branches added up. " + g.commonName + " (Common) = its own books, shown for checking"
-          + (ui.sub === "ln" ? "; a branch's loan figures are its share; the counts in Branches total are different loans (a loan shared by two branches counts once)." : ": they need not equal the total, as a branch may have entries of its own."))];
+          + (isLoan ? "; a branch's loan figures are its share" + (ui.sub === "ln" ? "; the counts in Branches total are different loans (a loan shared by two branches counts once)." : "; a loan shared by branches is one row.") : ": they need not equal the total, as a branch may have entries of its own."))];
       if (!okIds(g, data).length) body = h("div", { class: "err" }, "No branch figures: " + bad.join(" · "));
     }
-    return { ctr, body, period, title: "Common · " + title, unit: ui.sub !== "ln" && unitNote() ? unitNote() : "", name: g.commonName + " and its branches" };
+    return { ctr, body, period, title: "Common · " + title, unit: !isLoan && unitNote() ? unitNote() : "", name: g.commonName + " and its branches" };
   }
 
   return { group, view };
