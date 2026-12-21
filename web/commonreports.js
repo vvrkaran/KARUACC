@@ -215,7 +215,7 @@ export function makeCommonReports(env) {
       });
     }
     if (!no) rows.push(h("tr", {}, h("td", { colspan: ph ? 3 : 5, class: "s" }, "No balances" + (grp ? " in this group." : "."))));
-    else {
+    else if (no > 1) {   // ONE A/C head: its lines are the totals already (owner: "if it is one line, no grand total")
       // the totals of each company (of the lines shown)
       const F2 = n => F(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const totRow = (cls, label, code, tip, t) => h("tr", { class: cls },

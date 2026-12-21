@@ -1570,3 +1570,6 @@ html[data-font]:not([data-font="dev"]) :is(button,input,select,textarea){font-fa
 .cwhy.over{color:var(--warn,var(--bad));font-weight:500}
 /* Loan detail: Activity on this loan (loanreports.js historyCard, migration 077) */
 .lr-hist{margin-top:14px}.lr-hist .lr-t td{white-space:normal}
+
+/* PAGE NUMBERS ON EVERY PRINT (owner: "in all printing give page no"): "Page 2 of 5" at the bottom right of each sheet */
+@page{margin:12mm 10mm 14mm;@bottom-right{content:"Page " counter(page) " of " counter(pages);font-size:9pt;color:#000}}
