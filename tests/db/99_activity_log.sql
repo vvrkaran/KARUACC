@@ -63,3 +63,25 @@ set local role authenticated; set local app.uid = '11111111-1111-1111-1111-11111
 \echo == the loan history, newest first (expect the collection lines and the loan as entered)
 select kind, area, title, src from rpt_loan_history((select id from loans where company_id = (select id from companies where code = 'SF') and parent_id is null order by loan_no limit 1));
 rollback;
+
+-- TWO KINDS OF LOG and RECENT ENTRIES (migration 080)
+\echo == money records are never cleared: an old Cash book record stays, an old screen record goes (expect cleared 1, money_kept t)
+begin;
+insert into activity_log (workspace_id, user_id, at, kind, area, ref, title)
+select default_ws(), '11111111-1111-1111-1111-111111111111', now() - interval '14 months', x.k, x.a, x.r, x.t
+  from (values ('open', 'Screen', null, 'Old screen'), ('change', 'Cash book', 'x', 'Old cash day')) x(k, a, r, t);
+set local role authenticated; set local app.uid = '11111111-1111-1111-1111-111111111111';
+select count(*) as can_clear from rpt_activity_before(activity_purge_limit()) where title like 'Old %';
+select purge_activity(activity_purge_limit(), 'CLEAR') as cleared;
+reset role;
+select count(*) = 1 as money_kept from activity_log where title = 'Old cash day';
+\echo (expect ERROR Records of money entries ... are never cleared)
+savepoint g; delete from activity_log where title = 'Old cash day'; rollback to g;
+rollback;
+\echo == recent entries of the signed-in person (expect rows with link loan / coll / book; another person sees none of them)
+begin;
+set local role authenticated; set local app.uid = '11111111-1111-1111-1111-111111111111';
+select area, link is not null as has_link from rpt_my_recent(10) order by area limit 6;
+set local app.uid = '22222222-2222-2222-2222-222222222222';
+select count(*) as other_person from rpt_my_recent(10);
+rollback;

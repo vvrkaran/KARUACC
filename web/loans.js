@@ -690,6 +690,7 @@ export function makeLoansPage(env) {
     // New loan form; "‹ Loans" shows the recent loans and the search. A calendar day still opens its list (openLoans sets mode list)
     const ui = (state.ui.loans ||= { mode: "list", rows: null, q: "", error: "", fresh: true });
     if (ui.coId !== state.company.id) Object.assign(ui, { coId: state.company.id, mode: "list", rows: null, listStarted: false, staticStarted: false, staticDone: false, form: null, q: "", fresh: !ui.day });
+    if (ui.openId) { const id = ui.openId; ui.openId = null; ui.fresh = false; ui.mode = "form"; ui.form = null; setTimeout(() => openForm(ui, id), 0); }   // Recent entries: that loan
     if (ui.fresh) { ui.fresh = false; if (canPost()) { ui.mode = "form"; ui.form = blankForm(); } }
     loadStatic(ui);
     if (ui.mode === "form") {

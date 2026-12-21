@@ -11,6 +11,7 @@ import { makeReportsPage } from "./reports.js";
 import { makeLoanReportsPage } from "./loanreports.js";
 import { makeCoaPage } from "./coa.js";
 import { makeActivityPage } from "./activity.js";
+import { makeRecentPage } from "./recent.js";
 import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
@@ -136,7 +137,7 @@ const ledgerEditPage = makeLedgerEditPage({ h, sb, state, render, toast, niceErr
 // Dashboard -> "Open in the Cash / Bank book": show that book on that date
 // Menu & Dashboard layout (migration 045): one for all workspaces, set by the owner
 const layout = makeLayout({ h, sb, state, render, toast, niceError, pages: () => PAGES });
-const dashboardPage = makeDashboardPage({ h, sb, state, render, niceError, years,
+const shellNav = { h, sb, state, render, niceError, years,
   canOpenVouchers: () => pageAllowed(PAGES.find(p => p.id === "vouchers")),
   // the Dashboard tabs this person may see, in the owner's order (Statements also needs the workspace's dashstmts "show")
   dashTabs: () => {
@@ -162,7 +163,14 @@ const dashboardPage = makeDashboardPage({ h, sb, state, render, niceError, years
     if (v) Object.assign(v, { date, mode, bank: mode === "BANK" ? bookId : v.bank, key: "", dirty: false, menu: null, pendingAdd: add || null, standing: null });
     else state.pendingVoucher = { date, mode, bookId, add };
     state.page = "vouchers"; render();
-  } });
+  },
+  // Recent entries (migration 080): open a loan in the loan form, another screen, or switch the working company first
+  openLoan: id => { state.ui.loans = { mode: "list", rows: null, q: "", error: "", openId: id, coId: state.company && state.company.id }; state.page = "loans"; render(); },
+  openPage: id => { state.page = id; render(); },
+  switchCompany: c => { state.company = c; state.picking = false; state.ui = {}; Object.keys(cache).forEach(k => delete cache[k]);
+    try { localStorage.setItem(workKey(), c.id); } catch (e) {} } };
+const dashboardPage = makeDashboardPage(shellNav);
+const recentPage = makeRecentPage(shellNav);
 
 // ---------- screens definition (master data) ----------
 const NATURES = ["Asset", "Liability", "Income", "Expense", "Capital"];
@@ -908,6 +916,8 @@ const PAGES = [
   { id: "stmtan", hide: true, label: "Statement Analyser", group: "Work", needsCompany: true, view: stmtAnalyserPage },
   { id: "ledgeredit", hide: true, label: "Reconciliation", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: ledgerEditPage },
   { id: "reports", label: "Reports", group: "Work", needsCompany: true, view: reportsPage },
+  // the signed-in person's own latest money entries with a link to each (migration 080); standard: a Dashboard tab
+  { id: "recent", hide: true, label: "Recent entries", group: "Work", needsCompany: true, view: () => recentPage() },
   // NO MASTERS MENU (owner: "Masters -> completely remove; wherever I want to add, I use the related search box -> Add new"): new rows
   // come from the "+ Add new" button of each search list; the full lists stay under Settings for changes; Account groups is not
   // in the menu at all (menu: false): A/C Master has an "Account groups ›" button
@@ -1079,6 +1089,7 @@ function refreshOnEnter(id) {
   else if (id === "loanrep") loanReportsPage.refresh();
   else if (id === "coa") coaPage.refresh();
   else if (id === "activity") activityPage.refresh();
+  else if (id === "recent") recentPage.refresh();
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
   else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") { Object.assign(u[id], { mode: null, formEl: null, saidSaved: "", q: "" });   // opens on New again
     loadRows(id).then(() => { if (state.view === id) render(); }).catch(() => {}); }

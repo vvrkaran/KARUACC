@@ -8,7 +8,7 @@
 export const GROUPS = [["work", "Work"], ["settings", "Settings"], ["dev", "Under Dev"]];
 const MASTER_IDS = new Set(["parties", "lines", "groups", "ledgers", "standing"]);
 const STD_MENU = { statements: "dev" };                    // standard: each screen in its own group; Statements under Under Dev
-export const STD_DASH = ["cal", "ledgeredit", "statements"];
+export const STD_DASH = ["cal", "recent", "ledgeredit", "statements"];
 // screens that can never go to Under Dev (customers always need them; the same list that can never be hidden)
 const FIXED = new Set(["dashboard", "vouchers", "reports", "ledgers", "heads", "companies", "prefs", "users", "workspaces", "layout"]);
 // screens that cannot be a Dashboard tab: the Dashboard itself, the test table, and Settings screens

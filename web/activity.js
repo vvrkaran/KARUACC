@@ -7,7 +7,8 @@
 // DOWNLOAD AND CLEAR (owner: "to save space, we can download & purge the log"; migration 071): "⬇ Download" saves the list on
 // screen (with its filters) as a CSV for Excel; the ADMINISTRATOR has "Clear old records": only records older than 12 months,
 // the whole workspace; step 1 downloads them (rpt_activity_before), step 2 type CLEAR (purge_activity); the clearing itself
-// is a row in the log.
+// is a row in the log. TWO KINDS (owner, migration 080): money entries (loans, collections, Cash / Bank book, journals) are
+// NEVER cleared (purge leaves them and a trigger refuses deleting them); only the activity records go.
 import { periodQuick } from "./datebox.js";
 import { nf } from "./display.js";
 
@@ -78,7 +79,7 @@ export function makeActivityPage(env) {
     const ready = p.got === p.before && p.n > 0;
     return h("div", { class: "card act-purge" },
       h("div", { class: "row" }, h("b", {}, "Clear old records"),
-        h("span", { class: "s" }, "Only records older than 12 months, for the whole workspace. Download them first; the clearing itself stays in the log."),
+        h("span", { class: "s" }, "Only ACTIVITY records (sign-ins, screens opened, imports, masters and settings) older than 12 months, for the whole workspace. Money entries (loans, collections, Cash / Bank book, journals) are never cleared. Download them first; the clearing itself stays in the log."),
         h("button", { class: "btn sec mini act-x", onclick: () => { ui.purge = null; render(); } }, "Cancel")),
       h("div", { class: "row" },
         h("label", { class: "s" }, "Records before"),
@@ -134,7 +135,7 @@ export function makeActivityPage(env) {
         h("span", { class: "act-acts" },
           h("button", { class: "btn sec mini", disabled: !list.length, title: "Save this list (with its filters) as a spreadsheet",
             onclick: () => downloadCsv(list, "activity-log-" + ui.from + "-to-" + ui.to + ".csv") }, "⬇ Download"),
-          state.me && state.me.role === "admin" && !ui.purge ? h("button", { class: "btn sec mini", title: "Download and remove records older than 12 months",
+          state.me && state.me.role === "admin" && !ui.purge ? h("button", { class: "btn sec mini", title: "Download and remove activity records older than 12 months (money entries are kept for ever)",
             onclick: () => { ui.purge = { before: purgeLimit(), confirm: "" }; render(); } }, "Clear old records…") : null)),
       ui.purge ? purgeCard(ui) : null,
       h("div", { class: "card act-ctl row" },
