@@ -27,7 +27,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -61,7 +61,9 @@ function normDisplay(d) {
     prsize: ["s", "n", "l", "xl"].includes(d.prsize) ? d.prsize : "n",   // printed reports: text size for the whole workspace (owner)
     prweight: d.prweight === "b" ? "b" : "n",
     font: FONTS.some(f => f[0] === d.font) ? d.font : "dev",            // letter shape for the whole workspace, screen and print (owner)                            // printed reports: Normal / Dark (thicker) text
-    collod: d.collod === "hide" ? "hide" : "red",   // Collections lines: overdue shown in red (default) / hidden
+    collod: d.collod === "hide" ? "hide" : "red",
+    collpay: d.collpay === "multi" ? "multi" : "cash",   // Collections: every line to Cash (default) / choose Cash or a bank book per line
+    colltot: d.colltot === "mode" ? "mode" : "line",   // Collections totals at the bottom: per Line (default) / per Mode (Cash / RTGS / Cheque / GPay)   // Collections lines: overdue shown in red (default) / hidden
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
     calstyle: CALSTYLE.some(c => c[0] === d.calstyle) ? d.calstyle : "boxes",   // the Dashboard calendar's look   // Dashboard Statements tab (Balance Sheet / Working Capital / P&L) shown or hidden
@@ -334,6 +336,11 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         ["focus", "Focus", "Compact, and the side menu and top bar are hidden on this screen even when they show elsewhere (☰ Menu and ⌂ Home in the bar): the most lines, full width."]]),
       row("Overdue in Collections", "collod", [["red", "Show", "Each collection line shows what is overdue (“Overdue 1,500”, in red) under the due."],
         ["hide", "Hide", "No overdue on the collection lines, only the due (“7/20 · 03/08”); it still shows in the dues list (F3) and Loan reports."]])),
+    card("Collections", "Every collection sheet of the workspace",
+      row("Paid in", "collpay", [["cash", "Always Cash", "No Paid in column: every collection goes to Cash. Each line has a Mode (Cash / RTGS / Cheque / GPay) for the totals only."],
+        ["multi", "Multiple selection", "A Paid in column: each line goes to Cash or a bank book (or a collector's account set up as a bank book). The Mode stays too."]]),
+      row("Totals at the bottom", "colltot", [["line", "Line totals", "The total row shows the totals of each Line (collection route); tap or F6 for the full list."],
+        ["mode", "Mode totals", "The total row shows the totals of each Mode: Cash / RTGS / Cheque / GPay; tap or F6 for the full list."]])),
     (FONTS.forEach(f => loadFont(f[0])), null),   // each choice shows in its own font
     card("Font", "Every screen and print, the whole workspace",
       row("Font style", "font", FONTS.map(([id, label, , , desc]) => [id, label, desc])),

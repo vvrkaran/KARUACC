@@ -1,5 +1,6 @@
 // Collections: one day's receipts for the company you are working in, laid out like the cash book (same keys).
-// Each line: Customer -> Loan -> (Due, worked out) -> Amount -> Paid in (Cash, or a bank book) -> Narration.
+// Each line: Customer -> Loan -> (Due, worked out) -> Amount -> Mode (Cash / RTGS / Cheque / GPay, a label for the totals) -> Narration.
+// Paid in (Cash, or a bank book) only with Settings > Collections > Paid in "Multiple selection" (migration 081); else every line goes to Cash.
 // Dues are paid oldest first; the Due column shows the due this money goes to, what is overdue and the balance left.
 // Laptop and tablet: No / Customer / Loan / Due / Amount / Paid in / Narration / …
 // Phone: No / Customer (loan and due under it) / Amount / … (Paid in and narration in the … menu).
@@ -13,8 +14,8 @@ const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab"
   ["Alt+D", "To the date: type 5 · 5/11 · 05112026 · t = today, then Enter (↑ ↓ a day, PgUp PgDn a month)"], ["Alt+← / Alt+→", "Day before / after"],
   ["Entering a line"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose (one open loan is taken at once, else Enter picks the loan)"],
   ["Enter", "Amount: keeps the amount due and goes to the next line's Customer (or type another amount, then Enter)"], ["F2", "Change the amount without clearing it"],
-  ["→", "From Amount to Paid in (Cash / bank) and Narration"], ["Esc", "Undo what was typed in the cell"],
-  ["Look up"], ["F3", "Dues of the line's loan (or tap Due)"], ["F4", "All receipts of the line's loan (or tap Balance)"], ["F6", "Totals per Line (or tap the Lines totals)"], ["Esc", "Close the list"],
+  ["→", "From Amount to Mode and Narration (and Paid in with Multiple selection)"], ["C / R / Q / G", "On Mode: Cash / RTGS / Cheque / GPay (Space or Enter: the next one)"], ["Esc", "Undo what was typed in the cell"],
+  ["Look up"], ["F3", "Dues of the line's loan (or tap Due)"], ["F4", "All receipts of the line's loan (or tap Balance)"], ["F6", "Totals per Line or per Mode (or tap the totals at the bottom)"], ["Esc", "Close the list"],
   ["Lines"], ["Click the line No.", "Select the line; then Delete removes it (Undo shows)"], ["Alt+I", "A blank line below"], ["Alt+R", "Delete the line (Undo shows)"], ["↓", "On the last line: adds a blank line"],
   ["Save"], ["Ctrl+S or F10", "Save and go on (stay on the day)"], ["Shift+F10", "Save & close"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"], ["F9", "Calculator (from an amount: Enter twice puts the answer there)"]];
 export function makeCollectionsPage(env) {
@@ -33,7 +34,10 @@ export function makeCollectionsPage(env) {
   const num = v => { const x = Number(String(v || "").replace(/,/g, "")); return isFinite(x) && x > 0 ? x : 0; };
   const fig = n => nf(Number(n || 0), { maximumFractionDigits: 2 });
   const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
-  const newLine = mode => ({ party: "", loan: "", amt: "", mode: mode || "", nar: "" });
+  const newLine = mode => ({ party: "", loan: "", amt: "", mode: mode || "", pm: "CASH", nar: "" });
+  // the MODE of a line (owner: "a flag Cash / RTGS / Cheque / GPay, simple"): a label for the totals only, no posting change
+  const PMODES = [["CASH", "Cash", "c"], ["RTGS", "RTGS", "r"], ["CHEQUE", "Cheque", "q"], ["GPAY", "GPay", "g"]];
+  const pmName = v => (PMODES.find(m => m[0] === v) || PMODES[0])[1];
   const isBlank = l => !l.party && !l.loan && !String(l.amt || "").trim() && !l.nar.trim();
   const WIDE = 740;
   const isWide = () => window.innerWidth >= 760 && window.innerWidth / (window.appZoom || 1) >= WIDE;
@@ -84,7 +88,7 @@ export function makeCollectionsPage(env) {
   function applyCtx(ui, ctx) {
     ui.ctx = ctx; ui.idx = null;
     ui.loans = ctx.loans || [];
-    ui.lines = (ctx.lines || []).map(l => ({ party: l.party_id, loan: l.loan_id, amt: String(Number(l.amount)), mode: l.ledger_id, nar: l.narration || "" }));
+    ui.lines = (ctx.lines || []).map(l => ({ party: l.party_id, loan: l.loan_id, amt: String(Number(l.amount)), mode: l.ledger_id, pm: l.pay_mode || "CASH", nar: l.narration || "" }));
     ui.dirty = false;
   }
   // the dues of the loans in use (loaded once per loan; dues are paid oldest first)
@@ -119,6 +123,10 @@ export function makeCollectionsPage(env) {
     if (post && ready && ui.lines.length === 0) ui.lines.push(newLine(ui.cashId));
     if (isWide() && ready && ui.focusKey !== key && ui.lines.length) { ui.focusKey = key; ui.refocus ||= { i: ui.lines.length - 1, c: "cu" }; }
     const refs = {};
+    // Settings > Collections > Paid in: "cash" (default) = no Paid in column, every line to Cash; "multi" = Cash or a bank book per line.
+    // A day saved earlier with a bank line still shows the column, so nothing is hidden.
+    const multi = getDisplay().collpay === "multi";
+    const showMd = multi || ui.lines.some(l => l.mode && l.mode !== ui.cashId);
 
     // ----- lookups -----
     // lookups through maps, built once per loaded day: with 1,500 loans and 60 lines a list search per cell took seconds
@@ -159,7 +167,7 @@ export function makeCollectionsPage(env) {
     const lineWhy = (l, i) => {
       if (isBlank(l)) return "";
       if (!l.party) return "choose the customer"; if (!l.loan) return "choose the loan";
-      if (!(num(l.amt) > 0)) return "type the amount"; if (num(l.amt) % 1) return "whole rupees only"; if (!l.mode) return "choose Paid in";
+      if (!(num(l.amt) > 0)) return "type the amount"; if (num(l.amt) % 1) return "whole rupees only"; if (!l.mode) return multi ? "choose Paid in" : "set the Cash head (Posting Accounts Assignment)";
       return "";
     };
     const overNote = () => { const o = []; ui.lines.forEach((l, i) => { if (isBlank(l)) return; const d = dueInfo(i); if (d && !d.loading && d.after < 0) o.push(i + 1); });
@@ -180,7 +188,17 @@ export function makeCollectionsPage(env) {
         r.n++; if (l.mode === ui.cashId) r.c += a; else r.b += a; }
       return [...m.values()].sort((x, y) => x.k - y.k || x.name.localeCompare(y.name));
     };
-    const showLT = () => wasWide && (ui.lineList || []).length > 0;
+    // totals per MODE (Settings > Collections > Totals at the bottom: Mode totals): Cash / RTGS / Cheque / GPay, those used
+    const modeTotals = () => {
+      const m = new Map();
+      for (const l of real()) { const k = l.pm || "CASH", a = num(l.amt);
+        const r = m.get(k) || m.set(k, { id: k, name: pmName(k), k: PMODES.findIndex(x => x[0] === k), n: 0, c: 0, b: 0 }).get(k);
+        r.n++; if (l.mode === ui.cashId) r.c += a; else r.b += a; }
+      return [...m.values()].sort((x, y) => x.k - y.k);
+    };
+    const byMode = getDisplay().colltot === "mode";
+    const groupTotals = () => byMode ? modeTotals() : lineTotals();
+    const showLT = () => byMode ? true : wasWide && (ui.lineList || []).length > 0;
     const fitLT = () => {
       const box = refs.lt; if (!box || !box.isConnected) return;
       const chips = [...box.querySelectorAll(".clt-i")], more = box.querySelector(".clt-more");
@@ -192,24 +210,24 @@ export function makeCollectionsPage(env) {
     };
     const fillLT = () => {
       const box = refs.lt; if (!box) return;
-      const ls = lineTotals();
+      const ls = groupTotals();
       box.replaceChildren(...(ls.length ? ls.map(r => h("span", { class: "clt-i" }, h("span", { class: "clt-n" }, r.name), " " + r.n + " · ", h("b", {}, fig(r.c + r.b))))
-        : [h("span", { class: "s" }, "Lines")]), h("span", { class: "clt-more", hidden: true }, "›"));
+        : [h("span", { class: "s" }, byMode ? "Modes" : "Lines")]), h("span", { class: "clt-more", hidden: true }, "›"));
       setTimeout(fitLT, 0);
     };
     const openLT = () => { if (!showLT()) return; ui.linePop = { back: document.activeElement && document.activeElement.closest && document.activeElement.closest(".vbook .vb-r[data-i]") ? ui.cur : null }; render(); };
     const ltSheet = () => {
       const lp = ui.linePop; if (!lp) return null;
       const close = popClose = () => { ui.linePop = null; popClose = null; if (lp.back) ui.refocus = { i: lp.back.i, c: lp.back.c || "amt" }; render(); };
-      const ls = lineTotals(), t = totals(), bank = t.b > 0;
+      const ls = groupTotals(), t = totals(), bank = t.b > 0, what = byMode ? "Mode" : "Line", showC = !byMode || bank;   // per Mode: the Cash / Bank (book) columns only when a bank book is used
       return h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); } },
         h("div", { class: "sheet cpop" },
-          h("div", { class: "cp-hd" }, h("b", {}, "Totals per Line"), h("span", { class: "grow" }), h("button", { class: "mini", onclick: close, title: "Close (Esc)" }, "✕")),
+          h("div", { class: "cp-hd" }, h("b", {}, "Totals per " + what), h("span", { class: "grow" }), h("button", { class: "mini", onclick: close, title: "Close (Esc)" }, "✕")),
           h("div", { class: "s cp-sub" }, "Collections of " + fmtD(ui.date) + (ui.dirty ? " · as typed, not saved yet" : "") + ". The accounts get the day total."),
           ls.length ? h("table", { class: "cp-t" },
-            h("thead", {}, h("tr", {}, h("th", {}, "Line"), h("th", { class: "n" }, "Receipts"), h("th", { class: "n" }, "Cash"), bank && h("th", { class: "n" }, "Bank"), h("th", { class: "n" }, "Total"))),
-            h("tbody", {}, ls.map(r => h("tr", {}, h("td", {}, r.name), h("td", { class: "n" }, String(r.n)), h("td", { class: "n" }, fig(r.c)), bank && h("td", { class: "n" }, r.b ? fig(r.b) : ""), h("td", { class: "n" }, h("b", {}, fig(r.c + r.b)))))),
-            h("tfoot", {}, h("tr", {}, h("td", {}, "Day total"), h("td", { class: "n" }, String(t.n)), h("td", { class: "n" }, fig(t.c)), bank && h("td", { class: "n" }, fig(t.b)), h("td", { class: "n" }, fig(t.t)))))
+            h("thead", {}, h("tr", {}, h("th", {}, what), h("th", { class: "n" }, "Receipts"), showC && h("th", { class: "n" }, "Cash"), bank && h("th", { class: "n" }, "Bank"), h("th", { class: "n" }, "Total"))),
+            h("tbody", {}, ls.map(r => h("tr", {}, h("td", {}, r.name), h("td", { class: "n" }, String(r.n)), showC && h("td", { class: "n" }, fig(r.c)), bank && h("td", { class: "n" }, r.b ? fig(r.b) : ""), h("td", { class: "n" }, h("b", {}, fig(r.c + r.b)))))),
+            h("tfoot", {}, h("tr", {}, h("td", {}, "Day total"), h("td", { class: "n" }, String(t.n)), showC && h("td", { class: "n" }, fig(t.c)), bank && h("td", { class: "n" }, fig(t.b)), h("td", { class: "n" }, fig(t.t)))))
             : h("div", { class: "s" }, "No collections entered yet.")));
     };
 
@@ -291,6 +309,15 @@ export function makeCollectionsPage(env) {
         disabled: !post, onPick: id => { l.mode = id || ui.cashId; touch(); const i = ui.lines.indexOf(l); ui.refocus = { i, c: "md" }; render(); } });
       b.dataset.c = "md"; return b;
     };
+    // the MODE cell: a click (or Space / Enter) moves to the next mode, C / R / Q / G set one
+    const setPm = (l, v, back) => { if (l.pm === v) return; l.pm = v; touch(); const i = ui.lines.indexOf(l); if (back) ui.refocus = { i, c: "pm" }; render(); };
+    const nextPm = l => PMODES[(PMODES.findIndex(m => m[0] === (l.pm || "CASH")) + 1) % PMODES.length][0];
+    const pmField = l => h("button", { type: "button", class: "cpm pm-" + (l.pm || "CASH").toLowerCase(), "data-c": "pm", disabled: !post,
+      title: "Mode: " + pmName(l.pm) + " (a label for the totals). Click or Space: next · C Cash · R RTGS · Q Cheque · G GPay",
+      onclick: () => setPm(l, nextPm(l), true),
+      onkeydown: e => { if (e.ctrlKey || e.altKey || e.metaKey) return; const m = PMODES.find(x => x[2] === (e.key || "").toLowerCase());
+        if (m) { e.preventDefault(); e.stopPropagation(); setPm(l, m[0], true); }
+        else if (e.key === " ") { e.preventDefault(); e.stopPropagation(); setPm(l, nextPm(l), true); } } }, pmName(l.pm));
     // the Due column, kept clean (owner): "Due 3/10 · 15/08" (due 3 of 10 and its date), under it in red only what is overdue;
     // laptop / tablet show the balance after this line in its own Balance column, the phone under the due
     const dueText = i => {
@@ -317,14 +344,16 @@ export function makeCollectionsPage(env) {
         h("div", { class: "backdrop", onclick: () => { ui.menu = null; render(); } }),
         h("div", { class: "menu" },
           h("button", { onclick: () => { ui.menu = null; ui.lines.splice(i + 1, 0, newLine(ui.cashId)); ui.dirty = true; render(); } }, "Add row below"),
-          !wasWide && h("button", { onclick: () => { ui.menu = null; render(); modeField(ui.lines[i]).click(); } }, "Paid in: " + (modeName(ui.lines[i].mode) || "Cash")),
+          !wasWide && h("div", { class: "cpm-row" }, h("span", { class: "s" }, "Mode"), PMODES.map(([v, n]) => h("button", { class: "cpm-o" + ((ui.lines[i].pm || "CASH") === v ? " on" : ""),
+            onclick: () => { ui.menu = null; setPm(ui.lines[i], v); render(); } }, n))),
+          !wasWide && showMd && h("button", { onclick: () => { ui.menu = null; render(); modeField(ui.lines[i]).click(); } }, "Paid in: " + (modeName(ui.lines[i].mode) || "Cash")),
           !wasWide && h("button", { onclick: () => { ui.menu = null; ui.narEdit = { i, text: ui.lines[i].nar }; render(); } }, ui.lines[i].nar.trim() ? "Narration: " + (ui.lines[i].nar.length > 18 ? ui.lines[i].nar.slice(0, 18) + "…" : ui.lines[i].nar) : "Add narration"),
           h("button", { class: "danger", onclick: () => { const snap = ui.lines.map(x => ({ ...x }));
             ui.menu = null; ui.lines.splice(i, 1); ui.dirty = true;
             toast("Line deleted", () => { ui.lines = snap; ui.dirty = true; state.toast = null; render(); }); } }, "Delete"))]);
 
     // ----- keyboard: the same keys as the cash book -----
-    const COLS = wasWide ? ["cu", "ln", "amt", "md", "na"] : ["cu", "ln", "amt"];
+    const COLS = wasWide ? ["cu", "ln", "amt", ...(showMd ? ["md"] : []), "pm", "na"] : ["cu", "ln", "amt"];
     const cellEl = (i, c) => document.querySelector('.vbook .vb-r[data-i="' + i + '"] [data-c="' + c + '"]');
     const focusCell = (i, c) => {
       if (i < 0 || i >= ui.lines.length) return;
@@ -440,7 +469,7 @@ export function makeCollectionsPage(env) {
     const C = (cls, ...k) => h("div", { class: "c " + cls }, ...k);
     // shaded columns are FILLED IN BY THE APP (owner: "differentiate user entry fields / populated fields"); the white ones are typed
     const ro = el => { el.title = "Filled in by the app"; return el; };
-    const lay = wasWide ? "colap" : "conar";
+    const lay = wasWide ? "colap" + (showMd ? " cmd" : "") : "conar";
     // DUES / RECEIPTS of a line's loan (owner: tap Due = the dues, tap Balance = every receipt; F3 / F4): rpt_loan_detail, as on
     // today or the sheet day if later; the receipts of other days are all in, this sheet's lines only once saved
     const tapC = (el, kind, l, i) => { el.classList.add("ctap"); el.title = kind === "dues" ? "Dues of this loan (F3)" : "All receipts of this loan (F4)";
@@ -460,12 +489,12 @@ export function makeCollectionsPage(env) {
           onmousedown: e => { if (!e.target.dataset.edit) startEdit(e.target, false); } });
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
           C("no", noBtn(i)), C("pt", partyField(l)), C("lnc", loanField(l)), C("lam", l.loan && loanOf(l.loan) ? fig(loanOf(l.loan).loan_amount) : ""),
-          tapC(C("due", dueEl), "dues", l, i), (row_bal = tapC(C("bal" + (balBad(i) ? " neg" : ""), balText(i)), "recs", l, i)), C("dr", amtI), C("md", modeField(l)), C("na", narI), C("mn", rowMenu(i)));
+          tapC(C("due", dueEl), "dues", l, i), (row_bal = tapC(C("bal" + (balBad(i) ? " neg" : ""), balText(i)), "recs", l, i)), C("dr", amtI), showMd && C("md", modeField(l)), C("pm", pmField(l)), C("na", narI), C("mn", rowMenu(i)));
       } else {
-        const bank = l.mode && l.mode !== ui.cashId;
+        const bank = l.mode && l.mode !== ui.cashId, pmk = l.pm && l.pm !== "CASH" ? (PMODES.find(m => m[0] === l.pm) || [])[2].toUpperCase() : "";
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
           C("no", String(i + 1)), C("pt cstack", partyField(l), h("div", { class: "crow2" }, loanField(l), dueEl)), C("dr", amtI),
-          C("mn", rowMenu(i), (l.nar.trim() || bank) && h("span", { class: "vmarks", "aria-hidden": "true" }, bank && "B", l.nar.trim() && "✎")));
+          C("mn", rowMenu(i), (l.nar.trim() || bank || pmk) && h("span", { class: "vmarks", "aria-hidden": "true" }, bank && "B", pmk, l.nar.trim() && "✎")));
       }
       row.dueEl = dueEl; row.balEl = row_bal;
       row.classList.toggle("bad", lineBad(l, i));
@@ -539,7 +568,7 @@ export function makeCollectionsPage(env) {
     const save = async andClose => {
       if (!canSave()) return;
       ui.saving = true; ui.error = ""; refresh();
-      const lines = real().map(l => ({ loan_id: l.loan, party_id: l.party, amount: num(l.amt), ledger_id: l.mode, narration: l.nar.trim() || null }));
+      const lines = real().map(l => ({ loan_id: l.loan, party_id: l.party, amount: num(l.amt), ledger_id: l.mode, pay_mode: l.pm || "CASH", narration: l.nar.trim() || null }));
       const { data, error } = await sb.rpc("save_collections_day", { p_company: co.id, p_date: ui.date, p_lines: lines, p_version: ui.ctx.version });
       ui.saving = false;
       if (error) { ui.error = niceError(error); render(); return; }
@@ -591,13 +620,14 @@ export function makeCollectionsPage(env) {
         !ready && !stale ? "Loading..." : [
           h("div", { class: "vbook cbook" + (compact ? " ccompact" : ""), onkeydown: onCellKey },
             h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Customer"), wasWide && [C("lnc", "Loan date"), ro(C("lam", "Loan amt")), ro(C("due", "Due")), ro(C("bal", "Balance"))], C("dr", "Amount"),
-              wasWide && [C("md", "Paid in"), C("na", "Narration")], C("mn", "")),
+              wasWide && [showMd && C("md", "Paid in"), C("pm", "Mode"), C("na", "Narration")], C("mn", "")),
             h("div", { class: "vb-lines" }, ui.lines.map(lineRow),
               post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", title: "Or press ↓ on the last line",
                 onclick: () => { const b = ui.lines.findIndex(isBlank); if (b >= 0) { ui.refocus = { i: b, c: "cu" }; render(); } else addBlankAt("cu"); } }, "+ Add line"))),
-            h("div", { class: "vb-r fx tot " + lay }, C("no", ""), C("pt", (refs.split = ab(t0.n + (t0.n === 1 ? " receipt" : " receipts") + " · Cash " + fig(t0.c) + (t0.b ? " · Bank " + fig(t0.b) : "")))),
-              wasWide && [showLT() ? h("button", { class: "c clt", title: "Totals per Line (F6)", onclick: openLT }, (refs.lt = h("span", { class: "clt-box" })))
-                : [C("lnc", ""), C("lam", ""), C("due", "")], C("bal", "Total")], C("dr", (refs.tot = ab(fig(t0.t)))), wasWide && [C("md", ""), C("na", "")], C("mn", ""))),
+            h("div", { class: "vb-r fx tot " + lay }, C("no", ""), C("pt", (refs.split = ab(t0.n + (t0.n === 1 ? " receipt" : " receipts") + " · Cash " + fig(t0.c) + (t0.b ? " · Bank " + fig(t0.b) : ""))),
+              !wasWide && byMode && h("button", { class: "mini cpm-tot", title: "Totals per Mode", onclick: openLT }, "Modes ›")),
+              wasWide && [showLT() ? h("button", { class: "c clt", title: "Totals per " + (byMode ? "Mode" : "Line") + " (F6)", onclick: openLT }, (refs.lt = h("span", { class: "clt-box" })))
+                : [C("lnc", ""), C("lam", ""), C("due", "")], C("bal", "Total")], C("dr", (refs.tot = ab(fig(t0.t)))), wasWide && [showMd && C("md", ""), C("pm", ""), C("na", "")], C("mn", ""))),
           post && !slim && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
             whyEl(), footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
               saveText: real().length === 0 && ui.ctx.version > 0 ? "Delete this day's collections" : WORDS.save })),
