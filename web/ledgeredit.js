@@ -6,6 +6,12 @@
 // column moves the line to that side), Narration and the Bill (attach / open / remove). Save sends the changed lines, one
 // call per book day (edit_voucher_lines -> save_voucher, so every Cash / Bank book rule applies: role, access, period lock,
 // financial year, the bill belongs to the company). Journals, loans, collections and openings are read-only here.
+// COMMON COMPANY (owner: "Reconciliation -> Common / Branch split voucher functionality is not incorporated"; migration 079):
+// every Cash / Bank book line has its branch split, as in the book: a Split column (phone: a ⑂ chip) shows "⑂ n" / "⑂ Split"
+// and opens the same split sheet (branch, branch A/C head, amount; + Add a branch row, Load previous share, Same A/C head for
+// all); a changed AMOUNT refits the split in the same proportion (the last branch takes the rounding), a changed A/C HEAD moves
+// the branch rows that had the old head. A line not split / not adding up cannot be saved. In a BRANCH the lines written by
+// the Common split are read only ("⑂ from Common": change them in the Common company).
 import { periodQuick } from "./datebox.js";
 import { dcWords, getDisplay, arrangeNegatives, nf, sideSwap } from "./display.js";
 import { pickAndUpload, openBill } from "./bills.js";
@@ -44,11 +50,38 @@ export function makeLedgerEditPage(env) {
     if (e.amt != null) { const a = num(e.amt); if (r2(a) !== r2(amtOf(r))) c.amount = r2(a); }
     if (e.side && e.side !== sideOf(r)) c.direction = (e.side === "dr") === !!r.own ? "IN" : "OUT";
     if (e.bill !== undefined && (e.bill || null) !== (r.bill_path || null)) c.bill_path = e.bill || null;
+    if (needsSplit(r) && e.splits !== undefined && !sameSp(e.splits, r.splits)) c.splits = normSp(e.splits);
     return Object.keys(c).length ? c : null;
   };
   const badAmt = (ui, r) => { const e = ui.edits[keyOf(r)]; if (!e || e.amt == null) return false; const a = num(e.amt); return !(a > 0) || r2(a) !== a; };
   const changed = ui => (ui.rows || []).filter(r => r.kind === "voucher" && changeOf(ui, r));
-  const anyBad = ui => (ui.rows || []).some(r => r.kind === "voucher" && badAmt(ui, r));
+  // a changed Common line whose split does not add up cannot be saved
+  const badSplit = (ui, r) => needsSplit(r) && !!changeOf(ui, r) && !badAmt(ui, r) && !splitOk(ui, r);
+  const anyBad = ui => (ui.rows || []).some(r => r.kind === "voucher" && (badAmt(ui, r) || badSplit(ui, r)));
+  const badText = ui => (ui.rows || []).some(r => r.kind === "voucher" && badAmt(ui, r)) ? "An amount must be more than 0 (at most 2 decimals)."
+    : "Split each changed line to the branches so that it adds up to its amount (⑂ Split).";
+
+  // ---------- a Common company: the branch split of a book line ----------
+  const isCommon = () => !!state.company && state.company.company_type === "COMMON";
+  const branchesOf = () => (state.companies || []).filter(c => c.parent_id === state.company.id && c.company_type === "BRANCH" && c.active !== false)
+    .sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true }));
+  // a line typed in a Common book (not one from a loan / collection import link) carries a split
+  const needsSplit = r => isCommon() && r.kind === "voucher" && !r.common && !r.old_link;
+  const spOf = (ui, r) => { const e = ui.edits[keyOf(r)]; return e && e.splits !== undefined ? e.splits : (r.splits || null); };
+  const curAmt = (ui, r) => { const e = ui.edits[keyOf(r)]; return e && e.amt != null ? num(e.amt) : amtOf(r); };
+  const spTot = sp => r2((sp || []).reduce((t, x) => t + Number(x.amount || 0), 0));
+  const splitOk = (ui, r) => { if (!needsSplit(r)) return true; const sp = spOf(ui, r);
+    return !!(sp && sp.length && sp.every(x => x.company_id && x.ledger_id && Number(x.amount) > 0) && spTot(sp) === r2(curAmt(ui, r))); };
+  const normSp = sp => (sp || []).map(x => ({ company_id: x.company_id, ledger_id: x.ledger_id, amount: r2(Number(x.amount)) }));
+  const sameSp = (a, b) => JSON.stringify(normSp(a)) === JSON.stringify(normSp(b));
+  // the split fitted to a new amount in the same proportion; whole rupees when the amounts are whole; the last branch takes the rest
+  const fitSplit = (sp, amt) => {
+    const t = spTot(sp), whole = Number.isInteger(amt) && sp.every(x => Number.isInteger(Number(x.amount))); let left = amt;
+    return normSp(sp).map((x, k) => { const raw = t ? x.amount * amt / t : 0;
+      const a = k === sp.length - 1 ? r2(left) : whole ? Math.round(raw) : r2(raw); left = r2(left - a); return { ...x, amount: a }; })
+      .filter(x => x.amount !== 0);
+  };
+  const coCode = id => ((state.companies || []).find(c => c.id === id) || {}).code || "?";
 
   function loadLedger(ui) {
     if (!ui.ledger || ui.step !== "led") return;
@@ -109,7 +142,7 @@ export function makeLedgerEditPage(env) {
   async function save(ui) {
     const list = changed(ui);
     if (!list.length || ui.saving) return;
-    if (anyBad(ui)) { ui.error = "An amount must be more than 0 (at most 2 decimals)."; render(); return; }
+    if (anyBad(ui)) { ui.error = badText(ui); render(); return; }
     ui.saving = true; ui.error = ""; render();
     const byV = new Map();
     for (const r of list) { if (!byV.has(r.voucher_id)) byV.set(r.voucher_id, { version: r.version, date: r.date, book: r.book, ch: [] });
@@ -272,14 +305,86 @@ export function makeLedgerEditPage(env) {
     return root;
   }
 
+  // ---------- the split sheet (the same as the Cash / Bank book's) ----------
+  async function openSplit(ui, r) {
+    const e = ui.edits[keyOf(r)] ||= {};
+    const head = e.head || r.head_id, amt = curAmt(ui, r);
+    if (!head || !(amt > 0)) { toast("Choose the A/C head and type the amount first"); return; }
+    const own = spOf(ui, r), brs = branchesOf();
+    if (!brs.length) { toast("This Common company has no branches yet"); return; }
+    const { data } = await sb.rpc("common_last_split", { p_company: state.company.id, p_ledger: head });
+    const last = Array.isArray(data) ? data.filter(x => brs.some(b => b.id === x.company_id)) : [];
+    ui.split = { k: keyOf(r), rows: own && own.length ? normSp(own).map(x => ({ ...x, amount: String(x.amount) })) : brs.map(b => ({ company_id: b.id, ledger_id: "", amount: "" })), last };
+    render();
+  }
+  function splitSheet(ui, w) {
+    const sp = ui.split; if (!sp) return null;
+    const r = (ui.rows || []).find(x => x.kind === "voucher" && keyOf(x) === sp.k); if (!r) { ui.split = null; return null; }
+    const e = ui.edits[sp.k] ||= {}, brs = branchesOf(), amt = curAmt(ui, r), head = e.head || r.head_id;
+    const fig = n => nf(Number(n) || 0, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const tot = () => spTot(sp.rows), used = () => sp.rows.filter(x => num(x.amount) > 0);
+    const okNow = () => used().length > 0 && used().every(x => x.company_id && x.ledger_id) && tot() === r2(amt);
+    const close = () => { ui.split = null; render(); };
+    const addRow = () => { const prev = sp.rows[sp.rows.length - 1], have = new Set(sp.rows.map(x => x.company_id)), nb = brs.find(b => !have.has(b.id));
+      sp.rows.push({ company_id: nb ? nb.id : "", ledger_id: prev && prev.ledger_id ? prev.ledger_id : head, amount: String(Math.max(r2(amt - tot()), 0) || "") });
+      sp.focus = sp.rows.length - 1; render(); };
+    const loadPrev = () => { if (!sp.last.length) return; sp.rows = fitSplit(sp.last, amt).map(x => ({ ...x, amount: String(x.amount) })); sp.focus = 0; render(); };
+    const sameHead = () => { sp.rows.forEach(x => { if (!x.ledger_id) x.ledger_id = head; }); sp.focus = 0; render(); };
+    const prevText = sp.last.length ? sp.last.map(x => coCode(x.company_id) + " " + fig(x.amount)).join(" · ") : "";
+    const foot = h("div", { class: "cv-tot" });
+    const okBtn = h("button", { class: "btn", onclick: () => { if (!okNow()) return;
+      e.splits = used().map(x => ({ company_id: x.company_id, ledger_id: x.ledger_id, amount: num(x.amount) })); e.spBase = e.splits; close(); } }, "OK");
+    const upd = () => { const d = r2(amt - tot());
+      foot.textContent = "Split total " + fig(tot()) + " of " + fig(amt) + (d ? " · " + (d > 0 ? "still to split " : "too much by ") + fig(Math.abs(d)) : " ✓");
+      foot.classList.toggle("bad", !!d); okBtn.disabled = !okNow(); };
+    const rowEl = (x, k) => {
+      const sel = h("select", { onchange: ev => { x.company_id = ev.target.value; upd(); } }, h("option", { value: "" }, "— branch —"), brs.map(b => h("option", { value: b.id }, b.name + " (" + b.code + ")")));
+      sel.value = x.company_id || "";
+      const hd = picker.pickerField({ items: picker.ledgerItems(ui.ledgers || [], r.header_id), value: x.ledger_id, placeholder: "A/C head", title: "The branch's A/C head",
+        onPick: id => { const old = x.ledger_id; x.ledger_id = id; sp.rows.slice(k + 1).forEach(y => { if (!y.ledger_id || y.ledger_id === old) y.ledger_id = id; }); sp.focus = k; render(); } });
+      const inp = h("input", { class: "amt", inputmode: "decimal", value: x.amount, placeholder: "0", "data-cvk": String(k),
+        oninput: ev => { x.amount = ev.target.value; upd(); },
+        onkeydown: ev => { if (ev.key !== "Enter") return; ev.preventDefault();
+          const nx = document.querySelector('.cv-sheet input[data-cvk="' + (k + 1) + '"]'); if (nx) { nx.focus(); nx.select(); }
+          else if (okNow()) okBtn.click(); else if (tot() < amt && sp.rows.length < brs.length) addRow(); } });
+      return h("div", { class: "cv-row" }, sel, h("div", { class: "cv-head" }, hd), inp,
+        h("button", { class: "btn sec sq", title: "Remove this row", "aria-label": "Remove this row", onclick: () => { sp.rows.splice(k, 1); render(); } }, "✕"));
+    };
+    const headName = ((ui.ledgers || []).find(l => l.id === head) || {}).name || "";
+    const side = e.side || sideOf(r);
+    const sheet = h("div", { class: "modal", onclick: ev => { if (ev.target === ev.currentTarget) close(); }, onkeydown: ev => { if (ev.key === "Escape") { ev.stopPropagation(); close(); }
+        else if (ev.altKey && ev.code === "KeyA") { ev.preventDefault(); ev.stopPropagation(); addRow(); }
+        else if (ev.altKey && ev.code === "KeyP") { ev.preventDefault(); ev.stopPropagation(); loadPrev(); }
+        else if (ev.altKey && ev.code === "KeyS") { ev.preventDefault(); ev.stopPropagation(); sameHead(); } } },
+      h("div", { class: "sheet cv-sheet" },
+        h("h2", {}, "Split to the branches · " + fmtD(r.date)),
+        h("div", { class: "s" }, headName + " · " + (side === "dr" ? w.dr : w.cr) + " " + fig(amt) + " · " + r.book + " in every branch"),
+        h("div", { class: "row cv-load" },
+          h("button", { class: "btn sec", disabled: !prevText, title: prevText ? "The split used last time with this A/C head, fitted to this amount (Alt+P)" : "This A/C head has not been split before", onclick: loadPrev }, "↺ Load previous share"),
+          h("button", { class: "btn sec", title: "Put this line's A/C head on every branch row without a head (Alt+S)", onclick: sameHead }, "Same A/C head for all"),
+          prevText && h("span", { class: "s" }, "Last time: " + prevText)),
+        h("div", { class: "cv-rows" }, h("div", { class: "cv-row cv-hd" }, h("span", {}, "Branch"), h("span", {}, "Branch A/C head"), h("span", {}, "Amount"), h("span", {})), sp.rows.map(rowEl)),
+        h("button", { class: "btn sec", title: "Alt+A", onclick: addRow }, "+ Add a branch row"),
+        foot,
+        h("div", { class: "row", style: "justify-content:flex-end;margin-top:10px" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), okBtn)));
+    upd();
+    setTimeout(() => { const fk = sp.focus; sp.focus = null; const f = document.querySelector('.cv-sheet input[data-cvk="' + (fk != null ? fk : 0) + '"]');
+      if (f && (fk != null || !document.activeElement || !document.activeElement.closest(".cv-sheet"))) { f.focus(); f.select(); } }, 0);
+    return sheet;
+  }
+
   // ---------- step 2 ----------
   function ledgerView(ui, w, edit, top) {
     const foot = h("div", { class: "le-foot" });
     const paintFoot = () => {
       const n = changed(ui).length, bad = anyBad(ui);
+      // a Common day with other lines not split yet cannot be saved (save_voucher refuses it): say so before Save
+      const stuck = changed(ui).filter(r => r.day_unsplit > 0);
       foot.replaceChildren(...[
         h("span", { class: "grow s" }, ui.error ? h("span", { class: "err" }, ui.error)
-          : bad ? h("span", { class: "err" }, "An amount must be more than 0 (at most 2 decimals).")
+          : bad ? h("span", { class: "err" }, badText(ui))
+          : stuck.length ? h("span", { class: "err" }, [...new Set(stuck.map(r => fmtD(r.date) + " " + r.book + ": " + r.day_unsplit + " other line(s) not split to the branches yet"))].join(" · ")
+              + ". Split them in the Cash / Bank book first, or that day cannot be saved.")
           : n ? n + " line(s) changed, not saved yet. Ctrl+S saves." : phone() ? "" : "Change particulars, Dr / Cr, narration or the bill of a Cash / Bank book line, then Save. Journals, loans and collections are read-only here."),
         n > 0 && h("button", { class: "btn sec", disabled: !!ui.saving, onclick: () => { ui.edits = {}; ui.error = ""; render(); } }, "Undo changes"),
         h("button", { class: "btn", disabled: !n || bad || !!ui.saving || !edit, onclick: () => save(ui) }, ui.saving ? "Saving…" : "Save " + (n || ""))].filter(Boolean));
@@ -305,12 +410,25 @@ export function makeLedgerEditPage(env) {
 
     const lineEl = ({ r, run }) => {
       const vo = r.kind === "voucher", k = vo ? keyOf(r) : null, e = vo ? (ui.edits[k] ||= {}) : {};
-      const can = vo && edit;
-      let rowEl, drIn, crIn;
-      const mark = () => { rowEl.classList.toggle("chg", !!changeOf(ui, r)); rowEl.classList.toggle("bad", badAmt(ui, r)); paintFoot(); };
+      const can = vo && edit && !r.common;   // a branch line written by the Common split: change it in the Common company
+      const sps = vo && needsSplit(r);
+      let rowEl, drIn, crIn, chip;
+      // the split chip: "⑂ n" (adds up) / "⑂ Split" (to do); its tip lists the branches
+      const paintChip = () => { if (!chip) return; const ok = splitOk(ui, r), sp = spOf(ui, r) || [];
+        chip.classList.toggle("ok", ok); chip.classList.toggle("no", !ok); chip.textContent = ok ? "⑂ " + sp.length : "⑂ Split";
+        chip.title = (ok ? "Split to the branches: " + sp.map(x => coCode(x.company_id) + " " + moneyZ(x.amount)).join(", ") : "Split this line to the branches (it must add up to the line)")
+          + (r.day_unsplit > 0 ? ". " + r.day_unsplit + " other line(s) of this day are not split yet." : ""); };
+      const mark = () => { rowEl.classList.toggle("chg", !!changeOf(ui, r)); rowEl.classList.toggle("bad", badAmt(ui, r) || badSplit(ui, r)); paintChip(); paintFoot(); };
+      // a new amount refits the split in the same proportion; back to the old amount = the old split
+      const refit = () => { if (!sps) return; const a = num(e.amt), base = e.spBase || r.splits;
+        if (!base || !base.length || !(a > 0) || r2(a) !== a) return;
+        e.splits = !e.spBase && r2(a) === r2(amtOf(r)) ? undefined : fitSplit(base, a); };
       const head = can
-        ? picker.pickerField({ items: picker.ledgerItems(ui.ledgers || [], null), value: e.head || r.head_id, title: "A/C particulars for: " + (e.nar ?? r.narration ?? money(amtOf(r))),
-            onPick: id => { if (!id) return; e.head = id; mark(); } })
+        ? picker.pickerField({ items: picker.ledgerItems(ui.ledgers || [], r.header_id || null), value: e.head || r.head_id, title: "A/C particulars for: " + (e.nar ?? r.narration ?? money(amtOf(r))),
+            onPick: id => { if (!id) return;
+              if (sps) { const old = e.head || r.head_id, sw = sp => sp && sp.map(x => (x.ledger_id === old ? { ...x, ledger_id: id } : x));   // the branch rows with the old head follow
+                const cur = spOf(ui, r); if (cur) e.splits = sw(cur); if (e.spBase || r.splits) e.spBase = sw(e.spBase || r.splits); }
+              e.head = id; mark(); } })
         : h("span", { class: "le-ro" }, r.head || "");
       const side = e.side || sideOf(r), amt = e.amt != null ? e.amt : String(amtOf(r));
       // one amount per line: typing in the other column moves the line to that side
@@ -318,7 +436,7 @@ export function makeLedgerEditPage(env) {
         const box = h("input", { class: "le-amt le-amt-" + s, inputmode: "decimal", value: side === s ? amt : "", "aria-label": s === "dr" ? w.dr : w.cr,
           onfocus: ev => ev.target.select(),
           oninput: ev => { const v = ev.target.value; if (v.trim() !== "") { e.side = s; e.amt = v; const o = s === "dr" ? crIn : drIn; if (o) o.value = ""; }
-            else if (e.side === s || (!e.side && sideOf(r) === s)) e.amt = ""; mark(); },
+            else if (e.side === s || (!e.side && sideOf(r) === s)) e.amt = ""; refit(); mark(); },
           onkeydown: ev => boxKeys(ev, "le-amt-" + s, side === s ? String(amtOf(r)) : "") });
         return box;
       };
@@ -337,18 +455,23 @@ export function makeLedgerEditPage(env) {
           if (res && res.error) toast(res.error); else if (res) { e.bill = res.path; toast("Bill attached. Save to keep it."); }
           render(); } }, e.up ? "…" : "+ Bill"));
       const book = vo ? (r.vtype + " · " + r.book) : r.book;
+      if (sps) chip = h("button", { class: "cv-chip", type: "button", disabled: !can, onclick: () => openSplit(ui, r) });
+      paintChip();
+      const spCell = !isCommon() ? null : sps ? chip : vo && r.old_link ? h("span", { class: "s", title: "From a loan / collection: no split needed" }, "–") : h("span");
+      const fromCommon = vo && r.common ? h("span", { class: "cv-chip", title: "Written by the Common company's book (its branch split). Change it there." }, "⑂ from Common") : null;
       if (phone()) {
         const amtRow = can ? h("div", { class: "row le-amts" }, h("label", { class: "le-d" }, w.dr, drIn), h("label", { class: "le-d" }, w.cr, crIn))
           : h("b", { class: "am " + (Number(r.dr) ? "dr" : "cr") }, Number(r.dr) ? w.dr + " " + moneyZ(r.dr) : w.cr + " " + moneyZ(r.cr));
         rowEl = h("div", { class: "le-card" + (vo ? "" : " ro") },
-          h("div", { class: "row" }, h("b", {}, fmtD(r.date)), h("span", { class: "s grow" }, book), billEl),
-          h("div", { class: "le-pk" }, head), amtRow, nar, h("div", { class: "s" }, "Bal " + bal(run, w)));
+          h("div", { class: "row" }, h("b", {}, fmtD(r.date)), h("span", { class: "s grow" }, book), fromCommon, billEl),
+          sps ? h("div", { class: "row le-pk" }, h("div", { class: "grow" }, head), chip) : h("div", { class: "le-pk" }, head), amtRow, nar, h("div", { class: "s" }, "Bal " + bal(run, w)));
       } else {
-        rowEl = h("tr", { class: vo ? "" : "ro" }, h("td", { class: "nw" }, fmtD(r.date)), h("td", { class: "le-bk" }, book), h("td", { class: "le-hd" }, head),
+        rowEl = h("tr", { class: can ? "" : "ro" }, h("td", { class: "nw" }, fmtD(r.date)), h("td", { class: "le-bk" }, fromCommon || book), h("td", { class: "le-hd" }, head),
           h("td", { class: "am dr" }, can ? drIn : money(r.dr)), h("td", { class: "am cr" }, can ? crIn : money(r.cr)),
+          isCommon() && h("td", { class: "le-sp" }, spCell),
           h("td", { class: "le-nc" }, nar), h("td", { class: "le-bl" }, billEl), h("td", { class: "am nw s" }, bal(run, w)));
       }
-      rowEl.classList.toggle("chg", !!(vo && changeOf(ui, r))); rowEl.classList.toggle("bad", !!(vo && badAmt(ui, r)));
+      rowEl.classList.toggle("chg", !!(vo && changeOf(ui, r))); rowEl.classList.toggle("bad", !!(vo && (badAmt(ui, r) || badSplit(ui, r))));
       return rowEl;
     };
     const L = ui.ledgers && (ui.ledgers.find(l => l.id === ui.ledger) || {}).name;
@@ -358,10 +481,11 @@ export function makeLedgerEditPage(env) {
     const list = phone() ? h("div", { class: "le-list" }, lines.map(lineEl))
       : h("div", { class: "le-list card" }, h("table", { class: "bi-tbl le-tbl" },
           h("thead", {}, h("tr", {}, h("th", {}, "Date"), h("th", {}, "Book"), h("th", {}, "A/C particulars"), h("th", { class: "am" }, w.dr), h("th", { class: "am" }, w.cr),
+            isCommon() && h("th", { title: "Split to the branches: ⑂ n = done, ⑂ Split = still to do. Tap it to open." }, "Split"),
             h("th", {}, "Narration"), h("th", {}, "Bill"), h("th", { class: "am" }, "Balance"))),
           h("tbody", {}, lines.map(lineEl))));
     root.append(...[back ? h("div", { class: "row le-bar" }, back, sum) : sum,
-      lines.length ? list : h("div", { class: "card s" }, ui.rows.length ? "No line matches the search." : "No entries in this period."), foot].filter(Boolean));
+      lines.length ? list : h("div", { class: "card s" }, ui.rows.length ? "No line matches the search." : "No entries in this period."), foot, splitSheet(ui, w)].filter(Boolean));
     return root;
   }
 }
