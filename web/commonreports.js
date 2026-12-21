@@ -165,6 +165,79 @@ export function makeCommonReports(env) {
     rows.push({ k: "line diff", name: "Difference (opening balances)", v: fill(g, data, d => r2(dr(d) - cr(d))), plain: true });
     return rows;
   }
+  // ---------- Trial Balance like the old DOS screen (owner: "Common Report => Trial Balance => Filter A/C Group or All.
+  // Prepare it like this": NO. / A/C HEAD / COMPANY / Debit / Credit; each A/C head once, then a line for each company
+  // that has a balance in it, the Common company first, then the branches) ----------
+  // the groups present in the figures, in chart order (for the A/C group filter)
+  function tbGroups(data) {
+    const m = new Map();
+    for (const d of Object.values(data)) { if (!d || d.err) continue;
+      for (const r of d.rows || []) if (r2(r.closing) !== 0 && !m.has(r.group_id)) m.set(r.group_id, r); }
+    return [...m.values()].sort((a, b) => (a.chart_ord - b.chart_ord) || String(a.group_name).localeCompare(String(b.group_name)))
+      .map(r => ({ id: r.group_id, name: r.group_name }));
+  }
+  function tbDos(g, data, ui, F) {
+    const W = dcWords(), ph = phone();
+    const cos = [g.common ? { id: g.cid, code: g.common.code || "Common", name: g.common.name, common: true } : null,
+      ...g.branches.map(b => ({ id: b.id, code: b.code || b.name, name: b.name }))]
+      .filter(c => c && data[c.id] && !data[c.id].err);
+    const grp = ui.tbGrp && tbGroups(data).some(x => x.id === ui.tbGrp) ? ui.tbGrp : "";
+    // the heads: accounts (or groups) with a balance in any company, in chart order
+    const heads = new Map();
+    for (const c of cos) for (const r of data[c.id].rows) {
+      if (r2(r.closing) === 0 || (grp && r.group_id !== grp)) continue;
+      const k = ui.cMode === "groups" ? r.group_id : r.ledger_id;
+      let x = heads.get(k);
+      if (!x) heads.set(k, x = { name: ui.cMode === "groups" ? r.group_name : r.ledger_name, ord: r.chart_ord, gname: r.group_name, v: {} });
+      x.v[c.id] = r2((x.v[c.id] || 0) + Number(r.closing));
+    }
+    const list = [...heads.values()].sort((a, b) => (a.ord - b.ord) || String(a.gname).localeCompare(String(b.gname)) || String(a.name).localeCompare(String(b.name)));
+    if (!grp) {   // the profit / loss of earlier years, not yet closed to Capital
+      const v = {}; for (const c of cos) { const p = r2(data[c.id].prior || 0); if (p) v[c.id] = p; }
+      if (Object.keys(v).length) list.push({ name: "Profit / loss of earlier years", v, line: true });
+    }
+    const amt = (n, side) => (side > 0 ? n > 0 : n < 0) ? F(Math.abs(n), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "";
+    const tot = {}, rows = [];
+    let no = 0;
+    for (const x of list) {
+      const lines = cos.filter(c => r2(x.v[c.id] || 0) !== 0);
+      if (!lines.length) continue;
+      no++;
+      lines.forEach((c, i) => {
+        const n = x.v[c.id], t = tot[c.id] || (tot[c.id] = { dr: 0, cr: 0 });
+        if (n > 0) t.dr += n; else t.cr -= n;
+        rows.push(h("tr", { class: "dl" + (i ? "" : " first") + (x.line ? " line" : "") },
+          ph ? null : h("td", { class: "no" }, i ? "" : String(no)),
+          h("td", { class: "nm" }, i ? "" : x.name),
+          h("td", { class: "co" + (c.common ? " cm-cc" : ""), title: c.name }, c.code),
+          ph ? h("td", { class: "am" }, F(Math.abs(n), { minimumFractionDigits: 2, maximumFractionDigits: 2 }), h("span", { class: "cm-dc" }, n > 0 ? W.dr : W.cr))
+            : [h("td", { class: "am" }, amt(n, 1)), h("td", { class: "am" }, amt(n, -1))]));
+      });
+    }
+    if (!no) rows.push(h("tr", {}, h("td", { colspan: ph ? 3 : 5, class: "s" }, "No balances" + (grp ? " in this group." : "."))));
+    else {
+      // the totals of each company (of the lines shown)
+      const F2 = n => F(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const totRow = (cls, label, code, tip, t) => h("tr", { class: cls },
+        ph ? null : h("td", { class: "no" }), h("td", { class: "nm" }, label), h("td", { class: "co", title: tip || "" }, code),
+        ph ? h("td", { class: "am" }, h("div", {}, F2(t.dr), h("span", { class: "cm-dc" }, W.dr)), h("div", {}, F2(t.cr), h("span", { class: "cm-dc" }, W.cr)))
+          : [h("td", { class: "am" }, F2(t.dr)), h("td", { class: "am" }, F2(t.cr))]);
+      const T = { dr: 0, cr: 0 }; let first = true;
+      for (const c of cos) { const t = tot[c.id] || { dr: 0, cr: 0 };
+        rows.push(totRow("dt" + (first ? " first" : ""), first ? "Total" + (grp ? " (this group)" : "") : "", c.code, c.name, t)); first = false;
+        if (!c.common) { T.dr += t.dr; T.cr += t.cr; }
+        if (!grp && r2(t.dr - t.cr) !== 0) rows.push(h("tr", { class: "dd" }, ph ? null : h("td", {}), h("td", { class: "nm" }, ""),
+          h("td", { class: "co" }, ""), h("td", { colspan: ph ? 1 : 2, class: "am" }, "Difference (opening balances) " + F2(Math.abs(t.dr - t.cr)) + " " + (t.dr > t.cr ? W.dr : W.cr)))); }
+      if (cos.filter(c => !c.common).length > 1) rows.push(totRow("dt bt", "", "Branches", "The branches added up", T));
+    }
+    const w = h("div", { class: "card cm-wrap" }, h("table", { class: "cm-tbl cm-dos" },
+      h("thead", {}, h("tr", {}, ph ? null : h("th", { class: "no" }, "No."), h("th", { class: "nm" }, ui.cMode === "groups" ? "A/C group" : "A/C head"),
+        h("th", { class: "co" }, "Company"), ph ? h("th", { class: "am" }, "Balance") : [h("th", { class: "am" }, W.dr), h("th", { class: "am" }, W.cr)])),
+      h("tbody", {}, rows)));
+    requestAnimationFrame(() => fitWrap(w));
+    return w;
+  }
+
   function plRows(g, data, ui) {
     const inc = r => isPL(r) && r.nature === "Income", exp = r => isPL(r) && r.nature !== "Income";
     const rows = [{ k: "sec", name: "Income", v: {} }];
@@ -317,7 +390,10 @@ export function makeCommonReports(env) {
       h("div", { class: "pq-w" }, periodQuick(h, ui.cFrom, ui.cTo, (f, t) => { ui.cFrom = f; ui.cTo = t; render(); })));
     const sel = (k, label, opts, def) => { const s = h("select", { onchange: e => setK(k, e.target.value) }, opts.map(([v, t]) => h("option", { value: v }, t)));
       s.value = ui[k] || def; ctr.push(h("div", {}, h("label", {}, label), s)); };
-    if (!isLoan) sel("cMode", "Show", [["accounts", "Accounts under their groups"], ["groups", "Groups only"]], "accounts");
+    const dos = ui.sub === "tb" && (ui.tbLay || "dos") === "dos";
+    if (ui.sub === "tb") sel("tbLay", "Layout", [["dos", "Company lines (old DOS)"], ["cols", "Branch columns"]], "dos");
+    if (dos && ui.cData && !ui.cLoading) sel("tbGrp", "A/C group", [["", "All groups"], ...tbGroups(ui.cData).map(x => [x.id, x.name])], "");
+    if (!isLoan) sel("cMode", "Show", [["accounts", dos ? "A/C heads" : "Accounts under their groups"], ["groups", "Groups only"]], "accounts");
     if (ui.sub === "ls") { sel("lsShow", "Show", [["bal", "Balance"], ["amt", "Loan amount"], ["col", "Collected"], ["od", "Overdue"]], "bal");
       sel("lsRun", "Loans", [["run", "Running"], ["all", "All (closed too)"]], "run");
       sel("lsList", "List", [["each", "Each loan under its Line"], ["grp", "Lines only"]], "each"); }
@@ -327,7 +403,8 @@ export function makeCommonReports(env) {
     const period = isAsOn ? "as on " + fmtD(ui.cAsof) : fmtD(ui.cFrom) + " to " + fmtD(ui.cTo);
     const title = ((SUB.find(x => x[0] === ui.sub) || [])[1] || "") + (ui.sub === "ls" ? " · " + { bal: "Balance", amt: "Loan amount", col: "Collected", od: "Overdue" }[ui.lsShow || "bal"] + (ui.lsRun === "all" ? " · all loans" : " · running loans")
       : ui.sub === "lc" ? " by " + { day: "day", mon: "month", cus: "customer", line: "line" }[ui.lcBy || "day"]
-      : ui.sub === "lg" ? " · " + { amt: "Loan amount", int: "Interest", doc: "Documents", net: "Paid out" }[ui.lgShow || "amt"] : "");
+      : ui.sub === "lg" ? " · " + { amt: "Loan amount", int: "Interest", doc: "Documents", net: "Paid out" }[ui.lgShow || "amt"]
+      : dos && ui.tbGrp && ui.cData ? " [ " + ((tbGroups(ui.cData).find(x => x.id === ui.tbGrp) || {}).name || "All groups") + " ]" : "");
     let body;
     if (ui.cErr) body = h("div", { class: "err" }, ui.cErr);
     else if (ui.cLoading || !ui.cData) body = h("div", { class: "card s" }, "Loading...");
@@ -349,7 +426,9 @@ export function makeCommonReports(env) {
         : ui.sub === "lc" ? { day: "Day", mon: "Month", cus: "Customer", line: "Line" }[ui.lcBy || "day"]
         : ui.sub === "lg" ? { loan: "Loan date · customer", day: "Day", mon: "Month", line: "Line" }[ui.lgBy || "loan"] : "Account";
       const bad = Object.entries(data).filter(([, d]) => d && d.err).map(([id, d]) => { const c = (state.companies || []).find(x => x.id === id); return (c ? c.code || c.name : "?") + ": " + d.err; });
-      body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its column): " + bad.join(" · ")) : null,
+      if (dos) body = [bad.length ? h("div", { class: "note-bad" }, "Not included: " + bad.join(" · ")) : null, tbDos(g, data, ui, F),
+        h("div", { class: "s cm-note noprint" }, "Each A/C head with a line for every company that has a balance in it: " + g.commonName + " (Common) first, its own books; then the branches. Totals per company at the end.")];
+      else body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its column): " + bad.join(" · ")) : null,
         table(cols, rows, fmt, first),
         h("div", { class: "s cm-note noprint" }, "Branches total = the branches added up. " + g.commonName + " (Common) = its own books, shown for checking"
           + (isLoan ? "; a branch's loan figures are its share" + (ui.sub === "ln" ? "; the counts in Branches total are different loans (a loan shared by two branches counts once)." : "; a loan shared by branches is one row.") : ": they need not equal the total, as a branch may have entries of its own."))];

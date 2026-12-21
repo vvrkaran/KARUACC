@@ -1549,6 +1549,20 @@ html[data-font]:not([data-font="dev"]) :is(button,input,select,textarea){font-fa
 .cm-tbl tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
 .cm-tbl tr.np td{border-bottom:3px double var(--ink)}
 .cm-note{margin:6px 2px}
+.cm-dos{width:auto;min-width:min(100%,640px)}
+.cm-dos .no{width:3em;text-align:right;color:var(--muted)}
+.cm-dos .co{text-align:left;min-width:70px;padding-left:14px}
+.cm-dos td.cm-cc{font-weight:600}
+.cm-dos .nm{min-width:220px}
+.cm-dos tr.dl td{border-bottom:none;padding-top:2px;padding-bottom:2px}
+.cm-dos tr.dl.first td{border-top:1px solid var(--head);padding-top:6px}
+.cm-dos tr.dl.first td.nm{font-weight:600}
+.cm-dos tr.dl.line td.nm{font-style:italic;font-weight:400}
+.cm-dos tr.dt td{font-weight:600;border-bottom:none;padding-top:3px;padding-bottom:3px}
+.cm-dos tr.dt.first td{border-top:2px solid var(--ink);padding-top:8px}
+.cm-dos tr.dt.bt td{color:var(--muted);border-top:1px solid var(--line)}
+.cm-dos tr.dd td{color:var(--bad);font-size:.9em;border-bottom:none;padding-top:0}
+@media (max-width:760px){.cm-dos{min-width:0;width:100%}.cm-dos .nm{min-width:90px;max-width:120px}.cm-dos .co{min-width:40px;padding-left:6px}.cm-dos .am{min-width:0}}
 @media (max-width:760px){.rp-ctl .row>div.cm-sub{flex-wrap:nowrap;overflow-x:auto}.cm-sub .seg{flex:0 0 auto}.cm-tbl tr.sec td{white-space:nowrap}.cm-tbl .nm{min-width:130px;max-width:150px}.cm-tbl .am{min-width:80px}.cm-tbl th,.cm-tbl td{padding:4px 6px}}
 @media print{.cm-wrap{overflow:visible;max-height:none!important}.cm-tbl thead th{position:static}.cm-tbl{font-size:12px}.cm-tbl .nm{position:static}}
 /* Collections: why Save is off (collections.js whyNot), in red next to the buttons */
