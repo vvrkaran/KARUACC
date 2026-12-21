@@ -11,7 +11,11 @@
 //           COMP (site), MEDNAME / MEDAMT, REMARKS / LNREMARKS, PAIDAMT (paid out), EFFDATE
 //   LNDUES  NO, SNO, DATE, DUE                                -> dues of each loan (the Common loan's are imported)
 //   LNPAY   NO, AMOUNT, ACCODE                                 -> payout lines (else the whole payout from Cash)
-//   LRECP   DATE, SLNO, PMODE (2 cash, 3 bank), LOANNO, AMOUNT, SITE, TAILNO (branch share receipts), DESC
+//   LRECP   DATE, SLNO, PMODE, LOANNO, AMOUNT, SITE, TAILNO (branch share receipts), DESC
+//   PMODE   PMODE (optional): the old program's list of receipt modes; LRECP.PMODE is the ROW NUMBER in it. In the owner's folders:
+//           1 RTGS, 2 a bank account, 3 CASH (checked against the old cash book: PMODE 3 days = the Cash book's
+//           collection totals). Each old mode gets an app Mode (Cash / RTGS / Cheque / GPay, collections.pay_mode, migration 082)
+//           and a Paid in (Cash or a bank book) on the screen, guessed from its name.
 // Only the Common / own loans' receipts are imported; the branches' share receipts are compared, not imported (the app
 // works out each branch's share from its share loan).
 import { nf } from "./display.js";   // figures: Settings > Figures
@@ -19,7 +23,23 @@ export function makeLoansImport(env) {
   const { h, sb, state, render, niceError, readDbf, scaleFiles, mult } = env;
   const NEED = [["LINE", "lines (collection routes)"], ["LNMAS", "customers"], ["LOAN", "loans and branch share loans"], ["LNDUES", "dues of each loan"],
     ["LRECP", "collections (receipts)"]];
-  const OPT = [["LNPAY", "payout lines (optional)"]];
+  const OPT = [["LNPAY", "payout lines (optional)"], ["PMODE", "receipt modes: Cash / RTGS / bank (optional)"]];
+  // an old receipt mode's name -> the app Mode (owner: "this mode should be imported from old DOS")
+  const STD_PM = { "1": "RTGS", "2": "BANK", "3": "CASH" };   // the old program's PMODE.DBF as found in the owner's folders
+  const guessPm = name => { const t = String(name || "").toUpperCase();
+    return /CASH/.test(t) ? "CASH" : /CH(E)?Q|CHEQUE/.test(t) ? "CHEQUE" : /G ?PAY|UPI|PHONE ?PE|PAYTM|GOOGLE/.test(t) ? "GPAY" : "RTGS"; };
+  const PM_NAMES = [["CASH", "Cash"], ["RTGS", "RTGS"], ["CHEQUE", "Cheque"], ["GPAY", "GPay"]];
+  // the choice for one old mode: { mode, paid: "cash" | a bank's old code | "" }; guessed until changed on screen
+  function pmOf(ui, m, banks) {
+    ui.pm ||= {};
+    if (!ui.pm[m.code]) {
+      const w = String(m.name || "").toUpperCase().split(/[^A-Z0-9]+/).filter(x => x.length > 2 && !/BANK|RTGS|NEFT|IMPS|CASH/.test(x));
+      const b = m.mode === "CASH" ? null : (banks || []).find(x => w.some(k => String(x.name).toUpperCase().includes(k)));
+      if (!banks && m.mode !== "CASH") return { mode: m.mode, paid: "" };
+      ui.pm[m.code] = { mode: m.mode, paid: m.mode === "CASH" ? "cash" : b ? b.code : "" };
+    }
+    return ui.pm[m.code];
+  }
   const s = v => String(v == null ? "" : v).trim();
   const N = v => Number(v) || 0;
   const M = n => nf(Math.round(N(n)));
@@ -121,14 +141,20 @@ export function makeLoansImport(env) {
     const kidNo = new Set(kids.map(k => k.no));
     const unknownHead = kids.filter(k => !byNo[k.head]);
     unknownHead.forEach(k => add(block, "Branch share loans whose Common loan is not in LOAN.DBF", "Share loan " + k.no + " · Common loan " + k.head));
-    const bankRc = out.reduce((n, x) => n + x.rs.filter(r => r.pmode !== "2").length, 0);
-    const otherPm = out.reduce((n, x) => n + x.rs.filter(r => r.pmode !== "2" && r.pmode !== "3").length, 0);
-    if (otherPm) add(warn, "Receipts paid in neither Cash (2) nor Bank (3): taken as Bank", otherPm + " receipts");
+    // the old receipt modes used (LRECP.PMODE = the row number in PMODE.DBF)
+    const pmRows = F.PMODE ? F.PMODE.map(r => s(r.PMODE)) : null, use = {};
+    out.forEach(x => x.rs.forEach(r => { const m = (use[r.pmode] ||= { code: r.pmode, n: 0, amt: 0 }); m.n++; m.amt += r.amt; }));
+    const modes = Object.values(use).sort((p, q) => N(p.code) - N(q.code) || p.code.localeCompare(q.code)).map(m => {
+      const name = pmRows ? pmRows[N(m.code) - 1] || "" : STD_PM[m.code] || "";
+      return { ...m, name, guessed: !pmRows, mode: guessPm(name) }; });
+    if (!pmRows && modes.length) add(warn, "PMODE.DBF was not chosen: the receipt modes are guessed (1 RTGS, 2 bank, 3 Cash); check them under Receipt modes", modes.length + " modes");
+    if (pmRows) modes.filter(m => !m.name).forEach(m => add(warn, "Receipts whose mode is not in PMODE.DBF (check its Mode and Paid in)", "PMODE " + m.code + " · " + m.n + " receipts"));
+    const bankRc = modes.filter(m => m.mode !== "CASH").reduce((n, m) => n + m.n, 0);
     const custSites = new Set(heads.map(l => l.site));
     const custIn = custs.filter(c => custSites.has(c.site) || (coOf(c.site) && coOf(c.site).business !== "ACCOUNTS" && coOf(c.site).company_type !== "BRANCH"));
     const custOut = custs.filter(c => !custIn.includes(c));
     if (custOut.length) add(warn, "Customers of a company that does not give loans (left out)", custOut.length + " customers (site " + [...new Set(custOut.map(c => c.site))].join(", ") + ")");
-    return { lines, custs: custIn, loans: out, kids: kids.length, kidNo, rcAll: rc.length, nRc, collTot, bankRc, orphan: orphan.length,
+    return { lines, custs: custIn, loans: out, kids: kids.length, kidNo, rcAll: rc.length, nRc, collTot, bankRc, modes, orphan: orphan.length,
       sites: Object.values(sites).sort((a, b) => a.site.localeCompare(b.site, undefined, { numeric: true })), block, warn };
   }
 
@@ -189,10 +215,12 @@ export function makeLoansImport(env) {
     }
     const { data: hd, error: eh } = await sb.rpc("get_heads", { p_keys: ["cash"] });
     if (eh) throw eh;
-    const bankId = ui.bank && ui.bank !== "cash" ? st.ledgers[ui.bank] : null;
+    // each old receipt mode: its app Mode and its Paid in (Cash or a bank book), as chosen on the screen
+    const pmc = Object.fromEntries(a.modes.map(m => { const c = pmOf(ui, m, ui.banksL);
+      return [m.code, { pay_mode: c.mode, ledger_id: c.paid === "cash" || !st.ledgers[c.paid] ? hd.cash : st.ledgers[c.paid] }]; }));
     const byCo = {};
     for (const x of a.loans) for (const r of x.rs) (byCo[x.c.id] ||= []).push({ loan_id: ids[x.old_no], date: r.date, amount: r.amt,
-      ledger_id: r.pmode === "2" || !bankId ? hd.cash : bankId, narration: r.nar || null, _k: r.date + "|" + r.pmode + "|" + String(r.slno).padStart(5, "0") });
+      ledger_id: pmc[r.pmode].ledger_id, pay_mode: pmc[r.pmode].pay_mode, narration: r.nar || null, _k: r.date + "|" + r.pmode + "|" + String(r.slno).padStart(5, "0") });
     let done = 0;
     for (const [cid, rows] of Object.entries(byCo)) {
       rows.sort((p, q) => (p._k < q._k ? -1 : p._k > q._k ? 1 : 0)).forEach(r => delete r._k);
@@ -224,13 +252,13 @@ export function makeLoansImport(env) {
     if (!a) return null;
     if (a.error) return a.error;
     if (a.block.length) return "Fix the loans checks first";
-    if (a.bankRc > 0 && !ui.bank) return "Choose where the bank receipts go";
+    if (a.modes.some(m => !pmOf(ui, m, ui.banksL).paid)) return "Choose Paid in for each receipt mode";
     return null;
   }
   function cards(ui, banks) {
     const a = ui.a && !ui.a.error ? ui.a : null;
     if (!a) return ui.a && ui.a.error ? h("div", { class: "card" }, h("div", { class: "warn" }, "Loans: " + ui.a.error)) : null;
-    const needBank = a.bankRc > 0;
+    ui.banksL = banks;
     const group = (g, bad) => h("details", { class: "imp-iss" + (bad ? " bad" : "") }, h("summary", {}, (bad ? "✕ " : "• ") + g.t + " — " + g.items.length),
       h("div", { class: "imp-items" }, g.items.slice(0, 200).map(t => h("div", {}, t)), g.items.length > 200 && h("div", { class: "s" }, "... and " + (g.items.length - 200) + " more")));
     return [
@@ -240,7 +268,7 @@ export function makeLoansImport(env) {
             h("span", {}, "Customers"), h("b", {}, String(a.custs.length)),
             h("span", {}, "Loans"), h("b", {}, a.loans.length + " (+ " + a.kids + " branch share loans) · " + M(a.loans.reduce((t, x) => t + x.l.amt, 0))),
             h("span", {}, "Closed / running"), h("b", {}, a.loans.filter(x => x.coll >= x.l.amt - 0.005).length + " closed · " + a.loans.filter(x => x.coll < x.l.amt - 0.005).length + " running · balance " + M(a.loans.reduce((t, x) => t + x.l.amt - x.coll, 0))),
-            h("span", {}, "Collections"), h("b", {}, a.nRc + " receipts · " + M(a.collTot) + " (" + (a.nRc - a.bankRc) + " cash, " + a.bankRc + " bank); " + (a.rcAll - a.nRc) + " branch share / other receipts not imported")),
+            h("span", {}, "Collections"), h("b", {}, a.nRc + " receipts · " + M(a.collTot) + " (" + (a.nRc - a.bankRc) + " cash, " + a.bankRc + " other modes); " + (a.rcAll - a.nRc) + " branch share / other receipts not imported")),
           h("div", { class: "row", style: "margin-top:8px" }, h("button", { class: "btn sec", onclick: () => check(ui) }, "Check the app against the files"),
             h("span", { class: "s" }, "Compares the loans now in the app with these files, at any time."))),
 
@@ -257,11 +285,17 @@ export function makeLoansImport(env) {
           a.warn.length > 0 && h("div", { class: "s", style: "margin:8px 0 4px" }, "For your information (the import goes ahead; open each to see the loans):"),
           a.warn.map(g => group(g, false))),
 
-        h("div", { class: "card" }, h("h3", {}, "Where the bank receipts go"),
-          needBank ? [h("div", { class: "s" }, a.bankRc + " receipts were paid into the bank (PMODE 3). The old files do not say which bank: choose the bank book they go to."),
-            (() => { const sel = h("select", { onchange: e => { ui.bank = e.target.value; render(); } }, h("option", { value: "" }, "— choose Cash or a bank book —"), h("option", { value: "cash" }, "Cash (put every receipt in the Cash book)"), banks.map(b => h("option", { value: b.code }, b.name)));
-              sel.value = ui.bank || ""; return sel; })()]
-            : h("div", { class: "s" }, "All receipts were paid in cash.")),
+        // RECEIPT MODES (owner: "this mode should be imported from old DOS"): each old mode -> the app Mode and Paid in
+        a.modes.length > 0 && h("div", { class: "card" }, h("h3", {}, "Receipt modes"),
+          h("div", { class: "s" }, (a.modes[0].guessed ? "Guessed (choose PMODE.DBF too for the old names). " : "From the old PMODE.DBF. ")
+            + "Mode is the label each collection keeps (Cash / RTGS / Cheque / GPay); Paid in is the book it belongs to."),
+          h("table", { class: "lr-t imp-sum" }, h("thead", {}, h("tr", {}, h("th", {}, "Old mode"), h("th", { class: "n" }, "Receipts"), h("th", { class: "n" }, "Amount"), h("th", {}, "Mode"), h("th", {}, "Paid in"))),
+            h("tbody", {}, a.modes.map(m => { const c = pmOf(ui, m, banks);
+              const ms = h("select", { "aria-label": "Mode", onchange: e => { c.mode = e.target.value; render(); } }, PM_NAMES.map(([v, n]) => h("option", { value: v, selected: c.mode === v }, n)));
+              const ps = h("select", { "aria-label": "Paid in", onchange: e => { c.paid = e.target.value; render(); } }, h("option", { value: "" }, "— choose —"), h("option", { value: "cash" }, "Cash"),
+                banks.map(b => h("option", { value: b.code }, b.name)));
+              ps.value = c.paid || "";
+              return h("tr", { class: c.paid ? "" : "bad" }, h("td", {}, m.code + " · " + (m.name || "?")), h("td", { class: "n" }, String(m.n)), h("td", { class: "n" }, M(m.amt)), h("td", {}, ms), h("td", {}, ps)); })))),
 
         ui.cmp && (() => { const c = ui.cmp, bad = c.list.filter(r => r.diff.length);
           const tot = k => c.list.reduce((t, r) => t + N(r.n && r.n[k]), 0);
