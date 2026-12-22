@@ -1225,6 +1225,7 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 .vb-r:not(.hd):not(.fx)>.c.ctap{cursor:pointer}.vb-r:not(.hd):not(.fx)>.c.ctap:hover{background:var(--hover)}
 .crow2 .cdue{cursor:pointer}
 .sheet.cpop{max-width:460px;padding:12px 14px}
+.sheet.cpop.wide{max-width:720px}
 .cp-hd{display:flex;align-items:center;gap:8px;font-size:15px}
 .cp-sub{margin:2px 0 6px;font-size:12px}
 .cp-chips{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin:4px 0 6px}
