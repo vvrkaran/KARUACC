@@ -156,8 +156,8 @@ function pickWorkspace() {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); btns[(k + (e.key === "ArrowDown" ? 1 : btns.length - 1)) % btns.length].focus(); }
   };
-  box.append(h("div", { class: "sheet", style: "max-width:420px" }, h("h2", {}, "Workspace"),
-    h("div", { class: "s", style: "margin:-4px 0 8px" }, "Each workspace has its own companies, A/C Master and settings."),
+  box.append(h("div", { class: "sheet", style: "max-width:420px" }, h("h2", {}, "Package"),
+    h("div", { class: "s", style: "margin:-4px 0 8px" }, "Each package has its own companies, A/C Master and settings."),
     h("div", { class: "ws-list" }, btns),
     h("div", { class: "row", style: "justify-content:flex-end;margin-top:10px" }, h("button", { class: "btn sec", onclick: close }, "Close"))));
   box.addEventListener("click", e => { if (e.target === box) close(); });
@@ -165,7 +165,7 @@ function pickWorkspace() {
   (btns.find(b => b.classList.contains("on")) || btns[0]).focus();
 }
 // the button (top bar, focus bar): only for a login that works in more than one workspace
-const wsBtn = cls => myWsList().length > 1 ? h("button", { class: "btn sec ws-btn " + (cls || ""), title: "Switch workspace (now: " + state.ws.name + ")", onclick: pickWorkspace }, "⇄ ", h("span", { class: "ws-btn-t" }, state.ws.name)) : null;
+const wsBtn = cls => myWsList().length > 1 ? h("button", { class: "btn sec ws-btn " + (cls || ""), title: "Change package (now: " + state.ws.name + ")", onclick: pickWorkspace }, h("span", { class: "ws-btn-t" }, "Package")) : null;   // owner: "make this selection Package (no workspace name)"
 const logins = makeLogins({ h, sb, toast, niceError });
 const workspaces = makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo: switchWorkspace, logins, hideable: () => PAGES.filter(p => p.hide).map(p => ({ id: p.id, label: p.label, group: p.group })),
   openOwnSettings: () => { state.prevPage = state.page; state.page = "prefs"; render(); } });
@@ -803,7 +803,7 @@ function selectCompanyPage() {
   const setOrder = o => { try { localStorage.setItem("coOrder", o); } catch (e) {} render(); };
   return h("div", { class: "login", style: "max-width:520px;margin-top:6vh" },
     h("div", { class: "row", style: "align-items:center;gap:8px" }, h("h2", { class: "grow", style: "margin:0" }, "Select company"), wsBtn()),
-    myWsList().length > 1 && h("div", { class: "s", style: "margin:4px 0 8px" }, "Workspace: " + state.ws.name + " · " + state.me.role + " (⇄ to switch)"),
+    myWsList().length > 1 && h("div", { class: "s", style: "margin:4px 0 8px" }, "Package: " + state.ws.name + " · " + state.me.role + " (Package button to change)"),
     tree.length > 1 && h("div", { class: "copick-bar" }, search,
       h("div", { class: "copick-ord", role: "group", "aria-label": "Order" }, [["recent", "Recent first", "The companies you opened last come first; never opened ones last"], ["setup", "As set up", "The order of Settings > Companies"]].map(([k, t, tip]) =>
         h("button", { class: "seg" + (pickOrder() === k ? " on" : ""), title: tip, onclick: () => setOrder(k) }, t)))),
