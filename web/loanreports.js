@@ -68,13 +68,13 @@ export function makeLoanReportsPage(env) {
   const whenT = t => { const d = new Date(t); return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
   const HF = { loan_amount: "loan amount", n_dues: "dues", every_days: "every (days)", loan_date: "loan date", first_due: "first due", party_id: "customer",
     mediator_name: "mediator", mediator_amount: "mediator amount", share_pct: "share %" };
-  const hv = (k, v) => v == null || v === "" ? "–" : typeof v === "object" ? JSON.stringify(v) : (k === "amount" || /amount|interest|documents/.test(k)) && !isNaN(Number(v)) ? nf(Math.round(Number(v))) : /date|due$/.test(k) && /^\d{4}-\d\d-\d\d/.test(String(v)) ? fD(String(v)) : String(v);
+  const hv = (k, v) => v == null || v === "" ? "–" : typeof v === "object" ? JSON.stringify(v) : (k === "amount" || k === "collected" || /amount|interest|documents/.test(k)) && !isNaN(Number(v)) ? nf(Math.round(Number(v))) : /date|due$/.test(k) && /^\d{4}-\d\d-\d\d/.test(String(v)) ? fD(String(v)) : String(v);
   const hDetail = r => { const d = r.detail; if (!d || typeof d !== "object") return "";
     return Object.entries(d).filter(([k]) => k !== "date" && k !== "saved").map(([k, x]) => Array.isArray(x) ? (HF[k] || k.replace(/_/g, " ")) + ": " + hv(k, x[0]) + " → " + hv(k, x[1]) : (HF[k] || k.replace(/_/g, " ")) + " " + hv(k, x)).join(" · "); };
   const hWhat = r => { const coll = r.area === "Collection lines", day = coll && r.detail && r.detail.date ? " " + fD(String(r.detail.date)) : "";
     if (r.npa) return "NPA mark";
     const w = { add: coll ? "Collection entered" : "Loan entered", change: coll ? "Collection changed" : "Loan changed", delete: coll ? "Collection deleted" : "Loan deleted",
-      import: coll ? "Collection imported" : "Loan imported" }[r.kind] || r.kind;
+      import: coll ? "Collection imported" : "Loan and collections imported" }[r.kind] || r.kind;   // one line per imported loan (migration 096)
     return w + day; };
   // the latest person who entered / changed each collection day (Loan detail's Collections "By" column)
   // per collection day: who entered it (the oldest entered / imported row) and who changed it last (the newest change row)
@@ -97,7 +97,7 @@ export function makeLoanReportsPage(env) {
     return h("div", { class: "lr-hist sens" }, h("div", { class: "row", style: "align-items:center;gap:8px;flex-wrap:wrap" }, h("h3", { class: "lr-h3", style: "margin:0" }, "Activity on this loan"),
         chip("all", "All"), chip("loan", "Loan"), chip("coll", "Collections"), h("span", { class: "s" }, shown.length + (shown.length === 1 ? " entry" : " entries"))),
       shown.length ? table([{ t: "When", v: r => whenT(r.at) }, { t: "Who", v: r => r.person || "?" }, { t: "What", v: r => hWhat(r), cls: r => r.kind === "delete" ? "badr" : r.kind === "change" ? "warnr" : "" },
-        { t: "Details", v: r => r.npa ? r.txt : hDetail(r) + (r.src === "record" ? (hDetail(r) ? " · " : "") + (r.area === "Loans" ? "(before the activity log)" : "(before the activity log: last saved)") : "") }], shown)
+        { t: "Details", v: r => r.npa ? r.txt : hDetail(r) + (r.src === "record" && r.kind !== "import" ? (hDetail(r) ? " · " : "") + (r.area === "Loans" ? "(before the activity log)" : "(before the activity log: last saved)") : "") }], shown)
         : h("div", { class: "card s" }, "No activity recorded."));
   }
 
