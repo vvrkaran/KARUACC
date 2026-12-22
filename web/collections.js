@@ -609,7 +609,6 @@ export function makeCollectionsPage(env) {
     // laptop layout chosen in Settings > Collections > Screen (display.js colllay)
     const lay2 = getDisplay().colllay, slim = wasWide && lay2 !== "std", compact = wasWide && (lay2 === "compact" || lay2 === "focus"), focus = wasWide && lay2 === "focus";
     state.collFocus = focus;
-    const fb = slim, fNow = slim && !!window.focusWanted && window.focusWanted(focus);   // ☰ / ⤢ always in the bar; ⌂ and the company only in focus   // ☰ ⌂ company in the bar (also when every screen hides the menu)   // app.js hides the menu and the top bar only when this layout really shows the ☰ Menu button
     const page = h("div", {},
       !slim && h("div", { class: "row vb-hdrow" }, h("h2", {}, "Collections - " + co.code), h("span", { class: "grow" }), keysButton(h, ui, render, "Collections - keys", COLL_KEYS)),
       ui.error && h("div", { class: "err" }, ui.error),
@@ -617,11 +616,9 @@ export function makeCollectionsPage(env) {
         h("div", { class: "row" },
           // laptop (owner: "use this area for collection entry, 50+ entries"): ONE slim bar. FOCUS: the side menu and the top bar
           // are hidden on this screen (app.js body.focus-entry); ☰ Menu brings them back (state.showMenu), ⌂ Home, the company name
-          slim && [h("button", { class: "btn sec cbar-menu", title: fNow ? "Not focus: show the menu and the top bar" : "Focus: hide the menu and the top bar (more room for the lines)",
-              onclick: () => window.setFocus(!fNow) }, fNow ? "☰" : "⤢"),
-            fb && fNow && h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard (Alt+H)", "aria-label": "Home", onclick: () => leaveNav.home && leaveNav.home() }, "⌂"),
-            h("b", { class: "cbar-t" }, "Collections"),
-            fb && fNow && h("button", { class: "cbar-co", title: co.name + " · change company", onclick: () => { state.picking = true; render(); } }, co.name)],
+          // NO ICONS IN THE BAR (owner: "no need for every screen - icons"): the top bar stays (small in focus) and holds
+          // ☰ / ⤢, ⌂, the company, 🧮, Aa, ⚙
+          slim && h("b", { class: "cbar-t" }, "Collections"),
           h("button", { class: "btn sec sq", "aria-label": "Previous day", onclick: () => setDate(addDays(ui.date, -1)) }, "‹"),
           dateBox(h, { key: "cdate", value: ui.date, label: "Collection date", onChange: setDate,
             onEnter: () => { ui.toLines = true; const b = ui.lines.findIndex(isBlank); focusCell(b >= 0 ? b : 0, "cu"); } }),   // Enter: on to the entry line (also once the day has loaded)
@@ -630,7 +627,7 @@ export function makeCollectionsPage(env) {
           (ui.lineList || []).length > 0 && h("select", { class: "cline", "aria-label": "Line", title: "Show the customers of one line in the pick lists",
             onchange: e => { ui.lineF = e.target.value; render(); } },
             h("option", { value: "" }, "All lines"), ui.lineList.map(x => h("option", { value: x.id, selected: ui.lineF === x.id }, x.name))),
-          slim && [h("span", { class: "grow" }), window.updateBtn && window.updateBtn(), window.calcBtn && window.calcBtn("btn sec"), keysButton(h, ui, render, "Collections - keys", COLL_KEYS),
+          slim && [h("span", { class: "grow" }), keysButton(h, ui, render, "Collections - keys", COLL_KEYS),
             post && whyEl(), post ? footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
               saveText: real().length === 0 && ui.ctx && ui.ctx.version > 0 ? "Delete this day's collections" : WORDS.save })
               : h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close)]),

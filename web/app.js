@@ -1341,7 +1341,10 @@ function render() {
   const collF = state.view === "collections" && state.page === "collections" && state.collFocus;
   const focusOn = !state.picking && !!state.company && !!$app.querySelector(".shell") && focusWanted(collF);
   document.body.classList.toggle("focus-entry", focusOn);
-  if (focusOn && window.matchMedia("(min-width:761px)").matches && !$app.querySelector(".main .cbar-menu")) focusBar();
+  // SIMPLER FOCUS (owner: "clicking focus 1. hides the menu icons 2. makes the top line small fonts (regardless of Aa) but
+  // placement the same; clicking ☰ brings back the menu and the big top line"): on a laptop the top bar STAYS (small,
+  // styles.css FOCUS = SMALL TOP BAR), so no bar is added into the screen's title line any more; the phone has no focus
+  if (focusOn && window.matchMedia("(min-width:761px)").matches && !document.querySelector(".top")) focusBar();
   if (shownPage && shownPage !== state.page && shownPage !== "prefs") state.prevPage = shownPage;   // Settings > Done goes back there
   if (state.page !== shownPage) logOpen(state.page);
   shownPage = state.page;
@@ -1447,7 +1450,9 @@ function build() {
   }
   return [
     workspaces.banner(),
-    h("div", { class: "top" }, state.company && h("button", { class: "btn sec fbar-menu top-focus", title: "Focus: hide the menu and the top bar (full screen for this screen)", "aria-label": "Focus: hide the menu", onclick: () => setFocus(true) }, "⤢"),
+    h("div", { class: "top" }, state.company && (focusWanted(state.view === "collections" && state.page === "collections" && state.collFocus)
+        ? h("button", { class: "btn sec fbar-menu top-focus", title: "Show the menu and the normal top bar", "aria-label": "Show the menu", onclick: () => setFocus(false) }, "☰")
+        : h("button", { class: "btn sec fbar-menu top-focus", title: "Focus: hide the menu, small top bar (more room for the screen)", "aria-label": "Focus: hide the menu", onclick: () => setFocus(true) }, "⤢")),
       h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard with fresh figures (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂", h("span", { class: "home-t" }, " Home")),
       h("h1", { class: "brand-h" }, h("img", { class: "brand-ic", src: "icon.svg", alt: "", "aria-hidden": "true" }), "FINyx Books"),   // the app's icon before the name (owner)
       h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: () => { state.picking = true; render(); } }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
