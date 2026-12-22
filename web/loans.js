@@ -197,7 +197,7 @@ export function makeLoansPage(env) {
   function blankForm() {
     const date = todayISO();
     return { id: null, version: 0, loanNo: null, party: "", date, first: addDays(date, 7), firstTouched: false, mode: "days", every: 7,
-      amount: 0, interest: 0, documents: 0, n: 0, edited: false, rowsE: [], payEdited: false, pays: [], pcts: {}, shMode: "pct", shAmts: {}, narration: "", medName: "", medAmt: 0,
+      amount: 0, interest: 0, documents: 0, n: 0, edited: false, rowsE: [], payEdited: false, pays: [], pcts: {}, shMode: "amt", shAmts: {}, narration: "", medName: "", medAmt: 0,
       step: 0, tab: "dues", pg: 0, menu: "", sched: false, saving: false, err: "", dirty: false };
   }
   const fromSaved = l => ({ ...blankForm(), id: l.id, version: l.version, loanNo: l.loan_no, party: l.party_id, date: l.loan_date,
@@ -209,8 +209,9 @@ export function makeLoansPage(env) {
     // the saved branch AMOUNTS are what counts (owner: old loans split by amount, e.g. 50,000 / 25,000 = 66.67% / 33.33% would
     // come back as 50,003 / 24,997 from the %): when the amounts are not what the % gives, the loan opens split by Amount
     shAmts: Object.fromEntries(l.shares.map(s => [s.company_id, Math.round(s.loan_amount)])),
-    shMode: (() => { const p = l.shares.map(s => Number(s.pct)), a = split(Math.round(l.loan_amount), p);
-      return l.shares.some((s, i) => Math.round(s.loan_amount) !== a[i]) ? "amt" : "pct"; })(),
+    // SPLIT BY AMOUNT ONLY (owner: "no need % split, just the loan amount is enough"): every loan, old ones too, opens with
+    // each branch's loan amount; the % is worked out from them for the database
+    shMode: "amt",
     medName: l.mediator_name || "", medAmt: Math.round(l.mediator_amount || 0) });
 
   // re-draw after a change; the field the user moved to keeps the focus
@@ -355,9 +356,6 @@ export function makeLoansPage(env) {
     const remText = okShare ? "Fully allocated" : byAmt ? (sumA < f.amount ? R(f.amount - sumA) + " left to allocate" : R(sumA - f.amount) + " over-allocated")
       : sumP < 100 ? (100 - sumP) + "% left to allocate" : (sumP - 100) + "% over-allocated";
     const setAmt = (id, v) => set({ shAmts: { ...f.shAmts, [id]: Math.max(0, Math.round(v)) } });
-    // switching keeps the split: % -> the amounts it gives; Amount -> the % it gives
-    const setMode = m => m === f.shMode ? null : m === "amt" ? set({ shMode: "amt", shAmts: Object.fromEntries(branches.map((b, i) => [b.id, shA[i]])) })
-      : set({ shMode: "pct", pcts: Object.fromEntries(branches.map((b, i) => [b.id, pctList[i]])) });
     // each branch's part: loan, interest, documents, mediator (when shown), and what one due is for it
     const medShow = () => showMed && f.medAmt > 0;   // showMed is set further down: read it when drawing
     const shM = (() => {   // like the database: by % rounded, the last branch with a share takes the rest
@@ -369,14 +367,13 @@ export function makeLoansPage(env) {
     const dueCap = !cnt ? "Per due" : sameDues ? "Per due" : "First due";
     // data-l = the column name, shown above each figure on a phone (no header row there)
     const shCols = cells => { const l = ["Loan", "Interest", "Documents", "Mediator", dueCap];
-      return [0, 1, 2, 3, 4].filter(j => j !== 3 || medShow()).map(j => h("span", { class: "c-am", "data-l": l[j] }, cells[j])); };
+      return [0, 1, 2, 3, 4].filter(j => j !== 3 || medShow()).map(j => h("span", { class: "c-am" + (j === 0 ? " c-ln" : ""), "data-l": l[j] }, cells[j])); };
     const sharesBody = () => h("div", {}, h("div", { class: "ln2-shwrap" }, h("div", { class: "ln2-shin" + (byAmt ? " amt" : "") },
-      h("div", { class: "ln2-sh ln2-shh" }, h("span", { class: "grow" }, "Branch"), h("span", { class: "c-pct" }, "Share"),
+      h("div", { class: "ln2-sh ln2-shh" }, h("span", { class: "grow" }, "Branch"),
         ...shCols(["Loan", "Interest", "Documents", "Mediator", dueCap])),
       branches.map((b, i) => h("div", { class: "ln2-sh" },
         h("span", { class: "grow", style: "font-weight:600", title: b.name }, b.name),
-        byAmt ? h("span", { class: "c-pct s" }, pctList[i] ? pctList[i] + "%" : "–")
-        : h("span", { class: "c-pct" },
+        byAmt ? null : h("span", { class: "c-pct" },
           h("button", { class: "ln2-pm", "aria-label": "Decrease share", disabled: !post, onclick: () => setPct(b.id, pctList[i] - 5) }, "−"),
           h("input", { "data-k": "pct" + b.id, inputmode: "numeric", "aria-label": "Share % of " + b.name, value: String(pctList[i]), disabled: !post, onchange: e => setPct(b.id, num(e.target.value)) }),
           h("button", { class: "ln2-pm", "aria-label": "Increase share", disabled: !post, onclick: () => setPct(b.id, pctList[i] + 5) }, "+")),
@@ -385,16 +382,14 @@ export function makeLoansPage(env) {
             onkeydown: e => { if (e.key !== "Enter") return; e.preventDefault(); e.target.dispatchEvent(new Event("change"));   // Enter: the next branch's amount
               setTimeout(() => { const n2 = branches[i + 1] && document.querySelector('[data-k="sha' + branches[i + 1].id + '"]'); if (n2) { n2.focus(); n2.select(); } }, 30); } })
           : R(shA[i]), R(shI[i]), R(shD[i]), R(shM[i]), R(shDue[i])]))),
-      h("div", { class: "ln2-sh ln2-sht" }, h("span", { class: "grow" }, "Total"), h("span", { class: "c-pct" }, sumP + "%"),
+      h("div", { class: "ln2-sh ln2-sht" }, h("span", { class: "grow" }, "Total"), byAmt ? null : h("span", { class: "c-pct" }, sumP + "%"),
         ...shCols([R(f.amount), R(f.interest), R(f.documents), R(f.medAmt), cnt ? R(rows0[0].amt) : R(0)])))),
-      h("div", { class: "s ln2-shnote", style: "padding:8px 12px;font-size:12px" }, (byAmt ? "Split by amount: type each branch's loan amount; the % follows. Interest, documents, every due and the collections are split in the same proportion."
+      h("div", { class: "s ln2-shnote", style: "padding:8px 12px;font-size:12px" }, (byAmt ? "Type each branch's loan amount (Enter = the next branch; Equal shares it equally). Interest, documents, every due and the collections are split in the same proportion."
           : "Every due is split between the branches by these shares.") + " Amounts are whole rupees."
         + (cnt && !sameDues ? " The dues are not all equal: the column shows the first due." : "")
         + (medShow() && !(state.ws && state.ws.mediator_post) ? " Mediator: a note only, not posted." : "")));
     const sharesTools = () => post && h("div", { class: "ln2-tools" },
-      h("span", { class: "s", style: "align-self:center" }, "Split by"), h("div", { class: "ln2-shmode" }, [["pct", "%"], ["amt", "Amount"]].map(([k, t]) =>
-        h("button", { class: "seg" + (f.shMode === k ? " on" : ""), onclick: () => setMode(k), title: k === "amt" ? "Type each branch's loan amount" : "Type each branch's %" }, t))),
-      h("button", { class: "ln2-btn", onclick: equal }, "Equal"));
+      h("button", { class: "ln2-btn", onclick: equal, title: "Share the loan amount equally between the branches" }, "Equal"));
 
     // payout
     const setPays = rows => set({ payEdited: true, pays: rows });

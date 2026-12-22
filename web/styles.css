@@ -1635,3 +1635,9 @@ select.cpm option{color:var(--ink);background:var(--card);font-weight:400}
 .cal-view .short{display:none}
 .cal-adddate .dtb{max-width:170px}
 @media (max-width:760px){.cal-wk.cal-act,.cal-wk.cal-act.few{grid-template-columns:1fr!important}.cal-view .full{display:none}.cal-view .short{display:inline}}
+/* LOAN SHARES BY AMOUNT ONLY (owner: "no need % split, just the loan amount; the loan amount is not showing in full"): no
+   Share % column; the Loan column is the widest, its box holds a full crore figure (1,00,00,000) and the total shows in full */
+.ln2 .ln2-shin.amt .c-am.c-ln{flex:1.5 1 0;min-width:120px;overflow:visible}
+.ln2-two .ln2-shin.amt .ln2-sh .c-am.c-ln{flex:1.5 1 0;min-width:118px;overflow:visible}
+.ln2-two .ln2-shin.amt .ln2-sh input.ln2-shamt,.ln2 .ln2-shin.amt input.ln2-shamt{width:100%;max-width:150px;min-width:110px}
+.ln2.phone .ln2-shin.amt .ln2-sh .c-am.c-ln{flex:0 0 calc((100% - 16px) / 3);min-width:0}
