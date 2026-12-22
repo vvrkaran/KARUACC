@@ -155,16 +155,35 @@ export function makeLogins({ h, sb, toast, niceError }) {
     const box = h("div", { class: "modal" });
     const close = () => box.remove();
     const list = h("div", { class: "card" }, "Loading...");
+    const sbtn = (t, on) => h("button", { class: "btn sec", style: "height:36px;padding:0 12px", onclick: on }, t);
     const load = async () => {
-      const { data, error } = await sb.rpc("owner_logins", { p_ws: ws.id });
-      if (error) return list.replaceChildren(h("div", { class: "err" }, niceError(error)));
-      list.replaceChildren(...(data.length ? data.map(r => h("div", { class: "item", style: "flex-wrap:wrap;gap:8px" },
-        h("div", { class: "grow", style: "min-width:180px" }, h("div", { class: "t" }, r.name || signInText(r)),
-          h("div", { class: "s" }, signInText(r) + " · " + r.role + (r.active ? "" : " · not active") + (r.must_change_pw ? " · has not chosen own password yet" : ""))),
-        h("button", { class: "btn sec", style: "height:36px;padding:0 12px", onclick: () => changeName(r, load) }, "Change name"),
-        h("button", { class: "btn sec", style: "height:36px;padding:0 12px", onclick: () => changeSignIn(r, load) }, "Change sign-in"),
-        h("button", { class: "btn sec", style: "height:36px;padding:0 12px", onclick: () => resetPassword(r, load) }, "Reset password")))
-        : [h("div", { class: "s" }, "No logins yet. Make the customer's administrator login first.")]));
+      const [r1, r2, r3] = await Promise.all([sb.rpc("owner_logins", { p_ws: ws.id }), sb.rpc("owner_login_workspaces", { p_ws: ws.id }), sb.rpc("owner_ws_members", { p_ws: ws.id })]);
+      const error = r1.error; if (error) return list.replaceChildren(h("div", { class: "err" }, niceError(error)));
+      const data = r1.data || [], also = r2.error ? [] : r2.data || [], members = r3.error ? [] : r3.data || [];
+      const remove = async (userId, wsId, wsName, who) => {
+        if (!confirm("Take " + who + " out of \"" + wsName + "\"?\n\nThey can no longer switch to it. Their own workspace and login stay.")) return;
+        const { error } = await sb.rpc("owner_remove_member", { p_user: userId, p_ws: wsId });
+        if (error) return toast(niceError(error));
+        toast("Taken out of " + wsName); load();
+      };
+      const rows = data.map(r => {
+        const mine = also.filter(a => a.user_id === r.user_id), who = r.name || signInText(r);
+        return h("div", { class: "item", style: "flex-wrap:wrap;gap:8px" },
+          h("div", { class: "grow", style: "min-width:180px" }, h("div", { class: "t" }, who),
+            h("div", { class: "s" }, signInText(r) + " · " + r.role + (r.active ? "" : " · not active") + (r.must_change_pw ? " · has not chosen own password yet" : "")),
+            mine.length ? h("div", { class: "s" }, "Also works in: ", mine.map(a => h("span", { class: "tag", style: "margin-right:4px" }, a.workspace + " · " + a.role + " ",
+              h("button", { class: "mini", title: "Take out of " + a.workspace, "aria-label": "Take out of " + a.workspace, onclick: () => remove(r.user_id, a.workspace_id, a.workspace, who) }, "✕")))) : null),
+          sbtn("Change name", () => changeName(r, load)),
+          sbtn("Change sign-in", () => changeSignIn(r, load)),
+          sbtn("Reset password", () => resetPassword(r, load)),
+          sbtn("+ Another workspace", () => addToWorkspace(r, ws, mine, load)));
+      });
+      const others = members.length ? [h("h3", { style: "margin:14px 0 6px" }, "From other workspaces"),
+        ...members.map(m => h("div", { class: "item", style: "flex-wrap:wrap;gap:8px" },
+          h("div", { class: "grow", style: "min-width:180px" }, h("div", { class: "t" }, m.name || signInText(m)),
+            h("div", { class: "s" }, signInText(m) + " · " + m.role + " here · own workspace " + m.home + (m.active ? "" : " · not active"))),
+          sbtn("Take out", () => remove(m.user_id, ws.id, ws.name, m.name || signInText(m)))))] : [];
+      list.replaceChildren(...(data.length ? rows : [h("div", { class: "s" }, "No logins yet. Make the customer's administrator login first.")]), ...others);
     };
     box.append(h("div", { class: "sheet", style: "max-height:90vh;overflow:auto;max-width:640px" },
       h("div", { class: "row", style: "align-items:center;gap:8px" }, h("h2", { class: "grow", style: "margin:0" }, "Logins · " + ws.name),
@@ -174,6 +193,30 @@ export function makeLogins({ h, sb, toast, niceError }) {
       h("div", { class: "row", style: "margin-top:12px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: close }, "Close"))));
     box.addEventListener("click", e => { if (e.target === box) close(); });
     document.body.append(box); load();
+  }
+
+  // the owner: let a login also work in another workspace (migration 088): the workspace and its role there
+  async function addToWorkspace(r, homeWs, already, onDone) {
+    const { data, error } = await sb.rpc("owner_workspaces");
+    if (error) return toast(niceError(error));
+    const choices = (data || []).filter(w => w.id !== homeWs.id);
+    if (!choices.length) return toast("There is no other workspace yet. Make one first (+ New workspace).");
+    const box = h("div", { class: "modal" }), close = () => box.remove(), msg = h("div");
+    const wsSel = h("select", {}, choices.map(w => h("option", { value: w.id }, w.name + (already.some(a => a.workspace_id === w.id) ? " (already in: change the role)" : "") + (w.active ? "" : " (switched off)"))));
+    const roleSel = h("select", {}, ["admin", "manager", "agent", "viewer"].map(x => h("option", { value: x, selected: x === "manager" }, x)));
+    const save = async () => {
+      const { error } = await sb.rpc("owner_add_member", { p_user: r.user_id, p_ws: wsSel.value, p_role: roleSel.value });
+      if (error) { msg.replaceChildren(h("div", { class: "err" }, niceError(error))); return; }
+      close(); toast("Added"); onDone && onDone();
+    };
+    box.append(h("div", { class: "sheet", style: "max-width:460px" }, h("h2", {}, "Also work in another workspace"),
+      h("div", { class: "s", style: "margin:-4px 0 8px" }, (r.name || signInText(r)) + " keeps this login and password, and can switch (⇄) to the workspace chosen here. Each workspace keeps its own companies, A/C Master and settings. Recorded in that workspace's Activity log."),
+      h("label", {}, "Workspace"), wsSel, h("label", {}, "Role there"), roleSel,
+      h("div", { class: "s" }, "Not admin: its administrator then chooses the companies in Settings > Users."),
+      msg,
+      h("div", { class: "row", style: "justify-content:flex-end;gap:8px;margin-top:12px" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), h("button", { class: "btn", onclick: save }, "Add"))));
+    box.addEventListener("click", e => { if (e.target === box) close(); });
+    document.body.append(box); wsSel.focus();
   }
 
   // the first sign-in (or after a reset): choose your own password
