@@ -1737,3 +1737,6 @@ html[data-tbrow="roomy"] :is(.gd-t,.lr-t):not(.tl-own) tbody td,.tl-own.trh-room
 .tl-eg{padding:6px 10px 8px}.tl-eg table{max-width:360px;font-size:13px}
 @media print{.gd-t tr.gd-cur td,.gd-t td.gd-cc{background:none!important}}
 .gd-bar .mini{white-space:nowrap;flex:none}.gd-page .gd-title{flex:0 1 auto}
+/* GRAND TOTAL ONCE ON PAPER (owner: "in print, grand total repeating every page"): browsers repeat a table footer on every
+   printed page; the total rows print once, at the end of the table (the column heads still repeat on each page) */
+@media print{tfoot{display:table-row-group}}
