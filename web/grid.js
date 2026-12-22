@@ -1,0 +1,202 @@
+// THE STANDARD REPORT GRID (owner: "standardize reports format: a) filters, normal ones on the main screen, some in an
+// advanced '…'; b) a grid with freezing columns, go to the last / first line, easy search in a column, PgDn / PgUp;
+// c) drill down or pop-up based on the selected cell, to mimic the old Clipper TBrowse"). First used by Loan reports >
+// Loan status; every new report should use it on laptop / tablet (the phone keeps its own list).
+//
+//   grid(h, st, {
+//     key,                      a name for the grid (data-k, so the cursor comes back after a redraw)
+//     cols: [{ t, k, v(row, n), txt(row), val(row), num, cls(row) | cls, drill(row) -> fn | null, dt, w }],
+//                               v = the cell content, txt = its plain text (column search / seek), val = a number
+//                               (">5000" in a column search), drill = what Enter / a second click on that cell opens,
+//                               dt = its words for the status line ("Dues", "Receipts", "Loan detail")
+//     rows,                     the data rows (objects)
+//     rowKey(row),              keeps the cursor on the same row when the filters change
+//     freeze: 2,                the first N columns stay in place when the grid scrolls sideways
+//     group(row), groupText(key, rows), sub(rows, key) -> row | null, total(rows) -> row   (headings, subtotals, grand total)
+//     onRow(row),               Enter on a cell without its own drill
+//     rowCls(row),
+//     tcls                      the screen's own table class too (Loan reports: "lr-t", so its cell styles apply)
+//   })
+// st = an object kept by the screen between redraws (cursor r / c, column searches, seek text).
+// KEYS (like TBrowse): ↑ ↓ ← → move · PgUp / PgDn a page · Home / End first / last column · Ctrl+Home / Ctrl+PgUp first
+// line · Ctrl+End / Ctrl+PgDn last line · Enter = drill down / pop-up of the cell · typing letters = seek in the
+// column (the first line from the cursor whose cell starts with them) · Ctrl+F = column search boxes · Esc clears the seek.
+// The bar above the grid has the same as buttons (First, PgUp, PgDn, Last, 🔍 Search in columns) and says where the cursor is.
+// The grid fills the page down to the window bottom; a wide grid is drawn smaller first (92% .. 75%) so the sideways
+// scroll is rarely needed; the heads stay on top, the totals at the bottom, the frozen columns on the left.
+export function grid(h, st, o) {
+  const cols = o.cols;
+  st.flt ||= {}; st.clk = null;
+  if (st.c == null || st.c >= cols.length) st.c = cols.length > 1 ? 1 : 0;   // start on the second column (the name)
+  const lo = s => String(s == null ? "" : s).toLowerCase();
+  const txtOf = (c, r) => c.txt ? c.txt(r) : (() => { const v = c.v(r, 0); return typeof v === "string" || typeof v === "number" ? v : ""; })();
+  const numOf = (c, r) => c.val ? Number(c.val(r)) || 0 : Number(String(txtOf(c, r)).replace(/[^0-9.\-]/g, "")) || 0;
+  // a column search: text = contains; a number column also takes > < >= <= = (">5000")
+  const passes = (c, r, q) => {
+    const m = /^\s*(>=|<=|>|<|=)\s*([0-9.,]+)\s*$/.exec(q);
+    if (m && (c.num || c.val)) { const a = numOf(c, r), b = Number(m[2].replace(/,/g, ""));
+      return m[1] === ">" ? a > b : m[1] === "<" ? a < b : m[1] === ">=" ? a >= b : m[1] === "<=" ? a <= b : a === b; }
+    return q.trim().toLowerCase().split(/\s+/).every(w => lo(txtOf(c, r)).includes(w));
+  };
+  const fl = Object.entries(st.flt).filter(([, q]) => q && q.trim());
+  const data = fl.length ? o.rows.filter(r => fl.every(([i, q]) => passes(cols[i], r, q))) : o.rows;
+
+  // what is drawn: group headings, data rows, subtotals (data rows carry their place in `data`)
+  const items = [];
+  if (o.group) {
+    const keys = [], by = new Map();
+    for (const r of data) { const g = o.group(r); if (!by.has(g)) { by.set(g, []); keys.push(g); } by.get(g).push(r); }
+    let n = 0;
+    for (const g of keys) { const rs = by.get(g);
+      items.push({ grp: true, text: o.groupText ? o.groupText(g, rs) : g });
+      for (const r of rs) items.push({ r, n: ++n });
+      const s = o.sub && o.sub(rs, g); if (s) items.push({ tot: true, r: s }); }
+  } else data.forEach((r, i) => items.push({ r, n: i + 1 }));
+  const dataItems = items.filter(x => x.n);
+  // the cursor stays on the same row when the list changes
+  if (o.rowKey && st.id != null) { const i = dataItems.findIndex(x => o.rowKey(x.r) === st.id); if (i >= 0) st.r = i; }
+  st.r = Math.max(0, Math.min(st.r || 0, dataItems.length - 1));
+
+  const fz = o.freeze || 0;
+  const cellCls = (c, i, r) => [c.num ? "n" : "", i < fz ? "gd-fz" : "", typeof c.cls === "function" ? c.cls(r) || "" : c.cls || ""].join(" ").trim() || null;
+  const rowEls = [];
+  const box = h("div", { class: "gd-box", tabindex: "0", "data-k": "grid-" + o.key, role: "grid", "aria-rowcount": String(dataItems.length) });
+  const tbody = h("tbody", {}, items.map(x => {
+    if (x.grp) return h("tr", { class: "grp" }, h("td", { colspan: cols.length }, h("span", { class: "gd-gt" }, x.text)));
+    if (x.tot) return h("tr", { class: "tot" }, cols.map((c, i) => h("td", { class: cellCls(c, i, x.r) }, c.v(x.r, ""))));
+    const k = rowEls.length;
+    const tr = h("tr", { class: "gd-r" + (o.rowCls ? " " + (o.rowCls(x.r) || "") : "") },
+      cols.map((c, i) => h("td", { class: cellCls(c, i, x.r), "data-c": String(i), onclick: () => click(k, i) }, c.v(x.r, x.n))));
+    rowEls.push(tr); return tr;
+  }));
+  const fRow = st.find && h("tr", { class: "gd-find" }, cols.map((c, i) => h("th", { class: i < fz ? "gd-fz" : null },
+    c.k === false ? null : h("input", { value: st.flt[i] || "", "data-k": "gridf-" + o.key + "-" + i, placeholder: c.num ? "> 1000" : "🔍",
+      title: c.num ? "Type a figure, or > < >= <= = with a figure (> 5000)" : "Type words found in this column",
+      oninput: e => { st.flt[i] = e.target.value; clearTimeout(st.t); st.t = setTimeout(() => redraw(e.target), 250); },
+      onkeydown: e => { if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); box.focus(); }
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (st.flt[i]) { st.flt[i] = ""; redraw(); } else box.focus(); } } }))));
+  const tot = o.total && data.length ? o.total(data) : null;
+  const table = h("table", { class: "gd-t" + (o.tcls ? " " + o.tcls : "") },
+    h("thead", {}, h("tr", {}, cols.map((c, i) => h("th", { class: [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.drill ? "gd-dr" : ""].join(" ").trim() || null,
+      title: c.drill ? "Enter: " + (c.dt || "details") : null, style: c.w ? "min-width:" + c.w : null }, c.t))), fRow),
+    tbody,
+    tot && h("tfoot", {}, h("tr", { class: "tot" }, cols.map((c, i) => h("td", { class: cellCls(c, i, tot) }, c.v(tot, ""))))));
+  box.append(table);
+  if (!dataItems.length) box.append(h("div", { class: "s gd-none" }, fl.length ? "No line matches the column search." : "Nothing to show."));
+
+  const where = h("span", { class: "gd-where" });
+  const btn = (t, tip, f) => h("button", { class: "mini", title: tip, onclick: () => { f(); box.focus(); } }, t);
+  const bar = h("div", { class: "gd-bar noprint" },
+    btn("⤒ First", "First line (Ctrl+Home)", () => go(0)), btn("⇞ PgUp", "A page up (PgUp)", () => go(st.r - page())),
+    btn("⇟ PgDn", "A page down (PgDn)", () => go(st.r + page())), btn("⤓ Last", "Last line (Ctrl+End)", () => go(dataItems.length - 1)),
+    h("button", { class: "mini" + (st.find ? " on" : ""), title: "Search in each column (Ctrl+F)", onclick: () => toggleFind() },
+      "🔍 Search in columns" + (fl.length ? " · " + fl.length : "")),
+    fl.length ? h("button", { class: "mini", title: "Clear every column search", onclick: () => { st.flt = {}; redraw(); } }, "✕ Clear") : null,
+    where);
+  const wrap = h("div", { class: "gd" }, bar, box);
+
+  // ----- cursor -----
+  const curCell = () => rowEls[st.r] && rowEls[st.r].children[st.c];
+  function paint(scroll) {
+    box.querySelectorAll(".gd-cur, .gd-cc").forEach(e => e.classList.remove("gd-cur", "gd-cc"));
+    const tr = rowEls[st.r]; if (tr) { tr.classList.add("gd-cur"); const td = tr.children[st.c]; if (td) td.classList.add("gd-cc"); }
+    const x = dataItems[st.r]; if (x && o.rowKey) st.id = o.rowKey(x.r);
+    const c = cols[st.c], d = x && c.drill && c.drill(x.r);
+    where.textContent = (dataItems.length ? "Line " + (st.r + 1) + " of " + dataItems.length : "No lines") + " · " + c.t +
+      (st.seek ? " · Seek: " + st.seek : "") + (x && (d || o.onRow) ? " · Enter = " + (d ? c.dt || "details" : o.rowDt || "details") : "");
+    if (scroll && tr) {   // keep the cursor in view (not under the frozen heads / totals / columns)
+      const td = tr.children[st.c], hd = table.tHead ? table.tHead.offsetHeight : 0, ft = table.tFoot ? table.tFoot.offsetHeight : 0;
+      const Z = box.scrollHeight / Math.max(1, table.offsetHeight) || 1;   // the grid may be drawn smaller (rf classes)
+      const top = tr.offsetTop * Z, bot = top + tr.offsetHeight * Z;
+      if (top - hd * Z < box.scrollTop) box.scrollTop = top - hd * Z;
+      else if (bot > box.scrollTop + box.clientHeight - ft * Z) box.scrollTop = bot - box.clientHeight + ft * Z;
+      if (td && st.c >= fz) { let fw = 0; for (let i = 0; i < fz; i++) fw += tr.children[i].offsetWidth * Z;
+        const l = td.offsetLeft * Z, r = l + td.offsetWidth * Z;
+        if (l - fw < box.scrollLeft) box.scrollLeft = l - fw; else if (r > box.scrollLeft + box.clientWidth) box.scrollLeft = r - box.clientWidth; }
+    }
+  }
+  const page = () => { const tr = rowEls[0]; const Z = box.scrollHeight / Math.max(1, table.offsetHeight) || 1;
+    return Math.max(1, Math.floor(box.clientHeight / Math.max(18, (tr ? tr.offsetHeight : 28) * Z)) - 3); };
+  const go = (r, c) => { if (!dataItems.length) return; st.r = Math.max(0, Math.min(r, dataItems.length - 1)); if (c != null) st.c = Math.max(0, Math.min(c, cols.length - 1)); paint(true); };
+  const drill = () => { const x = dataItems[st.r]; if (!x) return; const c = cols[st.c], d = c.drill && c.drill(x.r);
+    if (d) d(); else if (o.onRow) o.onRow(x.r); };
+  // a click marks the cell; a second click on the same cell (or Enter) opens it
+  function click(k, i) { const again = st.clk === k + ":" + i; go(k, i); st.clk = k + ":" + i; box.focus({ preventScroll: true }); if (again) { st.clk = null; drill(); } }
+  function toggleFind() { st.find = !st.find; redraw(null, st.find ? "gridf-" + o.key + "-" + st.c : null); }
+  // the grid draws itself again (a column search changed) without redrawing the whole screen
+  function redraw(fromInput, focusK) {
+    const k = focusK || (fromInput && fromInput.dataset.k), pos = fromInput ? fromInput.selectionStart : null;
+    const n = grid(h, st, o); wrap.replaceWith(n);
+    const f = k && n.querySelector('[data-k="' + k + '"]');
+    if (f) { f.focus(); if (pos != null) f.setSelectionRange(pos, pos); } else n.querySelector(".gd-box").focus();
+  }
+  let seekT = 0;
+  const seek = ch => {
+    st.seek = ch == null ? "" : (st.seek || "") + ch; clearTimeout(seekT); seekT = setTimeout(() => { st.seek = ""; paint(false); }, 1500);
+    if (!st.seek) return paint(false);
+    const c = cols[st.c], s = st.seek.toLowerCase(), n = dataItems.length;
+    const hit = test => { for (let j = 0; j < n; j++) { const i = (st.r + j) % n; if (test(lo(txtOf(c, dataItems[i].r)))) return i; } return -1; };
+    let i = hit(t => t.startsWith(s)); if (i < 0) i = hit(t => t.includes(s));
+    if (i >= 0) go(i); else paint(false);
+  };
+  box.addEventListener("keydown", e => {
+    if (e.target !== box) return;
+    st.clk = null;
+    const k = e.key, ctl = e.ctrlKey || e.metaKey;
+    let done = true;
+    if (k === "ArrowDown") go(st.r + 1);
+    else if (k === "ArrowUp") go(st.r - 1);
+    else if (k === "ArrowRight") go(st.r, st.c + 1);
+    else if (k === "ArrowLeft") go(st.r, st.c - 1);
+    else if (k === "PageDown") go(ctl ? dataItems.length - 1 : st.r + page());
+    else if (k === "PageUp") go(ctl ? 0 : st.r - page());
+    else if (k === "Home") ctl ? go(0) : go(st.r, 0);
+    else if (k === "End") ctl ? go(dataItems.length - 1) : go(st.r, cols.length - 1);
+    else if (k === "Enter") drill();
+    else if (ctl && (k === "f" || k === "F")) toggleFind();
+    else if (k === "Escape" && st.seek) seek(null);
+    else if (k === "Backspace" && st.seek) { st.seek = st.seek.slice(0, -1); seek(""); }
+    else if (k.length === 1 && !ctl && !e.altKey && k !== " ") seek(k);
+    else done = false;
+    if (done) { e.preventDefault(); e.stopPropagation(); }
+  });
+
+  // after it is on screen: freeze the first columns, fit the width (smaller steps), fill the height to the window bottom
+  const fit = () => {
+    if (!box.isConnected) return;
+    box.classList.remove("rf1", "rf2", "rf3", "rf4");
+    for (const c of ["rf1", "rf2", "rf3", "rf4"]) { if (box.scrollWidth <= box.clientWidth + 1) break; box.classList.remove("rf1", "rf2", "rf3", "rf4"); box.classList.add(c); }
+    // frozen columns: each one's left edge = the widths of the frozen columns before it
+    const hr = table.tHead.rows[0]; let left = 0;
+    for (let i = 0; i < fz; i++) { const w = hr.children[i].offsetWidth;
+      table.querySelectorAll("tr > :nth-child(" + (i + 1) + ").gd-fz").forEach(td => { td.style.left = left + "px"; });
+      left += w; }
+    if (table.tHead.rows[1]) for (const th of table.tHead.rows[1].children) th.style.top = hr.offsetHeight + "px";
+    // height: down to the bottom of the page area (measured, so the text size / zoom is taken into account)
+    const main = box.closest(".main");
+    if (main && window.innerWidth > 760 && getComputedStyle(main).overflowY !== "visible") {
+      const want = main.getBoundingClientRect().bottom - box.getBoundingClientRect().top - 10;
+      const ratio = (box.getBoundingClientRect().height / Math.max(1, box.offsetHeight)) || 1;   // screen px per CSS px (text size)
+      box.style.maxHeight = Math.max(200, want / ratio) + "px";
+    }
+    paint(true);
+    // the cursor starts in the grid when nothing else has it (laptop), like the old TBrowse screen
+    const a = document.activeElement; if (window.innerWidth > 760 && (!a || a === document.body)) box.focus({ preventScroll: true });
+  };
+  requestAnimationFrame(fit);
+  const onResize = () => { if (!box.isConnected) { window.removeEventListener("resize", onResize); return; } clearTimeout(st.rt); st.rt = setTimeout(fit, 150); };
+  window.addEventListener("resize", onResize);
+  return wrap;
+}
+
+// THE STANDARD FILTER BAR: the everyday filters in one row; the rarely used ones behind "⋯ More" (says how many are
+// not at their usual value); Print at the end. main / more: filter elements (label + box).
+export function filterBar(h, { main, more, open, onToggle, moreSet, extra }) {
+  const hasMore = more && more.filter(Boolean).length;
+  return h("div", { class: "card noprint rp-ctl gd-fb" },
+    h("div", { class: "row lr-ctl" }, main,
+      hasMore ? h("button", { class: "mini gd-more-btn" + (open ? " on" : ""), title: "More filters", onclick: onToggle },
+        "⋯ More" + (moreSet ? " · " + moreSet + " set" : "")) : null,
+      h("span", { class: "grow" }), extra),
+    hasMore && open ? h("div", { class: "row lr-ctl gd-more" }, more) : null);
+}

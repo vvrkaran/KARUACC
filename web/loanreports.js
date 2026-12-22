@@ -11,7 +11,9 @@
 // Dues are paid OLDEST FIRST from what was collected (as on the Collections screen). Read only, every role.
 import { dateBox, periodQuick } from "./datebox.js";
 import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
-import { nf, nfu, unitNote, getDisplay, setDisplay } from "./display.js";   // figures: Settings > Figures
+import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay } from "./display.js";   // figures: Settings > Figures
+import { grid, filterBar } from "./grid.js";     // the standard report grid (TBrowse) and filter bar
+import { popup } from "./popup.js";              // the standard pop-up
 export function makeLoanReportsPage(env) {
   const { h, sb, state, render, niceError, picker } = env;
   const TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
@@ -123,7 +125,7 @@ export function makeLoanReportsPage(env) {
     const kept = ui.coId !== co.id ? Object.fromEntries(KEEP.filter(k => ui[k] != null && ui[k] !== "").map(k => [k, ui[k]])) : null;
     if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, ason: todayISO(), line: "", q: "", cond: "all", condN: "", fmt: "full", show: "run",
       fto: addMonths(todayISO().slice(0, 8) + "01", 3), step: "week", open: new Set(), lv: "all", bucket: null, sby: "day", sumList: null,
-      cfrom: todayISO().slice(0, 8) + "01", cto: todayISO(), cby: "date", loan: null, cust: null, back: null, key: "", data: {}, err: "" });
+      cfrom: todayISO().slice(0, 8) + "01", cto: todayISO(), cby: "date", loan: null, cust: null, back: null, key: "", data: {}, err: "", gst: {} });
     if (kept) Object.assign(ui, kept);
     const set = (k, v) => { ui[k] = v; render(); };
     const go = (tab, extra) => { ui.back = { tab: ui.tab, y: scroller().scrollTop, label: TABS.find(t => t[0] === ui.tab)[1] }; Object.assign(ui, extra || {}, { tab }); render(); scroller().scrollTop = 0; };
@@ -159,15 +161,15 @@ export function makeLoanReportsPage(env) {
     NP = new Map(((ui.data.np && ui.data.np.rows) || []).map(r => [r.loan_id, r]));
 
     // controls
-    const ctl = [];
+    const ctl = [], adv = [];   // adv: the "⋯ More" filters (laptop / tablet; the phone shows them all)
     const lab = (t, el) => h("div", { class: "lr-f" }, h("label", {}, t), el);
     const sel = (val, opts, on) => { const s = h("select", { onchange: e => on(e.target.value) }, opts.map(([v, t]) => h("option", { value: v }, t))); s.value = val; return s; };
     const lines = [...new Set(st.map(lineOf))].sort((a, b) => (a === NOLINE) - (b === NOLINE) || a.localeCompare(b));
     const lineSel = () => lab("Line", sel(ui.line, [["", "All lines"], ...lines.map(l => [l, l])], v => set("line", v)));
     if (ui.tab !== "coll" && ui.tab !== "sum") ctl.push(lab("As on", dateBox(h, { key: "lr-ason", value: ui.ason, onChange: v => set("ason", v) })));
     if (ui.tab === "status") {
-      ctl.push(lineSel(), lab("Show", sel(ui.lv, [["live", "Live loans"], ["npa", "NPA loans"], ["all", "Live and NPA"]], v => set("lv", v))),
-        lab("Loans", sel(ui.show, [["run", "Running"], ["all", "All"]], v => set("show", v))),
+      ctl.push(lineSel(), lab("Show", sel(ui.lv, [["live", "Live loans"], ["npa", "NPA loans"], ["all", "Live and NPA"]], v => set("lv", v))));
+      adv.push(lab("Loans", sel(ui.show, [["run", "Running"], ["all", "All"]], v => set("show", v))),
         lab("Condition", sel(ui.cond, [["all", "All"], ["od", "Overdue days ≥"], ["dues", "Pending dues ≥"], ["amt", "Pending ₹ ≥"], ["over", "Days after last due ≥"], ["low", "Rate now below given"]], v => set("cond", v))),
         ui.cond !== "all" && ui.cond !== "low" && lab("Value", h("input", { class: "lr-n", inputmode: "numeric", value: ui.condN, oninput: e => { ui.condN = e.target.value.replace(/[^0-9]/g, ""); clearTimeout(ui.t); ui.t = setTimeout(render, 350); } })),
         lab("Format", sel(ui.fmt, [["full", "Full"], ["bal", "Balance only"]], v => set("fmt", v))));
@@ -242,7 +244,11 @@ export function makeLoanReportsPage(env) {
     return h("div", { class: "lr" },
       h("div", { class: "row noprint rp-top" }, h("h2", {}, "Loan reports - " + co.code),
         h("div", { class: "rp-tabs" }, TABS.map(([k, t]) => h("button", { class: "seg" + (ui.tab === k ? " on" : ""), onclick: () => { ui.back = null; ui.bucket = null; ui.fcList = null; ui.sumList = null; set("tab", k); } }, t)))),
-      h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row lr-ctl" }, ctl, h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print"))),
+      // FILTERS (owner: "normal ones on the main screen, some in an advanced '…'"; grid.js filterBar)
+      adv.length && !phone() ? filterBar(h, { main: ctl, more: adv, open: !!ui.more, onToggle: () => set("more", !ui.more),
+          moreSet: ui.tab === "status" ? (ui.show !== "run") + (ui.cond !== "all") + (ui.fmt !== "full") : 0,
+          extra: h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print") })
+        : h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row lr-ctl" }, ctl, adv, h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print"))),
       ui.back && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null; ui.tab = b.tab; render(); scroller().scrollTop = b.y; } }, "‹ Back to " + ui.back.label),
       h("div", { class: "rep-title" }, h("b", {}, co.name), h("span", {}, (co.company_type === "BRANCH" ? "Branch share · " : "") + tabName + listOf + (ui.line && ui.tab !== "detail" ? " · " + ui.line : "") + " · " + period + (U && unitNote() ? " · " + unitNote() : ""))),
       body);
@@ -338,8 +344,84 @@ export function makeLoanReportsPage(env) {
       rs.forEach(r => out.push(Object.assign({}, r, { _i: ++i, _go: () => openLoan(r.loan_id) })));
       if (rs.length > 1 || ui.line === "") out.push(Object.assign(tot(rs, "Line total"), { party_code: "" }));
     }
+    if (!phone()) return statusGrid(ui, rows, full, rt, rtTip, over, tot, openLoan);
     const g = tot(rows, "Grand total · " + rows.length + " loans");
     return h("div", {}, table(cols, out, [g]), h("div", { class: "s lr-note noprint" }, "Dues are paid oldest first. Pending = dues up to the date not yet paid." + (full ? " Rate PM = effective interest a month: as given (by the agreed dues) → now (by the real collections; red when lower)." : "") + " Tap a loan for its dues."));
+  }
+
+  // LOAN STATUS IN THE STANDARD GRID (owner: "develop a report with this option for Loan status"; grid.js): the cursor
+  // moves like the old TBrowse; Enter (or a second click) on a cell opens what that cell is about:
+  //   #, Customer, Type, Date, Loan, Rate   -> the loan's Loan detail ("‹ Back to Loan status")
+  //   Due till now, Pending, Last due       -> its DUES pop-up (paid / late / to pay)
+  //   Paid, Balance                         -> its RECEIPTS pop-up (every collection with its Sl.No)
+  function statusGrid(ui, rows, full, rt, rtTip, over, tot, openLoan) {
+    const st = (ui.gst ||= {}).status ||= {};
+    if (st.fmt !== ui.fmt) { st.fmt = ui.fmt; st.flt = {}; st.c = null; }   // other columns: the column searches start again
+    const det = r => r._k ? null : () => openLoan(r.loan_id);
+    const dues = r => r._k ? null : () => loanPop(ui, "dues", r);
+    const recs = r => r._k ? null : () => loanPop(ui, "recs", r);
+    const D = { drill: det, dt: "Loan detail" }, DU = { drill: dues, dt: "Dues" }, RC = { drill: recs, dt: "Receipts" };
+    const custTxt = r => [r.customer, r.party_code, r.loan_no, r.old_no, isNpa(r) ? "npa" : ""].filter(Boolean).join(" ");
+    const cols = full ? [
+      { t: "#", v: (r, n) => n, k: false, ...D },
+      { t: "Customer", v: r => r._k ? r.customer : [cust(r), npaTag(r)], txt: custTxt, cls: "nm", ...D },
+      { t: "Type", v: r => r._k ? "" : typeOf(r), txt: typeOf, ...D },
+      { t: "Date", v: r => r._k ? "" : fDs(r.loan_date), txt: r => fDs(r.loan_date), ...D },
+      { t: "Loan", num: true, v: r => M(r.loan_amount), val: r => N(r.loan_amount), ...D },
+      { t: "Due till now", num: true, v: r => r._k ? Mz(r.to_pay) : r.dues_now ? r.dues_now + " · " + M(r.to_pay) : "", val: r => N(r.to_pay), ...DU },
+      { t: "Paid", num: true, v: r => r._k ? Mz(r.collected) : N(r.collected) ? (r.paid_dues ? r.paid_dues + " · " : "") + M(r.collected) : "", val: r => N(r.collected), ...RC },
+      { t: "Pending", num: true, v: r => r._k ? Mz(r.pending) : r.pending_dues ? r.pending_dues + " · " + M(r.pending) : "", val: r => N(r.pending), cls: r => N(r.pending) > 0 ? "bad" : "", ...DU },
+      { t: "Balance", num: true, v: r => Mz(r.balance), val: r => N(r.balance), ...RC },
+      { t: "Last due", v: r => r._k ? "" : [fDs(r.last_due), over(r) ? h("div", { class: "lr-sub" }, over(r) + "d over") : null], txt: r => fDs(r.last_due), cls: r => over(r) ? "bad" : "", ...DU },
+      { t: "Rate % PM", num: true, val: r => { const x = rt(r); return x && x.now != null ? x.now * 100 : 0; }, txt: r => { const x = rt(r); return x ? num2(x.given) + " " + num2(x.now) : ""; },
+        v: r => { const x = rt(r); if (r._k) return ""; if (x === undefined) return "…";
+          return h("span", { class: "lr-rate", title: "Rate given " + pct2(x.given) + " a month (" + rtTip(r, "given") + ") · rate " + (N(r.balance) > 0 ? "now " : "earned ") + pct2(x.now) + " a month (" + rtTip(r, "now") + ")" },
+            num2(x.given), h("span", { class: "s" }, " → "), h("span", { class: x.low ? "bad" : "" }, num2(x.now))); }, ...D }]
+      : [{ t: "#", v: (r, n) => n, k: false, ...D }, { t: "Customer", v: r => r._k ? r.customer : [cust(r), npaTag(r)], txt: custTxt, cls: "nm", ...D },
+        { t: "Date", v: r => r._k ? "" : fDs(r.loan_date), txt: r => fDs(r.loan_date), ...D }, { t: "Loan", num: true, v: r => M(r.loan_amount), val: r => N(r.loan_amount), ...D },
+        { t: "Balance", num: true, v: r => Mz(r.balance), val: r => N(r.balance), ...RC },
+        { t: "Last due", v: r => r._k ? "" : fDs(r.last_due), txt: r => fDs(r.last_due), cls: r => over(r) ? "bad" : "", ...DU }];
+    return h("div", {},
+      grid(h, st, { key: "status", cols, rows, tcls: "lr-t", freeze: 2, rowKey: r => r.loan_id, onRow: r => openLoan(r.loan_id), rowDt: "Loan detail",
+        group: lineOf, groupText: (l, rs) => l + " · " + rs.length + (rs.length === 1 ? " loan" : " loans"),
+        sub: rs => rs.length > 1 || ui.line === "" ? tot(rs, "Line total") : null,
+        total: rs => tot(rs, "Grand total · " + rs.length + (rs.length === 1 ? " loan" : " loans")) }),
+      h("div", { class: "s lr-note noprint" }, "Keys: ↑ ↓ ← → move · PgUp / PgDn a page · Ctrl+Home / Ctrl+End first / last line · type letters to find in the column · Ctrl+F search in columns · Enter (or click the marked cell again) opens: Customer / Loan = Loan detail, Due / Pending / Last due = Dues, Paid / Balance = Receipts. "
+        + "Dues are paid oldest first. Pending = dues up to the date not yet paid." + (full ? " Rate PM = effective interest a month: as given → now (red when lower)." : "")));
+  }
+  // THE DUES / RECEIPTS POP-UP of one loan (popup.js standard, as on the Collections screen's F3 / F4), as on the report date
+  function loanPop(ui, kind, r) {
+    const back = document.activeElement, co = state.company, ason = ui.ason;
+    let el = null, gone = false;
+    const close = () => { gone = true; if (el) el.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
+    const F = n => nfLoan(N(n)), sd = x => fDs(x);
+    const sub = "Loan of " + fD(r.loan_date) + " · " + F(r.loan_amount) + " · " + typeOf(r) + " · as on " + fD(ason);
+    const title = (kind === "dues" ? "Dues" : "Receipts") + " · " + r.customer;
+    const show = o => { if (gone) return; const n = popup(h, { title, sub, onClose: close, ...o }); if (el) el.replaceWith(n); else document.body.append(n); el = n;
+      const x = n.querySelector(".cp-hd button"); if (x) x.focus({ preventScroll: true }); };
+    show({ body: h("div", { class: "s" }, "Loading...") });
+    sb.rpc("rpt_loan_detail", { p_loan: r.loan_id, p_ason: ason, p_company: co.id }).then(({ data, error }) => {
+      if (error) return show({ body: h("div", { class: "err" }, niceError(error)) });
+      const d = data || {};
+      if (kind === "dues") {
+        const ds = d.dues || [], paidN = ds.filter(x => N(x.paid) >= N(x.amount)).length, od = ds.filter(x => x.due_date <= ason && N(x.paid) < N(x.amount));
+        const odAmt = od.reduce((a, x) => a + N(x.amount) - N(x.paid), 0), tt = sum(ds, "amount"), pd = sum(ds, "paid");
+        const stTxt = x => { if (N(x.paid) >= N(x.amount)) { const late = x.paid_on ? days(x.due_date, x.paid_on) : 0;
+            return [h("span", { class: "cp-ok" }, "✓ " + fDm(x.paid_on)), late > 0 ? h("span", { class: "s" }, " +" + late + "d") : null]; }
+          if (x.due_date <= ason) return h("span", { class: "neg" }, (N(x.paid) ? "Part · " : "") + days(x.due_date, ason) + "d late");
+          return h("span", { class: "s" }, N(x.paid) ? "Part paid" : "–"); };
+        show({ chips: [["Paid", paidN + "/" + ds.length], odAmt > 0 && ["Overdue", F(odAmt) + " (" + od.length + ")", "neg"], ["Balance", F(tt - pd)]],
+          cols: [{ t: "No" }, { t: "Date" }, { t: "Due", n: true }, { t: "Paid", n: true }, { t: "" }],
+          rows: ds.map(x => ({ cls: N(x.paid) >= N(x.amount) ? "done" : x.due_date <= ason ? "late" : "", cells: [x.due_no, sd(x.due_date), F(x.amount), N(x.paid) ? F(x.paid) : "", stTxt(x)] })),
+          foot: ["", "Total", F(tt), F(pd), ""], empty: "No dues." });
+      } else {
+        const cs = d.collections || [], tt = sum(cs, "amount");
+        show({ chips: [["Receipts", String(cs.length)], ["Collected", F(tt)], ["Balance", F(N(r.loan_amount) - tt)]],
+          cols: [{ t: "Date" }, { t: "Sl.No", cls: "cp-sl" }, { t: "Amount", n: true }, { t: "Paid in" }, { t: "Narration" }], wide: true,
+          rows: cs.map(x => ({ cells: [sd(x.coll_date), x.line_no == null ? "" : String(x.line_no), F(x.amount), x.book || "", x.narration || ""] })),
+          foot: [cs.length + (cs.length === 1 ? " receipt" : " receipts"), "", F(tt), "", ""], empty: "No receipts yet." });
+      }
+    });
   }
 
   // ---------- Line balances ----------
