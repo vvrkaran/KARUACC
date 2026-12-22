@@ -166,7 +166,7 @@ function pickWorkspace() {
   (btns.find(b => b.classList.contains("on")) || btns[0]).focus();
 }
 // the button (top bar, focus bar): only for a login that works in more than one workspace
-const wsBtn = cls => myWsList().length > 1 ? h("button", { class: "btn sec ws-btn " + (cls || ""), title: "Change package (now: " + state.ws.name + ")", onclick: pickWorkspace }, h("span", { class: "ws-btn-t" }, "Package")) : null;   // owner: "make this selection Package (no workspace name)"
+const wsBtn = cls => myWsList().length > 1 ? h("button", { class: "btn sec ws-btn " + (cls || ""), title: "Change package (now: " + state.ws.name + ")", onclick: pickWorkspace }, "\u21C4 ", h("span", { class: "ws-btn-t" }, "Package")) : null;   // owner: "I need the switch symbol like before"   // owner: "make this selection Package (no workspace name)"
 const logins = makeLogins({ h, sb, toast, niceError });
 const workspaces = makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo: switchWorkspace, logins, hideable: () => PAGES.filter(p => p.hide).map(p => ({ id: p.id, label: p.label, group: p.group })),
   openOwnSettings: () => { state.prevPage = state.page; state.page = "prefs"; render(); } });
@@ -1419,7 +1419,7 @@ function build() {
     workspaces.banner(),
     h("div", { class: "top" }, state.company && h("button", { class: "btn sec fbar-menu top-focus", title: "Focus: hide the menu and the top bar (full screen for this screen)", "aria-label": "Focus: hide the menu", onclick: () => setFocus(true) }, "⤢"),
       h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard with fresh figures (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂", h("span", { class: "home-t" }, " Home")),
-      h("h1", {}, "FINyx Books"),
+      h("h1", { class: "brand-h" }, h("img", { class: "brand-ic", src: "icon.svg", alt: "", "aria-hidden": "true" }), "FINyx Books"),   // the app's icon before the name (owner)
       h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: () => { state.picking = true; render(); } }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
       wsBtn(),
       h("span", { class: "who" }, (state.ws && !wsBtn() ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
