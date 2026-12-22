@@ -1665,3 +1665,31 @@ select.cpm option{color:var(--ink);background:var(--card);font-weight:400}
 .rf1>table{zoom:.92}.rf2>table{zoom:.85}.rf3>table{zoom:.8}.rf4>table{zoom:.75}
 .rf-box{overflow:auto!important;scrollbar-width:auto}
 .rf-box>table>thead th{position:sticky;top:0;z-index:1;background:var(--card)}
+/* THE STANDARD REPORT GRID (web/grid.js; owner: "mimic the Clipper TBrowse"): bar, box down to the window bottom,
+   heads on top, totals at the bottom and the first columns frozen (sticky), the cursor line tinted and its cell framed */
+.gd{margin-bottom:8px}
+.gd-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 6px}
+.gd-bar .mini.on,.gd-more-btn.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.gd-where{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap}
+.gd-box{overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;outline:none;scrollbar-width:auto}
+.gd-box:focus{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.gd-t{border-collapse:separate;border-spacing:0;width:100%}
+.gd-t td,.gd-t th{background:var(--card)}
+.gd-t thead th{position:sticky;top:0;z-index:2;background:var(--head)}
+.gd-t .gd-fz{position:sticky;z-index:1}
+.gd-t thead .gd-fz{z-index:4}
+.gd-t td.gd-fz:last-of-type,.gd-t tr>.gd-fz:nth-last-child(1){box-shadow:none}
+.gd-t tfoot td{position:sticky;bottom:0;z-index:3;background:var(--head)}
+.gd-t tfoot td.gd-fz{z-index:4}
+.gd-t tr.gd-r td{cursor:default}
+.gd-t tr.gd-cur td{background:color-mix(in srgb,var(--accent) 12%,var(--card))}
+.gd-t td.gd-cc{outline:2px solid var(--accent);outline-offset:-2px;background:color-mix(in srgb,var(--accent) 22%,var(--card))}
+.gd-t th.gd-dr::after{content:" ▸";color:var(--accent)}
+.gd-t tr.grp td .gd-gt{position:sticky;left:8px}
+.gd-find th{padding:3px 4px!important}
+.gd-find input{width:100%;min-width:44px;height:26px;font-size:12px;padding:2px 6px;font-weight:400}
+.gd-none{padding:10px}
+.gd-more{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+@media print{.gd-box{max-height:none!important;overflow:visible!important;border:none;box-shadow:none}
+  .gd-t .gd-fz,.gd-t thead th,.gd-t tfoot td{position:static}.gd-t tr.gd-cur td,.gd-t td.gd-cc{background:none;outline:none}
+  .gd-find{display:none}.gd-t th.gd-dr::after{content:""}}
