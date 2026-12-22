@@ -419,8 +419,8 @@ export function makeLoansPage(env) {
       showMed && f.medAmt > 0 && (state.ws && state.ws.mediator_post
         ? h("div", {}, "Mediator commission " + D + " " + R(f.medAmt) + ", Cash " + C + " (paid to " + (f.medName.trim() || "the mediator") + ")")
         : h("div", { class: "s" }, "Mediator " + R(f.medAmt) + ": a note only, not posted")),
-      branches.length > 0 && h("div", { class: "s", style: "margin-top:4px" }, "Posted in full in " + co.name + "'s books (the customer's loan), and in each branch's books by its share (" +
-        branches.map((b, i) => pctList[i] > 0 ? b.name + " " + pctList[i] + "%" : "").filter(Boolean).join(", ") + "), so the profit or loss is shared the same way.")); };
+      branches.length > 0 && h("div", { class: "s", style: "margin-top:4px" }, "Posted in full in " + co.name + "'s books (the customer's loan), and in each branch's books by its loan amount (" +
+        branches.map((b, i) => amtList[i] > 0 ? b.name + " " + R(amtList[i]) : "").filter(Boolean).join(", ") + "); interest, documents and the collections are split in the same proportion, so the profit or loss is shared the same way.")); };
 
     const panel = (title, st, tools, body) => h("div", { class: "card ln2-panel" },
       h("div", { class: "ln2-ph" }, h("div", { class: "ln2-pt" }, title), st, tools), body);
