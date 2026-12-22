@@ -5,7 +5,7 @@
 // Launch pad: tap a day to pick it (raised box; today is picked at first), then the one "+ Add entry" button above the calendar
 // (or "Add an entry" under a day's books) -> choose the book -> the Vouchers screen on that date.
 // Figures: rpt_voucher_days (migration 021), rpt_day_balances (migration 023); the voucher itself is shown by the Dashboard (rpt_entry).
-import { getDisplay, dcWords, bookWords, nf, nfu, unitNote } from "./display.js";
+import { getDisplay, dcWords, bookWords, nf, nfu, nfLoan, unitNote } from "./display.js";
 import { dateBox } from "./datebox.js";
 
 export function makeCalendar(env) {
@@ -17,6 +17,9 @@ export function makeCalendar(env) {
   // the period totals in the header follow Settings > Figures > Show in (lakhs etc.); a day's figures stay in rupees
   const figU = n => nfu(Math.abs(r2(n)), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const money = n => (Number(n) ? fig(n) : "");
+  // loans / collections are loan money: whole rupees with "Accounts only" (Settings > Figures > Paise)
+  const lfig = n => nfLoan(Math.abs(r2(n)));
+  const lfigU = n => (unitNote() ? figU(n) : lfig(n));
   const fmtD = d => (d ? String(d).slice(0, 10).split("-").reverse().join("/") : "");
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -225,15 +228,15 @@ export function makeCalendar(env) {
     (Number(r.receipts) > 0 || Number(r.collected) > 0) && { kind: "co", label: "Collections", n: Number(r.receipts), amt: Number(r.collected), what: r.receipts == 1 ? " receipt" : " receipts" }].filter(Boolean);
   // Month view: one small mark per kind ("Loans 1 · 1,00,000"; phone "L 1.00L")
   const lnMarks = (ui, iso) => { const r = lnOn(ui, iso); if (!r) return [];
-    return lnItems(r).map(x => { const can = lnCan(ui, x.kind), tip = x.n + x.what + " on " + fmtD(iso) + ": " + fig(x.amt) + (can ? ". Tap to open " + x.label + "." : "");
+    return lnItems(r).map(x => { const can = lnCan(ui, x.kind), tip = x.n + x.what + " on " + fmtD(iso) + ": " + lfig(x.amt) + (can ? ". Tap to open " + x.label + "." : "");
       return h(can ? "button" : "span", { class: "cal-lnc " + x.kind, title: tip, onclick: can ? e => { e.stopPropagation(); lnOpen(ui, x.kind, iso); } : null },
         h("span", { class: "w" }, x.kind === "ln" ? "Loans " : "Coll. "), h("span", { class: "l1" }, x.kind === "ln" ? "L " : "C "), h("span", { class: "cnt" }, h("b", {}, x.n), " · "),
-        h("span", { class: "full" }, fig(x.amt)), h("span", { class: "short" }, tiny(x.amt))); }); };
+        h("span", { class: "full" }, lfig(x.amt)), h("span", { class: "short" }, tiny(x.amt))); }); };
   // Week view: a card under the day's books, like a book's card
   const lnCards = (ui, iso) => { const r = lnOn(ui, iso); if (!r) return [];
     return lnItems(r).map(x => { const can = lnCan(ui, x.kind);
       return h(can ? "button" : "div", { class: "cal-wk-bk " + x.kind, title: can ? "Open " + x.label + " on " + fmtD(iso) : null, onclick: can ? e => { e.stopPropagation(); lnOpen(ui, x.kind, iso); } : null },
-        h("span", { class: "nm" }, x.label), h("span", { class: "s" }, x.n + x.what), h("span", { class: "am" }, h("b", {}, fig(x.amt)))); }); };
+        h("span", { class: "nm" }, x.label), h("span", { class: "s" }, x.n + x.what), h("span", { class: "am" }, h("b", {}, lfig(x.amt)))); }); };
 
   // ----- what the tile shows -----
   function tile(ui) {
@@ -273,8 +276,8 @@ export function makeCalendar(env) {
       !ui.cal ? h("span", { class: "s" }, "Loading...")
         : total ? h("button", { class: "cal-chip", title: "Tap to see the books of the " + unit, onclick: () => openBooks(ui, null) }, h("b", {}, total), h("span", {}, total === 1 ? " entry" : " entries")) : null,
       (() => { const t = lnSum(ui); return t.n || t.c || t.k ? h("span", { class: "cal-lnsum", title: "Loans given and collections in this " + unit + (unitNote() ? " (" + unitNote() + ")" : "") },
-        t.n ? h("span", { class: "ln" }, "Loans: ", h("b", {}, t.n), " · " + figU(t.a)) : null,
-        t.c || t.k ? h("span", { class: "co" }, "Collections: ", h("b", {}, t.c), " · " + figU(t.k)) : null, unitNote() && h("span", { class: "s" }, unitNote())) : null; })(),
+        t.n ? h("span", { class: "ln" }, "Loans: ", h("b", {}, t.n), " · " + lfigU(t.a)) : null,
+        t.c || t.k ? h("span", { class: "co" }, "Collections: ", h("b", {}, t.c), " · " + lfigU(t.k)) : null, unitNote() && h("span", { class: "s" }, unitNote())) : null; })(),
       canAdd() && h("button", { class: "btn cal-addbtn noprint", title: askDate ? "Add an entry (choose the date)" : "Add an entry on " + fmtD(sel), onclick: () => addVoucher(ui, sel, askDate) },
         "+ Add entry", askDate ? null : h("span", { class: "cal-addd" }, " · " + dm(sel))));
   }
