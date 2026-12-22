@@ -26,7 +26,8 @@ import { makeLedgerEditPage } from "./ledgeredit.js";
 import { makeLayout, GROUPS } from "./layout.js";
 import { focusDateBox, dateField } from "./datebox.js";
 import { pwBox } from "./pwbox.js";
-import { grid } from "./grid.js";   // the standard table: every master's Edit selection on laptop / tablet
+import { grid } from "./grid.js";
+import { makeRail } from "./rail.js";   // the icon rail menu (laptop / tablet)   // the standard table: every master's Edit selection on laptop / tablet
 import { askLeave, nav as leaveNav } from "./leave.js";
 import { initAmountHelp } from "./amtwords.js";
 applyDisplay();
@@ -180,6 +181,13 @@ const ledgerEditPage = makeLedgerEditPage({ h, sb, state, render, toast, niceErr
 // Dashboard -> "Open in the Cash / Bank book": show that book on that date
 // Menu & Dashboard layout (migration 045): one for all workspaces, set by the owner
 const layout = makeLayout({ h, sb, state, render, toast, niceError, pages: () => PAGES });
+// MENU RAIL (rail.js): the groups Dashboard / Master / Transactions / Reports - Accounts / Loans / Common / Settings / Extras /
+// Under Dev / Recent; only screens pageAllowed lets through
+const rail = makeRail({ h, state, render, pages: () => PAGES.filter(pageAllowed), isDev: p => layout.groupOf(p) === "dev",
+  hasCommon: () => { const co = state.company; if (!co) return false; const cid = co.company_type === "COMMON" ? co.id : co.company_type === "BRANCH" ? co.parent_id : null;
+    return !!cid && (state.companies || []).some(c => c.parent_id === cid && c.company_type === "BRANCH" && c.active !== false); },
+  calc: () => openCalc(h), update: () => updateApp(),
+  open: id => { state.page = id; if (getDisplay().screen === "full") state.showMenu = false; render(); } });
 const shellNav = { h, sb, state, render, niceError, years,
   canOpenVouchers: () => pageAllowed(PAGES.find(p => p.id === "vouchers")),
   // the Dashboard tabs this person may see, in the owner's order (Statements also needs the workspace's dashstmts "show")
@@ -1420,7 +1428,7 @@ function build() {
       h("button", { class: "disp-btn upd-icon" + (updateReady ? " ready" : ""), title: updateReady ? "A new version is ready: tap to update (asks first if something is not saved)" : "Get the latest version: reload the app with the newest build (asks first if something is not saved)", "aria-label": "Get the latest version", onclick: updateApp }, "\u27F3"),
       h("button", { class: "disp-btn", title: "Settings", "aria-label": "Settings", onclick: () => { state.page = "prefs"; render(); } }, "\u2699"),
       h("button", { class: "btn sec", style: "height:36px", onclick: () => sb.auth.signOut() }, "Sign out")),
-    h("div", { class: "shell" }, h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.yearsMissing && h("div", { class: "err" }, "The database update 009 (financial years) has not been run yet. Run sql/1_FINAL_database_script.sql in Supabase."), cur.view())),
+    h("div", { class: "shell" }, window.innerWidth >= 761 ? rail.rail() : h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.yearsMissing && h("div", { class: "err" }, "The database update 009 (financial years) has not been run yet. Run sql/1_FINAL_database_script.sql in Supabase."), cur.view())),
     state.display && displaySheet(h, () => { state.display = false; render(); }, render, () => { state.page = "prefs"; render(); }),
     state.toast && h("div", { class: "toast" }, state.toast.text, state.toast.undo && h("button", { onclick: state.toast.undo }, "Undo")),
   ].filter(Boolean);

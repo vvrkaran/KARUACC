@@ -1799,3 +1799,38 @@ html[data-tblook="ledger"] :is(.gd-t,.lr-t):not(.tl-own) :is(tfoot td,tr.tot td)
 .gd-t td .menuwrap{display:inline-block;vertical-align:middle}
 .gd-t td .menuwrap .dots{height:20px;min-height:0;min-width:0;padding:0 6px;line-height:1;font-size:14px}
 .gd-t td .tag.off{font-size:11px;padding:0 5px;margin-right:4px}
+/* MENU RAIL (rail.js; owner chose option C: "a slim rail of icons, its list flies out as a pop-up"; laptop / tablet).
+   Settings > Screen & print > Menu: html data-railstyle dark (default) / light / soft / black, data-raillbl labels / icons */
+.shell{position:relative}
+.rail{--rail-bg:var(--accent);--rail-fg:var(--card);--rail-on:color-mix(in srgb,var(--card) 20%,transparent);--rail-edge:var(--card);
+  position:sticky;top:0;align-self:flex-start;height:calc(100vh / var(--zoom,1) - 58px);flex:0 0 auto;width:78px;z-index:45;
+  display:flex;flex-direction:column;gap:2px;padding:6px 0;background:var(--rail-bg);overflow-y:auto;overflow-x:hidden}
+body.focus-entry .rail{height:calc(100vh / var(--zoom,1))}
+.rail-b{display:flex;flex-direction:column;align-items:center;gap:1px;background:none;border:0;border-left:3px solid transparent;color:var(--rail-fg);
+  font:inherit;font-size:10.5px;line-height:1.15;padding:7px 2px 6px;cursor:pointer;text-align:center;min-height:0;border-radius:0}
+.rail-b i{font-style:normal;font-size:19px;line-height:1.1}
+.rail-b:hover,.rail-b.open{background:var(--rail-on)}
+.rail-b.on{border-left-color:var(--rail-edge);background:var(--rail-on);font-weight:700}
+.rail-gap{flex:1}
+html[data-raillbl="icons"] .rail{width:54px}html[data-raillbl="icons"] .rail .rail-t{display:none}html[data-raillbl="icons"] .rail-b{padding:9px 2px}
+html[data-railstyle="light"] .rail,.rail.rs-light{--rail-bg:var(--card);--rail-fg:var(--accent);--rail-on:color-mix(in srgb,var(--accent) 10%,var(--card));--rail-edge:var(--accent);border-right:1px solid var(--line)}
+html[data-railstyle="soft"] .rail,.rail.rs-soft{--rail-bg:color-mix(in srgb,var(--accent) 13%,var(--card));--rail-fg:var(--ink);--rail-on:color-mix(in srgb,var(--accent) 26%,var(--card));--rail-edge:var(--accent)}
+html[data-railstyle="black"] .rail,.rail.rs-black{--rail-bg:var(--ink);--rail-fg:var(--card);--rail-on:color-mix(in srgb,var(--card) 18%,var(--ink));--rail-edge:var(--card)}
+.rail.rs-dark{--rail-bg:var(--accent);--rail-fg:var(--card);--rail-on:color-mix(in srgb,var(--card) 20%,transparent);--rail-edge:var(--card)}
+.rail.rl-icons{width:54px}.rail.rl-icons .rail-t{display:none}.rail.rl-labels{width:78px}
+/* the pop-up list beside the rail */
+.rail-back{position:fixed;inset:0;z-index:40;background:transparent}
+.rail-fly{position:absolute;top:0;left:78px;z-index:46;width:280px;max-height:calc(100vh / var(--zoom,1) - 58px);overflow-y:auto;background:var(--card);
+  border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:0 10px 10px 0;box-shadow:8px 6px 24px color-mix(in srgb,var(--ink) 22%,transparent);padding:8px}
+html[data-raillbl="icons"] .rail-fly{left:54px}
+.rail-fh{display:flex;align-items:center;font-weight:700;color:var(--accent);padding:4px 6px 8px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.rail-x{margin-left:auto;background:none;border:0;color:var(--muted);font-size:14px;cursor:pointer;padding:2px 6px;min-height:0}
+.rail-sec{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;padding:8px 8px 2px}
+.rail-i{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:7px 10px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer;min-height:0}
+.rail-i:hover,.rail-i:focus{background:color-mix(in srgb,var(--accent) 12%,var(--card));outline:none}
+.rail-i.on{font-weight:700;color:var(--accent)}
+.rail-g{margin-left:auto;font-size:11px;color:var(--muted)}
+/* the sample in Settings */
+.rail-eg{position:static;height:auto;width:auto!important;flex-direction:row;gap:4px;padding:6px;border-radius:8px;margin-top:6px;display:inline-flex}
+.rail-eg .rail-b{width:78px}.rail-eg.rl-icons .rail-b{width:46px}
+@media print{.rail,.rail-fly,.rail-back{display:none!important}}
