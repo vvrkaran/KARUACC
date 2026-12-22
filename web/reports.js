@@ -275,8 +275,8 @@ export function makeReportsPage(env) {
   function commonTab(co, ui, kinds) {
     const v = common.view(ui, co);
     const sl = window.innerWidth / (window.appZoom || 1) >= 761;   // laptop / tablet: the grid with the slim header
-    return h("div", { class: sl ? "gd-page" : null }, h("div", { class: "row noprint rp-top" + (sl ? " gd-slim" : "") }, h("h2", {}, "Reports - " + co.code),
-        h("div", { class: "rp-tabs" }, kinds.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.back = null; ui.key = ""; ui.data = null; render(); } }, t)))),
+    return h("div", { class: sl ? "gd-page" : null }, h("div", { class: "row noprint rp-top" + (sl ? " gd-slim" : "") }, h("h2", {}, (window.innerWidth >= 761 ? (kinds.find(([k]) => k === ui.kind) || [, "Reports"])[1] : "Reports") + " - " + co.code),   // laptop: no tabs, the menu rail opens each report (owner)
+        window.innerWidth < 761 && h("div", { class: "rp-tabs" }, kinds.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.back = null; ui.key = ""; ui.data = null; render(); } }, t)))),
       h("div", { class: "card noprint rp-ctl" + (sl ? " gd-fb rp-slim" : "") }, h("div", { class: "row" + (sl ? " lr-ctl" : ""), style: sl ? null : "align-items:flex-end;flex-wrap:wrap" }, v.ctr,
         h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
       h("div", { class: "rep-title" + (sl ? " gd-ptitle" : "") }, h("b", {}, v.name || co.name), h("span", {}, (v.title || "Common") + (v.period ? " · " + v.period : "") + (v.unit ? " · " + v.unit : ""))),
@@ -466,8 +466,8 @@ export function makeReportsPage(env) {
     const titleOf2 = k => ({ daybook: "Day book", tb: "Trial Balance", pl: "Profit & Loss", bs: "Balance Sheet", wc: "Working Capital" }[k] || "the report");
     const titleOf = { daybook: "Day book", ledger: "Ledger", tb: "Trial Balance", pl: "Profit & Loss", bs: "Balance Sheet", wc: "Working Capital" }[ui.kind];
     const period = (isStm && ui.kind !== "pl") || ui.kind === "tb" ? "as on " + fmtD(ui.asof) : fmtD(ui[FK]) + (ui[TK] !== ui[FK] ? " to " + fmtD(ui[TK]) : "");
-    return h("div", { class: gridOn ? "gd-page" : null }, h("div", { class: "row noprint rp-top" + (gridOn ? " gd-slim" : "") }, h("h2", {}, "Reports - " + co.code),
-        h("div", { class: "rp-tabs" }, kinds.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.back = null; ui.key = ""; ui.data = null; render(); } }, t)))),
+    return h("div", { class: gridOn ? "gd-page" : null }, h("div", { class: "row noprint rp-top" + (gridOn ? " gd-slim" : "") }, h("h2", {}, (window.innerWidth >= 761 ? (kinds.find(([k]) => k === ui.kind) || [, "Reports"])[1] : "Reports") + " - " + co.code),   // laptop: no tabs, the menu rail opens each report (owner)
+        window.innerWidth < 761 && h("div", { class: "rp-tabs" }, kinds.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.back = null; ui.key = ""; ui.data = null; render(); } }, t)))),
       h("div", { class: "card noprint rp-ctl" + (gridOn ? " gd-fb rp-slim" : "") }, h("div", { class: "row" + (gridOn ? " lr-ctl" : ""), style: gridOn ? null : "align-items:flex-end;flex-wrap:wrap" }, ctr,
           h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
       ui.back && ui.kind === "ledger" && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null;

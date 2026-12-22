@@ -1397,6 +1397,24 @@ const barTools = cls => [
   document.documentElement.requestFullscreen ? h("button", { class: cls + " fs-btn" + (fsOn() ? " on" : ""), title: fsOn() ? "Normal: leave full screen (Esc)" : "Full screen: hide the browser bars",
     "aria-label": fsOn() ? "Leave full screen" : "Full screen", onclick: fsToggle }, fsOn() ? "\u2750" : "\u26F6") : null];
 window.barTools = barTools;
+// ESC CLOSES THE SCREEN (owner: "check Esc keys should close current screens"): when nothing else used the Esc (a pop-up,
+// a pick list, the menu's list, the calculator, a box being typed in), Esc goes ONE STEP BACK: a drill-down's
+// "‹ Back to …" button, else the screen's own Close button (entry screens and Settings: asks first about unsaved work),
+// else the Dashboard. Laptop / tablet; runs last (window, bubbling), so every screen's own Esc comes first.
+window.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || window.innerWidth < 761) return;
+  if (!state.session || !state.company || state.page === "dashboard" && !document.querySelector(".main .back-btn")) return;
+  if (document.querySelector(".modal, .rail-fly, .calc-in, .cpop, .leave-modal")) return;
+  const a = document.activeElement;
+  if (a && (a.matches("textarea, select, [contenteditable]") || (a.matches("input") && !a.closest(".gd-bar")))) return;
+  const main = document.querySelector(".main"); if (!main) return;
+  const vis = el => el && el.offsetParent !== null;
+  const back = [...main.querySelectorAll(".back-btn")].find(vis);
+  if (back) { e.preventDefault(); back.click(); return; }
+  const close = [...main.querySelectorAll("button")].find(b => vis(b) && !b.disabled && b.textContent.trim() === "Close");
+  if (close) { e.preventDefault(); close.click(); return; }
+  if (state.page !== "dashboard") { e.preventDefault(); state.page = "dashboard"; render(); }
+});
 function focusBar() {
   const main = $app.querySelector(".main"); if (!main) return;
   const bar = h("span", { class: "fbar" },

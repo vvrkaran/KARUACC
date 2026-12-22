@@ -280,8 +280,11 @@ export function makeLoanReportsPage(env) {
     const slim = (ui.tab === "status" || useGrid) && !phone();
     gridNext = null;
     return h("div", { class: "lr" + (slim ? " gd-page" : "") },
-      h("div", { class: "row noprint rp-top" + (slim ? " gd-slim" : "") }, h("h2", {}, "Loan reports - " + co.code),
-        h("div", { class: "rp-tabs" }, TABS.map(([k, t]) => h("button", { class: "seg" + (ui.tab === k ? " on" : ""), onclick: () => { ui.back = null; ui.bucket = null; ui.fcList = null; ui.sumList = null; set("tab", k); } }, t)))),
+      h("div", { class: "row noprint rp-top" + (slim ? " gd-slim" : "") },
+        // NO TABS ON LAPTOP / TABLET (owner: "remove these links, I will use the menu to see other reports"): the menu rail
+        // opens each report; the title names the one on view. The phone (no rail) keeps the tabs.
+        h("h2", {}, (window.innerWidth >= 761 ? (TABS.find(([k]) => k === ui.tab) || [, "Loan reports"])[1] : "Loan reports") + " - " + co.code),
+        window.innerWidth < 761 && h("div", { class: "rp-tabs" }, TABS.map(([k, t]) => h("button", { class: "seg" + (ui.tab === k ? " on" : ""), onclick: () => { ui.back = null; ui.bucket = null; ui.fcList = null; ui.sumList = null; set("tab", k); } }, t)))),
       // FILTERS (owner: "normal ones on the main screen, some in an advanced '…'"; grid.js filterBar)
       adv.length && !phone() ? filterBar(h, { main: ctl, more: adv, open: !!ui.more, onToggle: () => set("more", !ui.more),
           moreSet: ui.tab === "status" ? (ui.show !== "run") + (ui.cond !== "all") + (ui.fmt !== "full") : 0,
