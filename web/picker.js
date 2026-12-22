@@ -98,7 +98,7 @@ export function makePicker({ h }) {
   const ledgerItems = (rows, exceptId, all, bankOnly) => { const out = (rows || []).filter(l => l.id !== exceptId).map(ledgerItem);
     if (rows) out.add = { kind: "ledger", src: all || rows, toItem: ledgerItem, need: bankOnly ? bankNeed : null }; return out; };
   // customers (parties) -> picker items
-  const partyItem = p => ({ id: p.id, name: p.name, code: "", find: [p.code, p.old_id, p.old_code].filter(Boolean).join(" "), sub: [p.line, p.area, p.phone].filter(Boolean).join(" · ") });
+  const partyItem = p => ({ id: p.id, name: p.name, code: "", find: [p.name_ta, p.code, p.old_id, p.old_code].filter(Boolean).join(" "), sub: [p.line, p.area, p.phone].filter(Boolean).join(" · ") });
   const partyItems = rows => { const out = (rows || []).map(partyItem); if (rows) out.add = { kind: "party", src: rows, toItem: partyItem }; return out; };
 
   return { openPicker, pickerField, ledgerItems, partyItems, setAdder, bankNeed };

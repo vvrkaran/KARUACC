@@ -30,6 +30,10 @@ import { grid } from "./grid.js";
 import { makeRail } from "./rail.js";   // the icon rail menu (laptop / tablet)   // the standard table: every master's Edit selection on laptop / tablet
 import { askLeave, nav as leaveNav } from "./leave.js";
 import { initAmountHelp } from "./amtwords.js";
+import { toTamil, learnFrom, setLearnt } from "./tamil.js";   // Tamil names of customers, automatic (migration 098)
+// the workspace's learnt Tamil spellings (tamil_words), read once per sign-in / workspace
+let learntP = null;
+const loadLearnt = () => (learntP ||= sb.from("tamil_words").select("en,ta").then(({ data }) => setLearnt(data || []), () => {}));
 applyDisplay();
 
 const $app = document.getElementById("app");
@@ -312,12 +316,14 @@ const MASTERS = {
   parties: {
     title: "Customers", one: "customer", table: "parties", order: "name", writeRoles: ["admin", "manager"], scoped: true,
     title1: r => r.name, sub1: r => [r.phone, r.area, r.line].filter(Boolean).join(" · "),
-    cols: [{ label: "Customer name", v: r => r.name, main: true }, { label: "Phone", v: r => r.phone },
+    cols: [{ label: "Customer name", v: r => r.name, main: true }, { label: "Tamil name", v: r => r.name_ta }, { label: "Phone", v: r => r.phone },
       { label: "Area", v: r => r.area }, { label: "Line", v: r => r.line }, { label: "Address", v: r => (r.address || "").replace(/\s*\n\s*/g, ", ") }],
     tags: r => [],
-    searchText: r => [r.name, r.code, r.phone, r.area, r.line].join(" "),
+    searchText: r => [r.name, r.name_ta, r.code, r.phone, r.area, r.line].join(" "),
     fields: [
       { k: "name", label: "Customer name", req: true },
+      // TAMIL NAME (owner: "Karunakaran / கருணாகரன், tamil should be automatic"): filled by itself from the name (tamil.js), may be corrected
+      { k: "name_ta", label: "Tamil name", hint: "Filled in by itself from the customer name. Correct it if needed: the app learns the corrected words for the next customers." },
       { k: "phone", label: "Phone" },
       { k: "area", label: "Area" },
       { k: "line_id", label: "Line", type: "ref", ref: "lines", none: "No line" },
@@ -463,6 +469,23 @@ const canWrite = m => state.me && m.writeRoles.includes(state.me.role);
 async function refresh(key) { if (key === "companies") await loadCompanies(); else await loadRows(key); }
 
 // ---------- master list page ----------
+// "Fill Tamil names": every customer of the company without a Tamil name gets one from the rules (and the learnt words)
+async function fillTamil(btn) {
+  await loadLearnt();
+  const todo = (cache.parties || []).filter(r => !String(r.name_ta || "").trim() && r.name);
+  if (!todo.length) { toast("Every customer already has a Tamil name."); return; }
+  if (!confirm("Fill the Tamil name of " + todo.length + " customer(s) from their English names? You can correct any of them afterwards.")) return;
+  btn.disabled = true;
+  let n = 0;
+  for (let i = 0; i < todo.length; i += 500) {
+    const { data, error } = await sb.rpc("set_tamil_names", { p_rows: todo.slice(i, i + 500).map(r => ({ id: r.id, ta: toTamil(r.name) })) });
+    if (error) { btn.disabled = false; toast(niceError(error)); break; }
+    n += data || 0;
+  }
+  await refresh("parties"); render();
+  toast("Tamil names filled for " + n + " customer(s). Check them in the list and correct any (tap a row).");
+}
+
 function masterPage(key) {
   const m = MASTERS[key];
   const ui = (state.ui[key] ||= { q: "", pg: 0, showInactive: false, menu: null, loading: true, error: "" });
@@ -478,7 +501,9 @@ function masterPage(key) {
   if (!can) ui.mode = "list"; else if (!ui.mode) ui.mode = "new";
   const goMode = md => { ui.mode = md; ui.formEl = null; ui.q = ""; ui.pg = 0; ui.focusQ = md === "list"; render(); };
   const extra = [key === "ledgers" && h("button", { class: "btn sec", title: "The groups the accounts belong to", onclick: () => { state.page = "coa"; render(); } }, "Chart of accounts ›"),
-    key === "groups" && h("button", { class: "back-btn", onclick: () => { state.page = "ledgers"; render(); } }, "‹ Back to A/C Master")];
+    key === "groups" && h("button", { class: "back-btn", onclick: () => { state.page = "ledgers"; render(); } }, "‹ Back to A/C Master"),
+    key === "parties" && ui.mode === "list" && canWrite(m) && h("button", { class: "btn sec mini", title: "Fill the Tamil name of every customer that has none, from the English name (check and correct them in the list)",
+      onclick: e => fillTamil(e.currentTarget) }, "அ Fill Tamil names")];
   const scopedT = m.scoped ? " - " + state.company.code : "";
   if (ui.mode === "new") {
     if (!ui.formEl) {
@@ -651,6 +676,14 @@ async function openForm(key, row, defaults, hooks) {
     inputs[f.k] = inp; wraps[f.k] = wrap; body.append(wrap);
   }
   fixVis();
+  // customer: the Tamil name follows the English name until the person types in it
+  if (key === "parties" && inputs.name_ta) {
+    loadLearnt();
+    let touched = !!(row && row.name_ta && row.name_ta !== toTamil(row.name));
+    inputs.name.addEventListener("input", () => { if (!touched) inputs.name_ta.value = toTamil(inputs.name.value); });
+    inputs.name_ta.addEventListener("input", () => { touched = inputs.name_ta.value.trim() !== ""; });
+    if (!row && defaults.name && !vals.name_ta) inputs.name_ta.value = toTamil(defaults.name);
+  }
   // Ledger accounts: opening balance of this account in the company being worked in (first financial year)
   let opInfo = null, opCtl = null, saved = null;
   if (key === "ledgers" && state.company) {
@@ -692,6 +725,10 @@ async function openForm(key, row, defaults, hooks) {
       }
     }
     doneId = rid || saved;
+    if (key === "parties" && out.name && out.name_ta) {   // learn the words spelt differently from the rules
+      const words = learnFrom(out.name, out.name_ta);
+      if (words.length && canWrite(m)) sb.rpc("learn_tamil", { p_words: words }).then(({ error: e2 }) => { if (!e2) { learntP = null; loadLearnt(); } });
+    }
     if (key === "companies" || !ins) await refresh(key);
     else {
       const list = cache[key];
