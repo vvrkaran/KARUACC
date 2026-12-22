@@ -1,4 +1,4 @@
-import { dcWords, nf } from "./display.js";
+import { dcWords, nf, nfLoan } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
 import { effPM, pmText } from "./rate.js";   // effective interest per month (IRR)
 import { askLeave, footButtons, WORDS } from "./leave.js";
@@ -7,7 +7,7 @@ const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Loan type �
   ["Tab / Shift+Tab", "Next / previous field"],
   ["Dates"], ["5 · 5/11 · 05112026", "Type the date (dd/mm/yyyy); t = today"], ["↑ / ↓", "In a date: one day later / earlier"], ["PgUp / PgDn", "In a date: one month later / earlier"],
   ["Choosing"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose"], ["↓ or Alt+↓", "On Loan type: the next type / open the list"],
-  ["Right side"], ["Alt+1", "Dues"], ["Alt+2", "Payout (split into Cash + Bank)"], ["Alt+3", "Shares (Common company) or Accounting"], ["Alt+4", "Accounting"],
+  ["Right side"], ["Alt+1", "Dues"], ["Alt+2", "Payout (split into Cash + Bank)"], ["Alt+3", "Shares (Common company) or Accounting"], ["Alt+4", "Accounting"], ["Alt+5", "Status of a saved loan: dues paid / late and its collections"],
   ["Other loans"], ["Alt+E", "Edit: choose the customer, then the loan"], ["Save"], ["Ctrl+S or F10", "Save and stay on the loan"], ["Shift+F10", "Save & close (back to the list)"], ["Esc", "Close a list / close the form (asks if not saved)"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"], ["F9", "Calculator (from an amount: Enter twice puts the answer there)"]];
 const LIST_KEYS = [["N", "New loan"], ["Alt+E", "Edit: customer, then the loan"], ["Alt+L", "Loans from any screen"], ["Enter", "On a loan: open it"]];
 // Loans: the company's loan list, and the loan entry form laid out as in the owner's design
@@ -201,8 +201,9 @@ export function makeLoansPage(env) {
       step: 0, tab: "dues", pg: 0, menu: "", sched: false, saving: false, err: "", dirty: false };
   }
   const fromSaved = l => ({ ...blankForm(), id: l.id, version: l.version, loanNo: l.loan_no, party: l.party_id, date: l.loan_date,
-    first: l.first_due, firstTouched: true, mode: l.frequency === "MONTHLY" ? "month" : "days", every: l.every_days || 7,
-    amount: Math.round(l.loan_amount), interest: Math.round(l.interest), documents: Math.round(l.documents), n: l.n_dues,
+    // an imported loan may lack the first due / number of dues: take them from its dues, so Regenerate works
+    first: l.first_due || (l.dues[0] && l.dues[0].due_date) || null, firstTouched: true, mode: l.frequency === "MONTHLY" ? "month" : "days", every: l.every_days || 7,
+    amount: Math.round(l.loan_amount), interest: Math.round(l.interest), documents: Math.round(l.documents), n: l.n_dues || l.dues.length,
     edited: true, rowsE: l.dues.map(d => ({ date: d.due_date, amt: Math.round(d.amount) })),
     payEdited: l.payouts.length > 0, pays: l.payouts.map(p => ({ ledger: p.ledger_id, amt: Math.round(p.amount), ref: p.ref || "" })),
     pcts: Object.fromEntries(l.shares.map(s => [s.company_id, Number(s.pct)])), narration: l.narration || "",
@@ -346,7 +347,15 @@ export function makeLoansPage(env) {
         h("button", { class: "btn sec", disabled: pg >= pages - 1, onclick: () => set({ pg: pg + 1 }) }, "Next")));
     const duesTools = () => h("div", { class: "ln2-tools" },
       post && h("button", { class: "ln2-btn blue", onclick: addRow }, "Add due"),
-      post && h("button", { class: "ln2-btn", onclick: () => set({ edited: false, rowsE: [], pg: 0 }) }, "Regenerate"));
+      // REGENERATE (owner: "not working for an existing loan"): a figure typed just before the click is taken first
+      // (mousedown: the box's change would redraw the screen and the click got lost); nothing to make = a message
+      post && h("button", { class: "ln2-btn", title: "Make the dues again from the loan amount, number of dues, loan type and DUE 1's date",
+        onmousedown: e => { e.preventDefault(); const a = document.activeElement; if (a && a.tagName === "INPUT") a.dispatchEvent(new Event("change", { bubbles: true })); regen(); },
+        onclick: e => { if (e.detail === 0) regen(); } }, "Regenerate"));
+    function regen() {
+      const g = gen({ ...f, edited: false });
+      if (!g.length) { f.err = !f.amount ? "Type the loan amount first." : !f.n ? "Type the number of dues first." : "Type the date of DUE 1 first."; redraw(); return; }
+      set({ edited: false, rowsE: [], pg: 0 }); }
 
     // shares
     const setPct = (id, v) => set({ pcts: { ...f.pcts, [id]: Math.max(0, Math.min(100, v)) } });
@@ -492,9 +501,48 @@ export function makeLoansPage(env) {
       lbl("Number of dues", nIn()),
       h("div", { class: "ln2-netbox sm" }, h("div", {}, "Net paid to the customer"), h("b", {}, R(net)), h("div", { class: "s" }, "Eff. interest " + effText)),
       h("div", { class: "span2" }, narIn()));
-    // the tabs under it: Dues, Payout, Shares (Common company with branches), Accounting
+    // STATUS OF A SAVED LOAN (owner: "for existing loans when I want to edit, I want to see collections / due status
+    // somewhere; add a tab"): rpt_loan_detail as on today, in the standard pop-up look (chips, compact tables):
+    // each due paid / late / to pay, and every collection with its Sl.No; the saved loan, not the changes being typed
+    const statusBody = () => {
+      const st = f.stat;
+      if (!st || st.id !== f.id || st.v !== f.version) {
+        const me = f.stat = { id: f.id, v: f.version, data: null, err: "" };
+        sb.rpc("rpt_loan_detail", { p_loan: f.id, p_ason: todayISO(), p_company: co.id }).then(({ data, error }) => {
+          if (f.stat !== me) return; if (error) me.err = niceError(error); else me.data = data || {}; redraw(); });
+        return h("div", { class: "s", style: "padding:10px 12px" }, "Loading...");
+      }
+      if (st.err) return h("div", { class: "err" }, st.err);
+      if (!st.data) return h("div", { class: "s", style: "padding:10px 12px" }, "Loading...");
+      const F = n => nfLoan(Number(n) || 0), t = todayISO(), sd = x => String(x || "").slice(8, 10) + "/" + String(x || "").slice(5, 7) + "/" + String(x || "").slice(2, 4);
+      const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+      const ds = st.data.dues || [], cs = st.data.collections || [];
+      const paidN = ds.filter(x => +x.paid >= +x.amount).length, od = ds.filter(x => x.due_date <= t && +x.paid < +x.amount);
+      const odAmt = od.reduce((a, x) => a + (+x.amount - +x.paid), 0), tot = ds.reduce((a, x) => a + +x.amount, 0), coll = cs.reduce((a, x) => a + +x.amount, 0);
+      const stTxt = x => { const left = +x.amount - +x.paid;
+        if (left <= 0) { const late = x.paid_on ? days(x.due_date, x.paid_on) : 0; return [h("span", { class: "cp-ok" }, "✓ " + sd(x.paid_on).slice(0, 5)), late > 0 ? h("span", { class: "s" }, " +" + late + "d") : null]; }
+        if (x.due_date <= t) return h("span", { class: "neg" }, (+x.paid ? "Part · " : "") + days(x.due_date, t) + "d late");
+        return h("span", { class: "s" }, +x.paid ? "Part paid" : "–"); };
+      return h("div", { class: "ln2-stat" },
+        h("div", { class: "cp-chips" }, h("span", {}, "Paid ", h("b", {}, paidN + "/" + ds.length)),
+          odAmt > 0 && h("span", { class: "neg" }, "Overdue ", h("b", {}, F(odAmt)), " (" + od.length + ")"),
+          h("span", {}, "Collected ", h("b", {}, F(coll))), h("span", {}, "Balance ", h("b", { class: f.amount - coll < 0 ? "neg" : "" }, F(f.amount - coll)))),
+        h("div", { class: "ln2-stat2" },
+          h("div", {}, h("div", { class: "ln2-cap" }, "Dues as on " + sd(t)),
+            h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "No"), h("th", {}, "Date"), h("th", { class: "n" }, "Due"), h("th", { class: "n" }, "Paid"), h("th", {}, ""))),
+              h("tbody", {}, ds.map(x => h("tr", { class: +x.paid >= +x.amount ? "done" : x.due_date <= t ? "late" : "" },
+                h("td", {}, x.due_no), h("td", {}, sd(x.due_date)), h("td", { class: "n" }, F(x.amount)), h("td", { class: "n" }, +x.paid ? F(x.paid) : ""), h("td", {}, stTxt(x))))),
+              h("tfoot", {}, h("tr", {}, h("td", {}, ""), h("td", {}, "Total"), h("td", { class: "n" }, F(tot)), h("td", { class: "n" }, F(ds.reduce((a, x) => a + +x.paid, 0))), h("td", {}, ""))))),
+          h("div", {}, h("div", { class: "ln2-cap" }, "Collections (" + cs.length + ")"),
+            cs.length ? h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "Date"), h("th", {}, "Sl.No"), h("th", { class: "n" }, "Amount"), h("th", {}, "Paid in"))),
+              h("tbody", {}, cs.map(x => h("tr", {}, h("td", {}, sd(x.coll_date)), h("td", {}, x.line_no == null ? "" : String(x.line_no)), h("td", { class: "n" }, F(x.amount)), h("td", {}, x.book || "")))),
+              h("tfoot", {}, h("tr", {}, h("td", {}, cs.length + (cs.length === 1 ? " receipt" : " receipts")), h("td", {}, ""), h("td", { class: "n" }, F(coll)), h("td", {}, ""))))
+              : h("div", { class: "s" }, "No collections yet."))),
+        f.dirty && h("div", { class: "s cp-note" }, "Shows the loan as saved; the changes being typed are not included."));
+    };
+    // the tabs under it: Dues, Payout, Shares (Common company with branches), Accounting, Status (a saved loan)
     const tabsCard = () => {
-      const tabs = [["dues", "Dues (" + cnt + ")"], ["pay", "Payout"], branches.length && ["shares", "Shares"], ["acc", "Accounting"]].filter(Boolean);
+      const tabs = [["dues", "Dues (" + cnt + ")"], ["pay", "Payout"], branches.length && ["shares", "Shares"], ["acc", "Accounting"], f.id && ["stat", "Status"]].filter(Boolean);
       const tab = tabs.some(t => t[0] === f.tab) ? f.tab : "dues";
       ui.tabKeys = tabs.map(t => t[0]);   // Alt+1 .. Alt+4
       const mark = k => k === "dues" ? diff === 0 && cnt > 0 : k === "pay" ? payDiff === 0 && !badPay : k === "shares" ? okShare : true;
@@ -504,7 +552,8 @@ export function makeLoansPage(env) {
         tab === "dues" && [h("div", { class: "ln2-ph" }, status(diff === 0 && cnt > 0, diffText), duesTools()), h("div", { class: "ln2-body" }, duesTable())],
         tab === "pay" && [h("div", { class: "ln2-ph" }, status(payDiff === 0, payDiffText), payTools()), h("div", { class: "ln2-body" }, payBody())],
         tab === "shares" && [h("div", { class: "ln2-ph" }, status(okShare, remText), sharesTools()), h("div", { class: "ln2-body" }, sharesBody())],
-        tab === "acc" && h("div", { class: "ln2-body", style: "padding:10px 12px" }, accBody()));
+        tab === "acc" && h("div", { class: "ln2-body", style: "padding:10px 12px" }, accBody()),
+        tab === "stat" && h("div", { class: "ln2-body", style: "padding:8px 12px" }, statusBody()));
     };
 
     // owner: "Loan of <date> - make it readable": the customer, then what the loan is
@@ -623,7 +672,7 @@ export function makeLoansPage(env) {
     if (e.key === "F10" && e.shiftKey) { e.preventDefault(); ui.save && ui.save(true); }
     else if (e.key === "F10" || ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S"))) { e.preventDefault(); ui.save && ui.save(); }
     else if (e.key === "Escape") { if (ui.form.menu) { ui.form.menu = ""; render(); } else if (ui.keysOpen) { ui.keysOpen = false; render(); } else ui.cancel && ui.cancel(); }
-    else if (e.altKey && /^[1-4]$/.test(e.key) && ui.tabKeys) { const k = ui.tabKeys[Number(e.key) - 1];
+    else if (e.altKey && /^[1-5]$/.test(e.key) && ui.tabKeys) { const k = ui.tabKeys[Number(e.key) - 1];
       if (k) { e.preventDefault(); const a = document.activeElement, fk = a && a.dataset && (a.dataset.k || a.dataset.dk);
         ui.form.tab = k; render();      // the cursor stays where it was
         if (fk) { const n = document.querySelector('.ln2 [data-k="' + fk + '"], .ln2 .dtb-in[data-dk="' + fk + '"]'); if (n) n.focus(); } } }

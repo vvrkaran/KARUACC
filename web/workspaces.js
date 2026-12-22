@@ -1,11 +1,15 @@
 // Settings > Workspaces (the owner of the service only, migration 028): every customer's workspace,
 // add one, rename, open it to set it up (until it is handed over), hand over, switch off / on.
 // Opening a workspace makes the owner its administrator until "Back to my workspace"; each visit is recorded.
-import { settingsPage, nf } from "./display.js";
+import { settingsPage, nf, setSettingsCopy } from "./display.js";
 
 export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo, logins, hideable, openOwnSettings }) {
   const fmtD = s => (s ? String(s).slice(0, 10).split("-").reverse().join("/") : "");
   const num = n => nf(Number(n || 0), { count: true });
+  // "Copy settings from…" on the Settings screen (owner only): the workspaces and their stored settings
+  setSettingsCopy({ ok: () => !!(state.ws && state.ws.owner), current: () => state.ws && state.ws.id,
+    list: async () => { const { data, error } = await sb.rpc("owner_workspaces"); if (error) throw new Error(niceError(error)); return (data || []).map(r => ({ id: r.id, name: r.name })); },
+    get: async id => { const { data, error } = await sb.rpc("owner_app_settings", { p_ws: id }); if (error) throw new Error(niceError(error)); return data || {}; } });
 
   async function load(ui) {
     const { data, error } = await sb.rpc("owner_workspaces");

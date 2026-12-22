@@ -1642,3 +1642,12 @@ select.cpm option{color:var(--ink);background:var(--card);font-weight:400}
 .ln2-two .ln2-shin.amt .ln2-sh .c-am.c-ln{flex:1.5 1 0;min-width:118px;overflow:visible}
 .ln2-two .ln2-shin.amt .ln2-sh input.ln2-shamt,.ln2 .ln2-shin.amt input.ln2-shamt{width:100%;max-width:150px;min-width:110px}
 .ln2.phone .ln2-shin.amt .ln2-sh .c-am.c-ln{flex:0 0 calc((100% - 16px) / 3);min-width:0}
+/* SETTINGS IN TABS (display.js settingsPage) */
+.set-tabs{display:flex;gap:6px;margin:6px 0 8px;overflow-x:auto;scrollbar-width:none}
+.set-tabs .seg{flex:none}.set-dot{color:var(--warn);font-weight:800}
+.set-tabs .seg.on .set-dot{color:var(--on-accent)}
+.set-copied{margin:0 0 6px;color:var(--warn)}
+/* LOAN STATUS TAB (loans.js statusBody): dues and collections side by side on a laptop */
+.ln2-stat2{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.ln2-stat .ln2-cap{margin:4px 0 2px}
+@media (max-width:760px){.ln2-stat2{grid-template-columns:1fr}}
