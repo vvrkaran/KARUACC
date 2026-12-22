@@ -1252,7 +1252,7 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
    one slim bar holds everything, compact one-line rows */
 @media (min-width:761px){
   body.focus-entry .top,body.focus-entry .nav{display:none!important}
-  body.focus-entry #app>.shell{min-height:100vh}
+  body.focus-entry #app>.shell{min-height:0}   /* the window height already holds it; 100vh here grew with the text size (Aa) and cut the bottom off */
 }
 .card.cbar{padding:6px 10px;margin-bottom:6px}
 .card.cbar>.row{flex-wrap:wrap;gap:5px;align-items:center}
@@ -1658,3 +1658,10 @@ select.cpm option{color:var(--ink);background:var(--card);font-weight:400}
 .copick-card{max-height:calc(100vh - 220px);overflow:auto}
 .pick.unused .t{font-weight:500}.pick.ctx{opacity:.6}
 @media (max-width:760px){.copick-card{max-height:none}}
+/* REPORTS FIT THE WINDOW (owner: "in any report, at the last line the scroll bars are not visible; adjust the fonts so that
+   scroll bars are not necessary; apply for all reports"; app.js fitReports, laptop / tablet): a table wider than its box is
+   drawn smaller step by step (rf1 92% .. rf4 75%); if it still does not fit it gets its own box up to the bottom of the window
+   (rf-box) with both scroll bars in view and the column heads fixed at the top */
+.rf1>table{zoom:.92}.rf2>table{zoom:.85}.rf3>table{zoom:.8}.rf4>table{zoom:.75}
+.rf-box{overflow:auto!important;scrollbar-width:auto}
+.rf-box>table>thead th{position:sticky;top:0;z-index:1;background:var(--card)}
