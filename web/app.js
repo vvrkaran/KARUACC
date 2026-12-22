@@ -209,7 +209,7 @@ const shellNav = { h, sb, state, render, niceError, years,
   // Recent entries (migration 080): open a loan in the loan form, another screen, or switch the working company first
   openLoan: id => { state.ui.loans = { mode: "list", rows: null, q: "", error: "", openId: id, coId: state.company && state.company.id }; state.page = "loans"; render(); },
   openPage: id => { state.page = id; render(); },
-  switchCompany: c => { state.company = c; state.picking = false; state.ui = {}; Object.keys(cache).forEach(k => delete cache[k]);
+  switchCompany: c => { state.company = c; state.picking = false; state.ui = keptUi(state.ui); Object.keys(cache).forEach(k => delete cache[k]);
     try { localStorage.setItem(workKey(), c.id); } catch (e) {} } };
 const dashboardPage = makeDashboardPage(shellNav);
 const recentPage = makeRecentPage(shellNav);
@@ -390,10 +390,35 @@ function companyTree(includeInactive) {
   return out;
 }
 const isBranch = () => !!state.company && state.company.company_type === "BRANCH";
+// LAST USED CHOICES (owner: "Calendar always opens with the last used month regardless of company change; similarly make
+// report selections default to the last used values"): changing the company or pressing Home keeps the calendar month /
+// day and the report choices (Reports, Loan reports: which report, dates, options), also over a reload in this tab
+// (sessionStorage); never data, loading / error flags or (Loan reports) a customer / loan of the old company.
+const KEEP_UI = { dash: ["calMonth", "calSel"], stmts: ["view", "fin"], reports: "*", loanrep: "*" };
+const NOT_KEPT = /^(key|data|error|err|loading|busy|saving|dirty|back|menu|coId)$|Key$|Err$|Loading$|Started$|^\w+Data$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
+function keptUi(from) {
+  const out = {};
+  for (const [k, keys] of Object.entries(KEEP_UI)) {
+    const o = from && from[k]; if (!o) continue;
+    const c = {};
+    for (const [f, v] of Object.entries(o)) {
+      if (keys !== "*" ? !keys.includes(f) : NOT_KEPT.test(f)) continue;
+      if (v == null || !["string", "number", "boolean"].includes(typeof v)) continue;
+      if (k === "loanrep" && typeof v === "string" && UUID.test(v)) continue;
+      c[f] = v;
+    }
+    if (Object.keys(c).length) out[k] = c;
+  }
+  return out;
+}
+const keepKey = () => "keptui:" + (state.session && state.session.user ? state.session.user.id : "");
+window.addEventListener("pagehide", () => { try { if (state.session) sessionStorage.setItem(keepKey(), JSON.stringify(keptUi(state.ui))); } catch (e) {} });
+function seedUi() { try { return JSON.parse(sessionStorage.getItem(keepKey()) || "{}"); } catch (e) { return {}; } }
 const loansAllowed = c => !!c && c.company_type !== "BRANCH" && c.business !== "ACCOUNTS";
 const kindText = c => c.company_type === "BRANCH" ? "Branch" : c.company_type === "COMMON" ? "Common company" : (c.business === "ACCOUNTS" ? "Individual company · accounts only" : "Individual company");
 function chooseCompany(c) {
-  state.company = c; state.picking = false; state.ui = {};
+  state.company = c; state.picking = false; state.ui = keptUi(state.ui);
   Object.keys(cache).forEach(k => delete cache[k]);
   try { localStorage.setItem(workKey(), c.id); } catch (e) {}
   const p = PAGES.find(x => x.id === state.page);
@@ -1065,7 +1090,7 @@ async function goHome() {
   }
   document.querySelectorAll(".modal").forEach(m => m.remove());
   Object.keys(cache).forEach(k => delete cache[k]); dropSettingsDrafts();
-  state.ui = {}; state.bookBack = null; state.display = false; state.picking = false; state.prevPage = null; state.toast = null;
+  state.ui = keptUi(state.ui); state.bookBack = null; state.display = false; state.picking = false; state.prevPage = null; state.toast = null;
   state.page = "dashboard"; render();
   try { await loadCompanies(); } catch (e) { /* the Dashboard is open; the lists load again on the next screen */ }
   render();
@@ -1365,6 +1390,7 @@ async function start() {
   if (configured) {
     const { data } = await sb.auth.getSession();
     state.session = data.session;
+    if (state.session) state.ui = seedUi();   // the last used choices of this tab (keptUi), e.g. after ⟳ Update
     if (state.session) await loadMe();
     sb.auth.onAuthStateChange(async (ev, session) => {
       // The sign-in is renewed by itself: every hour (TOKEN_REFRESHED) and each time the browser tab or window is
@@ -1372,7 +1398,7 @@ async function start() {
       // is (open ledger, report, unsaved entries); only a sign-out or another person starts afresh.
       const sameUser = session && state.session && state.session.user && session.user && session.user.id === state.session.user.id;
       if (sameUser && ev !== "SIGNED_OUT" && ev !== "USER_DELETED") { state.session = session; return; }
-      state.session = session; state.me = null; state.ui = {}; state.company = null; state.companies = []; state.picking = false;
+      state.session = session; state.me = null; state.ui = seedUi(); state.company = null; state.companies = []; state.picking = false;
       Object.keys(cache).forEach(k => delete cache[k]);
       if (session) await loadMe();
       render();

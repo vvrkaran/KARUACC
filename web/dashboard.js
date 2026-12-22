@@ -206,8 +206,9 @@ export function makeDashboardPage(env) {
   // only = "fin": the Statements screen of its own (menu Statements): Balance Sheet / Working Capital / P&L, no tabs
   return function dashboardPage(only) {
     const co = state.company, fixed = only === "fin";
-    const ui = fixed ? (state.ui.stmts ||= { view: getDisplay().start || "bs", fin: getDisplay().start || "bs", open: {}, stack: [], branches: false })
-      : (state.ui.dash ||= { view: "cal", fin: getDisplay().start, open: {}, stack: [], branches: false });
+    // a kept part (app.js keptUi: the calendar month, the statement) is filled up with the defaults
+    const ui = fixed ? (state.ui.stmts = state.ui.stmts && state.ui.stmts.stack ? state.ui.stmts : { view: getDisplay().start || "bs", fin: getDisplay().start || "bs", open: {}, stack: [], branches: false, ...(state.ui.stmts || {}) })
+      : (state.ui.dash = state.ui.dash && state.ui.dash.stack ? state.ui.dash : { view: "cal", fin: getDisplay().start, open: {}, stack: [], branches: false, ...(state.ui.dash || {}) });
     if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, asof: null, data: null, key: "", calc: null, error: "", stack: [], open: {}, branches: false, ledger: null, entry: null });
 
     // TABS in the owner's order (Settings > Menu & Dashboard); the first opens. "cal" = Calendar, "statements" =

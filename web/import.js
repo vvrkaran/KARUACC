@@ -1,5 +1,5 @@
 import { dcWords, nf } from "./display.js";
-import { makeLoansImport } from "./importloans.js";
+import { makeLoansImport, fixesCsv } from "./importloans.js";
 import { dateBox } from "./datebox.js";
 // FULL import from the old DOS program (admin only; owner: one import, not Accounts and Loans apart). ONE pick of every .DBF
 // file of one folder, ONE button: everything of the workspace except the companies is cleared (import_full_start, migration 057),
@@ -95,7 +95,7 @@ export function makeImportPage(env) {
     const acc = Object.fromEntries(accounts.map(a => [a.code, a]));
     const heads = {};
     for (const [k, re] of HEADS) { const a = accounts.filter(x => Number(x.code) <= 8).find(x => re.test(x.name.toUpperCase())); if (a) heads[k] = a.code; }
-    const problems = [];
+    const problems = [], fixes = [];   // fixes: entries left out (importloans.js fixesCsv)
     const badGroup = accounts.filter(a => !groups.some(g => g.code === a.group));
     if (badGroup.length) problems.push(badGroup.length + " account(s) have a group that is not in GROUP.DBF: " + badGroup.map(a => a.name).join(", "));
     const dupName = accounts.filter((a, i) => accounts.findIndex(b => b.name.toLowerCase() === a.name.toLowerCase()) !== i);
@@ -112,12 +112,14 @@ export function makeImportPage(env) {
       const vt = String(r.VTYPE == null ? "" : r.VTYPE).trim(), trno = String(r.TRNO == null ? "" : r.TRNO).trim();
       const link = vt === "1" && trno ? "L:" + trno : vt === "3" && r.TRDATE ? "C:" + r.TRDATE : null;
       const sno = String(r.SNO == null ? "" : r.SNO).trim();
+      // an entry with NO AMOUNT changes nothing (owner: "it should ignore those records, keep a log"): left out, in the log
+      if (!(amt > 0)) { fixes.push({ file: "LEDGER", rec: "Entry " + (i + 1), what: "Left out: no amount",
+        detail: ["Site " + String(r.SITE).trim(), r.TRDATE ? fmtD(r.TRDATE) : "no date", (acc[book] || {}).name || book, (acc[other] || {}).name || other, nar].filter(Boolean).join(" · ") }); return; }
       s.entries.push({ i, date: r.TRDATE, book, other, dir: r.TRTYPE === 1 ? "OUT" : "IN", amt, nar, link, vt, trno, sno });
       const sg = r.TRTYPE === 1 ? 1 : -1;
       s.moves[other] = r2((s.moves[other] || 0) + sg * amt); s.moves[book] = r2((s.moves[book] || 0) - sg * amt);
       if (!acc[book] || !acc[other]) problems.push("Entry " + (i + 1) + " uses an account code that is not in ACMAST.DBF");
       if (book === other) problems.push("Entry " + (i + 1) + " has the same account on both sides");
-      if (!(amt > 0)) problems.push("Entry " + (i + 1) + " has no amount");
       if (!r.TRDATE) problems.push("Entry " + (i + 1) + " has no date");
       if (r.TRDATE && (!minD || r.TRDATE < minD)) minD = r.TRDATE;
       if (r.TRDATE && (!maxD || r.TRDATE > maxD)) maxD = r.TRDATE;
@@ -171,7 +173,7 @@ export function makeImportPage(env) {
     }
     const co = files.COMPANY && files.COMPANY[0];
     const year = { start: (co && co.DATE1) || "", end: (co && co.DATE2) || "" };
-    return { groups, accounts, acc, heads, sites: list, problems: [...new Set(problems)], year, minD, maxD, nCommon };
+    return { groups, accounts, acc, heads, sites: list, problems: [...new Set(problems)], fixes, year, minD, maxD, nCommon };
   }
 
   // ---------- run ----------
@@ -354,7 +356,13 @@ export function makeImportPage(env) {
             h("span", {}, "Common vouchers"), h("b", {}, a.nCommon ? a.nCommon + " Common book lines with their branch split" : "none"),
             h("span", {}, "Old balances check"), h("b", { style: badCheck ? "color:var(--bad)" : "color:var(--good)" },
               badCheck ? badCheck + " account balance(s) do not add up in the old files" : "Every opening balance + entries = the old closing balance")),
-          a.problems.length > 0 && h("div", { class: "err" }, h("b", {}, "Please fix these in the old program first:"), a.problems.slice(0, 15).map(p => h("div", {}, "• " + p)))),
+          a.problems.length > 0 && h("div", { class: "err" }, h("b", {}, "Please fix these in the old program first:"), a.problems.slice(0, 15).map(p => h("div", {}, "• " + p))),
+          // LEFT OUT OR CHANGED (owner): entries with no amount are left out, dues before their loan are dated on the loan date
+          (() => { const fx = [...(a.fixes || []), ...((L.a && L.a.fixes) || [])]; if (!fx.length) return null;
+            const nLeft = fx.filter(f => f.file === "LEDGER").length, nDue = fx.length - nLeft;
+            return h("div", { class: "warn imp-fix" }, h("b", {}, "The import will skip or correct these (nothing to fix in the old program): "),
+              [nLeft && nLeft + (nLeft === 1 ? " entry" : " entries") + " with no amount left out", nDue && nDue + (nDue === 1 ? " due" : " dues") + " dated before the loan, dated on the loan date"].filter(Boolean).join(" · ") + ". ",
+              h("button", { class: "btn sec", style: "margin-left:6px", onclick: () => fixesCsv(h, fx) }, "⬇ Download the list")); })()),
 
         h("div", { class: "card" }, h("h3", {}, "1. Companies"),
           h("div", { class: "s" }, add ? "From SITEMAS.DBF: each old SITE is added as a NEW company with the app's own short code (you may change the name and the code). The companies already in the app stay as they are."
