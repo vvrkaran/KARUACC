@@ -4,6 +4,7 @@
 import { printAsk } from "./print.js";   // Print: leave out private details when the screen has any
 import { periodQuick, dateBox } from "./datebox.js";
 import { makeCommonReports } from "./commonreports.js";
+import { grid } from "./grid.js";   // the standard report grid (Trial Balance, Ledger, Day book on laptop / tablet)
 import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf, nfu, unitNote } from "./display.js";
 export function makeReportsPage(env) {
   const { h, sb, state, render, niceError, years, picker } = env;
@@ -59,8 +60,31 @@ export function makeReportsPage(env) {
       h("div", { class: "stm-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, moneyZ(total))));
   }
   // one two-sided block; left and right are display-row lists, kept the same length for the wide layout
+  // LIKE THE OLD DOS STATEMENT (owner: "in DOS: 4 columns, Assets / Amount / Liabilities / Amount (Cr / Dr goes to the
+  // opposite side) in one table; create it the same way"): laptop / tablet = ONE grid of four columns, row by row the
+  // left side's line and the right side's line (web/grid.js keys; Enter / a second click on a line = what a tap did:
+  // an account opens its ledger, a group opens / closes); the totals in the last row. Which balances move to the other
+  // side follows Settings > Ledger and statements (neg: brackets / Move group / Move A/c), as before.
+  let stmGrid = false;
+  function blockGrid(titleL, titleR, L, R, onAcc, head, kind) {
+    const a = L.rows.filter(r => r.k !== "pad"), b = R.rows.filter(r => r.k !== "pad"), n = Math.max(a.length, b.length);
+    const pairs = Array.from({ length: n }, (_, i) => ({ i, l: a[i] || null, r: b[i] || null }));
+    const T = Math.max(L.total, R.total);
+    const amtT = x => !x || x.amt == null ? "" : (r2(x.amt) < 0 ? "(" + moneyZ(x.amt) + ")" : moneyZ(x.amt));
+    const nm = x => !x ? "" : x.name;
+    const cl = x => !x ? "" : ["nm", "st-" + x.k, x.bold || x.k === "sec" ? "b" : "", x.indent ? "st-ind" : "", x.id || x.tog ? "st-go" : ""].join(" ");
+    const act = x => !x ? null : x.id ? () => onAcc(x.id) : x.tog || null;
+    const side = (k, t) => [{ t, v: p => p.tot ? "Total" : nm(p[k]), txt: p => nm(p[k]), cls: p => p.tot ? "nm" : cl(p[k]), drill: p => p.tot ? null : act(p[k]), dt: "the ledger / open the group", w: "200px" },
+      { t: "Amount", num: true, v: p => p.tot ? moneyZ(T) : amtT(p[k]), val: p => p[k] && p[k].amt, cls: p => p.tot ? "" : cl(p[k]).replace("nm", ""), drill: p => p.tot ? null : act(p[k]), dt: "the ledger / open the group" }];
+    const ui = state.ui.reports;
+    return h("div", { class: "stm-g" }, head && h("div", { class: "stm-title" }, head),
+      grid(h, ((ui.gst ||= {})["stm-" + kind + (head || "")] ||= {}), { key: "rp-stm-" + kind + (head ? "-" + head.length : ""), cols: [...side("l", titleL), ...side("r", titleR)],
+        rows: pairs, total: () => ({ tot: true }), rowKey: p => p.i, tcls: "rp-gt rp-stm", title: head || null,
+        help: "↑ ↓ ← → move · PgUp / PgDn · type to find in the column (Enter = next) · Ctrl+F search under each heading · Enter or a second click: an account = its ledger, a group = open / close" }));
+  }
   function block(titleL, titleR, L, R, onAcc, head, kind) {
     if (sideSwap(kind)) [titleL, titleR, L, R] = [titleR, titleL, R, L];   // the user's own left / right choice (Settings > Just for you)
+    if (stmGrid) return blockGrid(titleL, titleR, L, R, onAcc, head, kind);
     const a = L.rows.slice(), b = R.rows.slice();
     while (a.length < b.length) a.push({ k: "pad" });
     while (b.length < a.length) b.push({ k: "pad" });
@@ -258,6 +282,103 @@ export function makeReportsPage(env) {
       v.body);
   }
 
+  // ---------- THE GRID VERSIONS (owner: "ensure all reports including accounting reports follow the table structured
+  // report like Loan status"; laptop / tablet; the phone keeps the layouts above). P&L, Balance Sheet and Working Capital
+  // stay two-sided (owner: "keep left right"). Same keys as Loan status (web/grid.js); a column search shows only the
+  // found lines and the totals add up those. The Ledger and the Day book have no drill-down (owner); a Trial Balance
+  // account opens its ledger (Enter / a second click), as a tap did.
+  const gst = (ui, k) => ((ui.gst ||= {})[k] ||= {});
+  const HELP = "↑ ↓ ← → move · PgUp / PgDn · Ctrl+Home / Ctrl+End first / last line · type to find in the column (Enter = next) · Ctrl+F search under each heading";
+  function tbGrid(data, ui, drill, title) {
+    const rows = data.rows.map(r => ({ id: r.ledger_id, name: r.ledger_name, gid: r.group_id, gname: r.group_name,
+      op: r2(r.opening), dr: r2(r.dr), cr: r2(r.cr), cl: r2(r.closing), kind: "acc" })).filter(r => r.op || r.dr || r.cr || r.cl);
+    if (!rows.length) return h("div", { class: "card s" }, "No balances on this date.");
+    const W = dcWords(), full = getDisplay().tbcols === "full";
+    const sum = (list, k) => r2(list.reduce((a, r) => a + (r[k] || 0), 0));
+    const groups = [];
+    for (const r of rows) { let g = groups.find(x => x.id === r.gid); if (!g) groups.push(g = { id: r.gid, name: r.gname, rows: [] }); g.rows.push(r); }
+    const gx = g => ({ name: "Total " + g.name, op: sum(g.rows, "op"), dr: sum(g.rows, "dr"), cr: sum(g.rows, "cr"), cl: sum(g.rows, "cl"), kind: "gtot" });
+    const extra = [];
+    const prior = r2(Number(data.prior || 0));
+    if (prior) extra.push({ name: prior > 0 ? "Loss of earlier years (not yet closed to Capital)" : "Profit of earlier years (not yet closed to Capital)", cl: prior, kind: "line" });
+    let tdr = r2(rows.reduce((a, r) => a + (r.cl > 0 ? r.cl : 0), 0) + (prior > 0 ? prior : 0));
+    let tcr = r2(rows.reduce((a, r) => a + (r.cl < 0 ? -r.cl : 0), 0) + (prior < 0 ? -prior : 0));
+    const diff = r2(tdr - tcr);
+    if (diff) { extra.push({ name: "Difference in opening balances", cl: -diff, kind: "line" }); if (diff > 0) tcr = r2(tcr + diff); else tdr = r2(tdr - diff); }
+    const byGroup = ui.tbMode === "groups";
+    const all = (byGroup ? groups.map(g => Object.assign(gx(g), { name: g.name, kind: "grp1" })) : rows).concat(extra);
+    // headings, accounts and the group totals (a group of one account has no total line), then the balancing lines
+    const layout = (d, filtered) => filtered || byGroup ? d.map(r => ({ r })) : [].concat(...groups.map(g => [{ grp: true, text: g.name }, ...g.rows.map(r => ({ r })),
+      ...(g.rows.length > 1 ? [{ tot: true, r: gx(g) }] : [])]), extra.map(r => ({ r })));
+    const opT = v => !v ? "" : moneyZ(v) + (v > 0 ? " " + W.dr : " " + W.cr);
+    const cdr = r => r.cdr != null ? moneyZ(r.cdr) : r2(r.cl) > 0 ? money(r.cl) : "";
+    const ccr = r => r.ccr != null ? moneyZ(r.ccr) : r2(r.cl) < 0 ? money(r.cl) : "";
+    const total = (d, filtered) => { const a = d.filter(r => r.kind !== "line");
+      return { name: filtered ? d.length + " of " + all.length + " found" : "Total", dr: sum(a, "dr"), cr: sum(a, "cr"),
+        cdr: filtered ? r2(d.reduce((x, r) => x + (r.cl > 0 ? r.cl : 0), 0)) : tdr, ccr: filtered ? r2(d.reduce((x, r) => x + (r.cl < 0 ? -r.cl : 0), 0)) : tcr }; };
+    const go = r => r.kind === "acc" ? () => drill(r.id) : null;
+    const L = { drill: go, dt: "the ledger" };
+    const cols = [{ t: "Account", v: r => r.name, cls: r => "nm" + (r.kind === "acc" && !byGroup ? " tbg-acc" : "") + (r.kind === "line" ? " bad" : ""), ...L },
+      ...(full ? [{ t: "Opening", num: true, v: r => opT(r.op), val: r => r.op, ...L },
+        { t: W.dr, num: true, v: r => r.dr == null ? "" : money(r.dr), val: r => r.dr, ...L },
+        { t: W.cr, num: true, v: r => r.cr == null ? "" : money(r.cr), val: r => r.cr, ...L }] : []),
+      { t: "Closing " + W.dr, num: true, v: cdr, val: r => r.cl > 0 ? r.cl : 0, ...L },
+      { t: "Closing " + W.cr, num: true, v: ccr, val: r => r.cl < 0 ? -r.cl : 0, ...L }];
+    return [grid(h, gst(ui, "tb" + (byGroup ? "g" : "") + (full ? "f" : "")), { key: "rp-tb", cols, rows: all, layout, total, freeze: 1, title, tcls: "rp-gt",
+        rowKey: r => r.id || r.name, help: HELP + " · Enter or a second click on an account = its ledger" }),
+      h("div", { class: "card " + (r2(tdr - tcr) === 0 ? "ok" : "warn"), style: "font-weight:700;margin-top:6px" },
+        r2(tdr - tcr) === 0 ? W.dr + " total = " + W.cr + " total: " + moneyZ(tdr) : W.dr + " and " + W.cr + " totals differ")];
+  }
+  // the Ledger: the Opening balance first, each line with its running balance; Period total and the Closing balance (on its
+  // side: Dr column when Dr or 0, Cr column when Cr, as the old layout) at the bottom
+  function ledgerGrid(d, ui, title) {
+    const W = dcWords();
+    let bal = Number(d.opening);
+    const rows = [{ k: "op", name: "Opening balance", bal: Number(d.opening) }].concat(d.rows.map((r, i) => { bal = r2(bal + Number(r.dr) - Number(r.cr));
+      const L = ledgerLine(r); return { k: "e" + i, date: r.date, name: L.main, tag: L.tag, nr: r.narration, dr: Number(r.dr), cr: Number(r.cr), bal }; }));
+    const sum = (list, k) => r2(list.reduce((a, r) => a + (r[k] || 0), 0));
+    const total = (dd, filtered) => { const a = dd.filter(r => r.k !== "op");
+      const t = [{ name: filtered ? a.length + " of " + (rows.length - 1) + " found" : "Period total", dr: filtered ? sum(a, "dr") : Number(d.dr), cr: filtered ? sum(a, "cr") : Number(d.cr), z: true }];
+      if (!filtered) { const v = Number(d.closing) || 0; t.push({ name: "Closing balance", dr: v < 0 ? null : v, cr: v < 0 ? -v : null, z: true }); }
+      return t; };
+    const am = k => r => r[k] == null ? "" : r.z ? moneyZ(r[k]) : money(r[k]);
+    const cols = [{ t: "Date", v: r => fmtD(r.date), txt: r => fmtD(r.date) },
+      { t: "Particulars", v: r => r.k === "op" ? h("b", {}, r.name) : [r.name, r.tag ? h("span", { class: "vtag" }, r.tag) : null, r.nr ? h("div", { class: "s rp-nr" }, r.nr) : null],
+        txt: r => [r.name, r.tag, r.nr].filter(Boolean).join(" "), cls: "nm" },
+      { t: W.dr, num: true, v: am("dr"), val: r => r.dr }, { t: W.cr, num: true, v: am("cr"), val: r => r.cr },
+      { t: "Balance", num: true, v: r => r.bal == null ? "" : drcr(r.bal), val: r => r.bal }];
+    return [h("div", { class: "rp-lgh" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, " " + (d.ledger.group || ""))),
+      grid(h, gst(ui, "lg"), { key: "rp-lg", cols, rows, total, freeze: 2, title, tcls: "rp-gt", rowKey: r => r.k, help: HELP })];
+  }
+  // the Day book (old DOS DAY BOOK): each day its Opening Balance, the entries as To / By with the narration under them,
+  // the day total (opening included); the Closing Balance ONCE at the bottom, on the same side as an opening
+  function daybookGrid(data, ui, title) {
+    const days = (data && data.days) || [];
+    if (!days.length) return h("div", { class: "card s" }, "No entries in this period.");
+    const W = dcWords(), HD = getDisplay().words === "ta" ? { l: "பற்று", r: "வரவு" } : { l: W.dr, r: W.cr };
+    const all = [], lay = []; let last = 0;
+    days.forEach((d, di) => {
+      const op = Number(d.opening); let tdr = op < 0 ? -op : 0, tcr = op > 0 ? op : 0;
+      const o = { k: di + "o", date: d.date, name: "Opening Balance", dr: op < 0 ? -op : null, cr: op >= 0 ? op : null, op: true };
+      all.push(o); lay.push({ r: o });
+      (d.rows || []).forEach((r, i) => { const a = Number(r.amount); if (r.to) tdr += a; else tcr += a;
+        const x = { k: di + "-" + i, date: d.date, first: i === 0, name: (r.to ? "To " : "By ") + r.name, nr: r.narration, dr: r.to ? a : null, cr: r.to ? null : a };
+        all.push(x); lay.push({ r: x }); });
+      last = tcr - tdr;
+      lay.push({ tot: true, r: { name: "Day total · " + fmtD(d.date), dr: tdr, cr: tcr } });
+    });
+    const layout = (dd, filtered) => filtered ? dd.map(r => ({ r })) : lay;
+    const total = (dd, filtered) => filtered
+      ? { name: dd.length + " of " + all.length + " found", dr: dd.filter(r => !r.op).reduce((a, r) => a + (r.dr || 0), 0), cr: dd.filter(r => !r.op).reduce((a, r) => a + (r.cr || 0), 0) }
+      : { name: "Closing Balance", dr: last < 0 ? -last : null, cr: last >= 0 ? last : null };
+    const cols = [{ t: "Date", v: r => r.first ? fmtD(r.date) : "", txt: r => fmtD(r.date) },   // the date on the day's first entry (DOS)
+      { t: "Particulars", v: r => r.op ? h("i", {}, r.name) : [r.name, r.nr ? h("div", { class: "s rp-nr" }, r.nr) : null], txt: r => [r.name, r.nr].filter(Boolean).join(" "), cls: "nm" },
+      { t: HD.l, num: true, v: r => r.dr == null ? "" : moneyZ(r.dr), val: r => r.dr },
+      { t: HD.r, num: true, v: r => r.cr == null ? "" : moneyZ(r.cr), val: r => r.cr }];
+    return [grid(h, gst(ui, "db"), { key: "rp-db", cols, rows: all, layout, total, freeze: 1, title, tcls: "rp-gt", rowKey: r => r.k, help: HELP }),
+      h("div", { class: "s dbk-note" }, "Opening Balance = " + (data.cash || "Cash") + " at the start of the day; Closing Balance = " + (data.cash || "Cash") + " at the end of the period.")];
+  }
+
   // ---------- page ----------
   return function reportsPage() {
     const co = state.company;
@@ -285,6 +406,8 @@ export function makeReportsPage(env) {
       sb.from("ledger_accounts").select("id,name,code,nature,kind,account_groups(name)").eq("active", true).order("name").then(({ data }) => { ui.ledgers = data || []; render(); });
     }
     const isStm = ["pl", "bs", "wc"].includes(ui.kind);
+    const gridOn = window.innerWidth / (window.appZoom || 1) >= 761 && ["tb", "ledger", "daybook", "pl", "bs", "wc"].includes(ui.kind);
+    stmGrid = gridOn && isStm;
     const set = (k, v) => { ui[k] = v; ui.key = ""; render(); };
     // laptop: .main scrolls; phone: the page
     const scroller = () => { const m = document.querySelector(".main"); return m && m.scrollHeight > m.clientHeight + 1 && getComputedStyle(m).overflowY !== "visible" ? m : document.scrollingElement; };
@@ -326,27 +449,30 @@ export function makeReportsPage(env) {
 
     let body;
     U = ["tb", "pl", "bs", "wc"].includes(ui.kind);
+    // laptop / tablet: Trial Balance, Ledger and Day book as the standard grid with the slim header (the title in the grid bar)
+    const gTitle = ({ daybook: "Day book", ledger: "Ledger", tb: "Trial Balance" }[ui.kind] || "") + " · " +
+      ((ui.kind === "tb" || ui.kind === "bs" || ui.kind === "wc") ? "as on " + fmtD(ui.asof) : fmtD(ui[FK]) + (ui[TK] !== ui[FK] ? " to " + fmtD(ui[TK]) : "")) + (U && unitNote() ? " · " + unitNote() : "");
     if (ui.error) body = h("div", { class: "err" }, ui.error);
     else if (ui.kind === "ledger" && !ui.ledger) body = h("div", { class: "card s" }, "Choose an account to see its ledger.");
     else if (!ui.data || ui.dataKind !== ui.kind || ui.loading) body = h("div", { class: "card s" }, "Loading...");
-    else if (ui.kind === "daybook") body = daybookView(ui.data, ui);
-    else if (ui.kind === "ledger") body = ledgerView(ui.data);
+    else if (ui.kind === "daybook") body = gridOn ? daybookGrid(ui.data, ui, gTitle) : daybookView(ui.data, ui);
+    else if (ui.kind === "ledger") body = gridOn ? ledgerGrid(ui.data, ui, gTitle) : ledgerView(ui.data);
     else if (ui.kind === "pl") body = plView(ui.data, ui, drill);
     else if (ui.kind === "bs") body = bsView(ui.data, ui, drill).els;
-    else if (ui.kind === "tb") body = tbView(ui.data, ui, drill);
+    else if (ui.kind === "tb") body = gridOn ? tbGrid(ui.data, ui, drill, gTitle) : tbView(ui.data, ui, drill);
     else body = wcView(ui.data, ui, drill);
 
     const titleOf2 = k => ({ daybook: "Day book", tb: "Trial Balance", pl: "Profit & Loss", bs: "Balance Sheet", wc: "Working Capital" }[k] || "the report");
     const titleOf = { daybook: "Day book", ledger: "Ledger", tb: "Trial Balance", pl: "Profit & Loss", bs: "Balance Sheet", wc: "Working Capital" }[ui.kind];
     const period = (isStm && ui.kind !== "pl") || ui.kind === "tb" ? "as on " + fmtD(ui.asof) : fmtD(ui[FK]) + (ui[TK] !== ui[FK] ? " to " + fmtD(ui[TK]) : "");
-    return h("div", {}, h("div", { class: "row noprint rp-top" }, h("h2", {}, "Reports - " + co.code),
+    return h("div", { class: gridOn ? "gd-page" : null }, h("div", { class: "row noprint rp-top" + (gridOn ? " gd-slim" : "") }, h("h2", {}, "Reports - " + co.code),
         h("div", { class: "rp-tabs" }, kinds.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.back = null; ui.key = ""; ui.data = null; render(); } }, t)))),
-      h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row", style: "align-items:flex-end;flex-wrap:wrap" }, ctr,
+      h("div", { class: "card noprint rp-ctl" + (gridOn ? " gd-fb rp-slim" : "") }, h("div", { class: "row" + (gridOn ? " lr-ctl" : ""), style: gridOn ? null : "align-items:flex-end;flex-wrap:wrap" }, ctr,
           h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
       ui.back && ui.kind === "ledger" && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null;
         Object.assign(ui, { kind: b.kind, from: b.from, to: b.to, ledger: b.ledger, key: "", data: null, restoreY: b.y }); render(); } },
         "‹ Back to " + titleOf2(ui.back.kind)),
-      h("div", { class: "rep-title" }, h("b", {}, co.name), h("span", {}, titleOf + " · " + period + (U && unitNote() ? " · " + unitNote() : ""))),
+      h("div", { class: "rep-title" + (gridOn ? " gd-ptitle" : "") }, h("b", {}, co.name), h("span", {}, titleOf + " · " + period + (U && unitNote() ? " · " + unitNote() : ""))),
       body);
   };
 }

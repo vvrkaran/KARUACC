@@ -1748,3 +1748,14 @@ html[data-tblook="popup"] :is(.gd-t,.lr-t):not(.tl-own) :is(tbody,tfoot) td,.tl-
 html[data-tblook="popup"][data-tbrow="normal"] :is(.gd-t,.lr-t):not(.tl-own) tbody td,.tl-own.tl-popup.trh-normal tbody td{padding-top:3px;padding-bottom:3px}
 html[data-tblook="popup"] :is(.gd-t,.lr-t):not(.tl-own) tbody tr.tot td,.tl-own.tl-popup tbody tr.tot td{border-top:1px solid var(--line-strong,var(--line))}
 html[data-tblook="popup"] :is(.gd-t,.lr-t):not(.tl-own) tfoot td,html[data-tblook="popup"] :is(.gd-t,.lr-t):not(.tl-own) tfoot tr.tot td,.tl-own.tl-popup tfoot tr.tot td{background:var(--card);border-top:1px solid var(--line-strong,var(--line));border-bottom:0}
+/* ACCOUNTING REPORTS ON THE GRID (Trial Balance, Ledger, Day book, statements; reports.js *Grid): the slim filter row
+   (labels beside the boxes), accounts indented under their group, narrations small */
+.gd-page .rp-slim .row>div{display:flex;flex-direction:row;align-items:center;gap:6px}
+.gd-page .rp-slim .pickfld{height:30px;font-size:13px;min-width:240px}.gd-page .rp-slim .btn.sec{height:28px;font-size:13px}
+.gd-t.rp-gt td.tbg-acc{padding-left:18px}.gd-t.rp-gt .rp-nr{font-size:12px;color:var(--muted);white-space:normal}
+.gd-t.rp-gt td.nm{white-space:normal;min-width:220px}
+.gd-page .rp-lgh{margin:0 0 4px;font-size:14px}
+/* statements as ONE four-column grid (reports.js blockGrid): a line between the two sides, headings bold, accounts indented */
+.gd-t.rp-stm td:nth-child(3),.gd-t.rp-stm th:nth-child(3){border-left:2px solid var(--line-strong)}
+.gd-t.rp-stm td.st-ind{padding-left:18px}.gd-t.rp-stm td.st-sec{font-weight:700}.gd-t.rp-stm td.st-go{cursor:pointer}
+.gd-t.rp-stm td.st-line{font-style:italic}.stm-g{margin-bottom:8px}.stm-g .stm-title{font-weight:700;margin:2px 0}

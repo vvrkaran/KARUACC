@@ -202,6 +202,8 @@ export function grid(h, st, o) {
       table.querySelectorAll("tr > :nth-child(" + (i + 1) + ").gd-fz").forEach(td => { td.style.left = left + "px"; });
       left += w; }
     if (table.tHead.rows[1]) for (const th of table.tHead.rows[1].children) th.style.top = hr.offsetHeight + "px";
+    // several total rows: each sticks above the ones under it
+    if (table.tFoot) { let b = 0; for (const tr of [...table.tFoot.rows].reverse()) { for (const td of tr.children) td.style.bottom = b + "px"; b += tr.offsetHeight; } }
     // height: down to the bottom of the page area (measured, so the text size / zoom is taken into account)
     const main = box.closest(".main");
     if (main && window.innerWidth > 760 && getComputedStyle(main).overflowY !== "visible") {
