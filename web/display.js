@@ -66,7 +66,7 @@ function normDisplay(d) {
     thou: d.thou === "t" ? "t" : "k",
     dashfirst: ["cal", "statements", "recent"].includes(d.dashfirst) ? d.dashfirst : "cal",
     calopen: ["last", "month", "week", "active"].includes(d.calopen) ? d.calopen : "last",
-    tblook: ["lines", "stripes", "boxes", "clean"].includes(d.tblook) ? d.tblook : "lines",   // report tables' look (migration 092)
+    tblook: ["lines", "stripes", "boxes", "clean", "popup"].includes(d.tblook) ? d.tblook : "lines",   // report tables' look (migration 092)
     tbrow: ["compact", "normal", "roomy"].includes(d.tbrow) ? d.tbrow : "normal",           // report tables' row height   // the calendar view that opens (migration 091)   // the Dashboard tab that opens first                 // amount boxes: the letter for thousand after a number, 50K (default) / 50T
     colltot: d.colltot === "mode" ? "mode" : "line",   // Collections totals at the bottom: per Line (default) / per Mode (Cash / RTGS / Cheque / GPay)   // Collections lines: overdue shown in red (default) / hidden
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
@@ -406,7 +406,8 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
     // report tables (the standard grid and Loan reports), with a small sample drawn in the choices being picked
     card("Report tables", "Reports on every screen, the whole workspace",
       row("Look", "tblook", [["lines", "Lines", "A thin line under each row (as before)."], ["stripes", "Stripes", "Every other row lightly shaded, no lines: easy to follow a row across."],
-        ["boxes", "Boxes", "Lines between the columns too, like a ledger or a spreadsheet."], ["clean", "Clean", "No lines between rows: the quietest look; totals keep their lines."]]),
+        ["boxes", "Boxes", "Lines between the columns too, like a ledger or a spreadsheet."], ["clean", "Clean", "No lines between rows: the quietest look; totals keep their lines."],
+        ["popup", "Pop-up", "Like the Dues pop-up (owner: \u201cuser liked it\u201d): small light headings, thin row lines, close rows, one thin line over the total."]]),
       row("Rows", "tbrow", [["compact", "Compact", "Low rows: the most lines on the screen."], ["normal", "Normal", "As before."], ["roomy", "Roomy", "Taller rows: easier to read."]]),
       h("div", { class: "tl-eg" }, h("table", { class: "lr-t gd-t tl-own tl-" + d.tblook + " trh-" + d.tbrow },
         h("thead", {}, h("tr", {}, h("th", {}, "Customer"), h("th", { class: "n" }, "Loan"), h("th", { class: "n" }, "Balance"))),

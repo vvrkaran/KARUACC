@@ -1740,3 +1740,11 @@ html[data-tbrow="roomy"] :is(.gd-t,.lr-t):not(.tl-own) tbody td,.tl-own.trh-room
 /* GRAND TOTAL ONCE ON PAPER (owner: "in print, grand total repeating every page"): browsers repeat a table footer on every
    printed page; the total rows print once, at the end of the table (the column heads still repeat on each page) */
 @media print{tfoot{display:table-row-group}}
+/* REPORT TABLES LOOK "Pop-up" (owner, showing the Dues pop-up: "in report tables give an option like this too, the user
+   liked it"): the .cp-t look on report tables: small muted headings on the page colour, thin row lines, close rows
+   (Rows: Normal = the pop-up's 3 px), one thin line over the totals and no double rule */
+html[data-tblook="popup"] :is(.gd-t,.lr-t):not(.tl-own) thead th,.tl-own.tl-popup thead th{background:var(--card);font-size:11px;color:var(--muted);font-weight:600;padding:3px 6px;border-bottom:1px solid var(--line)}
+html[data-tblook="popup"] :is(.gd-t,.lr-t):not(.tl-own) :is(tbody,tfoot) td,.tl-own.tl-popup :is(tbody,tfoot) td{padding-left:6px;padding-right:6px}
+html[data-tblook="popup"][data-tbrow="normal"] :is(.gd-t,.lr-t):not(.tl-own) tbody td,.tl-own.tl-popup.trh-normal tbody td{padding-top:3px;padding-bottom:3px}
+html[data-tblook="popup"] :is(.gd-t,.lr-t):not(.tl-own) tbody tr.tot td,.tl-own.tl-popup tbody tr.tot td{border-top:1px solid var(--line-strong,var(--line))}
+html[data-tblook="popup"] :is(.gd-t,.lr-t):not(.tl-own) tfoot td,html[data-tblook="popup"] :is(.gd-t,.lr-t):not(.tl-own) tfoot tr.tot td,.tl-own.tl-popup tfoot tr.tot td{background:var(--card);border-top:1px solid var(--line-strong,var(--line));border-bottom:0}
