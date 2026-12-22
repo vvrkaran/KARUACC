@@ -1870,3 +1870,14 @@ html[data-raillbl="icons"] .rail-fly{left:54px}
 .rail-b.rail-rep{background:color-mix(in srgb,var(--rail-fg) 6%,transparent)}
 .rail-b.rail-rep.on,.rail-b.rail-rep:hover,.rail-b.rail-rep.open{background:var(--rail-on)}
 html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
+/* TOP BAR SIZE IN FOCUS (Settings > Screen > "Top bar in focus", html data-focustop; Small = the rules above) */
+@media (min-width:761px){
+  html[data-focustop="m"] body.focus-entry .top{padding:5px 14px;gap:8px;font-size:14px}
+  html[data-focustop="m"] body.focus-entry .top h1{font-size:16px}html[data-focustop="m"] body.focus-entry .top .brand-ic{width:22px;height:22px}
+  html[data-focustop="m"] body.focus-entry .top :is(.btn,.btn.sec,.home-btn,.disp-btn,.chip,.calc-btn,.ws-btn,.fbar-menu){height:30px!important;min-height:30px;min-width:30px;font-size:14px;padding:0 9px}
+  html[data-focustop="m"] body.focus-entry .top .who{font-size:12px}
+  html[data-focustop="l"] body.focus-entry .top{padding:6px 16px;gap:9px;font-size:15px}
+  html[data-focustop="l"] body.focus-entry .top h1{font-size:18px}html[data-focustop="l"] body.focus-entry .top .brand-ic{width:26px;height:26px}
+  html[data-focustop="l"] body.focus-entry .top :is(.btn,.btn.sec,.home-btn,.disp-btn,.chip,.calc-btn,.ws-btn,.fbar-menu){height:36px!important;min-height:36px;min-width:36px;font-size:15px;padding:0 11px}
+  html[data-focustop="l"] body.focus-entry .top .who{font-size:13px}
+}
