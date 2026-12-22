@@ -261,6 +261,20 @@ function calPreview(h, st) {
 // changes the DRAFT (marked on screen); "Apply" saves every change at once, "Undo changes" drops them; leaving with
 // changes asks first. Your own statement sides (SIDE_KEYS) are saved for you only (setSides), the rest for the workspace.
 const drafts = {};
+// SETTINGS IN TABS (owner: "make this screen sleek and slim like tabs instead of scroll bars"): each card belongs to a tab;
+// a tab with a change not applied shows a dot. The tab is remembered while the app is open.
+const SET_TABS = [["general", "General"], ["dash", "Dashboard & reports"], ["entries", "Entries & loans"], ["screen", "Screen & print"]];
+const TAB_OF = { "Just for you": "general", "Words on screen": "general", "Figures": "general", "Font": "general",
+  "Dashboard": "dash", "Calendar": "dash", "Ledger and statements": "dash",
+  "Cash / Bank book": "entries", "Collections": "entries", "Loans": "entries", "Screen": "screen", "Print": "screen" };
+let setTab = "general";
+// COPY SETTINGS FROM ANOTHER WORKSPACE (owner): web/workspaces.js registers how to list workspaces and read their
+// settings (owner only); the copied choices go into the DRAFT, so every changed row shows "• changed" before Apply.
+// Not copied: the calendar's "Balance of" account (an account of one workspace).
+let copyHook = null;
+export function setSettingsCopy(hook) { copyHook = hook; }
+const NO_COPY = ["calacc", "calaccName", "dashstmts", "start"];
+let copied = null;   // { from, n }: the note under the tabs after a copy
 export function dropSettingsDrafts() { for (const k of Object.keys(drafts)) delete drafts[k]; }
 export function settingsDirty(other) { const k = other ? "ws:" + other.id : "own"; return !!drafts[k] && Object.keys(drafts[k]).length > 0; }
 export function settingsPage(h, render, accountField, bankRow, done, other) {
@@ -277,7 +291,7 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
     if (!can && !SIDE_KEYS.includes(k)) return;
     if (patch[k] === base[k]) delete draft[k]; else draft[k] = patch[k];
     render(); };
-  const undo = () => { for (const k of Object.keys(draft)) delete draft[k]; render(); };
+  const undo = () => { for (const k of Object.keys(draft)) delete draft[k]; copied = null; render(); };
   const apply = () => {
     const mine = {}, ws = {};
     for (const k of changed) (SIDE_KEYS.includes(k) ? mine : ws)[k] = draft[k];
@@ -304,14 +318,39 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       h("div", { class: "set-r" }, h("div", { class: "seg-g", role: "radiogroup", "aria-label": label }, opts.map(([id, text]) =>
         h("button", { class: d[key] === id ? "on" : "", role: "radio", "aria-checked": d[key] === id ? "true" : "false", disabled: lock && d[key] !== id ? true : null, lang: key === "words" && id === "ta" ? "ta" : null, style: key === "font" ? "font-family:" + (FONTS.find(f => f[0] === id) || FONTS[0])[2] : null,
           onclick: () => pick({ [key]: id }) }, text))), extra || null)); };
-  const card = (title, sub, ...rows) => h("section", { class: "card set-card" }, h("div", { class: "set-h" }, h("h3", {}, title), sub && h("span", { class: "s" }, sub)), ...rows);
-  return h("div", { class: "set-page" },
+  const tabChg = {};
+  const card = (title, sub, ...rows) => { const t = TAB_OF[title] || "general";
+    if (rows.some(r => r && r.classList && r.classList.contains("chg"))) tabChg[t] = true;
+    return t !== setTab ? null : h("section", { class: "card set-card" }, h("div", { class: "set-h" }, h("h3", {}, title), sub && h("span", { class: "s" }, sub)), ...rows); };
+  const tabsEl = h("div", { class: "set-tabs", role: "tablist" });
+  const copyFrom = async () => {
+    let list; try { list = (await copyHook.list()).filter(w => w.id !== (other ? other.id : copyHook.current())); } catch (e) { alert(e.message || e); return; }
+    const box = h("div", { class: "modal" }), close = () => box.remove();
+    const take = async w => { close(); let raw; try { raw = await copyHook.get(w.id); } catch (e) { alert(e.message || e); return; }
+      const src = normDisplay(raw || {}); src.dashv = src.dashstmts === "hide" ? "hide" : src.start;
+      let n = 0;
+      for (const k of WS_KEYS.concat(["dashv"])) { if (NO_COPY.includes(k) || !(k in src)) continue;
+        if (src[k] === base[k]) { if (k in draft) { delete draft[k]; } continue; }
+        draft[k] = src[k]; n++; }
+      copied = { from: w.name, n }; render(); };
+    box.append(h("div", { class: "sheet cpop" }, h("div", { class: "cp-hd" }, h("b", {}, "Copy settings from"), h("span", { class: "grow" }), h("button", { class: "mini", onclick: close, title: "Close (Esc)" }, "✕")),
+      h("div", { class: "s cp-sub" }, "The choices of that workspace come in as changes not applied yet: check them on each tab (• changed), then Apply. The calendar's \u201cBalance of\u201d account is not copied."),
+      list.length ? list.map(w => h("button", { class: "pick", onclick: () => take(w) }, h("span", { class: "grow" }, h("span", { class: "t" }, w.name))))
+        : h("div", { class: "s" }, "No other workspace.")));
+    box.addEventListener("click", e => { if (e.target === box) close(); });
+    box.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+    document.body.append(box); const f = box.querySelector("button.pick"); if (f) f.focus();
+  };
+  const out = h("div", { class: "set-page" },
     h("div", { class: "set-hd" }, h("h2", {}, other ? "Settings · " + other.name : "Settings"),
       changed.length ? h("span", { class: "set-pend" }, changed.length + (changed.length === 1 ? " change" : " changes") + " not applied") : h("span", { class: "s set-saved" }, "Tap a choice, then Apply"),
       h("span", { class: "grow" }),
       changed.length ? h("button", { class: "btn sec", onclick: undo }, "Undo changes") : null,
       h("button", { class: "btn", disabled: changed.length ? null : true, onclick: apply }, "Apply"),
+      copyHook && copyHook.ok() && can && h("button", { class: "btn sec", onclick: copyFrom, title: "Take every setting of another workspace (you check, then Apply)" }, "Copy settings from…"),
       done && h("button", { class: "btn sec", onclick: leave }, "Close")),
+    tabsEl,
+    copied && changed.length ? h("div", { class: "s set-copied" }, "Copied from " + copied.from + ": " + copied.n + (copied.n === 1 ? " setting differs" : " settings differ") + ". Check each tab, then Apply.") : null,
     foot,
     h("div", { class: "set-cards" },
     !other && card("Just for you", "Your own view on this device; others keep theirs",
@@ -385,4 +424,7 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       row("Group entries in a ledger", "grpdrill", [["off", "No drill down", "A line of a loan, journal or collection (\u201cHead + 3 more\u201d) does nothing when tapped."], ["on", "Drill down", "Tapping such a line shows the whole group of entries tied together."]]),
       row("Trial Balance", "tbcols", [["closing", "Closing Dr / Cr", "Only each account's closing balance, Dr or Cr."], ["full", "With movements", "Also Opening and the year's Dr and Cr movements (laptop and print)."]]),
       row("Other side", "neg", NEG.map(([id, label, desc]) => [id, id === "brackets" ? "Brackets" : id === "group" ? "Move group" : "Move A/c", desc])))));
+  tabsEl.append(...SET_TABS.map(([id, t]) => h("button", { class: "seg" + (setTab === id ? " on" : ""), role: "tab", "aria-selected": setTab === id ? "true" : "false",
+    onclick: () => { setTab = id; render(); } }, t, tabChg[id] ? h("span", { class: "set-dot", title: "Changes not applied" }, " •") : null)));
+  return out;
 }
