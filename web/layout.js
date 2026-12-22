@@ -35,7 +35,8 @@ export function makeLayout(env) {
   // the layout with every screen in it (what the screen edits and saves)
   const full = lay => ({ menu: Object.fromEntries(pages().map(p => [p.id, groupOf(p, lay)])),
     order: sorted(pages(), lay).map(p => p.id),
-    dash: dashIds(lay).filter(id => tabOptions().some(o => o.id === id)) });
+    dash: dashIds(lay).filter(id => tabOptions().some(o => o.id === id)),
+    rail: env.rail().arrange(lay) });
 
   // ---------- the screen ----------
   function page() {
@@ -68,6 +69,30 @@ export function makeLayout(env) {
       h("div", { class: "lay-cols" }, GROUPS.map(([g, label]) => h("div", { class: "lay-col" + (g === "dev" ? " dev" : "") },
         h("div", { class: "lay-gh" }, label, g === "dev" && h("span", { class: "lay-only" }, "only you")),
         inGroup(g).filter(id => byId[id] && byId[id].menu !== false).length ? inGroup(g).filter(id => byId[id] && byId[id].menu !== false).map(id => item(byId[id])) : h("div", { class: "s lay-empty" }, "—")))));
+
+    // LAPTOP MENU (owner: "sub divisions like a line in each pop up menu and give me option to arrange on my own"; rail.js,
+    // migration 095): one column per pop-up list; ▲ ▼ order, ⇄ another list, "+ Line" below an item, ✕ removes a line
+    const R = env.rail(), cat = R.catalog(), RM = R.meta();
+    const rl = d.rail;
+    const rMove = (g, i, step) => { const l = rl[g], j = i + step; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; render(); };
+    const rItem = (g, k, i) => k === "-"
+      ? h("div", { class: "lay-it lay-ln" }, h("span", { class: "nm" }, h("span", { class: "lay-rule" }), "line"),
+          h("button", { class: "mini", title: "Up", "aria-label": "Move the line up", onclick: () => rMove(g, i, -1) }, "▲"),
+          h("button", { class: "mini", title: "Down", "aria-label": "Move the line down", onclick: () => rMove(g, i, 1) }, "▼"),
+          h("button", { class: "mini", title: "Remove this line", "aria-label": "Remove the line", onclick: () => { rl[g].splice(i, 1); render(); } }, "✕"))
+      : h("div", { class: "lay-it" }, h("span", { class: "nm" }, (cat.get(k) || { label: k }).label),
+          h("button", { class: "mini", title: "Up", "aria-label": "Move up", onclick: () => rMove(g, i, -1) }, "▲"),
+          h("button", { class: "mini", title: "Down", "aria-label": "Move down", onclick: () => rMove(g, i, 1) }, "▼"),
+          h("button", { class: "mini", title: "Add a line under this one", "aria-label": "Add a line under " + (cat.get(k) || { label: k }).label, onclick: () => { rl[g].splice(i + 1, 0, "-"); render(); } }, "—"),
+          h("select", { class: "mini lay-g", title: "Move to another list", "aria-label": "Move to another list", onchange: e => { const t = e.target.value; if (!t) return; rl[g].splice(i, 1); rl[t].push(k); render(); } },
+            h("option", { value: "", selected: true }, "⇄"), RM.filter(m => m.k !== g).map(m => h("option", { value: m.k }, "Move to " + m.t))));
+    const railCard = h("div", { class: "card lay-card" }, h("div", { class: "lay-h" }, h("b", {}, "Laptop menu"),
+        h("span", { class: "s" }, "the pop-up lists of the icon rail · ▲ ▼ order · — adds a line under an item · ⇄ moves it to another list")),
+      h("div", { class: "lay-cols lay-rcols" }, RM.map(m => h("div", { class: "lay-col" },
+        h("div", { class: "lay-gh" }, m.icon + " " + m.t),
+        rl[m.k].length ? rl[m.k].map((k, i) => rItem(m.k, k, i)) : h("div", { class: "s lay-empty" }, "—"),
+        h("button", { class: "mini lay-addln", onclick: () => { rl[m.k].push("-"); render(); } }, "+ Line at the end")))),
+      h("div", { class: "lay-tip" }, "Dashboard, Reports - Common, Under Dev and Recent are fixed. Each person sees only the items they may open; a line with nothing under it is not drawn."));
 
     // DASHBOARD TABS: in order, the first opens; + add any Work / Masters screen
     const opts = tabOptions();
@@ -109,8 +134,8 @@ export function makeLayout(env) {
         h("button", { class: "btn sec", onclick: () => { ui.draft = full({}); render(); } }, "Standard layout"),
         h("button", { class: "btn sec", disabled: !dirty, onclick: () => { ui.draft = null; render(); } }, "Undo changes"),
         h("button", { class: "btn", disabled: !dirty || ui.saving, onclick: save }, ui.saving ? "Saving…" : "Save")),
-      menu, h("div", { class: "lay-grid" }, dash, prev),
-      h("div", { class: "pg-desc" }, "Move screens between Work, Settings and Under Dev, set their order, and choose the Dashboard tabs. Under Dev screens show only to you, in every workspace, until you move them back. Each workspace's \"Hide menu items\" still applies."));
+      menu, railCard, h("div", { class: "lay-grid" }, dash, prev),
+      h("div", { class: "pg-desc" }, "Move screens between Work, Settings and Under Dev, set their order (the phone menu), arrange the laptop menu's lists and their lines, and choose the Dashboard tabs. Under Dev screens show only to you, in every workspace, until you move them back. Each workspace's \"Hide menu items\" still applies."));
   }
 
   return { groupOf, devOk, sorted, dashIds, tabOptions, labelOf, page, refresh: () => { if (state.ui.layout && state.ui.layout.draft && JSON.stringify(state.ui.layout.draft) === JSON.stringify(full(L()))) state.ui.layout.draft = null; } };
