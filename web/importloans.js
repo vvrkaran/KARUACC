@@ -18,7 +18,7 @@
 //           and a Paid in (Cash or a bank book) on the screen, guessed from its name.
 // Only the Common / own loans' receipts are imported; the branches' share receipts are compared, not imported (the app
 // works out each branch's share from its share loan).
-import { nf } from "./display.js";   // figures: Settings > Figures
+import { nf, getDisplay } from "./display.js";   // figures: Settings > Figures
 // WHAT THE IMPORT LEFT OUT OR CHANGED (owner: "it should ignore those records, keep a log for this to download"):
 // fixes = [{ file, rec, what, detail }]; one CSV for the accounts and the loans part together
 export function fixesCsv(h, fixes) {
@@ -44,8 +44,11 @@ export function makeLoansImport(env) {
     if (!ui.pm[m.code]) {
       const w = String(m.name || "").toUpperCase().split(/[^A-Z0-9]+/).filter(x => x.length > 2 && !/BANK|RTGS|NEFT|IMPS|CASH/.test(x));
       const b = m.mode === "CASH" ? null : (banks || []).find(x => w.some(k => String(x.name).toUpperCase().includes(k)));
-      if (!banks && m.mode !== "CASH") return { mode: m.mode, paid: "" };
-      ui.pm[m.code] = { mode: m.mode, paid: m.mode === "CASH" ? "cash" : b ? b.code : "" };
+      if (!banks && m.mode !== "CASH" && getDisplay().collpay === "multi") return { mode: m.mode, paid: "" };
+      // Settings > Collections > Paid in = Always Cash (the default): every old mode is paid into Cash (owner: "all imported
+      // are CASH A/C only"); the Mode (RTGS / Cheque ...) stays as the label; Multiple selection: guessed as before
+      const allCash = getDisplay().collpay !== "multi";
+      ui.pm[m.code] = { mode: m.mode, paid: m.mode === "CASH" || allCash ? "cash" : b ? b.code : "" };
     }
     return ui.pm[m.code];
   }

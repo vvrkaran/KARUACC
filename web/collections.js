@@ -127,7 +127,13 @@ export function makeCollectionsPage(env) {
     // Settings > Collections > Paid in: "cash" (default) = no Paid in column, every line to Cash; "multi" = Cash or a bank book per line.
     // A day saved earlier with a bank line still shows the column, so nothing is hidden.
     const multi = getDisplay().collpay === "multi";
-    const showMd = multi || ui.lines.some(l => l.mode && l.mode !== ui.cashId);
+    const showMd = multi;
+    // ALWAYS CASH MEANS CASH (owner: "it shouldn't show Paid in; all imported are CASH A/C only; the setting is correct"):
+    // with Settings > Collections > Paid in = Always Cash, lines saved earlier into a bank book (e.g. by the import) show
+    // and save as Cash, once per loaded day (the Cash head and the day load separately: done when both are in);
+    // ui.wasBank counts them for the note next to Save (nothing is changed in the database until Save)
+    if (!multi && ui.cashId && ui.ctx && ui.cashFixed !== ui.ctx) { ui.cashFixed = ui.ctx; ui.wasBank = 0;
+      for (const l of ui.lines) if (!l.mode || l.mode !== ui.cashId) { if (l.mode) ui.wasBank++; l.mode = ui.cashId; } }
 
     // ----- lookups -----
     // lookups through maps, built once per loaded day: with 1,500 loans and 60 lines a list search per cell took seconds
@@ -175,7 +181,8 @@ export function makeCollectionsPage(env) {
       if (!o.length) return ""; const d = dueInfo(o[0] - 1);
       return o.length === 1 ? "Line " + o[0] + ": " + fig(-d.after) + " over the loan balance – allowed, check later" : "Lines " + o.join(", ") + ": over the loan balance – allowed, check later"; };
     const whyNot = () => { if (outsideYear) return ""; for (let i = 0; i < ui.lines.length; i++) { const w = lineWhy(ui.lines[i], i); if (w) return "Line " + (i + 1) + ": " + w; } return ""; };
-    const setWhy = el => { const w = whyNot(), o = w ? "" : overNote(); el.textContent = w || o; el.className = "cwhy" + (o ? " over" : ""); return el; };
+    const bankNote = () => ui.wasBank ? ui.wasBank + (ui.wasBank === 1 ? " line was" : " lines were") + " saved in a bank book; shown as Cash (Settings: Paid in Always Cash), stored as Cash when this day is next saved" : "";
+    const setWhy = el => { const w = whyNot(), o = w ? "" : overNote() || bankNote(); el.textContent = w || o; el.className = "cwhy" + (o ? " over" : ""); return el; };
     const whyEl = () => (refs.why = setWhy(h("span", { class: "cwhy", role: "status" })));
     const canSave = () => post && ready && !ui.saving && valid() && (real().length > 0 || ui.ctx.version > 0) && ui.dirty;
     const totals = () => { let c = 0, b = 0, n = 0; for (const l of real()) { const a = num(l.amt); n++; if (l.mode === ui.cashId) c += a; else b += a; } return { c, b, t: c + b, n }; };
