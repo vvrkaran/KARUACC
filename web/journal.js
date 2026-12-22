@@ -1,4 +1,5 @@
 import { dcWords, nf } from "./display.js";
+import { dateField } from "./datebox.js";
 // Journal: an entry between any accounts (year-end closing of profit and loss, corrections). Admin and manager only.
 export function makeJournalPage(env) {
   const { h, sb, state, render, toast, niceError, years } = env;
@@ -12,7 +13,7 @@ export function makeJournalPage(env) {
     const lines = j ? j.journal_lines.slice().sort((a, b) => a.line_no - b.line_no).map(l => ({ dir: l.direction, ledger: l.ledger_id, amt: String(l.amount) }))
                     : [{ dir: "DR", ledger: "", amt: "" }, { dir: "CR", ledger: "", amt: "" }];
     const dflt = (years.currentYear(co.id) || {}).start_date;
-    const date = h("input", { type: "date", value: j ? j.jdate : (todayISO() >= (dflt || "") ? todayISO() : dflt) });
+    const date = dateField(h, { key: "jv-date", label: "Journal date", value: j ? j.jdate : (todayISO() >= (dflt || "") ? todayISO() : dflt) });
     const narr = h("input", { placeholder: "Narration (optional)", value: j ? (j.narration || "") : "" });
     const box = h("div", { class: "modal" }), close = () => box.remove();
     const body = h("div", { class: "sheet" });

@@ -4,7 +4,7 @@
 // company's own books for checking. Trial Balance, Profit & Loss, Balance Sheet, Working Capital (the database's
 // rpt_balances / rpt_prior_pl per company) and Loans & collections (rpt_loan_status / rpt_collections / rpt_loan_npa
 // per company: a branch gets its share). Read only, no drill-down; a company the person may not open shows "No access".
-import { periodQuick } from "./datebox.js";
+import { periodQuick, dateBox } from "./datebox.js";
 import { getDisplay, dcWords, nfu, nf, unitNote } from "./display.js";
 
 export function makeCommonReports(env) {
@@ -382,11 +382,11 @@ export function makeCommonReports(env) {
         .catch(e => { if (ui.cKey !== key) return; ui.cLoading = false; ui.cErr = niceError(e); render(); });
     }
     const setK = (k, v) => { ui[k] = v; render(); };
-    const dateIn = (v, on) => h("input", { type: "date", class: "dateinp", value: v, onchange: e => e.target.value && on(e.target.value) });
+    const dateIn = (v, on, key) => dateBox(h, { key: "cm-" + key, value: v, onChange: on });
     const ctr = [h("div", { class: "cm-sub" }, SUB.map(([k, t]) => h("button", { class: "seg" + (ui.sub === k ? " on" : ""), onclick: () => setK("sub", k) }, t)))];
-    if (isAsOn) ctr.push(h("div", {}, h("label", {}, "As on"), dateIn(ui.cAsof, v => setK("cAsof", v))));
-    else ctr.push(h("div", {}, h("label", {}, "From"), dateIn(ui.cFrom, v => { ui.cFrom = v; if (ui.cTo < v) ui.cTo = v; render(); })),
-      h("div", {}, h("label", {}, "To"), dateIn(ui.cTo, v => { ui.cTo = v; if (ui.cFrom > v) ui.cFrom = v; render(); })),
+    if (isAsOn) ctr.push(h("div", {}, h("label", {}, "As on"), dateIn(ui.cAsof, v => setK("cAsof", v), "asof")));
+    else ctr.push(h("div", {}, h("label", {}, "From"), dateIn(ui.cFrom, v => { ui.cFrom = v; if (ui.cTo < v) ui.cTo = v; render(); }, "from")),
+      h("div", {}, h("label", {}, "To"), dateIn(ui.cTo, v => { ui.cTo = v; if (ui.cFrom > v) ui.cFrom = v; render(); }, "to")),
       h("div", { class: "pq-w" }, periodQuick(h, ui.cFrom, ui.cTo, (f, t) => { ui.cFrom = f; ui.cTo = t; render(); })));
     const sel = (k, label, opts, def) => { const s = h("select", { onchange: e => setK(k, e.target.value) }, opts.map(([v, t]) => h("option", { value: v }, t)));
       s.value = ui[k] || def; ctr.push(h("div", {}, h("label", {}, label), s)); };
