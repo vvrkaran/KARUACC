@@ -1,4 +1,5 @@
 import { dcWords, nf } from "./display.js";
+import { grid } from "./grid.js";
 // Opening balances of any financial year of a company, whatever its status (admin / manager).
 // First year: the figures typed. Later years: previous year's closing, with any correction shown as an adjustment.
 // Used by the "Opening balances" page and by the Ledger accounts form (one account at a time).
@@ -94,6 +95,44 @@ export function makeOpening(env) {
       const s = h("select", { onchange: e => { ui.year = e.target.value; ui.info = null; ui.q = ""; ui.reload(); render(); } },
         ys.map(y => h("option", { value: y.id }, "Year " + y.label + (y.status === "OPEN" ? "" : y.status === "CLOSING" ? " (closing)" : " (finalized)"))));
       s.value = ui.year; return s; })();
+    // THE STANDARD GRID ON LAPTOP / TABLET (owner, showing this screen: "use the same table format"): accounts under their
+    // groups, Dr / Cr columns, a later year also its previous closing and the change; Enter / a second click = change it
+    if (window.innerWidth / (window.appZoom || 1) >= 761) {
+      const W = dcWords(), gname = r => { const l = nameOf(r.ledger_id) || {}; return (l.account_groups && l.account_groups.name) || l.nature || "Other"; };
+      const lines = rows.map(r => { const l = nameOf(r.ledger_id) || { name: "(account)" }, a = Number(r.opening);
+        return { id: r.ledger_id, name: l.name, code: l.code || "", grp: gname(r), dr: a > 0 ? a : 0, cr: a < 0 ? -a : 0, carried: Number(r.carried || 0), adj: later ? Number(r.adj || 0) : 0 }; })
+        .sort((a, b) => a.grp.localeCompare(b.grp) || a.name.localeCompare(b.name));
+      const sum = (rs, k) => rs.reduce((t, r) => t + (r[k] || 0), 0);
+      const amt = k => r => (r[k] ? money(r[k]) : "");
+      const cols = [
+        { t: "A/C head", k: "nm", v: r => r.tot ? r.name : [r.name, r.adj ? h("span", { class: "tag warnt", style: "margin-left:8px" }, "Adjusted") : null], txt: r => r.name + " " + r.code, drill: r => !r.tot && can ? () => openLine(ui, r.id) : null, dt: "change the balance" },
+        { t: W.dr, k: "dr", num: true, v: amt("dr"), val: r => r.dr },
+        { t: W.cr, k: "cr", num: true, v: amt("cr"), val: r => r.cr },
+        ...(later ? [
+          { t: info.prev_label + " closing", k: "pc", num: true, v: r => r.tot ? "" : r.carried ? sideText(r.carried) : "nil", val: r => r.carried },
+          { t: "Changed by", k: "ch", num: true, v: r => (r.adj ? plus(r.adj) : ""), val: r => r.adj, cls: r => (r.adj ? "note-bad" : null) }] : [])];
+      if (yearSel) yearSel.style.cssText = "width:auto;min-width:150px;flex:none";
+      const bar = h("div", { class: "card noprint rp-ctl gd-fb" }, h("div", { class: "row lr-ctl", style: "flex-wrap:nowrap" }, yearSel || h("span", {}, "No financial year yet"),
+        info && info.year && h("span", { class: "s" }, W.dr + " " + money(dr) + " · " + W.cr + " " + money(cr) + " · "),
+        info && info.year && (diff === 0 ? h("span", { class: "s", style: "color:var(--good)" }, rows.length ? "Balanced" : "Nothing entered yet")
+          : h("span", { class: "s", style: "color:var(--warn)" }, "Difference " + money(diff) + (diff > 0 ? " (" + W.dr + " more)" : " (" + W.cr + " more)") + ": shown on its own line in the Balance Sheet")),
+        h("span", { class: "grow" }), can && h("button", { class: "btn mini", disabled: !ui.ledgers, onclick: () => openLine(ui, null) }, "+ Add account")));
+      return h("div", { class: "gd-page" }, h("div", { class: "row noprint rp-top gd-slim" }, h("h2", {}, "Opening balances - " + co.code)),
+        h("div", { class: "s pg-desc" },
+          "Balances on the first day of a financial year. The first year is typed in. Every later year starts from the previous year's closing balances; if you change a figure here, only the difference is stored and the previous year stays as it is. Each company, and each branch, has its own. Enter or a second click on an account changes it."),
+        bar, ui.error && h("div", { class: "err" }, ui.error),
+        !info ? h("div", { class: "card" }, "Loading...") : !info.year ? h("div", { class: "warn" }, "This company has no financial year yet. Add one under Companies > Financial years.") : [
+          info.year.status === "FINALIZED" && h("div", { class: "warn" }, "Year " + info.year.label + " is finalized. You can still correct its opening balances, but its reports will change."),
+          !canEnter() && h("div", { class: "warn" }, "Only the administrator or a manager can change opening balances."),
+          later && adjusted.length > 0 && h("div", { class: "warn" }, adjusted.length + " account" + (adjusted.length > 1 ? "s differ" : " differs") + " from the closing balance of " + info.prev_label + " (Changed by). The previous year itself is unchanged."),
+          !rows.length ? h("div", { class: "card s" }, "No opening balances entered." + (can ? " Use + Add account." : ""))
+            : grid(h, (ui.gst ||= { c: 0 }), { key: "opening", title: "Opening balances · Year " + info.year.label, cols, rows: lines, rowKey: r => r.id, freeze: 1,
+                group: r => r.grp, groupText: (g, rs) => g + " · " + rs.length,
+                sub: (rs, g) => ({ tot: true, name: g + " total", dr: sum(rs, "dr"), cr: sum(rs, "cr"), adj: sum(rs, "adj") }),
+                total: rs => ({ tot: true, name: "Total · " + rs.length + " accounts", dr: sum(rs, "dr"), cr: sum(rs, "cr"), adj: sum(rs, "adj") }),
+                onRow: r => { if (!r.tot && can) openLine(ui, r.id); }, rowDt: can ? "change the balance" : "",
+                help: "↑ ↓ move · type letters to find an account · Enter or a second click = change its opening balance" + (can ? "" : " (administrator / manager only)") })]);
+    }
     return h("div", {}, h("h2", {}, "Opening balances - " + co.code),
       h("div", { class: "s pg-desc" },
         "Balances on the first day of a financial year. The first year is typed in. Every later year starts from the previous year's closing balances; if you change a figure here, only the difference is stored and the previous year stays as it is. Each company, and each branch, has its own."),
