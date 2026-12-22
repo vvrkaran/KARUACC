@@ -100,3 +100,17 @@ select count(*) filter (where title = 'Direct book') as direct_book, count(*) fi
        count(*) filter (where title = 'Older book') as week from rpt_my_recent(100);
 select count(*) filter (where title = 'Older book') as month from rpt_my_recent(100, now() - interval '30 days');
 rollback;
+
+-- RECENT ENTRIES: THE ADMINISTRATOR SEES EVERYONE (migration 089)
+\echo == a Cash book day of another person: the admin sees it with Everyone (not with me only), the agent never sees others (expect everyone 1 | me_only 0 | agent_all 0, person agent)
+begin;
+reset role;
+update app_users set active = true where user_id = '22222222-2222-2222-2222-222222222222';
+insert into activity_log (workspace_id, company_id, user_id, at, kind, area, ref, title, txid)
+select default_ws(), (select id from companies where code = 'MAIN'), '22222222-2222-2222-2222-222222222222', now() - interval '1 hour', 'change', 'Cash book', gen_random_uuid()::text, 'Agent book', 900000011;
+set local role authenticated; set local app.uid = '11111111-1111-1111-1111-111111111111';
+select count(*) filter (where title = 'Agent book') as everyone, max(person) filter (where title = 'Agent book') as person, bool_or(mine) filter (where title = 'Agent book') as mine from rpt_my_recent(100, null, true);
+select count(*) filter (where title = 'Agent book') as me_only from rpt_my_recent(100);
+set local app.uid = '22222222-2222-2222-2222-222222222222';
+select count(*) filter (where title <> 'Agent book') as agent_all_others from rpt_my_recent(100, null, true);
+rollback;
