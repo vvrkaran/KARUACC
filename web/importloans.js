@@ -15,10 +15,10 @@
 //   PMODE   PMODE (optional): the old program's list of receipt modes; LRECP.PMODE is the ROW NUMBER in it. In the owner's folders:
 //           1 RTGS, 2 a bank account, 3 CASH (checked against the old cash book: PMODE 3 days = the Cash book's
 //           collection totals). Each old mode gets an app Mode (Cash / RTGS / Cheque / GPay, collections.pay_mode, migration 082)
-//           and a Paid in (Cash or a bank book) on the screen, guessed from its name.
+//           and is always paid into Cash (Mode Cash / Cheque from the old name).
 // Only the Common / own loans' receipts are imported; the branches' share receipts are compared, not imported (the app
 // works out each branch's share from its share loan).
-import { nf, getDisplay } from "./display.js";   // figures: Settings > Figures
+import { nf } from "./display.js";   // figures: Settings > Figures
 // WHAT THE IMPORT LEFT OUT OR CHANGED (owner: "it should ignore those records, keep a log for this to download"):
 // fixes = [{ file, rec, what, detail }]; one CSV for the accounts and the loans part together
 export function fixesCsv(h, fixes) {
@@ -35,21 +35,15 @@ export function makeLoansImport(env) {
   const OPT = [["LNPAY", "payout lines (optional)"], ["PMODE", "receipt modes: Cash / RTGS / bank (optional)"]];
   // an old receipt mode's name -> the app Mode (owner: "this mode should be imported from old DOS")
   const STD_PM = { "1": "RTGS", "2": "BANK", "3": "CASH" };   // the old program's PMODE.DBF as found in the owner's folders
-  const guessPm = name => { const t = String(name || "").toUpperCase();
-    return /CASH/.test(t) ? "CASH" : /CH(E)?Q|CHEQUE/.test(t) ? "CHEQUE" : /G ?PAY|UPI|PHONE ?PE|PAYTM|GOOGLE/.test(t) ? "GPAY" : "RTGS"; };
+  // OLD CASH MODE = Cash, ANY BANK MODE (RTGS, a bank account ...) = Cheque (owner: "in Old DOS if its mode cash -> collection
+  // mode flag = Cash; if its mode Bank -> collection mode flag = Cheque")
+  const guessPm = name => /CASH/.test(String(name || "").toUpperCase()) ? "CASH" : "CHEQUE";
   const PM_NAMES = [["CASH", "Cash"], ["RTGS", "RTGS"], ["CHEQUE", "Cheque"], ["GPAY", "GPay"]];
-  // the choice for one old mode: { mode, paid: "cash" | a bank's old code | "" }; guessed until changed on screen
-  function pmOf(ui, m, banks) {
+  // IMPORTED COLLECTIONS ARE ALWAYS PAID INTO CASH (owner: "in the import -> account postings always cash"), whatever the
+  // old mode and the Paid in setting; only the Mode label follows the old mode (Cash / Cheque, changeable on screen)
+  function pmOf(ui, m) {
     ui.pm ||= {};
-    if (!ui.pm[m.code]) {
-      const w = String(m.name || "").toUpperCase().split(/[^A-Z0-9]+/).filter(x => x.length > 2 && !/BANK|RTGS|NEFT|IMPS|CASH/.test(x));
-      const b = m.mode === "CASH" ? null : (banks || []).find(x => w.some(k => String(x.name).toUpperCase().includes(k)));
-      if (!banks && m.mode !== "CASH" && getDisplay().collpay === "multi") return { mode: m.mode, paid: "" };
-      // Settings > Collections > Paid in = Always Cash (the default): every old mode is paid into Cash (owner: "all imported
-      // are CASH A/C only"); the Mode (RTGS / Cheque ...) stays as the label; Multiple selection: guessed as before
-      const allCash = getDisplay().collpay !== "multi";
-      ui.pm[m.code] = { mode: m.mode, paid: m.mode === "CASH" || allCash ? "cash" : b ? b.code : "" };
-    }
+    if (!ui.pm[m.code]) ui.pm[m.code] = { mode: m.mode, paid: "cash" };
     return ui.pm[m.code];
   }
   const s = v => String(v == null ? "" : v).trim();
@@ -233,8 +227,7 @@ export function makeLoansImport(env) {
     const { data: hd, error: eh } = await sb.rpc("get_heads", { p_keys: ["cash"] });
     if (eh) throw eh;
     // each old receipt mode: its app Mode and its Paid in (Cash or a bank book), as chosen on the screen
-    const pmc = Object.fromEntries(a.modes.map(m => { const c = pmOf(ui, m, ui.banksL);
-      return [m.code, { pay_mode: c.mode, ledger_id: c.paid === "cash" || !st.ledgers[c.paid] ? hd.cash : st.ledgers[c.paid] }]; }));
+    const pmc = Object.fromEntries(a.modes.map(m => [m.code, { pay_mode: pmOf(ui, m).mode, ledger_id: hd.cash }]));   // always Cash
     const byCo = {};
     for (const x of a.loans) for (const r of x.rs) (byCo[x.c.id] ||= []).push({ loan_id: ids[x.old_no], date: r.date, amount: r.amt,
       ledger_id: pmc[r.pmode].ledger_id, pay_mode: pmc[r.pmode].pay_mode, narration: r.nar || null, _k: r.date + "|" + r.pmode + "|" + String(r.slno).padStart(5, "0") });
@@ -270,7 +263,6 @@ export function makeLoansImport(env) {
     if (!a) return null;
     if (a.error) return a.error;
     if (a.block.length) return "Fix the loans checks first";
-    if (a.modes.some(m => !pmOf(ui, m, ui.banksL).paid)) return "Choose Paid in for each receipt mode";
     return null;
   }
   function cards(ui, banks) {
@@ -306,14 +298,12 @@ export function makeLoansImport(env) {
         // RECEIPT MODES (owner: "this mode should be imported from old DOS"): each old mode -> the app Mode and Paid in
         a.modes.length > 0 && h("div", { class: "card" }, h("h3", {}, "Receipt modes"),
           h("div", { class: "s" }, (a.modes[0].guessed ? "Guessed (choose PMODE.DBF too for the old names). " : "From the old PMODE.DBF. ")
-            + "Mode is the label each collection keeps (Cash / RTGS / Cheque / GPay); Paid in is the book it belongs to."),
+            + "Every receipt is paid into Cash. Mode is the label each collection keeps: Cash for an old cash mode, Cheque for a bank mode."),
           h("table", { class: "lr-t imp-sum" }, h("thead", {}, h("tr", {}, h("th", {}, "Old mode"), h("th", { class: "n" }, "Receipts"), h("th", { class: "n" }, "Amount"), h("th", {}, "Mode"), h("th", {}, "Paid in"))),
-            h("tbody", {}, a.modes.map(m => { const c = pmOf(ui, m, banks);
+            h("tbody", {}, a.modes.map(m => { const c = pmOf(ui, m);
               const ms = h("select", { "aria-label": "Mode", onchange: e => { c.mode = e.target.value; render(); } }, PM_NAMES.map(([v, n]) => h("option", { value: v, selected: c.mode === v }, n)));
-              const ps = h("select", { "aria-label": "Paid in", onchange: e => { c.paid = e.target.value; render(); } }, h("option", { value: "" }, "— choose —"), h("option", { value: "cash" }, "Cash"),
-                banks.map(b => h("option", { value: b.code }, b.name)));
-              ps.value = c.paid || "";
-              return h("tr", { class: c.paid ? "" : "bad" }, h("td", {}, m.code + " · " + (m.name || "?")), h("td", { class: "n" }, String(m.n)), h("td", { class: "n" }, M(m.amt)), h("td", {}, ms), h("td", {}, ps)); })))),
+              const ps = "Cash";
+              return h("tr", {}, h("td", {}, m.code + " · " + (m.name || "?")), h("td", { class: "n" }, String(m.n)), h("td", { class: "n" }, M(m.amt)), h("td", {}, ms), h("td", {}, ps)); })))),
 
         ui.cmp && (() => { const c = ui.cmp, bad = c.list.filter(r => r.diff.length);
           const tot = k => c.list.reduce((t, r) => t + N(r.n && r.n[k]), 0);
