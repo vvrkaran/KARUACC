@@ -1863,3 +1863,10 @@ html[data-raillbl="icons"] .rail-fly{left:54px}
 .ln2-dh>span,.ln2-dcol .ln2-dh>span{font-size:12px!important}
 .ln2-dcol .c-day{width:28px;font-size:12px}
 .ln2-dcols.d1 .c-day,.ln2-dcols.d3 .c-day{font-size:11px}
+/* REPORTS LABEL IN THE RAIL (owner: "I need some label to show it is reports"; rail.js rail-grp / rail-grp-end) */
+.rail-grp{display:flex;flex-direction:column;align-items:center;margin:6px 8px 0;border-top:1px solid color-mix(in srgb,var(--rail-fg) 35%,transparent)}
+.rail-grp-t{font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--rail-fg);opacity:.75;padding-top:3px;line-height:1}
+.rail-grp-end{display:block;margin:2px 8px 6px;border-top:1px solid color-mix(in srgb,var(--rail-fg) 35%,transparent)}
+.rail-b.rail-rep{background:color-mix(in srgb,var(--rail-fg) 6%,transparent)}
+.rail-b.rail-rep.on,.rail-b.rail-rep:hover,.rail-b.rail-rep.open{background:var(--rail-on)}
+html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
