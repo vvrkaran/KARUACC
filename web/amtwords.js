@@ -5,11 +5,16 @@
 //     "1,50,000 · One lakh fifty thousand".
 //   - K / L / C typed right after a number multiply it: 50K = 50,000 · 1.5L = 1,50,000 · 2C = 2,00,00,000
 //     (a whole-rupee box rounds). A grid cell (Cash / Bank book, Collections) converts only while typing in it.
-import { nf } from "./display.js";
+//   - THE THOUSAND LETTER is a workspace setting (owner: "50T instead of K"; App setting `thou` k (default) / t,
+//     Settings > Figures > "Thousand key"): only the chosen letter means thousand. amtKeyRows() = the lines for "⌨ Keys".
+import { nf, getDisplay } from "./display.js";
 
 const MONEY = 'input.amt, input.c-amt, input.ln2-shamt, input.ln2-pamt, input.le-amt, input[data-money], ' +
   'input[data-k="amount"], input[data-k="interest"], input[data-k="documents"], input[data-k="medamt"]';
-const MULT = { k: 1e3, l: 1e5, c: 1e7 };
+const thouKey = () => getDisplay().thou === "t" ? "t" : "k";
+const multOf = key => { const k = String(key).toLowerCase(); return k === thouKey() ? 1e3 : k === "l" ? 1e5 : k === "c" ? 1e7 : 0; };
+export function amtKeyRows() { const t = thouKey().toUpperCase();
+  return [["Amounts"], [t + " / L / C", "Right after a number: 50" + t + " = 50,000 · 1.5L = 1,50,000 · 2C = 2,00,00,000 (the thousand letter is set in Settings > Figures)"]]; }
 const ONES = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
   "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
 const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
@@ -59,7 +64,7 @@ export function initAmountHelp() {
   window.addEventListener("resize", () => { if (cur) show(cur); });
   // K / L / C after a number
   document.addEventListener("keydown", e => {
-    const el = e.target, m = MULT[String(e.key).toLowerCase()];
+    const el = e.target, m = e.key && e.key.length === 1 ? multOf(e.key) : 0;
     if (!m || e.ctrlKey || e.altKey || e.metaKey || !isMoney(el)) return;
     if (el.dataset.c && !el.dataset.edit) return;                 // a grid cell not being typed in: the screen's own keys
     if (el.selectionStart !== el.value.length || el.selectionEnd !== el.value.length) return;   // only right after the number

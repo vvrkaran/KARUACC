@@ -106,7 +106,7 @@ export function makeLoansPage(env) {
     if (!ui.listStarted) loadList(ui);
     const rows = ui.rows || [], qNow = (ui.q || "").trim();
     return h("div", {},
-      h("div", { class: "row vb-hdrow" }, h("h2", {}, "Loans - " + co.code), editBtn(ui), h("span", { class: "grow" }), keysButton(h, ui, render, "Loans - keys", LIST_KEYS)),
+      h("div", { class: "row vb-hdrow" }, h("h2", {}, "Loans - " + co.code), editBtn(ui), h("span", { class: "grow" }), keysButton(h, ui, render, "Loans - keys", LIST_KEYS, false)),
       ui.error && h("div", { class: "err" }, ui.error),
       h("div", { class: "row", style: "margin-bottom:12px" },
         ui.day && h("button", { class: "mini ln-day", title: "Show all loans", onclick: () => { ui.day = null; render(); } }, "Loans on " + fmtD(ui.day) + " ✕"),   // opened from a calendar day
