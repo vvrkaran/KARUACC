@@ -180,10 +180,10 @@ const activityPage = makeActivityPage({ h, sb, state, render, niceError, toast }
 const ledgerEditPage = makeLedgerEditPage({ h, sb, state, render, toast, niceError, picker, years });
 // Dashboard -> "Open in the Cash / Bank book": show that book on that date
 // Menu & Dashboard layout (migration 045): one for all workspaces, set by the owner
-const layout = makeLayout({ h, sb, state, render, toast, niceError, pages: () => PAGES });
+const layout = makeLayout({ h, sb, state, render, toast, niceError, pages: () => PAGES, rail: () => rail });   // rail: the laptop menu's lists (arranged on the same screen)
 // MENU RAIL (rail.js): the groups Dashboard / Master / Transactions / Reports - Accounts / Loans / Common / Settings / Extras /
 // Under Dev / Recent; only screens pageAllowed lets through
-const rail = makeRail({ h, state, render, pages: () => PAGES.filter(pageAllowed), isDev: p => layout.groupOf(p) === "dev",
+const rail = makeRail({ h, state, render, allPages: () => PAGES, allowed: pageAllowed, isDev: p => layout.groupOf(p) === "dev", layout: () => state.layout || {},
   hasCommon: () => { const co = state.company; if (!co) return false; const cid = co.company_type === "COMMON" ? co.id : co.company_type === "BRANCH" ? co.parent_id : null;
     return !!cid && (state.companies || []).some(c => c.parent_id === cid && c.company_type === "BRANCH" && c.active !== false); },
   calc: () => openCalc(h), update: () => updateApp(),
