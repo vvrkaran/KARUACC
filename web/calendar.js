@@ -6,6 +6,7 @@
 // (or "Add an entry" under a day's books) -> choose the book -> the Vouchers screen on that date.
 // Figures: rpt_voucher_days (migration 021), rpt_day_balances (migration 023); the voucher itself is shown by the Dashboard (rpt_entry).
 import { getDisplay, dcWords, bookWords, nf, nfu, unitNote } from "./display.js";
+import { dateBox } from "./datebox.js";
 
 export function makeCalendar(env) {
   const { h, sb, render, niceError } = env;
@@ -25,15 +26,27 @@ export function makeCalendar(env) {
   // Month or Week view (remembered on this device): the week is Monday to Sunday around the picked day
   const addDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
   const weekStart = iso => addDays(iso, -((new Date(iso + "T12:00:00").getDay() + 6) % 7));
-  const isWeek = () => { try { return localStorage.getItem("calview") === "week"; } catch (e) { return false; } };
-  const setWeek = on => { try { localStorage.setItem("calview", on ? "week" : "month"); } catch (e) {} };
+  // THREE VIEWS (owner: "Calendar -> options like activities only, so that it shows only items with activities; one client
+  // always enters only on Mondays, 4 days a month"; chose "a third view"): "month", "week", "active" = Active days (the month's
+  // days that have something: book entries, loans / collections, standing entries due; each a big card like a Week day).
+  // Which one opens: App setting `calopen` (Settings > Calendar > Opens on): "last" (default) = the one last used on this
+  // device (localStorage "calview"), or always Month / Week / Active days; the switch then changes it until the page reloads.
+  const VIEWS = ["month", "week", "active"];
+  let sessView = null;
+  const viewMode = () => { if (sessView) return sessView; const o = getDisplay().calopen;
+    if (VIEWS.includes(o)) return o;
+    try { const v = localStorage.getItem("calview"); return VIEWS.includes(v) ? v : "month"; } catch (e) { return "month"; } };
+  const setView = v => { sessView = v; try { localStorage.setItem("calview", v); } catch (e) {} };
+  const isWeek = () => viewMode() === "week";
+  const isActive = () => viewMode() === "active";
+  const perBook = () => isWeek() || isActive();     // the views that show each book's balance at the end of the day
   const localToday = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
   const ensureSel = ui => { if (!ui.calSel || ui.calSel.slice(0, 7) !== ui.calMonth) { const t = localToday(); ui.calSel = t.slice(0, 7) === ui.calMonth ? t : ui.calMonth + "-01"; } };
   const range = ui => { if (isWeek()) { ensureSel(ui); const f = weekStart(ui.calSel); return [f, addDays(f, 6)]; }
     const m = ui.calMonth; return [m + "-01", m + "-" + pad(lastDay(m))]; };
   const dm = iso => Number(iso.slice(8)) + " " + MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3);
   const weekText = ui => { const [f, t] = range(ui); return (f.slice(5, 7) === t.slice(5, 7) ? Number(f.slice(8)) : dm(f)) + " – " + dm(t) + " " + t.slice(0, 4); };
-  const periodName = ui => (isWeek() ? "Week " + weekText(ui) : monthName(ui.calMonth));
+  const periodName = ui => (isWeek() ? "Week " + weekText(ui) : monthName(ui.calMonth) + (isActive() ? " · active days" : ""));
   const weekday = iso => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short" });
   const isBank = r => r.book_kind === "Bank";
   const bookType = r => (isBank(r) ? "Bank book" : "Cash book");
@@ -51,7 +64,7 @@ export function makeCalendar(env) {
   // view, each book's balance) is fetched TOGETHER and put on the screen in ONE draw, so the calendar does not flicker.
   // While a refresh runs the old figures stay on screen; ‹ › (navTo) fetch the next period first, then switch to it.
   const rangeKey = (ui, coId) => { const [from, to] = range(ui), d = getDisplay();
-    return JSON.stringify([coId, from, to, !!ui.branches, isWeek(), showBal() ? d.calacc || "cash" : ""]); };
+    return JSON.stringify([coId, from, to, !!ui.branches, viewMode(), showBal() ? d.calacc || "cash" : ""]); };
   // the books whose balance the Week view shows: books with entries, and books moved only by loans / collections
   const bookIds = (cal, lc) => [...new Set(cal.concat(lc || []).map(r => r.book_id))].sort();
   async function fetchAll(ui, coId, key) {
@@ -77,11 +90,11 @@ export function makeCalendar(env) {
       lns: ln.error ? {} : Object.fromEntries((ln.data || []).map(r => [String(r.day).slice(0, 10), r])), bal: null, balErr: "" };
     if (ch !== undefined) p.cashHead = ch;
     const acc = showBal() ? d.calacc || (ch && ch.id) : null;
-    const ids = isWeek() && !br ? bookIds(cal, lcBooks) : [];
+    const ids = perBook() && !br ? bookIds(cal, lcBooks) : [];
     const [bl, ...bks] = await Promise.all([acc ? sb.rpc("rpt_day_balances", { ...args, p_ledger: acc }) : null,
       ...ids.map(id => sb.rpc("rpt_day_balances", { ...args, p_ledger: id, p_branches: false }))]);
     if (bl) { p.balErr = bl.error ? niceError(bl.error) : ""; p.bal = Object.fromEntries((bl.data || []).map(r => [String(r.day).slice(0, 10), Number(r.closing)])); }
-    if (isWeek() && !br) { p.bkKey = JSON.stringify([key, ids]);
+    if (perBook() && !br) { p.bkKey = JSON.stringify([key, ids]);
       p.bkBal = Object.fromEntries(ids.map((id, i) => [id, Object.fromEntries((bks[i].data || []).map(r => [String(r.day).slice(0, 10), Number(r.closing)]))])); }
     return p;
   }
@@ -136,20 +149,24 @@ export function makeCalendar(env) {
     sb.from("ledger_accounts").select("id,name,kind").eq("active", true).eq("kind", "Bank").order("name")
       .then(({ data }) => { ui.calBanks = (data || []).filter(l => l.kind === "Bank"); render(); });
   }
-  function addVoucher(ui, iso) {
+  function addVoucher(ui, iso, askDate) {
     loadBanks(ui);
-    if (getDisplay().books === "cash") return env.openVoucher(iso, "CASH", null);   // Cash book only: no choice to make
-    ui.addDay = iso; render();
+    if (getDisplay().books === "cash" && !askDate) return env.openVoucher(iso, "CASH", null);   // Cash book only: no choice to make
+    ui.addDay = iso; ui.addAsk = !!askDate; render();
   }
   function addSheet(ui) {
     if (!ui.addDay) return null;
-    const iso = ui.addDay, close = () => { ui.addDay = null; render(); };
-    const go = (mode, id) => { ui.addDay = null; env.openVoucher(iso, mode, id); render(); };
+    const iso = ui.addDay, close = () => { ui.addDay = null; ui.addAsk = false; render(); };
+    const go = (mode, id) => { const d = ui.addDay; ui.addDay = null; ui.addAsk = false; env.openVoucher(d, mode, id); render(); };
+    const cashOnly = getDisplay().books === "cash";
     return h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); } },
       h("div", { class: "sheet cal-addsheet" },
-        h("h2", {}, "Add an entry"), h("div", { class: "s" }, fmtD(iso) + " " + weekday(iso) + " · choose the book"),
+        h("h2", {}, "Add an entry"),
+        ui.addAsk ? h("div", { class: "row cal-adddate", style: "align-items:center;gap:8px;margin-bottom:6px" }, h("span", { class: "s" }, "Date"),
+            dateBox(h, { key: "caladd", value: iso, onChange: v => { if (v) { ui.addDay = v; render(); } } }), h("span", { class: "s" }, weekday(iso) + " · choose the book"))
+          : h("div", { class: "s" }, fmtD(iso) + " " + weekday(iso) + " · choose the book"),
         h("button", { class: "pick", onclick: () => go("CASH", null) }, h("span", { class: "cal-type cash" }, "Cash book"), h("span", { class: "grow t" }, "Cash")),
-        !ui.calBanks ? h("div", { class: "s", style: "padding:8px" }, "Loading the bank books…")
+        cashOnly ? null : !ui.calBanks ? h("div", { class: "s", style: "padding:8px" }, "Loading the bank books…")
           : ui.calBanks.map(b => h("button", { class: "pick", onclick: () => go("BANK", b.id) }, h("span", { class: "cal-type bank" }, "Bank book"), h("span", { class: "grow t" }, b.name))),
         h("div", { class: "row", style: "justify-content:flex-end;margin-top:10px" }, h("button", { class: "btn sec", onclick: close }, "Cancel"))));
   }
@@ -241,24 +258,25 @@ export function makeCalendar(env) {
 
   // ----- the views -----
   // the top of the calendar (both views): ‹ period ›, Month / Week, the period's entries, + Add entry · <picked day>
-  function headBar(ui, title, go, sel, unit) {
-    const total = ui.cal ? count(ui.cal) : 0, wk = isWeek();
-    const view = on => { if (on === wk) return; setWeek(on); if (!on) ui.calMonth = ui.calSel.slice(0, 7); render(); };
+  function headBar(ui, title, go, sel, unit, askDate) {
+    const total = ui.cal ? count(ui.cal) : 0, vm = viewMode();
+    const view = v => { if (v === vm) return; setView(v); if (v !== "week" && ui.calSel) ui.calMonth = ui.calSel.slice(0, 7); render(); };
+    const vb = (v, t, tip) => h("button", { class: vm === v ? "on" : "", role: "radio", "aria-checked": vm === v ? "true" : "false", title: tip, onclick: () => view(v) }, t);
     return h("div", { class: "cal-head" },
       h("button", { class: "mini", "aria-label": "Previous " + unit, onclick: () => go(-1) }, "‹"),
       h("b", { class: "cal-m" }, title),
       h("button", { class: "mini", "aria-label": "Next " + unit, onclick: () => go(1) }, "›"),
       h("div", { class: "cal-view noprint", role: "radiogroup", "aria-label": "Calendar view" },
-        h("button", { class: wk ? "" : "on", role: "radio", "aria-checked": wk ? "false" : "true", onclick: () => view(false) }, "Month"),
-        h("button", { class: wk ? "on" : "", role: "radio", "aria-checked": wk ? "true" : "false", onclick: () => view(true) }, "Week")),
+        vb("month", "Month", "The whole month"), vb("week", "Week", "Monday to Sunday, each day with its books"),
+        vb("active", h("span", {}, h("span", { class: "full" }, "Active days"), h("span", { class: "short" }, "Active")), "Only the days of the month that have entries, loans, collections or standing entries due")),
       h("span", { class: "grow" }),
       !ui.cal ? h("span", { class: "s" }, "Loading...")
         : total ? h("button", { class: "cal-chip", title: "Tap to see the books of the " + unit, onclick: () => openBooks(ui, null) }, h("b", {}, total), h("span", {}, total === 1 ? " entry" : " entries")) : null,
       (() => { const t = lnSum(ui); return t.n || t.c || t.k ? h("span", { class: "cal-lnsum", title: "Loans given and collections in this " + unit + (unitNote() ? " (" + unitNote() + ")" : "") },
         t.n ? h("span", { class: "ln" }, "Loans: ", h("b", {}, t.n), " · " + figU(t.a)) : null,
         t.c || t.k ? h("span", { class: "co" }, "Collections: ", h("b", {}, t.c), " · " + figU(t.k)) : null, unitNote() && h("span", { class: "s" }, unitNote())) : null; })(),
-      canAdd() && h("button", { class: "btn cal-addbtn noprint", title: "Add an entry on " + fmtD(sel), onclick: () => addVoucher(ui, sel) },
-        "+ Add entry", h("span", { class: "cal-addd" }, " · " + dm(sel))));
+      canAdd() && h("button", { class: "btn cal-addbtn noprint", title: askDate ? "Add an entry (choose the date)" : "Add an entry on " + fmtD(sel), onclick: () => addVoucher(ui, sel, askDate) },
+        "+ Add entry", askDate ? null : h("span", { class: "cal-addd" }, " · " + dm(sel))));
   }
   const balLegend = ui => showBal() && h("div", { class: "s cal-legend" }, ui.balErr ? h("span", { class: "neg" }, ui.balErr)
     : "Balance at the end of each day with entries: " + accName(ui) + " (green " + dcWords().dr + ", red " + dcWords().cr + "). Change it in Settings.");
@@ -271,6 +289,7 @@ export function makeCalendar(env) {
   function monthView(ui, openEntry, today) {
     if (ui.calErr) return h("div", { class: "err" }, ui.calErr);
     if (isWeek()) return weekView(ui, openEntry, today);
+    if (isActive()) return activeView(ui, openEntry, today);
     const m = ui.calMonth, n = lastDay(m);
     if (!ui.calSel || ui.calSel.slice(0, 7) !== m) ui.calSel = today.slice(0, 7) === m ? today : m + "-01";   // the picked day
     const sel = ui.calSel;
@@ -297,19 +316,15 @@ export function makeCalendar(env) {
       ui.cal && !ui.cal.length && !Object.keys(ui.lns || {}).length ? h("div", { class: "s", style: "margin-top:8px" }, "No entries in " + monthName(m) + ".") : null);
   }
 
-  // Week: Monday to Sunday, big days with room for each book of the day (tap a book to open it on that day)
-  function weekView(ui, openEntry, today) {
-    ensureSel(ui);
-    const sel = ui.calSel, [f] = range(ui), days = Array.from({ length: 7 }, (_, i) => addDays(f, i));
-    const go = k => navTo(ui, t => { t.calSel = addDays(t.calSel, 7 * k); t.calMonth = t.calSel.slice(0, 7); });
-    const cells = days.map((iso, i) => {
+  // one big day (Week view and Active days): the date, "N due", each book of the day with its balance, Loans / Collections
+  function dayCard(ui, iso, openEntry, today, sel) {
       const rows = inScope(ui, iso), books = [];
       for (const r of rows) { const k = r.book_id + "|" + r.company_code; let b = books.find(x => x.k === k);
         if (!b) books.push(b = { k, r, lines: 0, inn: 0, out: 0 }); b.lines += Number(r.lines); b.inn += Number(r.received); b.out += Number(r.paid); }
       books.sort((a, b) => isBank(a.r) - isBank(b.r) || a.r.book_name.localeCompare(b.r.book_name));
-      return h("div", { class: dayCls(ui, iso, rows, today) + " cal-wk-d" + (iso.slice(0, 7) !== sel.slice(0, 7) ? " other" : ""), ...pickAttrs(ui, iso) },
+      return h("div", { class: dayCls(ui, iso, rows, today) + " cal-wk-d" + (sel && iso.slice(0, 7) !== sel.slice(0, 7) ? " other" : ""), ...pickAttrs(ui, iso) },
         h("div", { class: "cal-wk-top" },
-          h("span", { class: "cal-wk-wd" }, DAYS[i]), h("span", { class: "cal-n" }, Number(iso.slice(8))),
+          h("span", { class: "cal-wk-wd" }, DAYS[(new Date(iso + "T12:00:00").getDay() + 6) % 7]), h("span", { class: "cal-n" }, Number(iso.slice(8))),
           h("span", { class: "cal-wk-mo" }, MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3)), iso === today ? h("span", { class: "cal-tdy" }, "Today") : null),
         h("div", { class: "cal-wk-body" },
           marks(ui, iso, rows, today, true),
@@ -327,7 +342,37 @@ export function makeCalendar(env) {
                 h("span", { class: "nm" }, r.book_name), bal); })) : null; })(),
           lnOn(ui, iso) && h("div", { class: "cal-wk-books" }, lnCards(ui, iso)),
           !rows.length && !lnOn(ui, iso) && h("div", { class: "s cal-wk-none" }, "No entries")));
-    });
+  }
+
+  // ACTIVE DAYS: only the days of the month with something on them, as big cards (few days = a few wide cards that fill
+  // the screen; a busy month = many smaller cards that wrap). + Add entry asks for the date (any day, not only these).
+  const activeDays = (ui, m) => { const set = new Set();
+    for (const r of ui.cal || []) if (String(r.vdate).slice(0, 7) === m) set.add(String(r.vdate).slice(0, 10));
+    for (const k of Object.keys(ui.lns || {})) if (k.slice(0, 7) === m) set.add(k);
+    for (const r of ui.due || []) if (open(r) && r.due_date.slice(0, 7) === m) set.add(r.due_date);
+    return [...set].sort(); };
+  function activeView(ui, openEntry, today) {
+    const m = ui.calMonth;
+    if (!ui.calSel || ui.calSel.slice(0, 7) !== m) ui.calSel = today.slice(0, 7) === m ? today : m + "-01";
+    const sel = ui.calSel, days = activeDays(ui, m);
+    const go = k => navTo(ui, t => { t.calMonth = shift(t.calMonth, k); t.calSel = null; });
+    return h("div", { class: "card cal" },
+      headBar(ui, monthName(m), go, sel, "month", true),
+      canAdd() && h("div", { class: "s cal-legend cal-hint noprint" }, "Only the days with something on them. Tap a book to open it on that day; + Add entry for any date."),
+      addSheet(ui), dueSheet(ui, today),
+      (loadBookBals(ui, m + "-01", m + "-" + pad(lastDay(m))), null),
+      !ui.cal ? h("div", { class: "s", style: "padding:10px 0" }, "Loading…")
+        : !days.length ? h("div", { class: "s cal-act-none" }, "No entries in " + monthName(m) + ".")
+        : h("div", { class: "cal-wk cal-act cal-s-" + getDisplay().calstyle + (days.length <= 7 ? " few" : ""), style: (days.length <= 7 ? "grid-template-columns:repeat(" + Math.max(days.length, 3) + ",minmax(0,1fr));" : "") + (wide() && fitH.act ? "--wk-h:" + fitH.act : "") },
+            days.map(iso => dayCard(ui, iso, openEntry, today, null)), (setTimeout(fitAct, 0), null)));
+  }
+
+  // Week: Monday to Sunday, big days with room for each book of the day (tap a book to open it on that day)
+  function weekView(ui, openEntry, today) {
+    ensureSel(ui);
+    const sel = ui.calSel, [f] = range(ui), days = Array.from({ length: 7 }, (_, i) => addDays(f, i));
+    const go = k => navTo(ui, t => { t.calSel = addDays(t.calSel, 7 * k); t.calMonth = t.calSel.slice(0, 7); });
+    const cells = days.map(iso => dayCard(ui, iso, openEntry, today, sel));
     loadBookBals(ui, days[0], days[6]);
     return h("div", { class: "card cal" },
       headBar(ui, weekText(ui), go, sel, "week"),
@@ -364,6 +409,19 @@ export function makeCalendar(env) {
     g.style.setProperty("--wk-h", fitH.wk);
   }
 
+  // Active days, laptop / tablet: one or two rows of cards fill the height left in the window; more rows keep their own height
+  function fitAct() {
+    const g = document.querySelector(".cal-act"); if (!g) return;
+    if (window.innerWidth < 761) { g.style.removeProperty("--wk-h"); return; }
+    const z = window.appZoom || 1, cols = getComputedStyle(g).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
+    const rows = Math.ceil(g.children.length / cols), left = Math.floor((window.innerHeight - g.getBoundingClientRect().top) / z) - 36;
+    fitH.act = (rows <= 2 ? Math.max(Math.floor(left / rows) - 6, 180) : 180) + "px";
+    g.style.setProperty("--wk-h", fitH.act);
+    // a card is never cut: the row grows to the busiest card
+    let more = 0; for (const d of g.children) more = Math.max(more, d.scrollHeight - d.clientHeight);
+    if (more > 0) { fitH.act = Math.ceil(parseFloat(fitH.act) + more + 2) + "px"; g.style.setProperty("--wk-h", fitH.act); }
+  }
+
   // laptop / tablet: the month fills the height left in the window (no scrolling); phone: fixed small days
   function fitCal() {
     const g = document.querySelector(".cal-grid"); if (!g) return;
@@ -382,7 +440,7 @@ export function makeCalendar(env) {
     for (const d of g.querySelectorAll(".cal-d:not(.out)")) more = Math.max(more, d.scrollHeight - d.clientHeight);
     if (more > 0) { fitH.cal = Math.ceil(cur + more + 2) + "px"; g.style.setProperty("--cal-h", fitH.cal); }
   }
-  if (!window.__calFit) { window.__calFit = true; window.addEventListener("resize", () => { fitCal(); fitWeek(); }); }
+  if (!window.__calFit) { window.__calFit = true; window.addEventListener("resize", () => { fitCal(); fitWeek(); fitAct(); }); }
   // the books of a day (or the month): type of book, book, number of vouchers, received, paid
   function booksView(ui, top, openEntry) {
     const books = [];
