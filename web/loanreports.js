@@ -117,9 +117,14 @@ export function makeLoanReportsPage(env) {
   function page() {
     const co = state.company;
     const ui = (state.ui.loanrep ||= { tab: "status" });
+    // another company: its figures and picked customer / loan go; the last used choices stay (owner: "report selections
+    // default to the last used values"; app.js keptUi keeps them over a company change, Home and a reload)
+    const KEEP = ["ason", "line", "cond", "condN", "fmt", "show", "fto", "step", "lv", "sby", "cfrom", "cto", "cby"];
+    const kept = ui.coId !== co.id ? Object.fromEntries(KEEP.filter(k => ui[k] != null && ui[k] !== "").map(k => [k, ui[k]])) : null;
     if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, ason: todayISO(), line: "", q: "", cond: "all", condN: "", fmt: "full", show: "run",
       fto: addMonths(todayISO().slice(0, 8) + "01", 3), step: "week", open: new Set(), lv: "all", bucket: null, sby: "day", sumList: null,
       cfrom: todayISO().slice(0, 8) + "01", cto: todayISO(), cby: "date", loan: null, cust: null, back: null, key: "", data: {}, err: "" });
+    if (kept) Object.assign(ui, kept);
     const set = (k, v) => { ui[k] = v; render(); };
     const go = (tab, extra) => { ui.back = { tab: ui.tab, y: scroller().scrollTop, label: TABS.find(t => t[0] === ui.tab)[1] }; Object.assign(ui, extra || {}, { tab }); render(); scroller().scrollTop = 0; };
     const openLoan = id => go("detail", { loan: id });

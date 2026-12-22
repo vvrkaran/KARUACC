@@ -19,6 +19,15 @@
 // Only the Common / own loans' receipts are imported; the branches' share receipts are compared, not imported (the app
 // works out each branch's share from its share loan).
 import { nf } from "./display.js";   // figures: Settings > Figures
+// WHAT THE IMPORT LEFT OUT OR CHANGED (owner: "it should ignore those records, keep a log for this to download"):
+// fixes = [{ file, rec, what, detail }]; one CSV for the accounts and the loans part together
+export function fixesCsv(h, fixes) {
+  const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+  const rows = [["Old file", "Record", "What the import did", "Details"], ...fixes.map(f => [f.file, f.rec, f.what, f.detail])];
+  const blob = new Blob(["\ufeff" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv" });
+  const u = URL.createObjectURL(blob), el = h("a", { href: u, download: "import-left-out-or-changed.csv" });
+  document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+}
 export function makeLoansImport(env) {
   const { h, sb, state, render, niceError, readDbf, scaleFiles, mult } = env;
   const NEED = [["LINE", "lines (collection routes)"], ["LNMAS", "customers"], ["LOAN", "loans and branch share loans"], ["LNDUES", "dues of each loan"],
@@ -53,7 +62,7 @@ export function makeLoansImport(env) {
     const miss = NEED.map(x => x[0]).filter(k => !F[k]);
     if (miss.length) return { error: "Choose these files too: " + miss.map(m => m + ".DBF").join(", ") };
     const coOf = site => siteMap[site] ? cos.find(c => c.id === siteMap[site]) : null;
-    const block = [], warn = [];                     // [{ t: title, items: [text] }]
+    const block = [], warn = [], fixes = [];         // [{ t: title, items: [text] }]; fixes: see fixesCsv
     const add = (list, t, item) => { let g = list.find(x => x.t === t); if (!g) list.push(g = { t, items: [] }); if (item != null) g.items.push(item); };
 
     const lines = F.LINE.map(l => ({ code: s(l.CODE), name: s(l.NAME), desc: s(l.DESC) })).filter(l => l.code && l.name);
@@ -93,8 +102,13 @@ export function makeLoansImport(env) {
     const rcBy = {};
     for (const r of rc) (rcBy[r.loan] ||= []).push(r);
     for (const l of heads) {
-      const c = coOf(l.site), p = cust[l.party], ds = dues[l.no] || [];
+      const c = coOf(l.site), p = cust[l.party];
       const who = "Loan " + l.no + (p ? " · " + p.name : "");
+      // a due dated before its loan (owner: "make the due date as loan date"): that due is dated on the loan date
+      const ds = (dues[l.no] || []).map(d => { if (!(d.date < l.date)) return d;
+        add(warn, "Dues dated before their loan (dated on the loan date instead)", who + " · due " + d.sno + " " + fD(d.date) + " → " + fD(l.date));
+        fixes.push({ file: "LNDUES", rec: "Loan " + l.no + " due " + d.sno, what: "Due date changed to the loan date", detail: (p ? p.name + " · " : "") + fD(d.date) + " → " + fD(l.date) });
+        return { ...d, date: l.date }; });
       if (!p) add(block, "Loans whose customer is not in LNMAS.DBF", who + " · customer " + l.party);
       else if (siteMap[p.site] !== siteMap[l.site]) add(block, "Loans whose customer belongs to another company", who + " · customer site " + p.site + ", loan site " + l.site);
       if (!ds.length) add(block, "Loans with no dues in LNDUES.DBF", who);
@@ -102,7 +116,6 @@ export function makeLoansImport(env) {
       if (ds.length && Math.abs(dsum - l.amt) > 0.005) add(block, "Loans whose dues do not add up to the loan amount", who + " · loan " + M2(l.amt) + ", dues " + M2(dsum));
       if (ds.length && ds.length !== l.ndues) add(warn, "Loans whose number of dues differs from NODUES (the dues in LNDUES are used)", who + " · NODUES " + l.ndues + ", dues " + ds.length);
       if (ds.some(d => d.amt !== Math.round(d.amt))) add(warn, "Loans with dues in paise (kept as they are)", who);
-      if (ds.some(d => d.date < l.date)) add(block, "Loans with a due before the loan date", who);
       if (l.eff && l.eff !== l.date) add(warn, "Loans whose effective date differs from the loan date (the loan date is used)", who + " · " + fD(l.date) + " / effective " + fD(l.eff));
       if (l.amt !== Math.round(l.amt)) add(block, "Loans with paise in the loan amount", who);
       const freq = l.ltype === 2 ? "MONTHLY" : "DAYS";
@@ -154,7 +167,7 @@ export function makeLoansImport(env) {
     const custIn = custs.filter(c => custSites.has(c.site) || (coOf(c.site) && coOf(c.site).business !== "ACCOUNTS" && coOf(c.site).company_type !== "BRANCH"));
     const custOut = custs.filter(c => !custIn.includes(c));
     if (custOut.length) add(warn, "Customers of a company that does not give loans (left out)", custOut.length + " customers (site " + [...new Set(custOut.map(c => c.site))].join(", ") + ")");
-    return { lines, custs: custIn, loans: out, kids: kids.length, kidNo, rcAll: rc.length, nRc, collTot, bankRc, modes, orphan: orphan.length,
+    return { fixes, lines, custs: custIn, loans: out, kids: kids.length, kidNo, rcAll: rc.length, nRc, collTot, bankRc, modes, orphan: orphan.length,
       sites: Object.values(sites).sort((a, b) => a.site.localeCompare(b.site, undefined, { numeric: true })), block, warn };
   }
 

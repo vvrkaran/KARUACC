@@ -260,8 +260,12 @@ export function makeReportsPage(env) {
   // ---------- page ----------
   return function reportsPage() {
     const co = state.company;
-    const ui = (state.ui.reports ||= { kind: "ledger", mode: "set", branches: false, ledgers: null, data: null, error: "", key: "", loading: false });
-    if (ui.coId !== co.id) { Object.assign(ui, { coId: co.id, from: null, to: null, dbFrom: null, dbTo: null, asof: null, data: null, key: "", error: "", branches: false, ledger: null, cKey: "", cData: null, cAsof: null, cFrom: null, cTo: null }); }
+    const ui = (state.ui.reports = state.ui.reports && "loading" in state.ui.reports ? state.ui.reports   // kept choices (app.js keptUi) + defaults
+      : { kind: "ledger", mode: "set", branches: false, ledgers: null, data: null, error: "", key: "", loading: false, ...(state.ui.reports || {}) });
+    // another company: its figures go; the last used dates stay (owner: "report selections default to the last used values")
+    if (ui.coId !== co.id) { const keep = { from: ui.from, to: ui.to, dbFrom: ui.dbFrom, dbTo: ui.dbTo, asof: ui.asof, cAsof: ui.cAsof, cFrom: ui.cFrom, cTo: ui.cTo };
+      Object.assign(ui, { coId: co.id, from: null, to: null, dbFrom: null, dbTo: null, asof: null, data: null, key: "", error: "", branches: false, ledger: null, cKey: "", cData: null, cAsof: null, cFrom: null, cTo: null });
+      Object.keys(keep).forEach(k => { if (keep[k]) ui[k] = keep[k]; }); }
     const cy = years.currentYear(co.id);
     if (!ui.from) {
       const t = todayISO(), s = cy ? cy.start_date : t.slice(0, 4) + "-04-01", e = cy ? cy.end_date : t;
