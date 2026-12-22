@@ -274,11 +274,12 @@ export function makeReportsPage(env) {
   // ---------- Common tab (web/commonreports.js) ----------
   function commonTab(co, ui, kinds) {
     const v = common.view(ui, co);
-    return h("div", {}, h("div", { class: "row noprint rp-top" }, h("h2", {}, "Reports - " + co.code),
+    const sl = window.innerWidth / (window.appZoom || 1) >= 761;   // laptop / tablet: the grid with the slim header
+    return h("div", { class: sl ? "gd-page" : null }, h("div", { class: "row noprint rp-top" + (sl ? " gd-slim" : "") }, h("h2", {}, "Reports - " + co.code),
         h("div", { class: "rp-tabs" }, kinds.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.back = null; ui.key = ""; ui.data = null; render(); } }, t)))),
-      h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row", style: "align-items:flex-end;flex-wrap:wrap" }, v.ctr,
+      h("div", { class: "card noprint rp-ctl" + (sl ? " gd-fb rp-slim" : "") }, h("div", { class: "row" + (sl ? " lr-ctl" : ""), style: sl ? null : "align-items:flex-end;flex-wrap:wrap" }, v.ctr,
         h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
-      h("div", { class: "rep-title" }, h("b", {}, v.name || co.name), h("span", {}, (v.title || "Common") + (v.period ? " · " + v.period : "") + (v.unit ? " · " + v.unit : ""))),
+      h("div", { class: "rep-title" + (sl ? " gd-ptitle" : "") }, h("b", {}, v.name || co.name), h("span", {}, (v.title || "Common") + (v.period ? " · " + v.period : "") + (v.unit ? " · " + v.unit : ""))),
       v.body);
   }
 

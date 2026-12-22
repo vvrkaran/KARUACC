@@ -1759,3 +1759,11 @@ html[data-tblook="popup"] :is(.gd-t,.lr-t):not(.tl-own) tfoot td,html[data-tbloo
 .gd-t.rp-stm td:nth-child(3),.gd-t.rp-stm th:nth-child(3){border-left:2px solid var(--line-strong)}
 .gd-t.rp-stm td.st-ind{padding-left:18px}.gd-t.rp-stm td.st-sec{font-weight:700}.gd-t.rp-stm td.st-go{cursor:pointer}
 .gd-t.rp-stm td.st-line{font-style:italic}.stm-g{margin-bottom:8px}.stm-g .stm-title{font-weight:700;margin:2px 0}
+/* EVERY REPORT GRID: FIGURES RIGHT, TEXT LEFT (owner: "in all reports numeric should be right justified, text left
+   justified"): the grid's own rule, so a report table that does not bring its own (Ledger, Day book, Trial Balance,
+   statements, Common) is aligned the same way, headings too; figures in fixed-width digits so they line up */
+.gd-t th,.gd-t td{text-align:left}
+.gd-t th.n,.gd-t td.n{text-align:right;font-variant-numeric:tabular-nums}
+.gd-t td.n{white-space:nowrap}
+.gd-t thead th{font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
+.gd-t.cm-g td.nm.cm-acc{padding-left:18px}.gd-t.cm-g td.cm-line{font-style:italic}
