@@ -1789,3 +1789,9 @@ html[data-tblook="ledger"] :is(.gd-t,.lr-t):not(.tl-own) :is(tfoot td,tr.tot td)
 /* a Settings row with many choices (Report tables > Look): the buttons wrap onto a second line under the label */
 .set-row.set-wrap{flex-wrap:wrap}.set-row.set-wrap .set-r{flex:1 1 100%;justify-content:flex-start}
 .set-row.set-wrap .seg-g{flex-wrap:wrap;height:auto;row-gap:4px}.set-row.set-wrap .seg-g>button{flex:0 0 auto}
+/* GRID HEADINGS STAND OUT (owner, Trial Balance: "make heading different / bold"): in every standard grid (Trial Balance,
+   statements, Loan reports, Common) a group heading row is bold, in the accent colour on a light tint, and a group /
+   day total row is bold, so neither looks like an account line; every table look keeps them */
+.gd-t tbody tr.grp>td{font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--card));letter-spacing:.2px}
+.gd-t tbody tr.tot>td{font-weight:700}
+@media print{.gd-t tbody tr.grp>td{color:#000;background:#eee}}
