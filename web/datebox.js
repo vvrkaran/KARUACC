@@ -5,6 +5,7 @@
 // 5 Nov of the year in the box, 05112026 / 5/11/26 / 5-11-2026, t = today, +7 / -1 = days from the date in the box.
 // Up / Down one day, PgUp / PgDn one month, Esc puts the old date back; 📅 opens the calendar for the mouse.
 // Phone (< 761px): the normal phone date picker (easier with a finger).
+import { amtKeyRows } from "./amtwords.js";
 const pad = n => String(n).padStart(2, "0");
 const iso = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 const toD = s => new Date(s + "T12:00:00");
@@ -108,8 +109,10 @@ export function focusDateBox() {
 
 // "⌨ Keys" button: a small list of the screen's keys (laptop / tablet only; phones have no keyboard)
 // rows: [[keys, what], ...] (alternatives in keys separated by " / ", " or ", " · "); open state kept in ui.keysOpen
-export function keysButton(h, ui, render, title, rows) {
+// amounts (default true): the amount short keys (K or T / L / C, amtwords.js) are added at the end
+export function keysButton(h, ui, render, title, rows, amounts = true) {
   if (window.innerWidth < 761) return null;
+  if (amounts) rows = [...rows, ...amtKeyRows()];
   const close = () => { ui.keysOpen = false; render(); };
   return h("span", { class: "kh noprint" },
     h("button", { type: "button", class: "mini kh-btn" + (ui.keysOpen ? " on" : ""), title: "Keyboard keys of this screen", "aria-expanded": ui.keysOpen ? "true" : "false",

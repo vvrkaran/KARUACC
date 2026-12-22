@@ -27,7 +27,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -63,6 +63,7 @@ function normDisplay(d) {
     font: FONTS.some(f => f[0] === d.font) ? d.font : "dev",            // letter shape for the whole workspace, screen and print (owner)                            // printed reports: Normal / Dark (thicker) text
     collod: d.collod === "hide" ? "hide" : "red",
     collpay: d.collpay === "multi" ? "multi" : "cash",   // Collections: every line to Cash (default) / choose Cash or a bank book per line
+    thou: d.thou === "t" ? "t" : "k",                 // amount boxes: the letter for thousand after a number, 50K (default) / 50T
     colltot: d.colltot === "mode" ? "mode" : "line",   // Collections totals at the bottom: per Line (default) / per Mode (Cash / RTGS / Cheque / GPay)   // Collections lines: overdue shown in red (default) / hidden
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
@@ -360,6 +361,8 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         ["always", "Always .00", "Every amount with .00, loans and collections too (1,500.00)."]]),
       row("Show in", "units", [["rs", "Rupees", "Full rupees everywhere (1,88,000)."], ["k", "1000s", "Summary screens in thousands: 1,88,000 shows as 188.00."],
         ["l", "Lakhs", "Summary screens in lakhs: 1,88,000 shows as 1.88."], ["cr", "Crores", "Summary screens in crores: 1,88,00,000 shows as 1.88."]]),
+      row("Thousand key", "thou", [["k", "K", "In any amount box, K right after a number = thousand: 50K = 50,000 (L = lakh, C = crore)."],
+        ["t", "T", "In any amount box, T right after a number = thousand: 50T = 50,000 (L = lakh, C = crore; K does nothing)."]]),
       // a live example (owner: the choices' meaning was not clear; laptop hides each row's explanation)
       h("div", { class: "s fig-eg" }, "Looks like: Cash book " + nf(125000, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " · Loan " + nf(15000) +
         " · Balance Sheet " + nfu(1250000, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (unitNote() ? " (" + unitNote() + ")" : "")),

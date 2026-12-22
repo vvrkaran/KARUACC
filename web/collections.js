@@ -13,8 +13,8 @@ import { askLeave, footButtons, WORDS, nav as leaveNav } from "./leave.js";
 const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab", "Next cell"],
   ["Alt+D", "To the date: type 5 · 5/11 · 05112026 · t = today, then Enter (↑ ↓ a day, PgUp PgDn a month)"], ["Alt+← / Alt+→", "Day before / after"],
   ["Entering a line"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose (one open loan is taken at once, else Enter picks the loan)"],
-  ["Enter", "Amount: keeps the amount due and goes to the next line's Customer (or type another amount, then Enter)"], ["F2", "Change the amount without clearing it"],
-  ["→", "From Amount to Mode and Narration (and Paid in with Multiple selection)"], ["C / R / Q / G", "On Mode: Cash / RTGS / Cheque / GPay (Alt+↓ or a click opens the list; Enter goes on to Narration)"], ["Esc", "Undo what was typed in the cell"],
+  ["Enter", "Amount: keeps the amount due and goes to the line's Mode (or type another amount, then Enter); Enter on Mode goes to the next line's Customer"], ["F2", "Change the amount without clearing it"],
+  ["→", "From Amount to Mode and Narration (and Paid in with Multiple selection)"], ["C / R / Q / G or 1 / 2 / 3 / 4", "On Mode: Cash / RTGS / Cheque / GPay (Alt+↓ or a click opens the list; → goes on to Narration)"], ["Alt+1 / Alt+2 / Alt+3 / Alt+4", "From any cell of the line (also while typing the amount): Cash / RTGS / Cheque / GPay"], ["Esc", "Undo what was typed in the cell"],
   ["Look up"], ["F3", "Dues of the line's loan (or tap Due)"], ["F4", "All receipts of the line's loan (or tap Balance)"], ["F6", "Totals per Line or per Mode (or tap the totals at the bottom)"], ["Esc", "Close the list"],
   ["Lines"], ["Click the line No.", "Select the line; then Delete removes it (Undo shows)"], ["Alt+I", "A blank line below"], ["Alt+R", "Delete the line (Undo shows)"], ["↓", "On the last line: adds a blank line"],
   ["Save"], ["Ctrl+S or F10", "Save and go on (stay on the day)"], ["Shift+F10", "Save & close"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"], ["F9", "Calculator (from an amount: Enter twice puts the answer there)"]];
@@ -320,9 +320,11 @@ export function makeCollectionsPage(env) {
       const put = v => { s.value = v; s.className = "cpm pm-" + v.toLowerCase(); setPm(l, v, true); };
       s.addEventListener("change", () => put(s.value));
       s.addEventListener("keydown", e => { if (e.ctrlKey || e.altKey || e.metaKey) return;
-        const m = PMODES.find(x => x[2] === (e.key || "").toLowerCase());
-        if (m) { e.preventDefault(); e.stopPropagation(); put(m[0]); }
-        else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); const i = ui.lines.indexOf(l); focusCell(i, "na"); } });
+        const m = PMODES.find(x => x[2] === (e.key || "").toLowerCase()) || PMODES[Number(e.key) - 1];
+        if (m && e.key !== " ") { e.preventDefault(); e.stopPropagation(); put(m[0]); }
+        // Enter (owner: "Enter from the amount goes to the mode, then the next line"): on to the next line's Customer
+        else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); const i = ui.lines.indexOf(l);
+          if (i + 1 < ui.lines.length) focusCell(i + 1, "cu"); else addBlankAt("cu"); } });
       return s;
     };
     // the Due column, kept clean (owner): "Due 3/10 · 15/08" (due 3 of 10 and its date), under it in red only what is overdue;
@@ -362,6 +364,9 @@ export function makeCollectionsPage(env) {
     // ----- keyboard: the same keys as the cash book -----
     const COLS = wasWide ? ["cu", "ln", "amt", ...(showMd ? ["md"] : []), "pm", "na"] : ["cu", "ln", "amt"];
     const cellEl = (i, c) => document.querySelector('.vbook .vb-r[data-i="' + i + '"] [data-c="' + c + '"]');
+    // a line's mode from a short key: in place when the Mode list is on screen (no redraw), else a redraw
+    const pickPm = (i, v) => { const l = ui.lines[i], sel = cellEl(i, "pm");
+      if (sel) { sel.value = v; sel.className = "cpm pm-" + v.toLowerCase(); setPm(l, v, true); } else setPm(l, v); };
     const focusCell = (i, c) => {
       if (i < 0 || i >= ui.lines.length) return;
       const el = cellEl(i, c); if (!el || el.disabled) return;
@@ -396,9 +401,14 @@ export function makeCollectionsPage(env) {
       const go = (ni, nc) => { e.preventDefault(); focusCell(ni, nc); };
       // Enter after the amount: the next line's customer (most receipts are cash); after the narration the same
       const next = () => { if (i + 1 < ui.lines.length) focusCell(i + 1, "cu"); else addBlankAt("cu"); };
+      // Enter after the amount goes to the line's Mode first (laptop); Enter there goes to the next line
+      const afterAmt = () => { if (c === "amt" && COLS.includes("pm") && cellEl(i, "pm")) focusCell(i, "pm"); else next(); };
+      // Alt+1..4 on any cell of a line (also while typing the amount): Cash / RTGS / Cheque / GPay
+      const dg = e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-4]$/.test(e.code || "") ? Number(e.code.slice(5)) : 0;
+      if (dg && ui.lines[i]) { e.preventDefault(); e.stopPropagation(); pickPm(i, PMODES[dg - 1][0]); return; }
       if (t.tagName === "INPUT" && t.dataset.edit) {
         if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); stopEdit(t);
-          if (e.key === "Tab" && e.shiftKey) focusCell(i, COLS[Math.max(0, k - 1)]); else if (e.key === "Tab") focusCell(i, COLS[Math.min(k + 1, COLS.length - 1)]); else next(); }
+          if (e.key === "Tab" && e.shiftKey) focusCell(i, COLS[Math.max(0, k - 1)]); else if (e.key === "Tab") focusCell(i, COLS[Math.min(k + 1, COLS.length - 1)]); else afterAmt(); }
         else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); t.value = t.dataset.orig || ""; t.dispatchEvent(new Event("input")); stopEdit(t); }
         return;
       }
@@ -421,7 +431,7 @@ export function makeCollectionsPage(env) {
       else if (t.tagName === "BUTTON" && plain && e.key.length === 1 && e.key !== " ") { e.preventDefault(); if (t.openSearch) t.openSearch(e.key); }
       else if (t.tagName === "INPUT") {
         // Enter on a filled amount accepts it and goes to the next line (owner: "Enter accepts the amount due"); F2 changes it
-        if (e.key === "Enter" && c === "amt" && String(t.value).trim()) { e.preventDefault(); next(); }
+        if (e.key === "Enter" && c === "amt" && String(t.value).trim()) { e.preventDefault(); afterAmt(); }
         else if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); startEdit(t, false); }
         else if (plain && e.key.length === 1) startEdit(t, true);
         else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); t.value = ""; t.dispatchEvent(new Event("input")); }
