@@ -27,7 +27,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -66,6 +66,7 @@ function normDisplay(d) {
     thou: d.thou === "t" ? "t" : "k",
     dashfirst: ["cal", "statements", "recent"].includes(d.dashfirst) ? d.dashfirst : "cal",
     calopen: ["last", "month", "week", "active"].includes(d.calopen) ? d.calopen : "last",
+    focustop: ["s", "m", "l"].includes(d.focustop) ? d.focustop : "m",   // the top bar's size in focus (migration 097)
     railstyle: ["dark", "light", "soft", "black"].includes(d.railstyle) ? d.railstyle : "dark",   // the menu rail's colours (migration 094)
     raillbl: d.raillbl === "icons" ? "icons" : "labels",                                          // icon and name / icons only
     tblook: ["lines", "stripes", "boxes", "clean", "popup", "cols", "grid", "ledger", "shaded"].includes(d.tblook) ? d.tblook : "lines",   // report tables' look (migration 092)
@@ -184,6 +185,7 @@ export function applyDisplay() {
   const d = getDisplay(), z = zoomOf(d), t = THEMES.find(x => x.id === d.theme);
   numCfg = { loc: d.figs === "intl" ? "en-US" : "en-IN", paise: d.paise, units: d.units };
   document.documentElement.dataset.theme = d.theme;
+  document.documentElement.dataset.focustop = d.focustop;   // FOCUS = SMALL TOP BAR (styles.css)
   document.documentElement.dataset.railstyle = d.railstyle; document.documentElement.dataset.raillbl = d.raillbl;   // MENU RAIL (rail.js)
   document.documentElement.dataset.tblook = d.tblook;   // REPORT TABLES (styles.css end): look and row height, the whole workspace
   document.documentElement.dataset.tbrow = d.tbrow;
@@ -388,8 +390,11 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         ["dc", "Receipts first", "The Dr column (money received) first, then Cr (money paid out), like the ledger and reports."]]),
       (!other && bankRow) || null),
     card("Screen", "Laptop and tablet",
-      row("Menu and top bar", "screen", [["full", "Hide on every screen", "More room on every screen: the side menu and the top bar are hidden; ☰ (top left of each screen) shows them, ⌂ goes Home, the company name changes company."],
-        ["std", "Always show", "The side menu and the top bar always show."]]),
+      row("Menu and top bar", "screen", [["full", "Hide on every screen", "More room on every screen: the side menu is hidden and the top bar is drawn smaller (focus); ☰ at its start brings back the menu and the normal top bar."],
+        ["std", "Always show", "The side menu and the normal top bar always show; ⤢ at the start of the top bar switches to focus."]]),
+      // owner: "the slim top bar make it a little bit big (give setting) - focused mode" (migration 097)
+      row("Top bar in focus", "focustop", [["s", "Small", "The smallest top bar: the most room for the screen."], ["m", "Medium", "A little bigger: easier to read and tap (default)."],
+        ["l", "Large", "Bigger still, but not changed by the Aa text size."]]),
       row("Collections", "colllay", [["std", "Standard", "Title line, the date in its own box, roomy lines, the buttons under the lines."],
         ["slim", "Slim bar", "Title, date, Line and the Close / Save buttons in ONE slim bar on top: about 2 more lines."],
         ["compact", "Compact", "The slim bar and compact one-line rows: almost twice the lines on the screen."],
