@@ -1767,3 +1767,25 @@ html[data-tblook="popup"] :is(.gd-t,.lr-t):not(.tl-own) tfoot td,html[data-tbloo
 .gd-t td.n{white-space:nowrap}
 .gd-t thead th{font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
 .gd-t.cm-g td.nm.cm-acc{padding-left:18px}.gd-t.cm-g td.cm-line{font-style:italic}
+/* MORE TABLE LOOKS WITH LINES (owner: "I need some more table styles with hor / vert lines"; Settings > Report tables > Look;
+   html data-tblook; the Settings sample uses .tl-own.tl-<look>) */
+/* Columns: up-and-down lines only */
+html[data-tblook="cols"] :is(.gd-t,.lr-t):not(.tl-own) :is(td,th),.tl-own.tl-cols :is(td,th){border-right:1px solid var(--line-strong)}
+html[data-tblook="cols"] :is(.gd-t,.lr-t):not(.tl-own) tr>:is(td,th):first-child,.tl-own.tl-cols tr>:is(td,th):first-child{border-left:1px solid var(--line-strong)}
+html[data-tblook="cols"] :is(.gd-t,.lr-t):not(.tl-own) tbody tr:not(.tot)>td,.tl-own.tl-cols tbody td{border-bottom-color:transparent}
+/* Full grid and Shaded grid: every cell boxed, a darker line under the headings */
+:is(html[data-tblook="grid"],html[data-tblook="shaded"]) :is(.gd-t,.lr-t):not(.tl-own) :is(td,th),.tl-own:is(.tl-grid,.tl-shaded) :is(td,th){border:1px solid var(--line-strong)}
+:is(html[data-tblook="grid"],html[data-tblook="shaded"]) :is(.gd-t,.lr-t):not(.tl-own) thead th,.tl-own:is(.tl-grid,.tl-shaded) thead th{border-bottom:2px solid var(--ink)}
+html[data-tblook="shaded"] :is(.gd-t,.lr-t):not(.tl-own) thead th,.tl-own.tl-shaded thead th{background:color-mix(in srgb,var(--accent) 16%,var(--card));color:var(--ink)}
+html[data-tblook="shaded"] :is(.gd-t,.lr-t):not(.tl-own) tbody tr:not(.grp):not(.tot):nth-child(even)>td,.tl-own.tl-shaded tbody tr:nth-child(even)>td{background:color-mix(in srgb,var(--accent) 6%,var(--card))}
+html[data-tblook="shaded"] :is(.gd-t,.lr-t):not(.tl-own) tfoot td,.tl-own.tl-shaded tfoot td{background:color-mix(in srgb,var(--accent) 12%,var(--card))}
+/* Ledger book: light lines across, coloured (red-ruled) lines between the columns, a double line over the totals */
+html[data-tblook="ledger"] :is(.gd-t,.lr-t):not(.tl-own) :is(td,th),.tl-own.tl-ledger :is(td,th){border-right:1px solid color-mix(in srgb,var(--bad) 45%,var(--card));border-bottom:1px solid color-mix(in srgb,var(--accent) 22%,var(--card))}
+html[data-tblook="ledger"] :is(.gd-t,.lr-t):not(.tl-own) tr>:is(td,th):first-child,.tl-own.tl-ledger tr>:is(td,th):first-child{border-left:1px solid color-mix(in srgb,var(--bad) 45%,var(--card))}
+html[data-tblook="ledger"] :is(.gd-t,.lr-t):not(.tl-own) thead th,.tl-own.tl-ledger thead th{border-bottom:2px solid color-mix(in srgb,var(--bad) 60%,var(--card))}
+html[data-tblook="ledger"] :is(.gd-t,.lr-t):not(.tl-own) :is(tfoot td,tr.tot td),.tl-own.tl-ledger tfoot td{border-top:3px double var(--ink)}
+/* on paper the lines stay (dark) */
+@media print{html[data-tblook="grid"] :is(.gd-t,.lr-t) :is(td,th),html[data-tblook="shaded"] :is(.gd-t,.lr-t) :is(td,th),html[data-tblook="cols"] :is(.gd-t,.lr-t) :is(td,th){border-color:#555}}
+/* a Settings row with many choices (Report tables > Look): the buttons wrap onto a second line under the label */
+.set-row.set-wrap{flex-wrap:wrap}.set-row.set-wrap .set-r{flex:1 1 100%;justify-content:flex-start}
+.set-row.set-wrap .seg-g{flex-wrap:wrap;height:auto;row-gap:4px}.set-row.set-wrap .seg-g>button{flex:0 0 auto}
