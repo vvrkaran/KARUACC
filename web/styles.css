@@ -1719,3 +1719,6 @@ select.cpm option{color:var(--ink);background:var(--card);font-weight:400}
 .gd-q{height:26px;width:190px;font-size:13px;padding:2px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:0}
 .gd-q:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 2px var(--accent-soft)}
 .gd-q.miss{border-color:var(--bad);box-shadow:0 0 0 2px var(--bad-soft)}
+/* PRINT WITHOUT PRIVATE DETAILS (web/print.js): class sens is left off the paper while the tick is on */
+@media print{html[data-privprint="hide"] .sens{display:none!important}}
+.pp-row{display:flex;gap:10px;align-items:flex-start;margin:8px 0 2px;cursor:pointer}.pp-row input{width:18px;height:18px;margin-top:2px;flex:none}

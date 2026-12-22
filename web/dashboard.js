@@ -2,6 +2,7 @@
 // Each statement shows its GROUPS (closed); tap a group to open its accounts (A/C heads); tap an account to see
 // its ledger; tap a ledger line to see the whole voucher / journal behind it. A path at the top goes back.
 // The database adds up (rpt_balances, rpt_prior_pl, rpt_ledger, rpt_entry); this file only lays it out.
+import { printAsk } from "./print.js";   // Print: leave out private details when the screen has any
 import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf, nfu, unitNote } from "./display.js";
 import { makeCalendar } from "./calendar.js";
 import { dateBox } from "./datebox.js";
@@ -307,7 +308,7 @@ export function makeDashboardPage(env) {
       h("div", { class: "dsh-hd noprint" }, h("h2", {}, (fixed ? "Statements - " : "Dashboard - ") + co.code), tabs,
         h("div", { class: "dsh-top noprint" },
           !isCal && h("label", { class: "s" }, "As on"), !isCal && dateIn,
-          h("span", { class: "grow" }), h("button", { class: "mini", onclick: () => window.print() }, "Print"))),
+          h("span", { class: "grow" }), h("button", { class: "mini", onclick: () => printAsk(h) }, "Print"))),
       !isCal && tiles,
       h("div", { class: "dsh-bar" + (isCal && !ui.stack.length ? " root" : "") },
         ui.stack.length ? h("button", { class: "mini noprint dsh-back back-btn", "aria-label": "Back one step", onclick: () => { ui.stack.pop(); render(); } },
