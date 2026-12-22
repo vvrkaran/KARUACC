@@ -1881,3 +1881,12 @@ html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
   html[data-focustop="l"] body.focus-entry .top :is(.btn,.btn.sec,.home-btn,.disp-btn,.chip,.calc-btn,.ws-btn,.fbar-menu){height:36px!important;min-height:36px;min-width:36px;font-size:15px;padding:0 11px}
   html[data-focustop="l"] body.focus-entry .top .who{font-size:13px}
 }
+/* POP-UP MENU ITEMS BIGGER AND CLEARER (owner: "sub menu items - need more clear / big") */
+.rail-fly{width:330px;padding:10px}
+.rail-fh{font-size:17px;padding:4px 8px 10px}
+.rail-i{font-size:16px;font-weight:600;padding:11px 14px;min-height:44px;border-left:4px solid transparent;border-radius:8px;color:var(--ink)}
+.rail-i:hover,.rail-i:focus{background:color-mix(in srgb,var(--accent) 14%,var(--card));border-left-color:var(--accent);color:var(--accent)}
+.rail-i.on{border-left-color:var(--accent)}
+.rail-g{font-size:12px;font-weight:400}
+.rail-sec{font-size:12px;padding:10px 10px 4px}
+.rail-ln{margin:6px 10px;background:color-mix(in srgb,var(--ink) 18%,transparent)}
