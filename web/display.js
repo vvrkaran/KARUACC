@@ -27,7 +27,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -63,7 +63,8 @@ function normDisplay(d) {
     font: FONTS.some(f => f[0] === d.font) ? d.font : "dev",            // letter shape for the whole workspace, screen and print (owner)                            // printed reports: Normal / Dark (thicker) text
     collod: d.collod === "hide" ? "hide" : "red",
     collpay: d.collpay === "multi" ? "multi" : "cash",   // Collections: every line to Cash (default) / choose Cash or a bank book per line
-    thou: d.thou === "t" ? "t" : "k",                 // amount boxes: the letter for thousand after a number, 50K (default) / 50T
+    thou: d.thou === "t" ? "t" : "k",
+    dashfirst: ["cal", "statements", "recent"].includes(d.dashfirst) ? d.dashfirst : "cal",   // the Dashboard tab that opens first                 // amount boxes: the letter for thousand after a number, 50K (default) / 50T
     colltot: d.colltot === "mode" ? "mode" : "line",   // Collections totals at the bottom: per Line (default) / per Mode (Cash / RTGS / Cheque / GPay)   // Collections lines: overdue shown in red (default) / hidden
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
@@ -315,6 +316,9 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         ["ta", "பற்று / வரவு", "Tamil on every screen: பற்று = paid out (Cr), வரவு = received (Dr)."],
         ["dc", "Dr / Cr", "Dr / Cr on every screen, the Cash / Bank book too: Cr = paid out, Dr = received."]])),
     card("Dashboard", "The first screen of the app",
+      row("Opens on", "dashfirst", [["cal", "Calendar", "The Dashboard opens on the Calendar (default)."],
+        ["statements", "Statements", "The Dashboard opens on the Statements (Balance Sheet / Working Capital / P & L). Needs Statements shown below; else the Calendar."],
+        ["recent", "Recent entries", "The Dashboard opens on Recent entries: your own latest loans, collections and book entries."]]),
       row("Statements", "dashv", [["hide", "Hide", "No Statements tab: only the Calendar on the Dashboard, no money figures there (Reports still has the statements)."],
         ["bs", "B. Sheet", "A Statements tab (Balance Sheet, Working Capital, Profit & Loss), opening on the Balance Sheet."],
         ["wc", "W. Capital", "A Statements tab, opening on Working Capital."], ["pl", "P & L", "A Statements tab, opening on Profit & Loss."]]),

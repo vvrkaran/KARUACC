@@ -4,6 +4,7 @@
 // The database adds up (rpt_balances, rpt_prior_pl, rpt_ledger, rpt_entry); this file only lays it out.
 import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf, nfu, unitNote } from "./display.js";
 import { makeCalendar } from "./calendar.js";
+import { dateBox } from "./datebox.js";
 export function makeDashboardPage(env) {
   const { h, sb, state, render, niceError, years } = env;
   const pad = n => String(n).padStart(2, "0");
@@ -212,7 +213,8 @@ export function makeDashboardPage(env) {
     // TABS in the owner's order (Settings > Menu & Dashboard); the first opens. "cal" = Calendar, "statements" =
     // the statements below, any other = that screen drawn inside the Dashboard (its own data and keys).
     const tabsList = fixed ? [] : env.dashTabs();
-    if (!fixed && !tabsList.some(t => t.id === ui.tab)) { ui.tab = tabsList[0].id; ui.view = ui.tab === "cal" ? "cal" : (ui.fin || "bs"); ui.stack = []; }
+    // the first tab: Settings > Dashboard > Opens on (dashfirst, per workspace) when that tab is shown, else the first one
+    if (!fixed && !tabsList.some(t => t.id === ui.tab)) { const want = getDisplay().dashfirst; ui.tab = (tabsList.find(t => t.id === want) || tabsList[0]).id; ui.view = ui.tab === "cal" ? "cal" : (ui.fin || "bs"); ui.stack = []; }
     if (!fixed && ui.tab === "cal") ui.view = "cal";
     if (!fixed && ui.tab === "statements" && ui.view === "cal") ui.view = ui.fin || "bs";
     if (fixed && ui.view === "cal") ui.view = ui.fin || "bs";
@@ -299,7 +301,7 @@ export function makeDashboardPage(env) {
       else body = c.pl.empty ? h("div", { class: "card s" }, "No income or expense entries in this period.") : c.pl.blocks.map(b => blockEl(ui, b));
     }
 
-    const dateIn = h("input", { type: "date", class: "dateinp", value: ui.asof, onchange: e => { if (e.target.value) { ui.asof = e.target.value; render(); } } });
+    const dateIn = dateBox(h, { key: "dsh-asof", value: ui.asof, label: "As on", onChange: v => { ui.asof = v; render(); } });
     return h("div", {},
       h("div", { class: "dsh-hd noprint" }, h("h2", {}, (fixed ? "Statements - " : "Dashboard - ") + co.code), tabs,
         h("div", { class: "dsh-top noprint" },

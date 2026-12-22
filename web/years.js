@@ -1,4 +1,5 @@
 // Financial years of a company: list, stages (Open -> Closing -> Finalized), add next year, opening balance transfer.
+import { dateField } from "./datebox.js";
 export function makeYears(env) {
   const { h, sb, state, toast, niceError, reload } = env;
   const fmtD = d => (d ? d.split("-").reverse().join("/") : "");
@@ -34,7 +35,7 @@ export function makeYears(env) {
     box.append(body);
     const close = () => { box.remove(); };
     let msg = "", info = {}, busy = false;
-    const startInp = h("input", { type: "date" }), endInp = h("input", { type: "date" });
+    const startInp = dateField(h, { key: "fy-start", label: "Year begins", empty: true }), endInp = dateField(h, { key: "fy-end", label: "Year ends", empty: true });
 
     const act = async (fn, okText) => {
       if (busy) return;

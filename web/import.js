@@ -1,5 +1,6 @@
 import { dcWords, nf } from "./display.js";
 import { makeLoansImport } from "./importloans.js";
+import { dateBox } from "./datebox.js";
 // FULL import from the old DOS program (admin only; owner: one import, not Accounts and Loans apart). ONE pick of every .DBF
 // file of one folder, ONE button: everything of the workspace except the companies is cleared (import_full_start, migration 057),
 // then the accounts (this file) and the loans and collections (importloans.js runAfterAccounts).
@@ -385,8 +386,8 @@ export function makeImportPage(env) {
               biz); }),
           !codesOk && h("div", { class: "warn" }, "Each company needs its own short code."),
           h("div", { class: "row", style: "margin-top:10px" }, h("span", {}, "Financial year"),
-            h("input", { type: "date", class: "dateinp", value: ui.year.start, onchange: e => { ui.year.start = e.target.value; render(); } }), h("span", {}, "to"),
-            h("input", { type: "date", class: "dateinp", value: ui.year.end, onchange: e => { ui.year.end = e.target.value; render(); } }))),
+            dateBox(h, { key: "imp-ys", value: ui.year.start, label: "Financial year begins", onChange: v => { ui.year.start = v; render(); } }), h("span", {}, "to"),
+            dateBox(h, { key: "imp-ye", value: ui.year.end, label: "Financial year ends", onChange: v => { ui.year.end = v; render(); } }))),
 
         h("div", { class: "card" }, h("h3", {}, "2. Account groups → chart lines"),
           h("div", { class: "s" }, "Where each old group appears in the reports. Suggested from the group name; change any that are wrong. (Can also be changed later under Account groups.)"),

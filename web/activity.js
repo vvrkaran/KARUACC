@@ -9,7 +9,7 @@
 // the whole workspace; step 1 downloads them (rpt_activity_before), step 2 type CLEAR (purge_activity); the clearing itself
 // is a row in the log. TWO KINDS (owner, migration 080): money entries (loans, collections, Cash / Bank book, journals) are
 // NEVER cleared (purge leaves them and a trigger refuses deleting them); only the activity records go.
-import { periodQuick } from "./datebox.js";
+import { periodQuick, dateBox } from "./datebox.js";
 import { nf } from "./display.js";
 
 export function makeActivityPage(env) {
@@ -83,8 +83,8 @@ export function makeActivityPage(env) {
         h("button", { class: "btn sec mini act-x", onclick: () => { ui.purge = null; render(); } }, "Cancel")),
       h("div", { class: "row" },
         h("label", { class: "s" }, "Records before"),
-        h("input", { type: "date", class: "dateinp", value: p.before, max: lim, onchange: e => { if (!e.target.value) return;
-          p.before = e.target.value > lim ? lim : e.target.value; p.got = null; p.n = null; p.confirm = ""; render(); } }),
+        dateBox(h, { key: "act-before", value: p.before, label: "Records before", onChange: v => {
+          p.before = v > lim ? lim : v; p.got = null; p.n = null; p.confirm = ""; render(); } }),
         h("button", { class: "btn sec", disabled: p.busy, onclick: () => purgeDownload(ui) }, "1. ⬇ Download them"),
         p.got === p.before && p.n === 0 ? h("span", { class: "s" }, "Nothing before " + dmy(p.before) + ".") : null,
         p.got === p.before && p.n > 0 ? h("span", { class: "ok" }, nf(p.n, { count: true }) + " records downloaded") : null),
@@ -118,7 +118,7 @@ export function makeActivityPage(env) {
     const list = rows.filter(r => (!ui.who || (r.user_id || "") === ui.who) && okWhat(r) && (!ui.co || r.company_id === ui.co) &&
       (!q || [r.person, r.title, r.area, r.company, details(r)].some(x => String(x || "").toLowerCase().includes(q))));
     const set = (k, v) => { ui[k] = v; render(); };
-    const dateIn = (k) => h("input", { type: "date", class: "dateinp", value: ui[k], onchange: e => { if (!e.target.value) return; ui[k] = e.target.value;
+    const dateIn = (k) => dateBox(h, { key: "act-" + k, value: ui[k], label: k === "from" ? "From" : "To", onChange: v => { ui[k] = v;
       if (ui.from > ui.to) { if (k === "from") ui.to = ui.from; else ui.from = ui.to; } render(); } });
     const sel = (v, opts, on) => { const s = h("select", { class: "mini", onchange: e => on(e.target.value) }, opts.map(([id, t]) => h("option", { value: id }, t))); s.value = v; return s; };
     const lab = (t, el) => h("div", { class: "act-f" }, h("label", {}, t), el);
