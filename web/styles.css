@@ -1628,3 +1628,10 @@ select.cpm option{color:var(--ink);background:var(--card);font-weight:400}
 .ws-pick.on{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
 .ws-pick:focus{outline:2px solid var(--accent);outline-offset:1px}
 @media (max-width:760px){.ws-btn{max-width:110px;padding:0 6px}.top .ws-btn .ws-btn-t{display:none}}
+/* ACTIVE DAYS (calendar view, owner: "only items with activities"): the month's days with something on them as big cards
+   (the Week view's day cards); up to 7 days in one row (at least 3 columns wide), more days wrap; one or two rows fill the window (fitAct) */
+.cal-wk.cal-act{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+.cal-act-none{padding:14px 0}
+.cal-view .short{display:none}
+.cal-adddate .dtb{max-width:170px}
+@media (max-width:760px){.cal-wk.cal-act,.cal-wk.cal-act.few{grid-template-columns:1fr!important}.cal-view .full{display:none}.cal-view .short{display:inline}}
