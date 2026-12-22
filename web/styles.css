@@ -1619,3 +1619,12 @@ select.cpm option{color:var(--ink);background:var(--card);font-weight:400}
 .cpm-tot{margin-left:8px;white-space:nowrap;flex:none}
 /* Sl.No of a collection (its line No on that day's Collections sheet; owner): narrow, centred, quieter */
 .lr-t td.lr-sl,.lr-t th.lr-sl,.cp-t .cp-sl{text-align:center;white-space:nowrap;width:1%;color:var(--muted)}
+/* WORKSPACE SWITCH (migration 088): the ⇄ button for a login in several workspaces, and its list */
+.ws-btn{height:34px;padding:0 10px;max-width:220px;display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
+.ws-btn .ws-btn-t{overflow:hidden;text-overflow:ellipsis}
+.fbar .ws-btn{height:30px;max-width:180px;font-size:13px}
+.ws-list{display:flex;flex-direction:column;gap:6px}
+.ws-pick{display:block;width:100%;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;font-size:15px}
+.ws-pick.on{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.ws-pick:focus{outline:2px solid var(--accent);outline-offset:1px}
+@media (max-width:760px){.ws-btn{max-width:110px;padding:0 6px}.top .ws-btn .ws-btn-t{display:none}}

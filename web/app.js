@@ -123,6 +123,48 @@ async function switchWorkspace(id) {
   state.page = id ? "dashboard" : "workspaces";
   await loadMe(); render();
 }
+// WORKSPACE SWITCH (migration 088, owner: "one client with 3 workspaces"): one login that works in several workspaces
+// picks one; everything (companies, A/C Master, settings, role) follows it. The choice is kept: the next sign-in opens it.
+const myWsList = () => (state.ws && !state.ws.acting && Array.isArray(state.ws.list) ? state.ws.list : []);
+async function changeWorkspace(id) {
+  if (state.ws && id === state.ws.id) return;
+  const open = unsavedList();
+  if (importBusy()) { toast("The import is still running. Switch when it has finished."); return; }
+  if (open.length) {
+    const a = await askLeave({ title: "Switch workspace?", text: "Not saved yet: " + open.join(", ") + ". Switching closes " + (open.length > 1 ? "them" : "it") + " without saving.", canSave: false });
+    if (a !== "discard") return;
+  }
+  const { error } = await sb.rpc("switch_workspace", { p_ws: id });
+  if (error) return toast(niceError(error));
+  document.querySelectorAll(".modal").forEach(m => m.remove());
+  dropSettingsDrafts();
+  state.ui = {}; state.company = null; state.companies = []; state.picking = false; state.dispLedgers = null; state.dispLedgersStarted = false;
+  state.bookBack = null; state.prevPage = null;
+  Object.keys(cache).forEach(k => delete cache[k]);
+  state.page = "dashboard";
+  await loadMe(); render();
+  if (state.ws) toast("Now in " + state.ws.name);
+}
+function pickWorkspace() {
+  const list = myWsList();
+  const box = h("div", { class: "modal" }), close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); };
+  const btns = list.map(w => h("button", { class: "ws-pick" + (w.current ? " on" : ""), onclick: () => { close(); changeWorkspace(w.id); } },
+    h("b", {}, w.name), h("span", { class: "s" }, " · " + w.role + (w.home ? " · your own" : "") + (w.current ? " · open now" : ""))));
+  const onKey = e => {
+    const k = btns.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); btns[(k + (e.key === "ArrowDown" ? 1 : btns.length - 1)) % btns.length].focus(); }
+  };
+  box.append(h("div", { class: "sheet", style: "max-width:420px" }, h("h2", {}, "Workspace"),
+    h("div", { class: "s", style: "margin:-4px 0 8px" }, "Each workspace has its own companies, A/C Master and settings."),
+    h("div", { class: "ws-list" }, btns),
+    h("div", { class: "row", style: "justify-content:flex-end;margin-top:10px" }, h("button", { class: "btn sec", onclick: close }, "Close"))));
+  box.addEventListener("click", e => { if (e.target === box) close(); });
+  document.body.append(box); document.addEventListener("keydown", onKey, true);
+  (btns.find(b => b.classList.contains("on")) || btns[0]).focus();
+}
+// the button (top bar, focus bar): only for a login that works in more than one workspace
+const wsBtn = cls => myWsList().length > 1 ? h("button", { class: "btn sec ws-btn " + (cls || ""), title: "Switch workspace (now: " + state.ws.name + ")", onclick: pickWorkspace }, "⇄ ", h("span", { class: "ws-btn-t" }, state.ws.name)) : null;
 const logins = makeLogins({ h, sb, toast, niceError });
 const workspaces = makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo: switchWorkspace, logins, hideable: () => PAGES.filter(p => p.hide).map(p => ({ id: p.id, label: p.label, group: p.group })),
   openOwnSettings: () => { state.prevPage = state.page; state.page = "prefs"; render(); } });
@@ -646,7 +688,8 @@ function companiesPage() {
 function selectCompanyPage() {
   const tree = companyTree(false);
   return h("div", { class: "login", style: "max-width:520px;margin-top:6vh" },
-    h("h2", {}, "Select company"),
+    h("div", { class: "row", style: "align-items:center;gap:8px" }, h("h2", { class: "grow", style: "margin:0" }, "Select company"), wsBtn()),
+    myWsList().length > 1 && h("div", { class: "s", style: "margin:4px 0 8px" }, "Workspace: " + state.ws.name + " · " + state.me.role + " (⇄ to switch)"),
     h("div", { class: "card" }, tree.length === 0 ? [h("div", { class: "s" }, canWrite(MASTERS.companies) ? "No companies have been created yet, or none is assigned to you." : "No company is assigned to you yet. Ask the administrator to give you companies (Users page)."),
         canWrite(MASTERS.companies) && h("button", { class: "btn", style: "margin-top:10px", onclick: () => { state.picking = false; state.page = "companies"; render(); } }, "Add companies")] :
       tree.map(({ c, depth }) => h("button", { class: "pick" + (state.company && state.company.id === c.id ? " cur" : ""), style: depth ? "padding-left:26px" : "", onclick: () => chooseCompany(c) },
@@ -732,8 +775,10 @@ function usersPage() {
     Promise.all([inWs(sb.from("app_users").select("*")).order("created_at"),
                  sb.from("companies").select("id,name,code,company_type,parent_id,order_no,active").order("name"),
                  sb.from("user_companies").select("*"),
-                 sb.from("workspace_access_log").select("*").order("started_at", { ascending: false }).limit(30)]).then(([u, c, a, g]) => {
+                 sb.from("workspace_access_log").select("*").order("started_at", { ascending: false }).limit(30),
+                 sb.rpc("ws_members")]).then(([u, c, a, g, m]) => {
       const er = u.error || c.error || a.error; if (er) ui.error = niceError(er);
+      ui.members = m.error ? [] : m.data || [];   // logins from other workspaces (migration 088)
       ui.rows = u.data || []; ui.comps = c.data || []; ui.access = a.data || []; ui.log = g.error ? [] : g.data || []; render(); });
   }
   const upd = async (r, patch) => {
@@ -763,8 +808,35 @@ function usersPage() {
         h("button", { class: "btn sec", style: "width:150px", onclick: () => logins.changeSignIn(r, reload) }, "Change sign-in"),
         r.user_id !== state.me.user_id && h("button", { class: "btn sec", style: "width:150px", onclick: () => logins.resetPassword(r, reload) }, "Reset password"));
     })),
+    membersCard(ui, reload),
     h("div", { class: "s pg-desc" }, "admin: everything, all companies · manager: masters and entries · agent: collections and entries · viewer: read only. Everyone except the admin works only in the companies you assign."),
     accessRecord(ui.log));
+}
+
+// Users: people who sign in with a login of ANOTHER workspace and also work here (the owner added them; migration 088).
+// Here: their role in this workspace, their companies, switch off / on. Their sign-in and password belong to their own workspace.
+function membersCard(ui, reload) {
+  const list = ui.members || [];
+  if (!list.length) return null;
+  const set = async (r, role, active) => {
+    const { error } = await sb.rpc("set_ws_member", { p_user: r.user_id, p_role: role, p_active: active });
+    if (error) return toast(niceError(error));
+    r.role = role; r.active = active; render();
+  };
+  return h("div", {}, h("h3", { style: "margin:18px 0 6px" }, "From other workspaces"),
+    h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin-bottom:6px" }, "They sign in with their own login and switch to this workspace (⇄). Their user name and password are looked after in their own workspace."),
+    h("div", { class: "card" }, list.map(r => {
+      const n = (ui.access || []).filter(x => x.user_id === r.user_id).length;
+      return h("div", { class: "item", style: "flex-wrap:wrap" },
+        h("div", { class: "grow", style: "min-width:200px" }, h("div", { class: "t" }, r.name || logins.signInText(r), " ", h("span", { class: "tag" }, "⇄ other workspace")),
+          h("div", { class: "s" }, (r.name && logins.signInText(r) ? logins.signInText(r) + " · " : "") + (r.active && r.login_active ? "Active" : !r.login_active ? "Login switched off in its own workspace" : "Switched off here")),
+          r.role === "admin" ? h("div", { class: "s" }, "All companies") :
+          h("div", { class: "s", style: n === 0 && r.active ? "color:var(--warn)" : "" }, n === 0 ? "No companies assigned" : n + (n === 1 ? " company" : " companies"))),
+        h("select", { style: "width:120px", disabled: r.user_id === state.me.user_id, onchange: e => set(r, e.target.value, r.active) },
+          ["admin", "manager", "agent", "viewer"].map(x => h("option", { value: x, selected: x === r.role }, x))),
+        r.role !== "admin" && h("button", { class: "btn sec", style: "width:130px", onclick: () => openUserCompanies(r, ui) }, "Companies"),
+        h("button", { class: r.active ? "btn sec" : "btn", style: "width:110px", disabled: r.user_id === state.me.user_id, onclick: () => set(r, r.role, !r.active) }, r.active ? "Switch off" : "Switch on"));
+    })));
 }
 
 // Users: every visit by the service owner (setting up / support), every login made and password reset (migrations 028, 030)
@@ -1175,7 +1247,7 @@ function focusBar() {
   const bar = h("span", { class: "fbar" },
     h("button", { class: "btn sec fbar-menu", title: "Not focus: show the side menu and the top bar", "aria-label": "Show the menu", onclick: () => setFocus(false) }, "☰"),
     h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂"),
-    calcBtn(), updateBtn(),
+    calcBtn(), updateBtn(), wsBtn("fbar-ws"),
     h("button", { class: "fbar-co", title: state.company.name + " · change company", onclick: () => { state.picking = true; render(); } }, state.company.name + (isBranch() ? " (branch)" : "")));
   const t = main.querySelector("h2, .ln2-head > div:first-child");
   if (!t || t.closest(".modal")) { main.prepend(h("div", { class: "fbar-line" }, bar)); return; }
@@ -1206,7 +1278,8 @@ function build() {
       h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard with fresh figures (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂", h("span", { class: "home-t" }, " Home")),
       h("h1", {}, "FINyx Books"),
       h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: () => { state.picking = true; render(); } }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
-      h("span", { class: "who" }, (state.ws ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
+      wsBtn(),
+      h("span", { class: "who" }, (state.ws && !wsBtn() ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
       calcBtn("disp-btn"),
       h("button", { class: "disp-btn", title: "Display: text size, colours, full screen", "aria-label": "Display: text size, colours, full screen", onclick: () => { state.display = true; render(); } }, "Aa"),
       h("button", { class: "disp-btn upd-icon" + (updateReady ? " ready" : ""), title: updateReady ? "A new version is ready: tap to update (asks first if something is not saved)" : "Get the latest version: reload the app with the newest build (asks first if something is not saved)", "aria-label": "Get the latest version", onclick: updateApp }, "\u27F3"),
@@ -1266,6 +1339,7 @@ async function loadMe() {
     state.layout = lay.error ? {} : lay.data || {};     // (database not updated yet: the standard layout)
     logSignin();
     if (state.ws && state.ws.acting) state.me.role = "admin";   // the owner sets up a customer's workspace as its administrator
+    else if (state.ws && state.ws.role) state.me.role = state.ws.role;   // the role in THIS workspace (a member of another one, migration 088)
     // the Settings screen's choices belong to the workspace (migration 035); only the administrator saves them
     if (state.ws && state.ws.settings) {   // (no settings key = database not updated yet: keep the device's own)
       const isAdmin = state.me.role === "admin";
