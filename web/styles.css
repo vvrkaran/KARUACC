@@ -1834,9 +1834,15 @@ html[data-raillbl="icons"] .rail-fly{left:54px}
 .rail-eg{position:static;height:auto;width:auto!important;flex-direction:row;gap:4px;padding:6px;border-radius:8px;margin-top:6px;display:inline-flex}
 .rail-eg .rail-b{width:78px}.rail-eg.rl-icons .rail-b{width:46px}
 @media print{.rail,.rail-fly,.rail-back{display:none!important}}
+<<<<<<< HEAD
 /* MENU RAIL LINES (owner: "sub divisions like a line in each pop up menu"; rail.js, layout.js "Laptop menu") */
 .rail-ln{height:1px;background:var(--line);margin:5px 8px}
 .lay-rcols{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
 .lay-ln .nm{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
 .lay-rule{flex:1;height:0;border-top:2px solid var(--line)}
 .lay-addln{margin-top:4px;width:100%}
+=======
+/* THE APP ICON BEFORE "FINyx Books" in the top bar (owner: "same icon symbol should come here as picture") */
+.top h1.brand-h{display:inline-flex;align-items:center;gap:8px}
+.top .brand-ic{width:28px;height:28px;flex:0 0 auto;border-radius:7px}
+>>>>>>> origin/main
