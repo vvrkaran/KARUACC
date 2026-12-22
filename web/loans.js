@@ -2,6 +2,7 @@ import { dcWords, nf, nfLoan } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
 import { effPM, pmText } from "./rate.js";   // effective interest per month (IRR)
 import { askLeave, footButtons, WORDS } from "./leave.js";
+import { grid } from "./grid.js";   // the standard table (Edit: choose the customer, then the loan)
 // the "⌨ Keys" lists ([keys, what]; a row with one item is a heading)
 const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Loan type → Customer → Amount → Interest → Documents → Mediator → Number of dues → Narration → Dues → Save)"], ["↑", "Back to the previous field (not in a date)"],
   ["Tab / Shift+Tab", "Next / previous field"],
@@ -105,8 +106,8 @@ export function makeLoansPage(env) {
     const co = state.company;
     if (!ui.listStarted) loadList(ui);
     const rows = ui.rows || [], qNow = (ui.q || "").trim();
-    return h("div", {},
-      h("div", { class: "row vb-hdrow" }, h("h2", {}, "Loans - " + co.code), editBtn(ui), h("span", { class: "grow" }), keysButton(h, ui, render, "Loans - keys", LIST_KEYS, false)),
+    return h("div", { class: layout() === "phone" ? "" : "gd-page" },
+      h("div", { class: "row vb-hdrow gd-slim" }, h("h2", {}, "Loans - " + co.code), editBtn(ui), h("span", { class: "grow" }), keysButton(h, ui, render, "Loans - keys", LIST_KEYS, false)),
       ui.error && h("div", { class: "err" }, ui.error),
       h("div", { class: "row", style: "margin-bottom:12px" },
         ui.day && h("button", { class: "mini ln-day", title: "Show all loans", onclick: () => { ui.day = null; render(); } }, "Loans on " + fmtD(ui.day) + " ✕"),   // opened from a calendar day
@@ -116,7 +117,13 @@ export function makeLoansPage(env) {
         ui.focusNew && ui.rows && (ui.focusNew = false, setTimeout(() => { const b = document.querySelector(".ln-new"); if (b) b.focus(); }, 0), null)),   // after a save: Enter (or N) starts the next loan
       ui.rows && !ui.day && h("div", { class: "s", style: "margin:-4px 0 8px" }, ui.rowsQ ? rows.length + (rows.length === 1 ? " loan found" : " loans found") + (rows.length >= 200 ? " (the first 200: type more to narrow)" : "")
         : "The last " + Math.min(rows.length, RECENT) + " loans. Type in the search box to find any older loan."),
-      h("div", { class: "card" },
+      !ui.rows || !rows.length || layout() === "phone" ? null :   // laptop / tablet: the standard table (owner: "all selections ... grid")
+        grid(h, (ui.lst ||= { c: 0 }), { key: "ln-list", title: "Loans", rows, rowKey: r => r.id, freeze: 1,
+          cols: [{ t: "Customer", v: r => r.parties ? r.parties.name : "?" }, { t: "Loan date", v: r => fmtD(r.loan_date) },
+            { t: "Type", v: r => repeatText({ mode: r.frequency === "MONTHLY" ? "month" : "days", every: r.every_days || 1 }) }, { t: "Dues", num: true, v: r => String(r.n_dues) },
+            { t: "Loan amount", num: true, v: r => R(r.loan_amount), val: r => Number(r.loan_amount) }],
+          onRow: r => openForm(ui, r.id), rowDt: "open the loan", help: "↑ ↓ choose · type to find in the column · Enter = open the loan" }),
+      (!ui.rows || !rows.length || layout() === "phone") && h("div", { class: "card" },
         !ui.rows ? "Loading..." : rows.length === 0 ? h("div", { class: "s" }, qNow ? "No loan matches the search." : "No loans yet.") :
         rows.map(r => h("button", { class: "item ln-item", onclick: () => openForm(ui, r.id) },
           h("span", { class: "grow" }, h("span", { class: "t" }, r.parties ? r.parties.name : "?"),
@@ -150,7 +157,38 @@ export function makeLoansPage(env) {
       return { id: pid, name: p.name || "?", code: "", find: [p.code, p.old_id, p.old_code, ...rs.map(x => x.loan_no), ...rs.map(x => x.old_no)].filter(Boolean).join(" "),
         sub: [rs.length + (rs.length === 1 ? " loan" : " loans") + (run ? " · " + run + " running" : " · all closed"), p.line, p.area].filter(Boolean).join(" · ") }; })
       .sort((a, b) => a.name.localeCompare(b.name));
-    env.picker.openPicker({ title: "Change a loan: choose the customer", items, onPick: pid => { if (pid) customerLoans(ui, pid, (items.find(x => x.id === pid) || {}).name); } });
+    // TABLE SELECTION (owner: "all selections should follow the same table format, grid with the necessary columns; Edit
+    // pressed should show the table selection screen"): laptop / tablet = the standard grid on the page; phone = the pick list
+    if (layout() === "phone") return env.picker.openPicker({ title: "Change a loan: choose the customer", items, onPick: pid => { if (pid) customerLoans(ui, pid, (items.find(x => x.id === pid) || {}).name); } });
+    ui.pick = { cust: [...by.entries()].map(([pid, rs]) => { const p = rs[0].parties || {}, it = items.find(x => x.id === pid) || {};
+      return { id: pid, name: p.name || "?", n: rs.length, run: rs.filter(x => x.status === "ACTIVE").length, line: p.line || "", area: p.area || "", phone: p.phone || "", find: it.find || "" }; })
+      .sort((a, b) => a.name.localeCompare(b.name)), loans: null, st: { c: 0 } };
+    ui.mode = "pick"; ui.form = null; render();
+  }
+  function pickView(ui) {
+    const P = ui.pick, co = state.company;
+    const head = (t, back) => h("div", { class: "row vb-hdrow gd-slim" }, h("h2", {}, t), back || null,
+      canPost() && h("button", { class: "ln2-crumb", title: "A new loan (N)", onclick: () => openForm(ui, null) }, "+ New loan"), h("span", { class: "grow" }));
+    if (!P.loans) return h("div", { class: "gd-page" }, head("Edit a loan - " + co.code + ": choose the customer"),
+      grid(h, P.st, { key: "ln-pick", title: "Customers with loans", rows: P.cust, rowKey: r => r.id, freeze: 1,
+        cols: [{ t: "Customer", v: r => r.name, txt: r => r.name + " " + r.find },
+          { t: "Loans", num: true, v: r => String(r.n) }, { t: "Running", num: true, v: r => r.run ? String(r.run) : "–", val: r => r.run },
+          { t: "Line", v: r => r.line }, { t: "Area", v: r => r.area }, { t: "Phone", v: r => r.phone }],
+        onRow: r => customerLoans(ui, r.id, r.name), rowDt: "the customer's loans", rowCls: r => r.run ? "" : "off",
+        help: "↑ ↓ choose · type to find in the column (a loan number in Customer too) · Enter = the customer's loans (one loan opens at once)" }));
+    const L = P.loans, typeOf = l => l.frequency === "MONTHLY" ? "Monthly" : repeatText({ mode: "days", every: l.every_days || (l.frequency === "WEEKLY" ? 7 : 1) });
+    return h("div", { class: "gd-page" }, head("Loans of " + L.name, h("button", { class: "back-btn", onclick: () => { P.loans = null; render(); } }, "‹ Another customer")),
+      grid(h, L.st, { key: "ln-pickl", title: L.name + " · " + L.rows.length + " loans", rows: L.rows, rowKey: l => l.id, freeze: 1,
+        cols: [{ t: "Loan date", v: l => dayName(l.loan_date) + ", " + fmtD(l.loan_date) }, { t: "Type", v: l => typeOf(l) },
+          { t: "Loan amount", num: true, v: l => R(l.loan_amount), val: l => Number(l.loan_amount) },
+          { t: "Interest + docs", num: true, v: l => R(Number(l.interest) + Number(l.documents)) }, { t: "Dues", num: true, v: l => String(l.n_dues) },
+          { t: "Collected", num: true, v: l => L.got[l.id] ? R(L.got[l.id]) : "–", val: l => L.got[l.id] || 0 },
+          { t: "Balance", num: true, v: l => l.status === "ACTIVE" ? R(Number(l.loan_amount) - (L.got[l.id] || 0)) : "–" },
+          { t: "Last receipt", v: l => L.last[l.id] ? fmtD(L.last[l.id]) : "–" },
+          { t: "Status", v: l => h("span", { class: "le-tag" + (l.status === "ACTIVE" ? " run" : "") }, l.status === "ACTIVE" ? "Running" : "Closed"), txt: l => l.status === "ACTIVE" ? "Running" : "Closed" },
+          { t: "Narration", v: l => l.narration || "" }],
+        onRow: l => openForm(ui, l.id, l), rowDt: "open the loan", rowCls: l => l.status === "ACTIVE" ? "" : "off",
+        help: "↑ ↓ choose · Enter = open the loan · running loans first, then the newest" }));
   }
   async function customerLoans(ui, pid, name) {
     const { data, error } = await sb.from("loans").select("id,loan_no,loan_date,loan_amount,interest,documents,frequency,every_days,n_dues,status,imported,old_no,narration")
@@ -165,6 +203,7 @@ export function makeLoansPage(env) {
     }
     // running loans first, then the newest
     loans.sort((a, b) => (b.status === "ACTIVE") - (a.status === "ACTIVE") || String(b.loan_date).localeCompare(String(a.loan_date)));
+    if (ui.mode === "pick" && ui.pick) { ui.pick.loans = { name: name || "the customer", rows: loans, got, last, st: { c: 0 } }; render(); return; }   // the table on the page
     const typeOf = l => l.frequency === "MONTHLY" ? "Monthly" : repeatText({ mode: "days", every: l.every_days || (l.frequency === "WEEKLY" ? 7 : 1) });
     const box = h("div", { class: "modal" }), done = () => { document.removeEventListener("keydown", onKey, true); box.remove(); };
     const cell = (t, cls) => h("span", { class: cls || "" }, t);
@@ -741,6 +780,7 @@ export function makeLoansPage(env) {
       if (!ui.staticDone || !ui.form) return h("div", {}, h("h2", {}, "Loan"), h("div", { class: "card" }, ui.error ? h("div", { class: "err" }, ui.error) : "Loading..."));
       return formView(ui);
     }
+    if (ui.mode === "pick" && ui.pick && layout() !== "phone") return pickView(ui);
     return listView(ui);
   };
 }
