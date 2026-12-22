@@ -1,7 +1,7 @@
 // RECENT ENTRIES (owner: "display the Dashboard recent transactions based on the logged user's last activities, with a link
 // to the loan or collection or cash book"; migration 080 rpt_my_recent): the signed-in person's OWN latest money entries
 // (loans, collections, Cash / Bank book days, journals), newest first, one row per loan / day (its latest action), from the
-// activity log for the chosen period (Today / Last week (default) / Last month / Last 3 months), only what the person
+// activity log for the chosen period (an administrator: everyone's, or Me only, migration 089) (Today / Last week (default) / Last month / Last 3 months), only what the person
 // entered THERE (a book day changed by a loan or collection save is not listed, migration 086). A tap opens it: a loan = the loan form, a collection line or day = the Collections sheet
 // of that day, a book day = that Cash / Bank book on that day, a journal = Journals. An entry of another company switches
 // the working company first. A deleted item shows without a link. A Dashboard tab (Menu & Dashboard) or Work > Recent entries.
@@ -56,13 +56,16 @@ export function makeRecentPage(env) {
   async function load(ui) {
     const n = (ui.n = (ui.n || 0) + 1);
     ui.loading = true; ui.error = "";   // no render here: load() is called while the page is being drawn
-    const { data, error } = await sb.rpc("rpt_my_recent", { p_limit: 300, p_since: since(ui.per || "week") });
+    const { data, error } = await sb.rpc("rpt_my_recent", { p_limit: 300, p_since: since(ui.per || "week"), p_all: isAdmin() && ui.who !== "me" });
     if (n !== ui.n) return;
     ui.loading = false;
     if (error) ui.error = niceError(error); else ui.rows = data || [];
     render();
   }
 
+  // WHO (owner: "if admin, show all the users' activity; we can filter me only"; migration 089): the administrator starts on
+  // Everyone (a By column says who did it), "Me only" = their own; everyone else always sees their own entries
+  const isAdmin = () => state.me && state.me.role === "admin";
   function page() {
     const ui = (state.ui.recent ||= { rows: null, kind: "all", per: "week" });
     ui.per ||= "week";
@@ -70,26 +73,29 @@ export function makeRecentPage(env) {
     const all = ui.rows || [], list = all.filter(r => ui.kind === "all" || kindOf(r) === ui.kind);
     const many = new Set(all.map(r => r.company_id)).size > 1;
     const chips = h("div", { class: "rc-kinds" }, KINDS.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; render(); } }, t)));
+    const everyone = isAdmin() && ui.who !== "me";
+    const whoChips = isAdmin() && h("div", { class: "rc-kinds rc-who" }, [["all", "Everyone"], ["me", "Me only"]].map(([k, t]) =>
+      h("button", { class: "seg" + ((ui.who || "all") === k ? " on" : ""), onclick: () => { if ((ui.who || "all") === k) return; ui.who = k; load(ui); render(); } }, t)));
     const pers = h("div", { class: "rc-kinds rc-per" }, PERIODS.map(([k, t]) => h("button", { class: "seg" + (ui.per === k ? " on" : ""), onclick: () => { if (ui.per === k) return; ui.per = k; load(ui); render(); } }, t)));
-    const head = h("div", { class: "row rc-top" }, h("h2", {}, "Recent entries"), chips, pers,
-      h("span", { class: "s" }, ui.loading && !ui.rows ? "Loading…" : "Your own entries, newest first · tap one to open it"),
+    const head = h("div", { class: "row rc-top" }, h("h2", {}, "Recent entries"), chips, whoChips, pers,
+      h("span", { class: "s" }, ui.loading && !ui.rows ? "Loading…" : (everyone ? "Everyone's entries" : "Your own entries") + ", newest first · tap one to open it"),
       h("button", { class: "btn sec mini", onclick: () => { load(ui); render(); }, title: "Fetch again" }, "⟳"));
     if (ui.error) return h("div", { class: "rc-page" }, head, h("div", { class: "err" }, ui.error));
     if (!ui.rows) return h("div", { class: "rc-page" }, head, h("div", { class: "card s" }, "Loading…"));
-    if (!list.length) return h("div", { class: "rc-page" }, head, h("div", { class: "card s" }, all.length ? "Nothing of this kind." : "No entries by you in this period (" + PERIODS.find(x => x[0] === ui.per)[1].toLowerCase() + ")."));
+    if (!list.length) return h("div", { class: "rc-page" }, head, h("div", { class: "card s" }, all.length ? "Nothing of this kind." : (everyone ? "No entries in this period (" : "No entries by you in this period (") + PERIODS.find(x => x[0] === ui.per)[1].toLowerCase() + ")."));
     const tag = r => h("span", { class: "rc-did " + r.kind }, DID[r.kind] || r.kind);
     if (phone()) return h("div", { class: "rc-page" }, head, h("div", { class: "rc-cards" }, list.map(r => {
       const t = target(r);
       return h(t ? "button" : "div", { class: "card rc-card" + (t ? "" : " gone"), onclick: t ? () => open(r) : null },
         h("div", { class: "row" }, h("b", { class: "grow" }, r.title || r.area), tag(r)),
-        h("div", { class: "s" }, when(r.at) + (many ? " · " + (r.company || "") : "") + (details(r) ? " · " + details(r) : "")),
+        h("div", { class: "s" }, when(r.at) + (everyone ? " · " + (r.mine ? "you" : r.person || "") : "") + (many ? " · " + (r.company || "") : "") + (details(r) ? " · " + details(r) : "")),
         t ? h("div", { class: "rc-go" }, "Open " + t + " ›") : null);
     })));
     return h("div", { class: "rc-page" }, head, h("div", { class: "card rc-wrap" }, h("table", { class: "rc-tbl" },
-      h("thead", {}, h("tr", {}, h("th", {}, "When"), h("th", {}, "Did"), h("th", {}, "Entry"), h("th", {}, "Details"), many ? h("th", {}, "Company") : null, h("th", {}, ""))),
+      h("thead", {}, h("tr", {}, h("th", {}, "When"), everyone ? h("th", {}, "By") : null, h("th", {}, "Did"), h("th", {}, "Entry"), h("th", {}, "Details"), many ? h("th", {}, "Company") : null, h("th", {}, ""))),
       h("tbody", {}, list.map(r => { const t = target(r);
         return h("tr", { class: t ? "go" : "gone", onclick: t ? () => open(r) : null, title: t ? "Open " + t : "Deleted: nothing to open" },
-          h("td", { class: "s rc-when" }, when(r.at)), h("td", {}, tag(r)), h("td", {}, h("b", {}, r.title || r.area)),
+          h("td", { class: "s rc-when" }, when(r.at)), everyone ? h("td", { class: "s rc-by" }, r.mine ? "You" : r.person || "") : null, h("td", {}, tag(r)), h("td", {}, h("b", {}, r.title || r.area)),
           h("td", { class: "s" }, details(r)), many ? h("td", { class: "s" }, r.company || "") : null,
           h("td", { class: "rc-go" }, t ? "Open " + t + " ›" : "")); })))));
   }
