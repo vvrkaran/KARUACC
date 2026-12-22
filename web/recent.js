@@ -5,7 +5,7 @@
 // entered THERE (a book day changed by a loan or collection save is not listed, migration 086). A tap opens it: a loan = the loan form, a collection line or day = the Collections sheet
 // of that day, a book day = that Cash / Bank book on that day, a journal = Journals. An entry of another company switches
 // the working company first. A deleted item shows without a link. A Dashboard tab (Menu & Dashboard) or Work > Recent entries.
-import { nf } from "./display.js";
+import { nf, nfAcc, nfLoan } from "./display.js";
 
 export function makeRecentPage(env) {
   const { h, sb, state, render, niceError } = env;
@@ -20,12 +20,13 @@ export function makeRecentPage(env) {
   const KINDS = [["all", "All"], ["loan", "Loans"], ["coll", "Collections"], ["book", "Cash / Bank book"], ["jv", "Journals"]];
   const kindOf = r => r.area === "Loans" ? "loan" : r.area === "Collections" || r.area === "Collection lines" ? "coll"
     : r.area === "Journals" ? "jv" : "book";
-  const money = n => nf(Number(n) || 0);
+  const money = n => nfLoan(Number(n) || 0);      // loans / collections: whole rupees with "Accounts only"
+  const acc = n => nfAcc(Number(n) || 0);          // Cash / Bank book and journals: account money, .00 with "Accounts only"
   function details(r) {
     const d = r.detail; if (!d || typeof d !== "object") return "";
-    if (r.area === "Cash book" || r.area === "Bank book") return (d.entries ?? 0) + " entries · In " + money(d.in) + " · Out " + money(d.out);
+    if (r.area === "Cash book" || r.area === "Bank book") return (d.entries ?? 0) + " entries · In " + acc(d.in) + " · Out " + acc(d.out);
     if (r.area === "Collections") return (d.receipts ?? 0) + " receipts · " + money(d.total);
-    if (r.area === "Journals") return (d.lines ?? 0) + " lines · " + money(d.total);
+    if (r.area === "Journals") return (d.lines ?? 0) + " lines · " + acc(d.total);
     if (r.area === "Collection lines") return Object.entries(d).filter(([k]) => k !== "date").map(([k, x]) => {
       const f = v => k === "amount" ? money(v) : v == null || v === "" ? "–" : String(v);
       return Array.isArray(x) ? k + ": " + f(x[0]) + " → " + f(x[1]) : k + " " + f(x); }).join(" · ");

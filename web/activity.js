@@ -10,7 +10,7 @@
 // is a row in the log. TWO KINDS (owner, migration 080): money entries (loans, collections, Cash / Bank book, journals) are
 // NEVER cleared (purge leaves them and a trigger refuses deleting them); only the activity records go.
 import { periodQuick, dateBox } from "./datebox.js";
-import { nf } from "./display.js";
+import { nf, nfAcc, nfLoan } from "./display.js";
 
 export function makeActivityPage(env) {
   const { h, sb, state, render, niceError, toast } = env;
@@ -27,19 +27,20 @@ export function makeActivityPage(env) {
     loan_date: "loan date", first_due: "first due", mediator_name: "mediator", mediator_amount: "mediator amount", login_name: "user name" };
   const fieldName = k => FIELD[k] || k.replace(/_id$/, "").replace(/_/g, " ");
   const val = v => v == null || v === "" ? "–" : typeof v === "object" ? JSON.stringify(v) : String(v) === "true" ? "yes" : String(v) === "false" ? "no" : String(v);
-  const money = n => nf(Number(n) || 0);
+  const money = n => nfLoan(Number(n) || 0);      // loans / collections: whole rupees with "Accounts only"
+  const acc = n => nfAcc(Number(n) || 0);          // Cash / Bank book and journals: account money, .00 with "Accounts only"
 
   // the details column: a change = "field: old → new"; a saved day = its summary
   function details(r) {
     const d = r.detail; if (!d || typeof d !== "object") return "";
     if (d.more != null && !r.ref) return "";
-    if (r.area === "Cash book" || r.area === "Bank book") return (d.entries ?? 0) + " entries · In " + money(d.in) + " · Out " + money(d.out);
+    if (r.area === "Cash book" || r.area === "Bank book") return (d.entries ?? 0) + " entries · In " + acc(d.in) + " · Out " + acc(d.out);
     if (r.area === "Collections") return (d.receipts ?? 0) + " receipts · " + money(d.total);
     // one collection line (migration 077): amount / paid in / narration, a change as old → new (the date is in the Item)
     if (r.area === "Collection lines") return Object.entries(d).filter(([k]) => k !== "date").map(([k, x]) => {
       const f = v => k === "amount" ? money(v) : val(v); return Array.isArray(x) ? k + ": " + f(x[0]) + " → " + f(x[1]) : k + " " + f(x); }).join(" · ");
     if (r.kind === "purge") return nf(d.records || 0, { count: true }) + (d.records === 1 ? " record" : " records") + " removed";
-    if (r.area === "Journals") return (d.lines ?? 0) + " lines · " + money(d.total);
+    if (r.area === "Journals") return (d.lines ?? 0) + " lines · " + acc(d.total);
     return Object.entries(d).filter(([k]) => k !== "saved").map(([k, x]) => Array.isArray(x) ? fieldName(k) + ": " + val(x[0]) + " → " + val(x[1]) : fieldName(k) + ": " + val(x)).join(" · ");
   }
 

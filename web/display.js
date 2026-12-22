@@ -166,6 +166,11 @@ export function nf(n, o) {
   else if (numCfg.paise === "none" && !count) { opt.minimumFractionDigits = 0; opt.maximumFractionDigits = 2; }   // 1,500 · real paise stay: 1,500.5
   return Number(n).toLocaleString(numCfg.loc, opt);
 }
+// PAISE BY KIND (owner: ".00 Paise setting not reflected correctly; check across all screens"): with "Accounts only" (auto)
+// account money (books, ledgers, statements, the calendar's book figures) has .00 and loan / collection money is whole
+// rupees; "No .00" / "Always .00" decide for both. Use these two instead of writing fraction digits by hand.
+export const nfAcc = n => nf(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const nfLoan = n => nf(n, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 export function nfu(n, o) {
   const [div] = UNITS[numCfg.units] || UNITS.rs;
   return div === 1 ? nf(n, o) : Number(n / div).toLocaleString(numCfg.loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
