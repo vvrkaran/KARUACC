@@ -90,7 +90,7 @@ export function makeRail(env) {
   }
   function rail() {
     const G = groups(), cur = curGroup(G), open = G.find(g => g.k === ui.open);
-    const btn = g => h("button", { class: "rail-b" + (g.k === cur ? " on" : "") + (g.k === ui.open ? " open" : "") + (g.k === "recent" ? " rail-rec" : ""), title: g.t + (g.go ? "" : " (Alt+M, then ← →)"), "aria-label": g.t, "data-rail": g.k,
+    const btn = g => h("button", { class: "rail-b" + (["racc", "rloan", "rcom"].includes(g.k) ? " rail-rep" : "") + (g.k === cur ? " on" : "") + (g.k === ui.open ? " open" : "") + (g.k === "recent" ? " rail-rec" : ""), title: g.t + (g.go ? "" : " (Alt+M, then ← →)"), "aria-label": g.t, "data-rail": g.k,
       onclick: () => { if (g.go) { go(g.go); return; } ui.open = ui.open === g.k ? null : g.k; render(); } },
       h("i", {}, g.icon), h("span", { class: "rail-t" }, g.short || g.t));
     const fly = open && h("div", { class: "rail-fly", role: "menu" },
@@ -98,7 +98,13 @@ export function makeRail(env) {
       open.items.map(x => x.line ? h("div", { class: "rail-ln", role: "separator" }) : x.sec ? h("div", { class: "rail-sec" }, x.sec)
         : h("button", { class: "rail-i" + (x.page === state.page && !x.rep && !x.lr ? " on" : ""), role: "menuitem", onclick: () => go(x) }, x.label, open.rec && h("span", { class: "rail-g" }, x.grpT))));
     if (fly) setTimeout(() => { const f = document.querySelector(".rail-fly .rail-i"); if (f && !document.querySelector(".rail-fly :focus")) f.focus(); }, 0);
-    return [h("nav", { class: "rail", "aria-label": "Menu" }, G.filter(g => g.k !== "recent").map(btn), h("span", { class: "rail-gap" }), G.filter(g => g.k === "recent").map(btn)),
+    // REPORTS LABEL (owner: "I need some label to show it is reports"): a small "REPORTS" heading with a thin line above the
+    // first report icon and a line under the last one (Accounts / Loans / Common)
+    const REP = new Set(["racc", "rloan", "rcom"]), main = G.filter(g => g.k !== "recent");
+    const firstR = main.findIndex(g => REP.has(g.k)), lastR = main.map(g => REP.has(g.k)).lastIndexOf(true);
+    const icons = main.flatMap((g, i) => [i === firstR && h("span", { class: "rail-grp", "aria-hidden": "true" }, h("span", { class: "rail-grp-t" }, "Reports")),
+      btn(g), i === lastR && h("span", { class: "rail-grp-end", "aria-hidden": "true" })]).filter(Boolean);
+    return [h("nav", { class: "rail", "aria-label": "Menu" }, icons, h("span", { class: "rail-gap" }), G.filter(g => g.k === "recent").map(btn)),
       fly && h("div", { class: "rail-back", onclick: () => { ui.open = null; render(); } }), fly];
   }
   // keys while a panel is open: ↑ ↓ move, Enter picks (a button), Esc closes, ← → the group before / after
