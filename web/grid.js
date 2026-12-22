@@ -15,6 +15,8 @@
 //     group(row), groupText(key, rows), sub(rows, key) -> row | null, total(rows) -> row   (headings, subtotals, grand total)
 //     onRow(row),               Enter on a cell without its own drill
 //     rowCls(row),
+//     help                      the keys and what Enter opens (shown by the bar's "⌨ Keys" button)
+//     title                     the report's title, shown at the start of the grid's bar
 //     tcls                      the screen's own table class too (Loan reports: "lr-t", so its cell styles apply)
 //   })
 // st = an object kept by the screen between redraws (cursor r / c, column searches, seek text).
@@ -86,14 +88,18 @@ export function grid(h, st, o) {
 
   const where = h("span", { class: "gd-where" });
   const btn = (t, tip, f) => h("button", { class: "mini", title: tip, onclick: () => { f(); box.focus(); } }, t);
+  // the bar: the report's title (o.title) on the left, then small buttons (their tips name them and their keys)
   const bar = h("div", { class: "gd-bar noprint" },
-    btn("⤒ First", "First line (Ctrl+Home)", () => go(0)), btn("⇞ PgUp", "A page up (PgUp)", () => go(st.r - page())),
-    btn("⇟ PgDn", "A page down (PgDn)", () => go(st.r + page())), btn("⤓ Last", "Last line (Ctrl+End)", () => go(dataItems.length - 1)),
+    o.title ? h("span", { class: "gd-title" }, o.title) : null,
+    btn("⤒", "First line (Ctrl+Home)", () => go(0)), btn("⇞", "A page up (PgUp)", () => go(st.r - page())),
+    btn("⇟", "A page down (PgDn)", () => go(st.r + page())), btn("⤓", "Last line (Ctrl+End)", () => go(dataItems.length - 1)),
     h("button", { class: "mini" + (st.find ? " on" : ""), title: "Search in each column (Ctrl+F)", onclick: () => toggleFind() },
-      "🔍 Search in columns" + (fl.length ? " · " + fl.length : "")),
+      "🔍 Search" + (fl.length ? " · " + fl.length : "")),
     fl.length ? h("button", { class: "mini", title: "Clear every column search", onclick: () => { st.flt = {}; redraw(); } }, "✕ Clear") : null,
+    o.help ? h("button", { class: "mini" + (st.help ? " on" : ""), title: "Keys and what Enter opens", onclick: () => { st.help = !st.help; redraw(); } }, "⌨ Keys") : null,
     where);
-  const wrap = h("div", { class: "gd" }, bar, box);
+  const help = o.help && st.help ? h("div", { class: "s gd-help noprint" }, o.help) : null;
+  const wrap = h("div", { class: "gd" }, bar, help, box);
 
   // ----- cursor -----
   const curCell = () => rowEls[st.r] && rowEls[st.r].children[st.c];

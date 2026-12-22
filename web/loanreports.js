@@ -241,8 +241,12 @@ export function makeLoanReportsPage(env) {
     const tabName = TABS.find(t => t[0] === ui.tab)[1];
     const listOf = ui.tab === "forecast" && ui.fcList ? " · Collection list " + fcLabel(ui, ui.fcList.p) + (ui.fcList.line != null ? " · " + ui.fcList.line : "") : "";
     const period = ui.tab === "coll" || ui.tab === "sum" ? fD(ui.cfrom) + (ui.cto !== ui.cfrom ? " to " + fD(ui.cto) : "") : ui.tab === "forecast" ? fD(ui.ason) + " to " + fD(ui.fto) : "as on " + fD(ui.ason);
-    return h("div", { class: "lr" },
-      h("div", { class: "row noprint rp-top" }, h("h2", {}, "Loan reports - " + co.code),
+    // SLIM ABOVE THE GRID (owner: "half the screen occupied with other information; make it sleek"): with the grid, the
+    // title line, tabs and filters are not enlarged by the Aa text size and the filters are one low line; the report's
+    // title goes into the grid's own bar (printed as before); the report itself keeps the Aa size
+    const slim = ui.tab === "status" && !phone();
+    return h("div", { class: "lr" + (slim ? " gd-page" : "") },
+      h("div", { class: "row noprint rp-top" + (slim ? " gd-slim" : "") }, h("h2", {}, "Loan reports - " + co.code),
         h("div", { class: "rp-tabs" }, TABS.map(([k, t]) => h("button", { class: "seg" + (ui.tab === k ? " on" : ""), onclick: () => { ui.back = null; ui.bucket = null; ui.fcList = null; ui.sumList = null; set("tab", k); } }, t)))),
       // FILTERS (owner: "normal ones on the main screen, some in an advanced '…'"; grid.js filterBar)
       adv.length && !phone() ? filterBar(h, { main: ctl, more: adv, open: !!ui.more, onToggle: () => set("more", !ui.more),
@@ -250,7 +254,7 @@ export function makeLoanReportsPage(env) {
           extra: h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print") })
         : h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row lr-ctl" }, ctl, adv, h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print"))),
       ui.back && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null; ui.tab = b.tab; render(); scroller().scrollTop = b.y; } }, "‹ Back to " + ui.back.label),
-      h("div", { class: "rep-title" }, h("b", {}, co.name), h("span", {}, (co.company_type === "BRANCH" ? "Branch share · " : "") + tabName + listOf + (ui.line && ui.tab !== "detail" ? " · " + ui.line : "") + " · " + period + (U && unitNote() ? " · " + unitNote() : ""))),
+      h("div", { class: "rep-title" + (slim ? " gd-ptitle" : "") }, h("b", {}, co.name), h("span", {}, (co.company_type === "BRANCH" ? "Branch share · " : "") + tabName + listOf + (ui.line && ui.tab !== "detail" ? " · " + ui.line : "") + " · " + period + (U && unitNote() ? " · " + unitNote() : ""))),
       body);
   }
   const loadingEl = () => h("div", { class: "card s" }, "Loading...");
@@ -382,13 +386,14 @@ export function makeLoanReportsPage(env) {
         { t: "Balance", num: true, v: r => Mz(r.balance), val: r => N(r.balance), ...RC },
         { t: "Last due", v: r => r._k ? "" : fDs(r.last_due), txt: r => fDs(r.last_due), cls: r => over(r) ? "bad" : "", ...DU }];
     return h("div", {},
-      grid(h, st, { key: "status", cols, rows, tcls: "lr-t", freeze: 2, rowKey: r => r.loan_id, onRow: r => openLoan(r.loan_id), rowDt: "Loan detail",
+      grid(h, st, { key: "status", cols, title: [h("b", {}, state.company.name), " · " + (state.company.company_type === "BRANCH" ? "Branch share · " : "") + "Loan status" + (ui.line ? " · " + ui.line : "") + " · as on " + fD(ui.ason) + (unitNote() ? " · " + unitNote() : "")], rows, tcls: "lr-t", freeze: 2, rowKey: r => r.loan_id, onRow: r => openLoan(r.loan_id), rowDt: "Loan detail",
         group: lineOf, groupText: (l, rs) => l + " · " + rs.length + (rs.length === 1 ? " loan" : " loans"),
         sub: rs => rs.length > 1 || ui.line === "" ? tot(rs, "Line total") : null,
-        total: rs => tot(rs, "Grand total · " + rs.length + (rs.length === 1 ? " loan" : " loans")) }),
-      h("div", { class: "s lr-note noprint" }, "Keys: ↑ ↓ ← → move · PgUp / PgDn a page · Ctrl+Home / Ctrl+End first / last line · type letters to find in the column · Ctrl+F search in columns · Enter (or click the marked cell again) opens: Customer / Loan = Loan detail, Due / Pending / Last due = Dues, Paid / Balance = Receipts. "
-        + "Dues are paid oldest first. Pending = dues up to the date not yet paid." + (full ? " Rate PM = effective interest a month: as given → now (red when lower)." : "")));
+        total: rs => tot(rs, "Grand total · " + rs.length + (rs.length === 1 ? " loan" : " loans")), help: statusHelp(full) }),
+      null);
   }
+  const statusHelp = full => ("Keys: ↑ ↓ ← → move · PgUp / PgDn a page · Ctrl+Home / Ctrl+End first / last line · type letters to find in the column · Ctrl+F search in columns · Enter (or click the marked cell again) opens: Customer / Loan = Loan detail, Due / Pending / Last due = Dues, Paid / Balance = Receipts. "
+        + "Dues are paid oldest first. Pending = dues up to the date not yet paid." + (full ? " Rate PM = effective interest a month: as given → now (red when lower)." : ""));
   // THE DUES / RECEIPTS POP-UP of one loan (popup.js standard, as on the Collections screen's F3 / F4), as on the report date
   function loanPop(ui, kind, r) {
     const back = document.activeElement, co = state.company, ason = ui.ason;

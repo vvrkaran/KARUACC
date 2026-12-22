@@ -1693,3 +1693,26 @@ select.cpm option{color:var(--ink);background:var(--card);font-weight:400}
 @media print{.gd-box{max-height:none!important;overflow:visible!important;border:none;box-shadow:none}
   .gd-t .gd-fz,.gd-t thead th,.gd-t tfoot td{position:static}.gd-t tr.gd-cur td,.gd-t td.gd-cc{background:none;outline:none}
   .gd-find{display:none}.gd-t th.gd-dr::after{content:""}}
+/* SLIM ABOVE THE GRID (owner: "half the screen occupied with other information; make it sleek"): the title line /
+   tabs, the filter bar and the grid's bar are not enlarged by Aa (zoom cancelled) and are one low line each; labels sit
+   beside their boxes; the report title is in the grid's bar (the normal title prints) */
+.gd-slim,.gd-page .gd-fb,.gd-page .gd-bar{zoom:calc(1 / var(--zoom,1))}
+.gd-page .rp-top{margin-bottom:4px;gap:4px 10px}.gd-page .rp-top h2{font-size:16px}
+.gd-page .rp-top .seg{height:28px;padding:0 10px;font-size:13px}
+.gd-page .gd-fb{padding:5px 10px;margin-bottom:5px}
+.gd-page .gd-fb .lr-ctl{align-items:center;gap:6px 14px}
+.gd-page .gd-fb .lr-f{flex-direction:row;align-items:center;gap:6px}
+.gd-page .gd-fb label{margin:0;font-size:12px;color:var(--muted);white-space:nowrap}
+.gd-page .gd-fb select,.gd-page .gd-fb input:not(.dtb-in){height:30px;font-size:13px;padding:2px 8px;min-height:0}
+.gd-page .gd-fb .dtb{height:30px}.gd-page .gd-fb .dtb .dtb-in{font-size:13px;width:92px}.gd-page .gd-fb .dtb .dtb-cal{font-size:13px;padding:0 6px}
+.gd-page .gd-fb .lr-q{width:150px}
+.gd-page .gd-fb .mini{height:28px}
+.gd-page .gd-fb .gd-more{margin-top:5px;padding-top:5px}
+.gd-page .gd-bar{margin:0 0 4px;gap:4px;flex-wrap:nowrap}
+.gd-page .gd-bar .mini{height:26px;padding:0 8px;font-size:13px}
+.gd-title{font-size:13px;color:var(--muted);margin-right:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.gd-title b{color:var(--ink)}
+.gd-page .gd-where{overflow:hidden;text-overflow:ellipsis}
+.gd-ptitle{display:none}
+@media print{.gd-ptitle{display:flex}}
+.gd-help{margin:0 0 4px;padding:4px 8px;border-radius:8px;background:var(--head);font-size:12px;zoom:calc(1 / var(--zoom,1))}
