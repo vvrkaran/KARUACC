@@ -14,6 +14,7 @@ import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
 import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay } from "./display.js";   // figures: Settings > Figures
 import { grid, filterBar } from "./grid.js";     // the standard report grid (TBrowse) and filter bar
 import { popup } from "./popup.js";              // the standard pop-up
+import { printAsk } from "./print.js";          // Print: leave out private details (rates, activity)
 export function makeLoanReportsPage(env) {
   const { h, sb, state, render, niceError, picker } = env;
   const TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
@@ -53,8 +54,8 @@ export function makeLoanReportsPage(env) {
   const capital = r => Math.max(0, N(r.loan_amount) - N(r.interest) - N(r.documents) - N(r.collected));   // paid out, not back yet = EFF. LOSS
   const paidOut = r => N(r.loan_amount) - N(r.interest) - N(r.documents);
   // the NPA assumption (owner: "I want to see this assumption somewhere in the report")
-  const ASSUME = "Assumption for NPA loans: the balance will NOT be collected. Eff. loss = paid out (loan − interest − documents) − collected so far (0 when the money paid out has come back). "
-    + "Rate if no more = effective interest per month on the money paid out against only the collections received so far (below zero = a loss).";
+  const ASSUME = "Assumption for NPA loans: the balance will NOT be collected. Eff. loss = paid out (loan − interest − documents) − collected so far (0 when the money paid out has come back). ";
+  const ASSUME_RATE = "Rate if no more = effective interest on the money paid out against only the collections received so far (below zero = a loss).";
   const npaTag = r => { const x = NP.get(r.loan_id); if (!x) return null;
     return x.npa ? h("span", { class: "lr-tag npa", title: x.hand === "NPA" ? "Marked NPA by hand" : "Oldest unpaid due more than " + x.npa_days + " days late" }, x.hand === "NPA" ? "NPA ✋" : "NPA")
       : x.hand === "LIVE" ? h("span", { class: "lr-tag live", title: "Kept live by hand" }, "Live ✋") : null; };
@@ -86,14 +87,14 @@ export function makeLoanReportsPage(env) {
     return m; };
   function historyCard(ui) {
     if (!canHist()) return null;
-    const x = ui.data.lh; if (!x || x.loading) return h("div", { class: "card s" }, "Loading the activity...");
+    const x = ui.data.lh; if (!x || x.loading) return h("div", { class: "card s sens" }, "Loading the activity...");
     const nh = ((ui.data.nh && ui.data.nh.rows) || []).map(g => ({ at: g.at, person: g.by || "?", npa: true, title: "", detail: null,
       txt: ({ NPA: "NPA by hand", LIVE: "Keep live" }[g.old] || "Automatic") + " → " + ({ NPA: "NPA by hand", LIVE: "Keep live" }[g.new] || "Automatic") + (g.note ? " · " + g.note : "") }));
     const rows = [...(x.rows || []), ...nh].sort((a, b) => String(b.at).localeCompare(String(a.at)));
     const filt = ui.lhOnly || "all";
     const shown = rows.filter(r => filt === "all" || (filt === "coll" ? r.area === "Collection lines" : r.area !== "Collection lines"));
     const chip = (k, t) => h("button", { class: "seg" + (filt === k ? " on" : ""), onclick: () => { ui.lhOnly = k; render(); } }, t);
-    return h("div", { class: "lr-hist" }, h("div", { class: "row", style: "align-items:center;gap:8px;flex-wrap:wrap" }, h("h3", { class: "lr-h3", style: "margin:0" }, "Activity on this loan"),
+    return h("div", { class: "lr-hist sens" }, h("div", { class: "row", style: "align-items:center;gap:8px;flex-wrap:wrap" }, h("h3", { class: "lr-h3", style: "margin:0" }, "Activity on this loan"),
         chip("all", "All"), chip("loan", "Loan"), chip("coll", "Collections"), h("span", { class: "s" }, shown.length + (shown.length === 1 ? " entry" : " entries"))),
       shown.length ? table([{ t: "When", v: r => whenT(r.at) }, { t: "Who", v: r => r.person || "?" }, { t: "What", v: r => hWhat(r), cls: r => r.kind === "delete" ? "badr" : r.kind === "change" ? "warnr" : "" },
         { t: "Details", v: r => r.npa ? r.txt : hDetail(r) + (r.src === "record" ? (hDetail(r) ? " · " : "") + (r.area === "Loans" ? "(before the activity log)" : "(before the activity log: last saved)") : "") }], shown)
@@ -104,12 +105,12 @@ export function makeLoanReportsPage(env) {
   // cols: [{ t, v(row), num, ph: false = hidden on a phone, cls }]; rows: data rows (row._k: 'grp' heading / 'tot' total; row._go: tap)
   function table(cols, rows, foot, cls) {
     const cs = cols.filter(c => c.ph !== false || !phone());
-    const td = (c, r) => h("td", { class: (c.num ? "n " : "") + (c.cls ? (typeof c.cls === "function" ? c.cls(r) || "" : c.cls) : "") }, c.v(r));
+    const td = (c, r) => h("td", { class: (c.num ? "n " : "") + (c.sens ? "sens " : "") + (c.cls ? (typeof c.cls === "function" ? c.cls(r) || "" : c.cls) : "") }, c.v(r));
     const tr = r => r._k === "grp" ? h("tr", { class: "grp" }, h("td", { colspan: cs.length }, r.text))
       : h("tr", { class: (r._k || "") + (r._go ? " go" : "") + (r._cls ? " " + r._cls : ""), onclick: r._go || null, role: r._go ? "button" : null, tabindex: r._go ? "0" : null,
           onkeydown: r._go ? e => { if (e.key === "Enter") r._go(); } : null }, cs.map(c => td(c, r)));
     return h("div", { class: "lr-wrap " + (cls || "") }, h("table", { class: "lr-t" },
-      h("thead", {}, h("tr", {}, cs.map(c => h("th", { class: (c.num ? "n" : "") + (c.th ? " " + c.th : "") }, c.t)))),
+      h("thead", {}, h("tr", {}, cs.map(c => h("th", { class: (c.num ? "n" : "") + (c.th ? " " + c.th : "") + (c.sens ? " sens" : "") }, c.t)))),
       h("tbody", {}, rows.map(tr)),
       foot && foot.length ? h("tfoot", {}, foot.map(r => h("tr", { class: "tot" }, cs.map(c => td(c, r))))) : null));
   }
@@ -251,8 +252,8 @@ export function makeLoanReportsPage(env) {
       // FILTERS (owner: "normal ones on the main screen, some in an advanced '…'"; grid.js filterBar)
       adv.length && !phone() ? filterBar(h, { main: ctl, more: adv, open: !!ui.more, onToggle: () => set("more", !ui.more),
           moreSet: ui.tab === "status" ? (ui.show !== "run") + (ui.cond !== "all") + (ui.fmt !== "full") : 0,
-          extra: h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print") })
-        : h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row lr-ctl" }, ctl, adv, h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print"))),
+          extra: h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print") })
+        : h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row lr-ctl" }, ctl, adv, h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
       ui.back && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null; ui.tab = b.tab; render(); scroller().scrollTop = b.y; } }, "‹ Back to " + ui.back.label),
       h("div", { class: "rep-title" + (slim ? " gd-ptitle" : "") }, h("b", {}, co.name), h("span", {}, (co.company_type === "BRANCH" ? "Branch share · " : "") + tabName + listOf + (ui.line && ui.tab !== "detail" ? " · " + ui.line : "") + " · " + period + (U && unitNote() ? " · " + unitNote() : ""))),
       body);
@@ -335,8 +336,8 @@ export function makeLoanReportsPage(env) {
       { t: "Balance", num: true, v: r => Mz(r.balance) },
       { t: "Last due", v: r => r._k ? "" : [fDs(r.last_due), over(r) ? h("div", { class: "lr-sub" }, over(r) + "d over") : null], ph: false, cls: r => over(r) ? "bad" : "" },
       // effective interest % per month (owner): as agreed, and by the real collections (red when below the agreed rate)
-      { t: "Rate % PM", num: true, ph: false, v: r => { const x = rt(r); if (r._k) return ""; if (x === undefined) return "…";
-          return h("span", { class: "lr-rate", title: "Rate given " + pct2(x.given) + " a month (" + rtTip(r, "given") + ") · rate " + (N(r.balance) > 0 ? "now " : "earned ") + pct2(x.now) + " a month (" + rtTip(r, "now") + ")" },
+      { t: "Rate %", sens: true, num: true, ph: false, v: r => { const x = rt(r); if (r._k) return ""; if (x === undefined) return "…";
+          return h("span", { class: "lr-rate", title: "Rate given " + pct2(x.given) + " (" + rtTip(r, "given") + ") · rate " + (N(r.balance) > 0 ? "now " : "earned ") + pct2(x.now) + " (" + rtTip(r, "now") + ")" },
             num2(x.given), h("span", { class: "s" }, " → "), h("span", { class: x.low ? "bad" : "" }, num2(x.now))); } }]
       : [{ t: "#", v: r => r._i }, { t: "Customer", v: r => r._k ? cust(r) : [cust(r), npaTag(r)], cls: "nm" }, { t: "Date", v: r => fDs(r.loan_date) },
         { t: "Loan", num: true, v: r => M(r.loan_amount) }, { t: "Balance", num: true, v: r => Mz(r.balance) }, { t: "Last due", v: r => fDs(r.last_due), ph: false }];
@@ -350,7 +351,7 @@ export function makeLoanReportsPage(env) {
     }
     if (!phone()) return statusGrid(ui, rows, full, rt, rtTip, over, tot, openLoan);
     const g = tot(rows, "Grand total · " + rows.length + " loans");
-    return h("div", {}, table(cols, out, [g]), h("div", { class: "s lr-note noprint" }, "Dues are paid oldest first. Pending = dues up to the date not yet paid." + (full ? " Rate PM = effective interest a month: as given (by the agreed dues) → now (by the real collections; red when lower)." : "") + " Tap a loan for its dues."));
+    return h("div", {}, table(cols, out, [g]), h("div", { class: "s lr-note noprint" }, "Dues are paid oldest first. Pending = dues up to the date not yet paid." + (full ? " Rate = effective interest: as given (by the agreed dues) → now (by the real collections; red when lower)." : "") + " Tap a loan for its dues."));
   }
 
   // LOAN STATUS IN THE STANDARD GRID (owner: "develop a report with this option for Loan status"; grid.js): the cursor
@@ -377,9 +378,9 @@ export function makeLoanReportsPage(env) {
       { t: "Pending", num: true, v: r => r._k ? Mz(r.pending) : r.pending_dues ? r.pending_dues + " · " + M(r.pending) : "", val: r => N(r.pending), cls: r => N(r.pending) > 0 ? "bad" : "", ...DU },
       { t: "Balance", num: true, v: r => Mz(r.balance), val: r => N(r.balance), ...RC },
       { t: "Last due", v: r => r._k ? "" : [fDs(r.last_due), over(r) ? h("div", { class: "lr-sub" }, over(r) + "d over") : null], txt: r => fDs(r.last_due), cls: r => over(r) ? "bad" : "", ...DU },
-      { t: "Rate % PM", num: true, val: r => { const x = rt(r); return x && x.now != null ? x.now * 100 : 0; }, txt: r => { const x = rt(r); return x ? num2(x.given) + " " + num2(x.now) : ""; },
+      { t: "Rate %", sens: true, num: true, val: r => { const x = rt(r); return x && x.now != null ? x.now * 100 : 0; }, txt: r => { const x = rt(r); return x ? num2(x.given) + " " + num2(x.now) : ""; },
         v: r => { const x = rt(r); if (r._k) return ""; if (x === undefined) return "…";
-          return h("span", { class: "lr-rate", title: "Rate given " + pct2(x.given) + " a month (" + rtTip(r, "given") + ") · rate " + (N(r.balance) > 0 ? "now " : "earned ") + pct2(x.now) + " a month (" + rtTip(r, "now") + ")" },
+          return h("span", { class: "lr-rate", title: "Rate given " + pct2(x.given) + " (" + rtTip(r, "given") + ") · rate " + (N(r.balance) > 0 ? "now " : "earned ") + pct2(x.now) + " (" + rtTip(r, "now") + ")" },
             num2(x.given), h("span", { class: "s" }, " → "), h("span", { class: x.low ? "bad" : "" }, num2(x.now))); }, ...D }]
       : [{ t: "#", v: (r, n) => n, k: false, ...D }, { t: "Customer", v: r => r._k ? r.customer : [cust(r), npaTag(r)], txt: custTxt, cls: "nm", ...D },
         { t: "Date", v: r => r._k ? "" : fDs(r.loan_date), txt: r => fDs(r.loan_date), ...D }, { t: "Loan", num: true, v: r => M(r.loan_amount), val: r => N(r.loan_amount), ...D },
@@ -393,7 +394,7 @@ export function makeLoanReportsPage(env) {
       null);
   }
   const statusHelp = full => ("Keys: ↑ ↓ ← → move · PgUp / PgDn a page · Ctrl+Home / Ctrl+End first / last line · type (or use 🔍 Find) to go to a line by the cursor's column, Enter = the next one · Ctrl+F = a search box under each heading (keeps only the lines that match) · Enter (or click the marked cell again) opens: Customer / Loan = Loan detail, Due / Pending / Last due = Dues, Paid / Balance = Receipts. "
-        + "Dues are paid oldest first. Pending = dues up to the date not yet paid." + (full ? " Rate PM = effective interest a month: as given → now (red when lower)." : ""));
+        + "Dues are paid oldest first. Pending = dues up to the date not yet paid." + (full ? " Rate = effective interest: as given → now (red when lower)." : ""));
   // THE DUES / RECEIPTS POP-UP of one loan (popup.js standard, as on the Collections screen's F3 / F4), as on the report date
   function loanPop(ui, kind, r) {
     const back = document.activeElement, co = state.company, ason = ui.ason;
@@ -545,12 +546,12 @@ export function makeLoanReportsPage(env) {
     const list = ui.bucket ? all.filter(r => bk(r) === ui.bucket).sort((a, b) => od(b) - od(a)) : [];
     const since = r => [x(r).since ? fDs(x(r).since) : "–", h("div", { class: "lr-sub" }, od(r) ? od(r) + " days late" : "not late")];
     return h("div", {},
-      h("div", { class: "lr-chips lr-npachips" }, chips.map(([t, v, tip, cls]) => h("span", { class: "lr-chip" + ((t === "NPA loans" && npa.length) || cls === "bad" ? " bad" : ""), title: tip || null }, h("small", {}, t), v))),
-      npa.length ? h("div", { class: "lr-assume" }, ASSUME) : null,
+      h("div", { class: "lr-chips lr-npachips" }, chips.map(([t, v, tip, cls]) => h("span", { class: "lr-chip" + ((t === "NPA loans" && npa.length) || cls === "bad" ? " bad" : "") + (/^Rate/.test(t) ? " sens" : ""), title: tip || null }, h("small", {}, t), v))),
+      npa.length ? h("div", { class: "lr-assume" }, ASSUME, h("span", { class: "sens" }, " " + ASSUME_RATE)) : null,
       npa.length ? table([{ t: "Customer", v: r => r._k ? r.customer : [cust(r), npaTag(r)], cls: "nm" }, { t: "Loan date", v: r => fDs(r.loan_date), ph: false }, { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false },
         { t: "Loan", num: true, v: r => M(r.loan_amount), ph: false }, { t: "Balance", num: true, v: r => M(r.balance) },
         { t: "Eff. loss", num: true, v: r => { const c = r._k ? r.cap : capital(r), po = r._k ? r.po : paidOut(r); return c ? [M(c), h("div", { class: "lr-sub" }, pct(c, po) + " of paid out")] : "0"; }, cls: "bad" },
-        { t: "Rate if no more", num: true, v: r => { const q = r._k ? allStop : stopOf(r); return q === undefined ? "…" : pmSigned(q); }, cls: r => { const q = r._k ? allStop : stopOf(r); return q != null && q < 0 ? "bad" : ""; } },
+        { t: "Rate if no more", sens: true, num: true, v: r => { const q = r._k ? allStop : stopOf(r); return q === undefined ? "…" : pmSigned(q); }, cls: r => { const q = r._k ? allStop : stopOf(r); return q != null && q < 0 ? "bad" : ""; } },
         { t: "NPA since", v: r => r._k ? "" : since(r), ph: false },
         { t: "Last paid", v: r => r._k ? "" : r.last_coll ? [fDs(r.last_coll), h("div", { class: "lr-sub" }, days(r.last_coll, ui.ason) + "d ago")] : "none", ph: false },
         { t: "Recovered", num: true, v: r => Mz(r._k ? r.rec : x(r).recovered), ph: false }],
@@ -599,14 +600,14 @@ export function makeLoanReportsPage(env) {
     const isN = bal > 0 && (NP.get(L.id) || {}).npa;
     if (isN) { const loss = Math.max(0, net - collected), stop = stopPM([{ date: L.loan_date, amt: net }], d.collections.map(c => ({ date: c.coll_date, amt: N(c.amount) })));
       chips.push(["Eff. loss", M(loss) + " · " + (pct(loss, net) || "0%") + " of paid out", "If the balance is never collected: paid out " + M(net) + " - collected " + M(collected), loss > 0 ? "bad" : ""],
-        ["Rate if no more", pmSigned(stop), "Effective interest per month if nothing more is collected" + (stop != null && stop > -1 ? " (" + paText(stop) + ")" : ""), stop != null && stop < 0 ? "bad" : ""]); }
+        ["Rate if no more", pmSigned(stop), "Effective interest if nothing more is collected" + (stop != null && stop > -1 ? " (" + paText(stop) + ")" : ""), stop != null && stop < 0 ? "bad" : ""]); }
     const BY = canHist() && ui.data.lh && ui.data.lh.rows ? byDay(ui.data.lh.rows) : null;
     return h("div", {},
       h("div", { class: "card lr-head" },
         h("div", {}, h("b", {}, cust(L)), h("span", { class: "s" }, " · " + (L.line_name || NOLINE)), " ", npaBar(ui, L, bal)),
         h("div", { class: "s" }, "Loan of " + fD(L.loan_date) + " · " + typeOf(L) + " · " + L.n_dues + " dues · Interest " + M(L.interest) + " · Documents " + M(L.documents) + (L.narration ? " · " + L.narration : "")),
-        h("div", { class: "lr-chips" }, chips.map(([t, v, tip, cls]) => h("span", { class: "lr-chip" + ((t === "Pending" && v !== "0") || cls === "bad" ? " bad" : ""), title: tip || null }, h("small", {}, t), v))),
-        isN && h("div", { class: "lr-assume" }, ASSUME)),
+        h("div", { class: "lr-chips" }, chips.map(([t, v, tip, cls]) => h("span", { class: "lr-chip" + ((t === "Pending" && v !== "0") || cls === "bad" ? " bad" : "") + (/^Rate/.test(t) ? " sens" : ""), title: tip || null }, h("small", {}, t), v))),
+        isN && h("div", { class: "lr-assume" }, ASSUME, h("span", { class: "sens" }, " " + ASSUME_RATE))),
       // laptop / tablet SIDE BY SIDE: the COLLECTIONS on the LEFT (owner: "collections are the source of truth"), the dues they pay
       // (oldest first) on the right; phone: collections first, then the dues
       h("div", { class: "lr-side" },
@@ -614,7 +615,7 @@ export function makeLoanReportsPage(env) {
       // Sl.No = the line's No on that day's Collections sheet (owner: "the serial number tagged in the entry is important")
       d.collections.length ? table([{ t: "Date", v: r => fDs(r.coll_date) }, { t: "Sl.No", v: r => r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" }, { t: "Amount", num: true, v: r => M(r.amount) }, { t: "Paid in", v: r => r.book || "" },
         { t: "Narration", v: r => r.narration || "", ph: false },
-        ...(BY ? [{ t: "By", v: r => { const b = BY.get(String(r.coll_date).slice(0, 10)); return b ? (b.first || "") + (b.changed ? (b.first ? " · " : "") + "changed by " + b.who : "") : ""; } }] : [])], d.collections, [{ coll_date: "", amount: collected, book: d.collections.length + " receipts", narration: "" }])
+        ...(BY ? [{ t: "By", sens: true, v: r => { const b = BY.get(String(r.coll_date).slice(0, 10)); return b ? (b.first || "") + (b.changed ? (b.first ? " · " : "") + "changed by " + b.who : "") : ""; } }] : [])], d.collections, [{ coll_date: "", amount: collected, book: d.collections.length + " receipts", narration: "" }])
         : empty("No collections up to " + fD(ason) + ".")),
       h("div", {}, h("h3", { class: "lr-h3" }, "Dues"),
       table([{ t: "Due", v: r => r.due_no }, { t: "Date", v: r => fDs(r.due_date) }, { t: "Amount", num: true, v: r => M(r.amount) },

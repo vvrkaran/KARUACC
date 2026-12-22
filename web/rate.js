@@ -12,7 +12,7 @@ export function effPM(net, date, flows) {
   for (let i = 0; i < 70; i++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; }
   return Math.pow(1 + (lo + hi) / 2, 365.25 / 12) - 1;
 }
-export const pmText = r => r == null ? "n/a" : (r * 100).toFixed(2) + "% PM";
+export const pmText = r => r == null ? "n/a" : (r * 100).toFixed(2) + "%";
 // the same rate a year (compounded), for a tip
 export const paText = r => r == null ? "" : ((Math.pow(1 + r, 12) - 1) * 100).toFixed(1) + "% a year";
 // Both rates of one loan (Loan detail chips, Loan status columns): net = loan - interest - documents paid out on `date`;
@@ -41,5 +41,5 @@ export function stopPM(out, back) {
   for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; }
   return Math.pow(1 + (lo + hi) / 2, 365.25 / 12) - 1;
 }
-// "−2.31% PM" (a loss rate shows its minus sign)
-export const pmSigned = r => r == null ? "n/a" : (r < 0 ? "−" : "") + Math.abs(r * 100).toFixed(2) + "% PM";
+// "−2.31%" (a loss rate shows its minus sign); a rate is per month and the screens do not say so (owner: "remove PM, it is understood")
+export const pmSigned = r => r == null ? "n/a" : (r < 0 ? "−" : "") + Math.abs(r * 100).toFixed(2) + "%";

@@ -15,6 +15,7 @@
 //     group(row), groupText(key, rows), sub(rows, key) -> row | null, total(rows) -> row   (headings, subtotals, grand total)
 //     onRow(row),               Enter on a cell without its own drill
 //     rowCls(row),
+//     (a column's sens: true = a private figure, left off the paper by print.js)
 //     help                      the keys and what Enter opens (shown by the bar's "⌨ Keys" button)
 //     title                     the report's title, shown at the start of the grid's bar
 //     tcls                      the screen's own table class too (Loan reports: "lr-t", so its cell styles apply)
@@ -61,7 +62,7 @@ export function grid(h, st, o) {
   st.r = Math.max(0, Math.min(st.r || 0, dataItems.length - 1));
 
   const fz = o.freeze || 0;
-  const cellCls = (c, i, r) => [c.num ? "n" : "", i < fz ? "gd-fz" : "", typeof c.cls === "function" ? c.cls(r) || "" : c.cls || ""].join(" ").trim() || null;
+  const cellCls = (c, i, r) => [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.sens ? "sens" : "", typeof c.cls === "function" ? c.cls(r) || "" : c.cls || ""].join(" ").trim() || null;
   const rowEls = [];
   const box = h("div", { class: "gd-box", tabindex: "0", "data-k": "grid-" + o.key, role: "grid", "aria-rowcount": String(dataItems.length) });
   const tbody = h("tbody", {}, items.map(x => {
@@ -80,7 +81,7 @@ export function grid(h, st, o) {
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (st.flt[i]) { st.flt[i] = ""; redraw(); } else box.focus(); } } }))));
   const tot = o.total && data.length ? o.total(data) : null;
   const table = h("table", { class: "gd-t" + (o.tcls ? " " + o.tcls : "") },
-    h("thead", {}, h("tr", {}, cols.map((c, i) => h("th", { class: [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.drill ? "gd-dr" : ""].join(" ").trim() || null,
+    h("thead", {}, h("tr", {}, cols.map((c, i) => h("th", { class: [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.drill ? "gd-dr" : "", c.sens ? "sens" : ""].join(" ").trim() || null,
       title: c.drill ? "Enter: " + (c.dt || "details") : null, style: c.w ? "min-width:" + c.w : null }, c.t))), fRow),
     tbody,
     tot && h("tfoot", {}, h("tr", { class: "tot" }, cols.map((c, i) => h("td", { class: cellCls(c, i, tot) }, c.v(tot, ""))))));

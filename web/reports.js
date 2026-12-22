@@ -1,6 +1,7 @@
 // Reports: Day book, Ledger, Trial Balance, Profit & Loss (with Trading), Balance Sheet, Working Capital.
 // The database does the adding up (rpt_* functions, which also check the user may see the company);
 // this file lays the figures out: two-sided statements on a wide screen, stacked on a phone.
+import { printAsk } from "./print.js";   // Print: leave out private details when the screen has any
 import { periodQuick, dateBox } from "./datebox.js";
 import { makeCommonReports } from "./commonreports.js";
 import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf, nfu, unitNote } from "./display.js";
@@ -252,7 +253,7 @@ export function makeReportsPage(env) {
     return h("div", {}, h("div", { class: "row noprint rp-top" }, h("h2", {}, "Reports - " + co.code),
         h("div", { class: "rp-tabs" }, kinds.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.back = null; ui.key = ""; ui.data = null; render(); } }, t)))),
       h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row", style: "align-items:flex-end;flex-wrap:wrap" }, v.ctr,
-        h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print"))),
+        h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
       h("div", { class: "rep-title" }, h("b", {}, v.name || co.name), h("span", {}, (v.title || "Common") + (v.period ? " · " + v.period : "") + (v.unit ? " · " + v.unit : ""))),
       v.body);
   }
@@ -341,7 +342,7 @@ export function makeReportsPage(env) {
     return h("div", {}, h("div", { class: "row noprint rp-top" }, h("h2", {}, "Reports - " + co.code),
         h("div", { class: "rp-tabs" }, kinds.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.back = null; ui.key = ""; ui.data = null; render(); } }, t)))),
       h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row", style: "align-items:flex-end;flex-wrap:wrap" }, ctr,
-          h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => window.print() }, "Print"))),
+          h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
       ui.back && ui.kind === "ledger" && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null;
         Object.assign(ui, { kind: b.kind, from: b.from, to: b.to, ledger: b.ledger, key: "", data: null, restoreY: b.y }); render(); } },
         "‹ Back to " + titleOf2(ui.back.kind)),
