@@ -34,7 +34,7 @@ export function makeCollectionsPage(env) {
   const num = v => { const x = Number(String(v || "").replace(/,/g, "")); return isFinite(x) && x > 0 ? x : 0; };
   const fig = n => nf(Number(n || 0), { maximumFractionDigits: 2 });
   const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
-  const newLine = mode => ({ party: "", loan: "", amt: "", mode: mode || "", pm: "CASH", nar: "" });
+  const newLine = mode => ({ party: "", loan: "", amt: "", mode: mode || "", pm: "CHEQUE", nar: "" });
   // the MODE of a line (owner: "a flag Cash / RTGS / Cheque / GPay, simple"): a label for the totals only, no posting change
   const PMODES = [["CASH", "Cash", "c"], ["RTGS", "RTGS", "r"], ["CHEQUE", "Cheque", "q"], ["GPAY", "GPay", "g"]];
   const pmName = v => (PMODES.find(m => m[0] === v) || PMODES[0])[1];
@@ -546,10 +546,10 @@ export function makeCollectionsPage(env) {
         const cs = d.collections || [], tot = cs.reduce((a, x) => a + +x.amount, 0);
         body = [h("div", { class: "cp-chips" }, h("span", {}, "Receipts ", h("b", {}, String(cs.length))), h("span", {}, "Collected ", h("b", {}, fig(tot))),
             h("span", {}, "Balance ", h("b", {}, fig(+lo.loan_amount - tot)))),
-          cs.length ? h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "Date"), h("th", { class: "n" }, "Amount"), h("th", {}, "Paid in"), wasWide && h("th", {}, "Narration"))),
-            h("tbody", {}, cs.map(x => h("tr", { class: x.coll_date === ui.date ? "today" : "" }, h("td", {}, fmtD(x.coll_date)), h("td", { class: "n" }, fig(+x.amount)),
+          cs.length ? h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "Date"), h("th", { class: "cp-sl" }, "Sl.No"), h("th", { class: "n" }, "Amount"), h("th", {}, "Paid in"), wasWide && h("th", {}, "Narration"))),
+            h("tbody", {}, cs.map(x => h("tr", { class: x.coll_date === ui.date ? "today" : "" }, h("td", {}, fmtD(x.coll_date)), h("td", { class: "cp-sl" }, x.line_no == null ? "" : String(x.line_no)), h("td", { class: "n" }, fig(+x.amount)),
               h("td", {}, x.book || ""), wasWide && h("td", { class: "cp-na" }, x.narration || "")))),
-            h("tfoot", {}, h("tr", {}, h("td", {}, cs.length + (cs.length === 1 ? " receipt" : " receipts")), h("td", { class: "n" }, fig(tot)), h("td", {}, ""), wasWide && h("td", {}, ""))))
+            h("tfoot", {}, h("tr", {}, h("td", {}, cs.length + (cs.length === 1 ? " receipt" : " receipts")), h("td", {}, ""), h("td", { class: "n" }, fig(tot)), h("td", {}, ""), wasWide && h("td", {}, ""))))
             : h("div", { class: "s" }, "No receipts yet.")];
       }
       return h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); } },

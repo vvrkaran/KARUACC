@@ -107,7 +107,7 @@ export function makeLoanReportsPage(env) {
       : h("tr", { class: (r._k || "") + (r._go ? " go" : "") + (r._cls ? " " + r._cls : ""), onclick: r._go || null, role: r._go ? "button" : null, tabindex: r._go ? "0" : null,
           onkeydown: r._go ? e => { if (e.key === "Enter") r._go(); } : null }, cs.map(c => td(c, r)));
     return h("div", { class: "lr-wrap " + (cls || "") }, h("table", { class: "lr-t" },
-      h("thead", {}, h("tr", {}, cs.map(c => h("th", { class: c.num ? "n" : "" }, c.t)))),
+      h("thead", {}, h("tr", {}, cs.map(c => h("th", { class: (c.num ? "n" : "") + (c.th ? " " + c.th : "") }, c.t)))),
       h("tbody", {}, rows.map(tr)),
       foot && foot.length ? h("tfoot", {}, foot.map(r => h("tr", { class: "tot" }, cs.map(c => td(c, r))))) : null));
   }
@@ -519,7 +519,8 @@ export function makeLoanReportsPage(env) {
       // (oldest first) on the right; phone: collections first, then the dues
       h("div", { class: "lr-side" },
       h("div", {}, h("h3", { class: "lr-h3" }, "Collections"),
-      d.collections.length ? table([{ t: "Date", v: r => fDs(r.coll_date) }, { t: "Amount", num: true, v: r => M(r.amount) }, { t: "Paid in", v: r => r.book || "" },
+      // Sl.No = the line's No on that day's Collections sheet (owner: "the serial number tagged in the entry is important")
+      d.collections.length ? table([{ t: "Date", v: r => fDs(r.coll_date) }, { t: "Sl.No", v: r => r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" }, { t: "Amount", num: true, v: r => M(r.amount) }, { t: "Paid in", v: r => r.book || "" },
         { t: "Narration", v: r => r.narration || "", ph: false },
         ...(BY ? [{ t: "By", v: r => { const b = BY.get(String(r.coll_date).slice(0, 10)); return b ? (b.first || "") + (b.changed ? (b.first ? " · " : "") + "changed by " + b.who : "") : ""; } }] : [])], d.collections, [{ coll_date: "", amount: collected, book: d.collections.length + " receipts", narration: "" }])
         : empty("No collections up to " + fD(ason) + ".")),
@@ -566,7 +567,9 @@ export function makeLoanReportsPage(env) {
     }
     const books = [...new Set(rows.map(r => r.book || ""))].map(b => [b, sum(rows.filter(r => (r.book || "") === b), "amount")]);
     return h("div", {}, table([
-      { t: "Date", v: r => fDs(r.coll_date), ph: by !== "date" ? undefined : false }, { t: "Customer", v: r => r._k ? r.customer : cust(r), cls: "nm" },
+      { t: "Date", v: r => fDs(r.coll_date), ph: by !== "date" ? undefined : false },
+      { t: "Sl.No", v: r => r._k || r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" },   // the line's No on that day's Collections sheet
+      { t: "Customer", v: r => r._k ? r.customer : cust(r), cls: "nm" },
       // the same loan information as the Collections ENTRY screen (owner; migration 068): Loan date + repeat ("050126 MLY"),
       // Loan amt, Due ("7/20 · 03/08" = the due this receipt paid into, "Overdue X" in red under it), the balance after it
       { t: "Loan", v: r => r._k || !r.loan_date ? "" : h("span", { title: "Loan of " + fD(r.loan_date) }, loanD(r)), cls: "lr-ld", ph: false },

@@ -85,3 +85,18 @@ select area, link is not null as has_link from rpt_my_recent(10) order by area l
 set local app.uid = '22222222-2222-2222-2222-222222222222';
 select count(*) as other_person from rpt_my_recent(10);
 rollback;
+
+-- RECENT ENTRIES: ONLY DIRECT ENTRIES, BY PERIOD (migration 086)
+\echo == a Cash book day changed in the same save as a collection day is not listed; a direct one is; a 10-day-old one only with a longer period (expect direct_book 1, indirect_book 0, week 0, month 1)
+begin;
+insert into activity_log (workspace_id, company_id, user_id, at, kind, area, ref, title, txid)
+select default_ws(), (select id from companies where code = 'MAIN'), '11111111-1111-1111-1111-111111111111', now() - x.ago, 'change', x.a, x.r, x.t, x.tx
+  from (values (interval '1 hour', 'Collections', (select id from companies where code = 'MAIN') || ':2026-11-16', 'Collections 16/11/2026', 900000001::bigint),
+               (interval '1 hour', 'Cash book', gen_random_uuid()::text, 'Indirect book', 900000001::bigint),
+               (interval '2 hours', 'Cash book', gen_random_uuid()::text, 'Direct book', 900000002::bigint),
+               (interval '10 days', 'Cash book', gen_random_uuid()::text, 'Older book', 900000003::bigint)) x(ago, a, r, t, tx);
+set local role authenticated; set local app.uid = '11111111-1111-1111-1111-111111111111';
+select count(*) filter (where title = 'Direct book') as direct_book, count(*) filter (where title = 'Indirect book') as indirect_book,
+       count(*) filter (where title = 'Older book') as week from rpt_my_recent(100);
+select count(*) filter (where title = 'Older book') as month from rpt_my_recent(100, now() - interval '30 days');
+rollback;

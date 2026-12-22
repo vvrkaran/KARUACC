@@ -186,7 +186,7 @@ export function makeReportsPage(env) {
   // Day book laid out like the old DOS DAY BOOK (migration 039 rpt_daybook_dos): Date / Particulars / Dr / Cr.
   // Each day: Opening Balance (Cash at the start of the day; money in hand stands in the Cr column), the entries as
   // "To X" (Dr) / "By Y" (Cr) with the narration under the first line of an entry and the amount on its last line,
-  // then the Closing Balance (Cash at the end of the day, on the other side) and the day's totals, now equal, between a single and a double rule.
+  // then the day's totals (opening included) between a single and a double rule; the Closing Balance comes ONCE, at the end.
   function daybookView(data, ui) {
     const days = (data && data.days) || [];
     if (!days.length) return h("div", { class: "card s" }, "No entries in this period.");
@@ -195,6 +195,7 @@ export function makeReportsPage(env) {
     // பற்று and the right one (By ..., money received, the opening cash) is வரவு (owner). Every other screen keeps வரவு / பற்று.
     const HD = getDisplay().words === "ta" ? { l: "பற்று", r: "வரவு" } : { l: W.dr, r: W.cr };
     const amtCells = (dr, cr) => [h("span", { class: "am" }, dr), h("span", { class: "am" }, cr)];
+    let last = 0;
     const out = days.map(d => {
       const op = Number(d.opening); let tdr = op < 0 ? -op : 0, tcr = op > 0 ? op : 0;
       const lines = [h("div", { class: "dbk-r op" }, h("span", { class: "dt" }), h("span", { class: "pt" }, "Opening Balance"),
@@ -206,11 +207,7 @@ export function makeReportsPage(env) {
           h("span", { class: "pt" }, h("span", { class: "nm" }, (r.to ? "To " : "By ") + r.name), r.narration && h("span", { class: "nr" }, r.narration)),
           ...amtCells(r.to ? moneyZ(a) : "", r.to ? "" : moneyZ(a))));
       });
-      // CLOSING BALANCE (owner: "Closing balance not shown in Day book"): Cash at the end of the day, on the OTHER side from
-      // the opening (money in hand in the Dr / paid column), so both totals come out the same, like a paper day book
-      const cl = tcr - tdr; if (cl >= 0) tdr += cl; else tcr += -cl;
-      lines.push(h("div", { class: "dbk-r op cl" }, h("span", { class: "dt" }), h("span", { class: "pt" }, "Closing Balance"),
-        ...amtCells(cl >= 0 ? moneyZ(cl) : "", cl < 0 ? moneyZ(-cl) : "")));
+      last = tcr - tdr;   // Cash at the end of this day = the next day's Opening Balance
       lines.push(h("div", { class: "dbk-r tot" }, h("span", { class: "dt" }), h("span", { class: "pt" }),
         h("span", { class: "am" }, h("span", { class: "rule" }, moneyZ(tdr))), h("span", { class: "am" }, h("span", { class: "rule" }, moneyZ(tcr)))));
       return h("div", { class: "dbk-day" }, lines);
@@ -218,7 +215,11 @@ export function makeReportsPage(env) {
     return h("div", { class: "card dbk" },
       h("div", { class: "dbk-r hd" }, h("span", { class: "dt" }, "Date"), h("span", { class: "pt" }, "Particulars"), h("span", { class: "am" }, HD.l), h("span", { class: "am" }, HD.r)),
       out,
-      h("div", { class: "s dbk-note" }, "Opening Balance = " + (data.cash || "Cash") + " at the start of the day; Closing Balance = " + (data.cash || "Cash") + " at the end of the day (the next day's Opening Balance)."));
+      // CLOSING BALANCE ONCE, after the last day's totals (owner, like the old DOS DAY BOOK: "closing balance only as the
+      // last line after totals; between days it is understood from the next day's Opening Balance"), on the same side as an opening
+      h("div", { class: "dbk-day" }, h("div", { class: "dbk-r op cl" }, h("span", { class: "dt" }), h("span", { class: "pt" }, "Closing Balance"),
+        ...amtCells(last < 0 ? moneyZ(-last) : "", last >= 0 ? moneyZ(last) : ""))),
+      h("div", { class: "s dbk-note" }, "Opening Balance = " + (data.cash || "Cash") + " at the start of the day; Closing Balance = " + (data.cash || "Cash") + " at the end of the period."));
   }
   // CLOSING BALANCE ON ITS SIDE (owner: "move closing balance to the correct side Dr / Cr"): under the Dr column when
   // the balance is Dr (or 0), under Cr when it is Cr, no Dr / Cr word there; the Balance cell stays empty. Phone (the Dr / Cr

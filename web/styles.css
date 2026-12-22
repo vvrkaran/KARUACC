@@ -1617,3 +1617,5 @@ select.cpm option{color:var(--ink);background:var(--card);font-weight:400}
 .menu .cpm-row .cpm-o{width:auto;flex:1 1 0;height:34px;text-align:center;padding:0 4px;margin:0;border:1px solid var(--line);background:var(--card);border-radius:14px}
 .menu .cpm-row .cpm-o.on,.cpm-o.on{background:var(--accent);color:var(--card);border-color:var(--accent)}
 .cpm-tot{margin-left:8px;white-space:nowrap;flex:none}
+/* Sl.No of a collection (its line No on that day's Collections sheet; owner): narrow, centred, quieter */
+.lr-t td.lr-sl,.lr-t th.lr-sl,.cp-t .cp-sl{text-align:center;white-space:nowrap;width:1%;color:var(--muted)}
