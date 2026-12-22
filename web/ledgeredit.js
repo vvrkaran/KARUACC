@@ -12,7 +12,7 @@
 // all); a changed AMOUNT refits the split in the same proportion (the last branch takes the rounding), a changed A/C HEAD moves
 // the branch rows that had the old head. A line not split / not adding up cannot be saved. In a BRANCH the lines written by
 // the Common split are read only ("⑂ from Common": change them in the Common company).
-import { periodQuick } from "./datebox.js";
+import { periodQuick, dateBox } from "./datebox.js";
 import { dcWords, getDisplay, arrangeNegatives, nf, sideSwap } from "./display.js";
 import { pickAndUpload, openBill } from "./bills.js";
 
@@ -240,8 +240,8 @@ export function makeLedgerEditPage(env) {
     const w = dcWords(), edit = canEdit(), led = ui.step === "led";
 
     // ---------- the top bar: As on / Period, the dates, any account ----------
-    const setDate = k => e => { if (!e.target.value) return; if (!okToLeave(ui)) { e.target.value = ui[k]; return; } ui[k] = e.target.value; ui.key = ""; render(); };
-    const date = (k, label) => h("label", { class: "le-d" }, label, h("input", { type: "date", value: ui[k], onchange: setDate(k) }));
+    const setDate = k => v => { if (okToLeave(ui)) { ui[k] = v; ui.key = ""; } render(); };
+    const date = (k, label) => h("label", { class: "le-d" }, label, dateBox(h, { key: "le-" + k, value: ui[k], label, onChange: setDate(k) }));
     const mode = h("div", { class: "seg-g rc-mode" },
       ["asof", "period"].map(m => h("button", { class: ui.mode === m ? "on" : "", onclick: () => { if (ui.mode === m || !okToLeave(ui)) return; ui.mode = m; ui.key = ""; render(); } }, m === "asof" ? "As on" : "Period")));
     const acc = picker.pickerField({ items: picker.ledgerItems(ui.ledgers || []), value: led ? ui.ledger : "", placeholder: "Open an account (A/C Master)", title: "Account",

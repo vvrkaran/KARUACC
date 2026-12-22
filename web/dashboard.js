@@ -4,6 +4,7 @@
 // The database adds up (rpt_balances, rpt_prior_pl, rpt_ledger, rpt_entry); this file only lays it out.
 import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf, nfu, unitNote } from "./display.js";
 import { makeCalendar } from "./calendar.js";
+import { dateBox } from "./datebox.js";
 export function makeDashboardPage(env) {
   const { h, sb, state, render, niceError, years } = env;
   const pad = n => String(n).padStart(2, "0");
@@ -299,7 +300,7 @@ export function makeDashboardPage(env) {
       else body = c.pl.empty ? h("div", { class: "card s" }, "No income or expense entries in this period.") : c.pl.blocks.map(b => blockEl(ui, b));
     }
 
-    const dateIn = h("input", { type: "date", class: "dateinp", value: ui.asof, onchange: e => { if (e.target.value) { ui.asof = e.target.value; render(); } } });
+    const dateIn = dateBox(h, { key: "dsh-asof", value: ui.asof, label: "As on", onChange: v => { ui.asof = v; render(); } });
     return h("div", {},
       h("div", { class: "dsh-hd noprint" }, h("h2", {}, (fixed ? "Statements - " : "Dashboard - ") + co.code), tabs,
         h("div", { class: "dsh-top noprint" },

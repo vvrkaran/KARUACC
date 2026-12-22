@@ -1,7 +1,7 @@
 // Reports: Day book, Ledger, Trial Balance, Profit & Loss (with Trading), Balance Sheet, Working Capital.
 // The database does the adding up (rpt_* functions, which also check the user may see the company);
 // this file lays the figures out: two-sided statements on a wide screen, stacked on a phone.
-import { periodQuick } from "./datebox.js";
+import { periodQuick, dateBox } from "./datebox.js";
 import { makeCommonReports } from "./commonreports.js";
 import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf, nfu, unitNote } from "./display.js";
 export function makeReportsPage(env) {
@@ -304,10 +304,10 @@ export function makeReportsPage(env) {
     }
 
     // controls
-    const dateIn = (v, on) => h("input", { type: "date", class: "dateinp", value: v, onchange: e => e.target.value && on(e.target.value) });
+    const dateIn = (v, on, key) => dateBox(h, { key: "rp-" + key, value: v, onChange: on });
     const ctr = [];
-    if (ui.kind === "bs" || ui.kind === "wc" || ui.kind === "tb") ctr.push(h("div", {}, h("label", {}, "As on"), dateIn(ui.asof, v => set("asof", v))));
-    else ctr.push(h("div", {}, h("label", {}, "From"), dateIn(ui[FK], v => { ui[FK] = v; if (ui[TK] < v) ui[TK] = v; set(FK, v); })), h("div", {}, h("label", {}, "To"), dateIn(ui[TK], v => { ui[TK] = v; if (ui[FK] > v) ui[FK] = v; set(TK, v); })),
+    if (ui.kind === "bs" || ui.kind === "wc" || ui.kind === "tb") ctr.push(h("div", {}, h("label", {}, "As on"), dateIn(ui.asof, v => set("asof", v), "asof")));
+    else ctr.push(h("div", {}, h("label", {}, "From"), dateIn(ui[FK], v => { ui[FK] = v; if (ui[TK] < v) ui[TK] = v; set(FK, v); }, "from")), h("div", {}, h("label", {}, "To"), dateIn(ui[TK], v => { ui[TK] = v; if (ui[FK] > v) ui[FK] = v; set(TK, v); }, "to")),
       h("div", { class: "pq-w" }, periodQuick(h, ui[FK], ui[TK], (f, t) => { ui[FK] = f; ui[TK] = t; set(FK, f); })));
     if (ui.kind === "daybook") ctr.push(h("div", { class: "row", style: "align-self:flex-end" },
       h("button", { class: "btn sec", onclick: () => { const d = new Date(ui.dbFrom + "T00:00:00"); d.setDate(d.getDate() - 1); const s = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; ui.dbFrom = s; ui.dbTo = s; set("dbFrom", s); } }, "‹ Day"),

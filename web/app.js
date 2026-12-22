@@ -24,7 +24,7 @@ import { makeWorkspaces } from "./workspaces.js";
 import { makeLogins } from "./logins.js";
 import { makeLedgerEditPage } from "./ledgeredit.js";
 import { makeLayout, GROUPS } from "./layout.js";
-import { focusDateBox } from "./datebox.js";
+import { focusDateBox, dateField } from "./datebox.js";
 import { pwBox } from "./pwbox.js";
 import { askLeave, nav as leaveNav } from "./leave.js";
 import { initAmountHelp } from "./amtwords.js";
@@ -542,7 +542,7 @@ async function openForm(key, row, defaults, hooks) {
         inp = h("select", {}, list.map(([v, t]) => h("option", { value: v }, t)));
         inp.value = vals[f.k] ?? "";
       } else if (f.type === "area") inp = h("textarea", {}, String(vals[f.k] ?? ""));
-      else if (f.type === "date") inp = h("input", { type: "date", value: vals[f.k] || "" });
+      else if (f.type === "date") inp = dateField(h, { key: "mf-" + f.k, value: vals[f.k] || "", empty: true, label: f.label });   // the app's date box (dd/mm/yyyy), like every date
       else if (f.type === "number") inp = h("input", { type: "number", inputmode: "numeric", value: vals[f.k] });
       else inp = h("input", { value: vals[f.k] });
       wrap ||= h("div", {}, h("label", {}, f.label + (f.req ? " *" : "")), inp);
@@ -550,7 +550,7 @@ async function openForm(key, row, defaults, hooks) {
     inp.addEventListener("change", fixVis);
     wrap.addEventListener("focusin", () => { if (!msg.childNodes.length) say(f.hint); });
     if (f.wide) wrap.classList.add("wide");
-    if (inl && inp.type !== "hidden") inp.dataset.k = "mf-" + f.k;   // on the page: the cursor survives a redraw
+    if (inl && inp.type !== "hidden" && f.type !== "date") inp.dataset.k = "mf-" + f.k;   // on the page: the cursor survives a redraw
     inputs[f.k] = inp; wraps[f.k] = wrap; body.append(wrap);
   }
   fixVis();
@@ -867,7 +867,7 @@ function lockPage() {
     ui.error && h("div", { class: "err" }, ui.error),
     h("div", { class: "card" }, !ui.rows ? "Loading..." : ui.comps.length === 0 ? h("div", {}, h("div", { class: "t" }, "No companies yet"), h("div", { class: "s" }, "The lock is set per company. Add a company first (Companies page), then come back here.")) : ui.comps.map(c => {
       const cur = (ui.rows.find(x => x.company_id === c.id) || {}).locked_upto || "";
-      const inp = h("input", { type: "date", value: cur, disabled: !isAdmin, style: "width:170px" });
+      const inp = dateField(h, { key: "lock-" + c.id, value: cur, empty: true, disabled: !isAdmin, label: "Lock date" });
       return h("div", { class: "item" }, h("div", { class: "grow t" }, c.name), inp,
         isAdmin && h("button", { class: "btn", onclick: () => setLock(c.id, inp.value || null) }, inp.value ? "Set lock" : "Remove lock"));
     })));

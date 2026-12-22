@@ -1,6 +1,7 @@
 // TEST DESIGN: the voucher screen as one table (layout taken from the old DOS "VOUCHER ENTRY" screen, in the app's normal look).
 // It reads and saves the SAME vouchers as the normal Vouchers screen (voucher.js), which stays unchanged.
 // Keys: Enter = next field, Insert = add line, F10 = save. Receipts = money in, Payments = money out.
+import { dateBox } from "./datebox.js";
 import { nf } from "./display.js";   // figures: Settings > Figures
 export function makeVoucherDosPage(env) {
   const { h, sb, state, render, toast, niceError } = env;
@@ -207,7 +208,7 @@ export function makeVoucherDosPage(env) {
       h("div", { class: "card" },
         h("div", { class: "row" },
           h("button", { class: "btn sec sq", "aria-label": "Previous day", onclick: () => setDate(addDays(ui.date, -1)) }, "‹"),
-          h("input", { type: "date", class: "dateinp", value: ui.date, onchange: e => setDate(e.target.value) }),
+          dateBox(h, { key: "vd-date", value: ui.date, label: "Book date", onChange: setDate }),
           h("button", { class: "btn sec sq", "aria-label": "Next day", onclick: () => setDate(addDays(ui.date, 1)) }, "›"),
           h("span", { class: "s", style: "font-size:14px" }, weekday(ui.date)),
           h("span", { class: "vd-headf" }, env.picker.pickerField({ items: headItems, value: ui.head, placeholder: "Ledger head: Cash or a Bank", title: "Ledger head - Cash or a Bank account",

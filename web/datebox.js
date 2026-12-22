@@ -39,34 +39,45 @@ export function parseDate(text, base) {
   return make(y, m, d);
 }
 
+// the browser's own value of an input (dateField puts its own .value on a phone date input)
+const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
 // what is being typed survives a redraw of the screen (a list loading in the background rebuilds the page)
 let live = null;   // { key, text }
 // true while a date is being typed (not yet accepted with Enter / Tab): screens must not move the cursor away then
 export const dateTyping = () => !!live;
 
-// dateBox(h, { key, value, onChange(iso), onEnter(), disabled, label, cls })
+// dateBox(h, { key, value, onChange(iso), onEnter(), disabled, label, cls, empty, self })
 // key: a name unique on the screen (data-dk); onChange runs only with a real, changed date; onEnter after Enter.
+// empty: the box may be left empty (an optional date such as an end date; onChange("") when it is cleared).
+// self: the box shows the new date itself (a form that is not redrawn; the master forms keep the date in a hidden input).
+// STANDARD (owner: "wherever dates / date ranges are used in reports or entries, the date entry is the same as in the
+// Cash book / Collections; make it standard in all future development"): EVERY date on every screen and form uses dateBox
+// (a From - To: two date boxes + periodQuick); never a plain <input type="date">.
 export function dateBox(h, o) {
-  const value = o.value || iso(new Date());
+  let value = o.empty ? (o.value || "") : (o.value || iso(new Date()));
   if (window.innerWidth < 761) {                     // phone: the normal date picker
     return h("input", { type: "date", class: "dateinp " + (o.cls || ""), "data-dk": o.key, value, disabled: !!o.disabled, "aria-label": o.label || "Date",
-      onchange: e => { if (e.target.value && e.target.value !== value) o.onChange(e.target.value); } });
+      onchange: e => { const v = nativeValue.get.call(e.target); if ((v || o.empty) && v !== value) { if (o.self) value = v; o.onChange(v); } } });
   }
+  const base = () => value || iso(new Date());
+  // self: show the new date in this box (nothing redraws it)
+  const took = v => { if (!o.self) return; value = v; inp.value = showDate(v); native.value = v; box.classList.remove("bad"); tip.hidden = true; };
   const typed = live && live.key === o.key ? live.text : null;
   const inp = h("input", { class: "dtb-in", "data-dk": o.key, value: typed !== null ? typed : showDate(value), disabled: !!o.disabled, autocomplete: "off", spellcheck: "false",
     "aria-label": (o.label || "Date") + " (dd/mm/yyyy)", placeholder: "dd/mm/yyyy", title: "Type the date: 5 · 5/11 · 05112026 · t = today · ↑ ↓ a day · PgUp PgDn a month" });
   const tip = h("span", { class: "dtb-tip", hidden: true });
   const native = h("input", { type: "date", class: "dtb-native", tabindex: "-1", "aria-hidden": "true", value,
-    onchange: e => { if (e.target.value && e.target.value !== value) o.onChange(e.target.value); } });
+    onchange: e => { if (e.target.value && e.target.value !== value) { const v = e.target.value; o.onChange(v); took(v); } } });
   const box = h("span", { class: "dtb " + (o.cls || "") }, inp,
     h("button", { type: "button", class: "dtb-cal", tabindex: "-1", title: "Pick from a calendar", disabled: !!o.disabled,
-      onclick: () => { native.value = value; try { native.showPicker(); } catch (e) { native.focus(); native.click(); } } }, "📅"),
+      onclick: () => { native.value = base(); try { native.showPicker(); } catch (e) { native.focus(); native.click(); } } }, "📅"),
     native, tip);
+  box.setDate = v => { value = v; inp.value = showDate(v); native.value = v; box.classList.remove("bad"); tip.hidden = true; };
   const preview = () => {
     const txt = inp.value;
     if (txt === showDate(value)) { tip.hidden = true; box.classList.remove("bad"); live = null; return; }
     live = { key: o.key, text: txt };
-    const v = parseDate(txt, value);
+    const v = parseDate(txt, base());
     tip.hidden = !txt.trim(); tip.className = "dtb-tip" + (v ? "" : " bad"); tip.textContent = v ? "→ " + longDate(v) : "Not a date";
     box.classList.toggle("bad", !v && !!txt.trim());
   };
@@ -74,15 +85,17 @@ export function dateBox(h, o) {
   const commit = () => {
     const txt = inp.value; live = null;
     if (txt === showDate(value)) return true;
-    const v = parseDate(txt, value);
+    if (o.empty && !txt.trim()) { tip.hidden = true; box.classList.remove("bad"); if (value) { o.onChange(""); took(""); } return true; }
+    const v = parseDate(txt, base());
     if (!v) { box.classList.add("bad"); tip.hidden = false; tip.className = "dtb-tip bad"; tip.textContent = "Not a date"; inp.select(); return false; }
     tip.hidden = true;
-    if (v !== value) o.onChange(v);
+    if (v !== value) { o.onChange(v); took(v); }
     else { inp.value = showDate(value); box.classList.remove("bad"); }   // the same date typed short ("1008"): show it in full
     return true;
   };
   // a date changed by a key while staying in the box (Up / Down / PgUp / PgDn): the screen redraws, the box keeps the cursor
   const stepTo = v => { live = null; o.onChange(v);
+    if (o.self) { took(v); inp.select(); return; }
     setTimeout(() => { const n = document.querySelector('.dtb-in[data-dk="' + o.key + '"]'); if (n) { n.focus(); n.select(); } }, 0); };
   inp.addEventListener("focus", () => { inp.select(); setTimeout(() => { if (document.activeElement === inp && inp.value === showDate(value)) inp.select(); }, 0); });   // (select() would pull the cursor back)
   inp.addEventListener("input", preview);
@@ -90,13 +103,26 @@ export function dateBox(h, o) {
     if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (commit() && o.onEnter) setTimeout(o.onEnter, 0); }
     else if (e.key === "Tab") { if (!commit()) e.preventDefault(); }
     else if (e.key === "Escape") { if (inp.value !== showDate(value)) { e.preventDefault(); e.stopPropagation(); live = null; inp.value = showDate(value); preview(); inp.select(); } }
-    else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.altKey) { e.preventDefault(); stepTo(addDays(parseDate(inp.value, value) || value, e.key === "ArrowUp" ? 1 : -1)); }
-    else if (e.key === "PageUp" || e.key === "PageDown") { e.preventDefault(); stepTo(addMonths(parseDate(inp.value, value) || value, e.key === "PageUp" ? 1 : -1)); }
+    else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.altKey) { e.preventDefault(); stepTo(addDays(parseDate(inp.value, base()) || base(), e.key === "ArrowUp" ? 1 : -1)); }
+    else if (e.key === "PageUp" || e.key === "PageDown") { e.preventDefault(); stepTo(addMonths(parseDate(inp.value, base()) || base(), e.key === "PageUp" ? 1 : -1)); }
   });
   inp.addEventListener("blur", () => { if (!inp.isConnected) return;     // removed by a redraw: the typed text is kept in `live`
-    if (inp.value !== showDate(value) && !parseDate(inp.value, value)) { live = null; inp.value = showDate(value); preview(); } else commit(); });
+    if (inp.value !== showDate(value) && !(o.empty && !inp.value.trim()) && !parseDate(inp.value, base())) { live = null; inp.value = showDate(value); preview(); } else commit(); });
   if (typed !== null) setTimeout(() => {                                   // the screen was redrawn while typing: carry on
     if (inp.isConnected && (!document.activeElement || document.activeElement === document.body)) { inp.focus(); const n = inp.value.length; inp.setSelectionRange(n, n); preview(); } }, 0);
+  return box;
+}
+
+// dateField(h, { value, empty, label, key, disabled, cls, onChange }): a dateBox for a FORM that is not redrawn (journal,
+// financial year, period lock, master forms). The element has .value (yyyy-mm-dd, "" when empty) to read and to set, and
+// fires "change" when the date changes, like a plain input.
+let dfN = 0;
+export function dateField(h, o = {}) {
+  let cur = o.empty ? (o.value || "") : (o.value || iso(new Date()));
+  const box = dateBox(h, { key: o.key || "df" + (++dfN), value: cur, empty: o.empty, self: true, disabled: o.disabled, label: o.label, cls: o.cls,
+    onChange: v => { cur = v; if (o.onChange) o.onChange(v); if (box.tagName !== "INPUT") box.dispatchEvent(new Event("change")); } });
+  Object.defineProperty(box, "value", { configurable: true, get: () => cur,
+    set: v => { cur = v || ""; if (box.setDate) box.setDate(cur); else nativeValue.set.call(box, cur); } });
   return box;
 }
 
