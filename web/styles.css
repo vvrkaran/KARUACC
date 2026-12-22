@@ -1719,3 +1719,21 @@ select.cpm option{color:var(--ink);background:var(--card);font-weight:400}
 .gd-q{height:26px;width:190px;font-size:13px;padding:2px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:0}
 .gd-q:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 2px var(--accent-soft)}
 .gd-q.miss{border-color:var(--bad);box-shadow:0 0 0 2px var(--bad-soft)}
+/* PRINT WITHOUT PRIVATE DETAILS (web/print.js): class sens is left off the paper while the tick is on */
+@media print{html[data-privprint="hide"] .sens{display:none!important}}
+.pp-row{display:flex;gap:10px;align-items:flex-start;margin:8px 0 2px;cursor:pointer}.pp-row input{width:18px;height:18px;margin-top:2px;flex:none}
+/* REPORT TABLES LOOK (Settings > Screen & print > Report tables; html data-tblook / data-tbrow, migration 092): the
+   standard grid (.gd-t) and every Loan reports table (.lr-t); the Settings sample uses tl-own + tl-<look> trh-<rows> */
+html[data-tblook="stripes"] :is(.gd-t,.lr-t):not(.tl-own) tbody tr:not(.grp):not(.tot):nth-child(even)>td,.tl-own.tl-stripes tbody tr:nth-child(even)>td{background:color-mix(in srgb,var(--accent) 6%,var(--card))}
+html[data-tblook="stripes"] :is(.gd-t,.lr-t):not(.tl-own) tbody tr:not(.tot)>td,.tl-own.tl-stripes tbody td{border-bottom-color:transparent}
+html[data-tblook="boxes"] :is(.gd-t,.lr-t):not(.tl-own) :is(td,th),.tl-own.tl-boxes :is(td,th){border-right:1px solid var(--line)}
+html[data-tblook="boxes"] :is(.gd-t,.lr-t):not(.tl-own) tr>:is(td,th):first-child,.tl-own.tl-boxes tr>:is(td,th):first-child{border-left:1px solid var(--line)}
+html[data-tblook="boxes"] :is(.gd-t,.lr-t):not(.tl-own) tr.grp>td{border-right:1px solid var(--line)}
+html[data-tblook="clean"] :is(.gd-t,.lr-t):not(.tl-own) tbody tr:not(.tot)>td,.tl-own.tl-clean tbody td{border-bottom-color:transparent}
+html[data-tbrow="compact"] :is(.gd-t,.lr-t):not(.tl-own) tbody td,.tl-own.trh-compact tbody td{padding-top:2px;padding-bottom:2px}
+html[data-tbrow="roomy"] :is(.gd-t,.lr-t):not(.tl-own) tbody td,.tl-own.trh-roomy tbody td{padding-top:9px;padding-bottom:9px}
+.gd-t tr.gd-cur td{background:color-mix(in srgb,var(--accent) 12%,var(--card))!important}
+.gd-t td.gd-cc{background:color-mix(in srgb,var(--accent) 22%,var(--card))!important}
+.tl-eg{padding:6px 10px 8px}.tl-eg table{max-width:360px;font-size:13px}
+@media print{.gd-t tr.gd-cur td,.gd-t td.gd-cc{background:none!important}}
+.gd-bar .mini{white-space:nowrap;flex:none}.gd-page .gd-title{flex:0 1 auto}

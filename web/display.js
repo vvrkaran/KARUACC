@@ -27,7 +27,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -65,7 +65,9 @@ function normDisplay(d) {
     collpay: d.collpay === "multi" ? "multi" : "cash",   // Collections: every line to Cash (default) / choose Cash or a bank book per line
     thou: d.thou === "t" ? "t" : "k",
     dashfirst: ["cal", "statements", "recent"].includes(d.dashfirst) ? d.dashfirst : "cal",
-    calopen: ["last", "month", "week", "active"].includes(d.calopen) ? d.calopen : "last",   // the calendar view that opens (migration 091)   // the Dashboard tab that opens first                 // amount boxes: the letter for thousand after a number, 50K (default) / 50T
+    calopen: ["last", "month", "week", "active"].includes(d.calopen) ? d.calopen : "last",
+    tblook: ["lines", "stripes", "boxes", "clean"].includes(d.tblook) ? d.tblook : "lines",   // report tables' look (migration 092)
+    tbrow: ["compact", "normal", "roomy"].includes(d.tbrow) ? d.tbrow : "normal",           // report tables' row height   // the calendar view that opens (migration 091)   // the Dashboard tab that opens first                 // amount boxes: the letter for thousand after a number, 50K (default) / 50T
     colltot: d.colltot === "mode" ? "mode" : "line",   // Collections totals at the bottom: per Line (default) / per Mode (Cash / RTGS / Cheque / GPay)   // Collections lines: overdue shown in red (default) / hidden
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
@@ -180,6 +182,8 @@ export function applyDisplay() {
   const d = getDisplay(), z = zoomOf(d), t = THEMES.find(x => x.id === d.theme);
   numCfg = { loc: d.figs === "intl" ? "en-US" : "en-IN", paise: d.paise, units: d.units };
   document.documentElement.dataset.theme = d.theme;
+  document.documentElement.dataset.tblook = d.tblook;   // REPORT TABLES (styles.css end): look and row height, the whole workspace
+  document.documentElement.dataset.tbrow = d.tbrow;
   document.documentElement.dataset.runbal = d.runbal;      // phone ledger: running balance shown or hidden
   document.documentElement.dataset.prsize = d.prsize;      // print text size and weight (styles.css @media print)
   document.documentElement.dataset.prweight = d.prweight;
@@ -266,7 +270,7 @@ const drafts = {};
 const SET_TABS = [["general", "General"], ["dash", "Dashboard & reports"], ["entries", "Entries & loans"], ["screen", "Screen & print"]];
 const TAB_OF = { "Just for you": "general", "Words on screen": "general", "Figures": "general", "Font": "general",
   "Dashboard": "dash", "Calendar": "dash", "Ledger and statements": "dash",
-  "Cash / Bank book": "entries", "Collections": "entries", "Loans": "entries", "Screen": "screen", "Print": "screen" };
+  "Cash / Bank book": "entries", "Collections": "entries", "Loans": "entries", "Screen": "screen", "Report tables": "screen", "Print": "screen" };
 let setTab = "general";
 // COPY SETTINGS FROM ANOTHER WORKSPACE (owner): web/workspaces.js registers how to list workspaces and read their
 // settings (owner only); the copied choices go into the DRAFT, so every changed row shows "• changed" before Apply.
@@ -398,6 +402,17 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
     card("Font", "Every screen and print, the whole workspace",
       row("Font style", "font", FONTS.map(([id, label, , , desc]) => [id, label, desc])),
       h("div", { class: "s fig-eg", style: "font-family:var(--font)" }, "Looks like: RENT FOR NOVEMBER 1,600.00 · வரவு / பற்று 4,49,750.00")),
+    // REPORT TABLES (owner: "any table format designs to set in settings?"; migration 092): the look and the row height of
+    // report tables (the standard grid and Loan reports), with a small sample drawn in the choices being picked
+    card("Report tables", "Reports on every screen, the whole workspace",
+      row("Look", "tblook", [["lines", "Lines", "A thin line under each row (as before)."], ["stripes", "Stripes", "Every other row lightly shaded, no lines: easy to follow a row across."],
+        ["boxes", "Boxes", "Lines between the columns too, like a ledger or a spreadsheet."], ["clean", "Clean", "No lines between rows: the quietest look; totals keep their lines."]]),
+      row("Rows", "tbrow", [["compact", "Compact", "Low rows: the most lines on the screen."], ["normal", "Normal", "As before."], ["roomy", "Roomy", "Taller rows: easier to read."]]),
+      h("div", { class: "tl-eg" }, h("table", { class: "lr-t gd-t tl-own tl-" + d.tblook + " trh-" + d.tbrow },
+        h("thead", {}, h("tr", {}, h("th", {}, "Customer"), h("th", { class: "n" }, "Loan"), h("th", { class: "n" }, "Balance"))),
+        h("tbody", {}, [["Customer one", "1,00,000", "40,000"], ["Customer two", "50,000", "12,500"], ["Customer three", "75,000", "75,000"]]
+          .map(r => h("tr", {}, h("td", {}, r[0]), h("td", { class: "n" }, r[1]), h("td", { class: "n" }, r[2])))),
+        h("tfoot", {}, h("tr", { class: "tot" }, h("td", {}, "Total"), h("td", { class: "n" }, "2,25,000"), h("td", { class: "n" }, "1,27,500")))))),
     card("Print", "Printed reports, the whole workspace",
       row("Text size", "prsize", [["s", "Small", "Printed reports a little smaller (90%): more lines on a page."], ["n", "Normal", "Printed reports at the normal size."],
         ["l", "Large", "Printed reports 115%: easier to read; wide reports may need landscape."], ["xl", "Extra large", "Printed reports 130%: for weak eyesight; choose landscape for wide reports."]]),
