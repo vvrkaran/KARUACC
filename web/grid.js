@@ -54,7 +54,8 @@ export function grid(h, st, o) {
     for (const g of keys) { const rs = by.get(g);
       items.push({ grp: true, text: o.groupText ? o.groupText(g, rs) : g });
       for (const r of rs) items.push({ r, n: ++n });
-      const s = o.sub && o.sub(rs, g); if (s) items.push({ tot: true, r: s }); }
+      // ONE group only: its subtotal would repeat the grand total (owner: "if I select 1 line, ensure the same totals do not repeat")
+      const s = o.sub && !(keys.length === 1 && o.total) && o.sub(rs, g); if (s) items.push({ tot: true, r: s }); }
   } else data.forEach((r, i) => items.push({ r, n: i + 1 }));
   const dataItems = items.filter(x => x.n);
   // the cursor stays on the same row when the list changes

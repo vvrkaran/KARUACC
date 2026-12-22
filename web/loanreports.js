@@ -343,11 +343,12 @@ export function makeLoanReportsPage(env) {
         { t: "Loan", num: true, v: r => M(r.loan_amount) }, { t: "Balance", num: true, v: r => Mz(r.balance) }, { t: "Last due", v: r => fDs(r.last_due), ph: false }];
     const tot = (rs, label) => ({ _k: "tot", _i: "", customer: label, loan_no: "", loan_amount: sum(rs, "loan_amount"), to_pay: sum(rs, "to_pay"), collected: sum(rs, "collected"), pending: sum(rs, "pending"), balance: sum(rs, "balance") });
     const out = []; let i = 0;
+    const nLines = new Set(rows.map(lineOf)).size;
     for (const l of [...new Set(rows.map(lineOf))]) {
       const rs = rows.filter(r => lineOf(r) === l);
       out.push({ _k: "grp", text: l + " · " + rs.length + (rs.length === 1 ? " loan" : " loans") });
       rs.forEach(r => out.push(Object.assign({}, r, { _i: ++i, _go: () => openLoan(r.loan_id) })));
-      if (rs.length > 1 || ui.line === "") out.push(Object.assign(tot(rs, "Line total"), { party_code: "" }));
+      if (nLines > 1) out.push(Object.assign(tot(rs, "Line total"), { party_code: "" }));   // one line: the grand total says it
     }
     if (!phone()) return statusGrid(ui, rows, full, rt, rtTip, over, tot, openLoan);
     const g = tot(rows, "Grand total · " + rows.length + " loans");
@@ -389,7 +390,7 @@ export function makeLoanReportsPage(env) {
     return h("div", {},
       grid(h, st, { key: "status", cols, title: [h("b", {}, state.company.name), " · " + (state.company.company_type === "BRANCH" ? "Branch share · " : "") + "Loan status" + (ui.line ? " · " + ui.line : "") + " · as on " + fD(ui.ason) + (unitNote() ? " · " + unitNote() : "")], rows, tcls: "lr-t", freeze: 2, rowKey: r => r.loan_id, onRow: r => openLoan(r.loan_id), rowDt: "Loan detail",
         group: lineOf, groupText: (l, rs) => l + " · " + rs.length + (rs.length === 1 ? " loan" : " loans"),
-        sub: rs => rs.length > 1 || ui.line === "" ? tot(rs, "Line total") : null,
+        sub: rs => tot(rs, "Line total"),   // the grid leaves it out when only one line is shown
         total: rs => tot(rs, "Grand total · " + rs.length + (rs.length === 1 ? " loan" : " loans")), help: statusHelp(full) }),
       null);
   }
