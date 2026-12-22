@@ -1298,10 +1298,29 @@ function render() {
   const nm = $app.querySelector(".main"), nn = $app.querySelector(".nav");
   if (nn) nn.scrollTop = st.nav;
   if (nm && st.page === state.page) nm.scrollTop = st.main;
-  placeMenus();
+  placeMenus(); fitReports();
   if (keep !== null) { const s = $app.querySelector('input[placeholder="Search"]'); if (s) { s.focus(); s.setSelectionRange(keep, keep); } }
   else if (fk) restoreFocus(fk);
 }
+// REPORTS FIT THE WINDOW (owner: "scroll bars not visible at the last line; adjust the fonts so that scroll bars are not
+// necessary; apply for all reports"): every report table box (Loan reports .lr-wrap, Recent entries, Activity log; a NEW
+// report table must use one of these boxes or add its class to REPORT_BOXES) is made smaller in steps until it fits
+// across; one that still does not fit scrolls in its own box up to the bottom of the window (both scroll bars in view)
+const REPORT_BOXES = ".lr-wrap, .rc-wrap, .act-wrap, .cm-wrap";
+function fitReports() {
+  if (window.innerWidth <= 760) return;
+  const main = $app.querySelector(".main"); if (!main) return;
+  main.querySelectorAll(REPORT_BOXES).forEach(w => {
+    if (!w.querySelector(":scope > table")) return;
+    w.classList.remove("rf1", "rf2", "rf3", "rf4", "rf-box"); w.style.maxHeight = "";
+    const wide = () => w.scrollWidth > w.clientWidth + 1;
+    if (!wide()) return;
+    for (const c of ["rf1", "rf2", "rf3", "rf4"]) { w.classList.remove("rf1", "rf2", "rf3", "rf4"); w.classList.add(c); if (!wide()) return; }
+    w.classList.add("rf-box"); w.style.maxHeight = Math.max(240, main.clientHeight - 24) + "px";
+  });
+}
+let fitTimer = 0;
+window.addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitReports, 150); });
 // ☰ ⌂ company at the start of the screen's title line (the first h2 of the page; else the loan form's head; else a slim line on top)
 // FOCUS / NOT FOCUS on every screen (owner: "a symbol everywhere, so that in any screen, also with the non-focus setting, we can
 // use the full screen"): ⤢ in the top bar hides the menu and the top bar, ☰ in the screen's own bar brings them back. With the
