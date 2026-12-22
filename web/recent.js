@@ -1,7 +1,8 @@
 // RECENT ENTRIES (owner: "display the Dashboard recent transactions based on the logged user's last activities, with a link
 // to the loan or collection or cash book"; migration 080 rpt_my_recent): the signed-in person's OWN latest money entries
 // (loans, collections, Cash / Bank book days, journals), newest first, one row per loan / day (its latest action), from the
-// activity log (the last 120 days). A tap opens it: a loan = the loan form, a collection line or day = the Collections sheet
+// activity log for the chosen period (Today / Last week (default) / Last month / Last 3 months), only what the person
+// entered THERE (a book day changed by a loan or collection save is not listed, migration 086). A tap opens it: a loan = the loan form, a collection line or day = the Collections sheet
 // of that day, a book day = that Cash / Bank book on that day, a journal = Journals. An entry of another company switches
 // the working company first. A deleted item shows without a link. A Dashboard tab (Menu & Dashboard) or Work > Recent entries.
 import { nf } from "./display.js";
@@ -13,6 +14,9 @@ export function makeRecentPage(env) {
   const when = t => { const d = new Date(t), now = new Date(), same = d.toDateString() === now.toDateString();
     return (same ? "Today" : pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
   const DID = { add: "Added", change: "Changed", delete: "Deleted" };
+  // PERIOD (owner: "Day / last week / last month etc. Default is last week"): the database gets the start time
+  const PERIODS = [["day", "Today"], ["week", "Last week"], ["month", "Last month"], ["q", "Last 3 months"]];
+  const since = p => { const d = new Date(); if (p === "day") d.setHours(0, 0, 0, 0); else d.setDate(d.getDate() - (p === "month" ? 30 : p === "q" ? 91 : 7)); return d.toISOString(); };
   const KINDS = [["all", "All"], ["loan", "Loans"], ["coll", "Collections"], ["book", "Cash / Bank book"], ["jv", "Journals"]];
   const kindOf = r => r.area === "Loans" ? "loan" : r.area === "Collections" || r.area === "Collection lines" ? "coll"
     : r.area === "Journals" ? "jv" : "book";
@@ -52,7 +56,7 @@ export function makeRecentPage(env) {
   async function load(ui) {
     const n = (ui.n = (ui.n || 0) + 1);
     ui.loading = true; ui.error = "";   // no render here: load() is called while the page is being drawn
-    const { data, error } = await sb.rpc("rpt_my_recent", { p_limit: 60 });
+    const { data, error } = await sb.rpc("rpt_my_recent", { p_limit: 300, p_since: since(ui.per || "week") });
     if (n !== ui.n) return;
     ui.loading = false;
     if (error) ui.error = niceError(error); else ui.rows = data || [];
@@ -60,17 +64,19 @@ export function makeRecentPage(env) {
   }
 
   function page() {
-    const ui = (state.ui.recent ||= { rows: null, kind: "all" });
+    const ui = (state.ui.recent ||= { rows: null, kind: "all", per: "week" });
+    ui.per ||= "week";
     if (!ui.started) { ui.started = true; load(ui); }
     const all = ui.rows || [], list = all.filter(r => ui.kind === "all" || kindOf(r) === ui.kind);
     const many = new Set(all.map(r => r.company_id)).size > 1;
     const chips = h("div", { class: "rc-kinds" }, KINDS.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; render(); } }, t)));
-    const head = h("div", { class: "row rc-top" }, h("h2", {}, "Recent entries"), chips,
+    const pers = h("div", { class: "rc-kinds rc-per" }, PERIODS.map(([k, t]) => h("button", { class: "seg" + (ui.per === k ? " on" : ""), onclick: () => { if (ui.per === k) return; ui.per = k; load(ui); render(); } }, t)));
+    const head = h("div", { class: "row rc-top" }, h("h2", {}, "Recent entries"), chips, pers,
       h("span", { class: "s" }, ui.loading && !ui.rows ? "Loading…" : "Your own entries, newest first · tap one to open it"),
       h("button", { class: "btn sec mini", onclick: () => { load(ui); render(); }, title: "Fetch again" }, "⟳"));
     if (ui.error) return h("div", { class: "rc-page" }, head, h("div", { class: "err" }, ui.error));
     if (!ui.rows) return h("div", { class: "rc-page" }, head, h("div", { class: "card s" }, "Loading…"));
-    if (!list.length) return h("div", { class: "rc-page" }, head, h("div", { class: "card s" }, all.length ? "Nothing of this kind." : "No entries by you in the last 120 days."));
+    if (!list.length) return h("div", { class: "rc-page" }, head, h("div", { class: "card s" }, all.length ? "Nothing of this kind." : "No entries by you in this period (" + PERIODS.find(x => x[0] === ui.per)[1].toLowerCase() + ")."));
     const tag = r => h("span", { class: "rc-did " + r.kind }, DID[r.kind] || r.kind);
     if (phone()) return h("div", { class: "rc-page" }, head, h("div", { class: "rc-cards" }, list.map(r => {
       const t = target(r);

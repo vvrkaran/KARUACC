@@ -34,7 +34,7 @@ export function makeCollectionsPage(env) {
   const num = v => { const x = Number(String(v || "").replace(/,/g, "")); return isFinite(x) && x > 0 ? x : 0; };
   const fig = n => nf(Number(n || 0), { maximumFractionDigits: 2 });
   const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
-  const newLine = mode => ({ party: "", loan: "", amt: "", mode: mode || "", pm: "CASH", nar: "" });
+  const newLine = mode => ({ party: "", loan: "", amt: "", mode: mode || "", pm: "CHEQUE", nar: "" });
   // the MODE of a line (owner: "a flag Cash / RTGS / Cheque / GPay, simple"): a label for the totals only, no posting change
   const PMODES = [["CASH", "Cash", "c"], ["RTGS", "RTGS", "r"], ["CHEQUE", "Cheque", "q"], ["GPAY", "GPay", "g"]];
   const pmName = v => (PMODES.find(m => m[0] === v) || PMODES[0])[1];
