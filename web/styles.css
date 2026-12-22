@@ -1251,7 +1251,7 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 /* COLLECTIONS ON A LAPTOP (owner: "use this area for collection entry, 50+ entries"): focus mode hides the menu and the top bar,
    one slim bar holds everything, compact one-line rows */
 @media (min-width:761px){
-  body.focus-entry .top,body.focus-entry .nav{display:none!important}
+  body.focus-entry .nav,body.focus-entry .rail,body.focus-entry .rail-fly,body.focus-entry .rail-back{display:none!important}
   body.focus-entry #app>.shell{min-height:0}   /* the window height already holds it; 100vh here grew with the text size (Aa) and cut the bottom off */
 }
 .card.cbar{padding:6px 10px;margin-bottom:6px}
@@ -1846,3 +1846,13 @@ html[data-raillbl="icons"] .rail-fly{left:54px}
 /* Aa, SETTINGS AND FULL SCREEN IN EVERY BAR (app.js barTools) */
 .fbar .fbar-tool,.cbar .fbar-tool{height:32px;min-width:32px;padding:0 7px;font-size:14px;font-weight:700}
 .fs-btn{font-size:16px}.fs-btn.on{color:var(--accent);border-color:var(--accent)}
+/* FOCUS = SMALL TOP BAR (owner: "clicking focus hides the menu icons and makes the top line small fonts, regardless of Aa,
+   placement the same; ☰ brings back the menu and the big top line"; laptop / tablet) */
+@media (min-width:761px){
+  body.focus-entry .top{zoom:calc(1 / var(--zoom,1));padding:3px 12px;gap:6px;font-size:12px}
+  body.focus-entry .top h1{font-size:14px}body.focus-entry .top .brand-ic{width:18px;height:18px;border-radius:4px}
+  body.focus-entry .top .btn,body.focus-entry .top .btn.sec,body.focus-entry .top .home-btn,body.focus-entry .top .disp-btn,body.focus-entry .top .chip,
+  body.focus-entry .top .calc-btn,body.focus-entry .top .ws-btn{height:24px!important;min-height:24px;min-width:24px;font-size:12px;padding:0 7px;border-radius:6px}
+  body.focus-entry .top .chip{font-size:12px}body.focus-entry .top .who{font-size:11px}
+  body.focus-entry .top .fbar-menu{height:24px;min-width:24px;font-size:13px;padding:0 6px}
+}
