@@ -201,7 +201,9 @@ export function makeLoanReportsPage(env) {
         lab("Format", sel(ui.fmt, [["full", "Full"], ["bal", "Balance only"]], v => set("fmt", v))));
     }
     if (ui.tab === "forecast") ctl.push(lab("Up to", dateBox(h, { key: "lr-fto", value: ui.fto, onChange: v => set("fto", v) })),
-      lab("By", sel(ui.step, [["week", "Week"], ["month", "Month"]], v => set("step", v))), lineSel());
+      lab("By", sel(ui.step, [["week", "Week"], ["month", "Month"]], v => set("step", v))), lineSel(),
+      // TAP A PERIOD (owner: "give option => direct customer list or click line show customers"; kept on this device)
+      lab("Tap a period", sel(fcTap(), [["lines", "Show its lines"], ["list", "Customer list"]], v => { try { localStorage.setItem("fcTap", v); } catch (e) { /* full */ } ui.open = new Set(); render(); })));
     if (ui.tab === "npl") ctl.push(lineSel(), npaDaysBox(ui));
     if (ui.tab === "coll") ctl.push(lab("From", dateBox(h, { key: "lr-cf", value: ui.cfrom, onChange: v => set("cfrom", v) })),
       lab("To", dateBox(h, { key: "lr-ct", value: ui.cto, onChange: v => set("cto", v) })),
@@ -493,6 +495,7 @@ export function makeLoanReportsPage(env) {
     const end = ui.step === "month" ? addDays(addMonths(p, 1), -1) : addDays(p, 6), to = ui.fto < ui.ason ? ui.ason : ui.fto, next = addDays(ui.ason, 1);
     return [p > next ? p : next, end < to ? end : to];
   }
+  const fcTap = () => { try { return localStorage.getItem("fcTap") === "list" ? "list" : "lines"; } catch (e) { return "lines"; } };
   function forecastView(ui, fc) {
     if (!fc.length) return empty("Nothing is due in this period.");
     const keys = [...new Set(fc.map(r => r.period || ""))];
@@ -502,7 +505,7 @@ export function makeLoanReportsPage(env) {
     let run = 0; const rows = [];
     for (const p of keys) {
       const rs = fc.filter(r => (r.period || "") === p), amt = sum(rs, "amount"); run += amt;
-      const open = ui.open.has(p), many = rs.length > 1;
+      const direct = fcTap() === "list", open = !direct && ui.open.has(p), many = !direct && rs.length > 1;   // Customer list: a tap opens all its customers
       rows.push({ p: (many ? (open ? "▾ " : "▸ ") : "") + lbl(p), dues: sum(rs, "dues"), loans: sum(rs, "loans"), amt, run, _cls: p ? "" : "od",
         _go: many ? () => { open ? ui.open.delete(p) : ui.open.add(p); render(); } : list(p, null) });
       if (open) { rs.forEach(r => rows.push({ p: "   " + lineOf(r) + " ›", dues: r.dues, loans: r.loans, amt: r.amount, run: null, _cls: "sub", _go: list(p, lineOf(r)) }));
@@ -512,7 +515,7 @@ export function makeLoanReportsPage(env) {
     return h("div", {}, table([
       { t: ui.step === "month" ? "Month" : "Week", v: r => r.p, cls: "nm" }, { t: "Dues", num: true, v: r => r.dues }, { t: "Loans", num: true, v: r => r.loans, ph: false },
       { t: "To come in", num: true, v: r => r.amt == null ? "" : M(r.amt) }, { t: "Running total", num: true, v: r => r.run == null ? "" : M(r.run) }], rows, [T]),
-      h("div", { class: "s lr-note noprint" }, "What customers still have to pay on their dues (advance payments already taken off). Tap a period for its lines, a line for its customers (a collection list to print)."));
+      h("div", { class: "s lr-note noprint" }, "What customers still have to pay on their dues (advance payments already taken off). " + (fcTap() === "list" ? "Tap a period for its customer list (by line, to print); \"Tap a period\" above can show its lines first." : "Tap a period for its lines, a line for its customers (a collection list to print); \"Tap a period\" above can open the customer list at once.")));
   }
 
   // ---------- Forecast > the customers of a period (and line): a collection list to print ----------
