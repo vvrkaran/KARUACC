@@ -209,7 +209,7 @@ const shellNav = { h, sb, state, render, niceError, years,
   // Recent entries (migration 080): open a loan in the loan form, another screen, or switch the working company first
   openLoan: id => { state.ui.loans = { mode: "list", rows: null, q: "", error: "", openId: id, coId: state.company && state.company.id }; state.page = "loans"; render(); },
   openPage: id => { state.page = id; render(); },
-  switchCompany: c => { state.company = c; state.picking = false; state.ui = keptUi(state.ui); Object.keys(cache).forEach(k => delete cache[k]);
+  switchCompany: c => { state.company = c; state.picking = false; state.ui = keptUi(state.ui); markCoUsed(c); Object.keys(cache).forEach(k => delete cache[k]);
     try { localStorage.setItem(workKey(), c.id); } catch (e) {} } };
 const dashboardPage = makeDashboardPage(shellNav);
 const recentPage = makeRecentPage(shellNav);
@@ -418,7 +418,7 @@ function seedUi() { try { return JSON.parse(sessionStorage.getItem(keepKey()) ||
 const loansAllowed = c => !!c && c.company_type !== "BRANCH" && c.business !== "ACCOUNTS";
 const kindText = c => c.company_type === "BRANCH" ? "Branch" : c.company_type === "COMMON" ? "Common company" : (c.business === "ACCOUNTS" ? "Individual company · accounts only" : "Individual company");
 function chooseCompany(c) {
-  state.company = c; state.picking = false; state.ui = keptUi(state.ui);
+  state.company = c; state.picking = false; state.ui = keptUi(state.ui); markCoUsed(c);
   Object.keys(cache).forEach(k => delete cache[k]);
   try { localStorage.setItem(workKey(), c.id); } catch (e) {}
   const p = PAGES.find(x => x.id === state.page);
@@ -710,16 +710,64 @@ function companiesPage() {
 }
 
 // ---------- company selection (shared by everyone, for info and to choose where to work) ----------
-function selectCompanyPage() {
+// EASY TO FIND (owner: "company selection -> easy search; reorder the list, unused company last"): a search box (name or
+// short code; a branch found brings its Common company along; ↑ ↓ move, Enter opens the marked one) and the order
+// "Recent first" (DEFAULT: the companies this person opened on this device, latest first; a Common company and its
+// branches stay together, the group placed by its latest use; never opened ones last, in the set-up order) or "As set up".
+// Kept per person on this device (localStorage "coUsed:<user>", "coOrder").
+const coUsedKey = () => "coUsed:" + (state.session && state.session.user ? state.session.user.id : "");
+function coUsed() { try { return JSON.parse(localStorage.getItem(coUsedKey()) || "{}"); } catch (e) { return {}; } }
+function markCoUsed(c) { if (!c) return; try { const u = coUsed(); u[c.id] = Date.now(); localStorage.setItem(coUsedKey(), JSON.stringify(u)); } catch (e) {} }
+function pickOrder() { try { return localStorage.getItem("coOrder") === "setup" ? "setup" : "recent"; } catch (e) { return "recent"; } }
+function orderedTree() {
   const tree = companyTree(false);
+  if (pickOrder() !== "recent") return tree;
+  const u = coUsed(), groups = [];
+  for (const x of tree) { if (x.depth === 0 || !groups.length || groups[groups.length - 1].top.depth === 1) groups.push({ top: x, kids: [] }); else groups[groups.length - 1].kids.push(x); }
+  const t = x => u[x.c.id] || 0, last = g => Math.max(t(g.top), ...g.kids.map(t));
+  const sortUse = arr => arr.map((x, i) => ({ x, i })).sort((a, b) => t(b.x) - t(a.x) || a.i - b.i).map(o => o.x);
+  return groups.map((g, i) => ({ g, i, n: last(g) })).sort((a, b) => b.n - a.n || a.i - b.i).flatMap(({ g }) => [g.top, ...sortUse(g.kids)]);
+}
+function selectCompanyPage() {
+  const tree = orderedTree(), used = coUsed();
+  const ui = (state.ui.copick ||= { q: "" });
+  const subOf = c => years.yearText(c) + (!loansAllowed(c) ? " · " + (c.company_type === "BRANCH" ? "Branch" : "Accounts only") + ": cash / bank books and reports" : "");
+  const item = ({ c, depth }) => h("button", { class: "pick" + (state.company && state.company.id === c.id ? " cur" : "") + (used[c.id] ? "" : " unused"), style: depth ? "padding-left:26px" : "",
+      "data-co": c.id, onclick: () => chooseCompany(c) },
+    h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name), h("span", { class: "s", style: "display:block" }, subOf(c))));
+  // the list follows the search box WITHOUT a redraw (the cursor stays in the box)
+  const list = h("div", { class: "copick-list" });
+  let shown = [], hi = 0;
+  const match = (c, q) => (c.name + " " + (c.code || "")).toLowerCase().includes(q);
+  const fill = () => {
+    const q = ui.q.trim().toLowerCase();
+    if (!q) shown = tree;
+    else { const hit = new Set(tree.filter(x => match(x.c, q)).map(x => x.c.id));
+      shown = tree.filter(x => hit.has(x.c.id) || (x.depth === 0 && tree.some(y => y.c.parent_id === x.c.id && hit.has(y.c.id)))); }
+    hi = q ? Math.max(0, shown.findIndex(x => match(x.c, q))) : -1;
+    list.replaceChildren(...(shown.length ? shown.map((x, i) => { const b = item(x); if (i === hi) b.classList.add("hi"); if (q && !match(x.c, q)) b.classList.add("ctx"); return b; })
+      : [h("div", { class: "s", style: "padding:10px 8px" }, "No company matches “" + ui.q.trim() + "”.")]));
+  };
+  const mark = k => { const bs = [...list.querySelectorAll("button.pick")]; if (!bs.length) return; hi = Math.max(0, Math.min(bs.length - 1, (hi < 0 ? -1 : hi) + k));
+    bs.forEach((b, i) => b.classList.toggle("hi", i === hi)); bs[hi].scrollIntoView({ block: "nearest" }); };
+  const search = h("input", { class: "copick-q", type: "search", placeholder: "Search company (name or code)", "aria-label": "Search company", value: ui.q, autocomplete: "off",
+    oninput: e => { ui.q = e.target.value; fill(); },
+    onkeydown: e => {
+      if (e.key === "ArrowDown") { e.preventDefault(); mark(1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); mark(-1); }
+      else if (e.key === "Enter") { e.preventDefault(); const x = shown[hi < 0 ? 0 : hi]; if (x) chooseCompany(x.c); }
+      else if (e.key === "Escape" && ui.q) { e.preventDefault(); ui.q = ""; e.target.value = ""; fill(); } } });
+  fill();
+  if (tree.length > 1 && window.innerWidth > 760) setTimeout(() => { if (search.isConnected && !document.querySelector(".modal")) search.focus(); }, 0);
+  const setOrder = o => { try { localStorage.setItem("coOrder", o); } catch (e) {} render(); };
   return h("div", { class: "login", style: "max-width:520px;margin-top:6vh" },
     h("div", { class: "row", style: "align-items:center;gap:8px" }, h("h2", { class: "grow", style: "margin:0" }, "Select company"), wsBtn()),
     myWsList().length > 1 && h("div", { class: "s", style: "margin:4px 0 8px" }, "Workspace: " + state.ws.name + " · " + state.me.role + " (⇄ to switch)"),
-    h("div", { class: "card" }, tree.length === 0 ? [h("div", { class: "s" }, canWrite(MASTERS.companies) ? "No companies have been created yet, or none is assigned to you." : "No company is assigned to you yet. Ask the administrator to give you companies (Users page)."),
-        canWrite(MASTERS.companies) && h("button", { class: "btn", style: "margin-top:10px", onclick: () => { state.picking = false; state.page = "companies"; render(); } }, "Add companies")] :
-      tree.map(({ c, depth }) => h("button", { class: "pick" + (state.company && state.company.id === c.id ? " cur" : ""), style: depth ? "padding-left:26px" : "", onclick: () => chooseCompany(c) },
-        h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name), h("span", { class: "s", style: "display:block" }, years.yearText(c) + (!loansAllowed(c) ? " · " + (c.company_type === "BRANCH" ? "Branch" : "Accounts only") + ": cash / bank books and reports" : ""))),
-        ))),
+    tree.length > 1 && h("div", { class: "copick-bar" }, search,
+      h("div", { class: "copick-ord", role: "group", "aria-label": "Order" }, [["recent", "Recent first", "The companies you opened last come first; never opened ones last"], ["setup", "As set up", "The order of Settings > Companies"]].map(([k, t, tip]) =>
+        h("button", { class: "seg" + (pickOrder() === k ? " on" : ""), title: tip, onclick: () => setOrder(k) }, t)))),
+    h("div", { class: "card copick-card" }, tree.length === 0 ? [h("div", { class: "s" }, canWrite(MASTERS.companies) ? "No companies have been created yet, or none is assigned to you." : "No company is assigned to you yet. Ask the administrator to give you companies (Users page)."),
+        canWrite(MASTERS.companies) && h("button", { class: "btn", style: "margin-top:10px", onclick: () => { state.picking = false; state.page = "companies"; render(); } }, "Add companies")] : list),
     state.company && h("button", { class: "btn sec", onclick: () => { state.picking = false; render(); } }, "Back"),
     h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin-top:10px" }, "Branch companies keep their own cash / bank books and see reports. Loans, collections and customers are entered in Individual and Common companies; a branch gets its share of the common company's loans automatically."));
 }
