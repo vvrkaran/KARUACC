@@ -1642,3 +1642,10 @@ select.cpm option{color:var(--ink);background:var(--card);font-weight:400}
 .ln2-two .ln2-shin.amt .ln2-sh .c-am.c-ln{flex:1.5 1 0;min-width:118px;overflow:visible}
 .ln2-two .ln2-shin.amt .ln2-sh input.ln2-shamt,.ln2 .ln2-shin.amt input.ln2-shamt{width:100%;max-width:150px;min-width:110px}
 .ln2.phone .ln2-shin.amt .ln2-sh .c-am.c-ln{flex:0 0 calc((100% - 16px) / 3);min-width:0}
+/* SELECT COMPANY: search + order (app.js selectCompanyPage) */
+.copick-bar{display:flex;gap:8px;align-items:center;margin:6px 0 8px;flex-wrap:wrap}
+.copick-q{flex:1 1 220px;height:38px;font-size:15px}
+.copick-ord{display:flex;gap:4px;flex:none}
+.copick-card{max-height:calc(100vh - 220px);overflow:auto}
+.pick.unused .t{font-weight:500}.pick.ctx{opacity:.6}
+@media (max-width:760px){.copick-card{max-height:none}}
