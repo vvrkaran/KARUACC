@@ -103,7 +103,14 @@ export function makeLoanReportsPage(env) {
 
   // ---------- table ----------
   // cols: [{ t, v(row), num, ph: false = hidden on a phone, cls }]; rows: data rows (row._k: 'grp' heading / 'tot' total; row._go: tap)
+  // ON LAPTOP / TABLET THE FIRST TABLE OF A REPORT IS THE STANDARD GRID (owner: "ensure all reports follow the table
+  // structured report like Loan status"; web/grid.js): page() sets gridNext {key, title} before drawing the tab and the
+  // first table() takes it (keys, find in a column, Ctrl+F column search, Enter / a second click = what a tap opened);
+  // later tables of the same tab (NPA ageing, Loan detail) stay plain tables in the chosen table look
+  let gridNext = null;
   function table(cols, rows, foot, cls) {
+    const g = gridNext; gridNext = null;
+    if (g && !phone()) return tableGrid(g, cols, rows, foot, cls);
     const cs = cols.filter(c => c.ph !== false || !phone());
     const td = (c, r) => h("td", { class: (c.num ? "n " : "") + (c.sens ? "sens " : "") + (c.cls ? (typeof c.cls === "function" ? c.cls(r) || "" : c.cls) : "") }, c.v(r));
     const tr = r => r._k === "grp" ? h("tr", { class: "grp" }, h("td", { colspan: cs.length }, r.text))
@@ -115,6 +122,24 @@ export function makeLoanReportsPage(env) {
       foot && foot.length ? h("tfoot", {}, foot.map(r => h("tr", { class: "tot" }, cs.map(c => td(c, r))))) : null));
   }
   const sum = (rows, k) => rows.reduce((a, r) => a + N(typeof k === "function" ? k(r) : r[k]), 0);
+  // table() as a grid: the report's own headings / subtotals stay; with a column search only the found lines show and
+  // the total row adds up THEM (each figure field of the total row summed over the found lines; its label says "n of N")
+  function tableGrid(g, cols, rows, foot, cls) {
+    const ui = state.ui.loanrep, st = (ui.gst ||= {})[g.key] ||= {};
+    const data = rows.filter(r => r._k !== "grp" && r._k !== "tot");
+    const layout = (d, filtered) => filtered ? d.map(r => ({ r }))
+      : rows.map(r => r._k === "grp" ? { grp: true, text: r.text } : r._k === "tot" ? { tot: true, r } : { r });
+    const total = (d, filtered) => { const f = foot && foot.length ? foot : null; if (!f || !filtered) return f;
+      const t = Object.assign({}, f[0]); let lab = false;
+      for (const k of Object.keys(t)) {
+        if (typeof t[k] === "number") t[k] = d.some(r => r[k] != null) ? sum(d, k) : null;
+        else if (!lab && typeof t[k] === "string" && /\d/.test(t[k])) { t[k] = d.length + " of " + data.length + " found"; lab = true; } }
+      return t; };
+    return grid(h, st, { key: "lr-" + g.key, cols: cols.map(c => Object.assign({}, c, { cls: c.cls })), rows: data, layout, total,
+      rowKey: r => r.loan_id || r.k || r.line || r.p || null, onRow: r => r._go && r._go(), rowDt: g.dt || "details",
+      freeze: g.freeze == null ? 1 : g.freeze, title: g.title, tcls: "lr-t", wcls: cls || "",
+      help: "↑ ↓ ← → move · PgUp / PgDn · Ctrl+Home / Ctrl+End first / last line · type to find in the column (Enter = next) · Ctrl+F search under each heading · Enter or a second click = " + (g.dt || "open the line") });
+  }
 
   // ---------- page ----------
   function page() {
@@ -144,7 +169,7 @@ export function makeLoanReportsPage(env) {
     if (ui.tab === "detail" && ui.loan) need.push(["dt", "rpt_loan_detail", { p_loan: ui.loan, p_ason: ui.ason, p_company: co.id }]);
     if (ui.tab === "detail" && ui.loan && canHist()) need.push(["lh", "rpt_loan_history", { p_loan: ui.loan }]);
     // Loan status (Full): each loan's dues and collections for the Rate given / Rate now columns (migration 055)
-    if ((ui.tab === "status" && (ui.fmt === "full" || ui.cond === "low")) || ui.tab === "npl") need.push(["rf", "rpt_loan_flows", { p_company: co.id, p_ason: ui.ason }]);
+    if ((ui.tab === "status" && (ui.fmt === "full" || ui.cond === "low")) || ui.tab === "npl" || ui.tab === "closed") need.push(["rf", "rpt_loan_flows", { p_company: co.id, p_ason: ui.ason }]);
     // LOANS & COLLECTIONS (owner): loans given = rpt_loan_status as on the To date (each loan, a branch its share) by loan date; collections = rpt_collections
     const sumLong = ui.tab === "sum" && days(ui.cfrom, ui.cto) > 400;
     if (ui.tab === "sum" && !sumLong) { const to = ui.cto < ui.cfrom ? ui.cfrom : ui.cto;
@@ -202,7 +227,7 @@ export function makeLoanReportsPage(env) {
         sub: M(r.loan_amount) + (N(r.balance) > 0 ? " · balance " + M(r.balance) : " · closed") + " · " + typeOf(r) }));
       loanItems.keepOrder = true;   // running loans first, then the newest
       const pickCust = id => { ui.back = null; ui.cust = id || null; const ls = byCust.get(id) || [];
-        ui.loan = ls.length === 1 ? ls[0].loan_id : null; ui.openLoanPick = ls.length > 1; render(); };
+        ui.loan = ls.length === 1 ? ls[0].loan_id : null; ui.openLoanPick = ls.length > 1 && phone(); render(); };
       const loanFld = picker.pickerField({ items: loanItems, value: ui.loan || "", placeholder: !ui.cust ? "Choose the customer first" : "Choose the loan...", title: "Loan of " + ((custItems.find(x => x.id === ui.cust) || {}).name || ""),
         disabled: !ui.cust || !loanItems.length, onPick: id => { ui.back = null; set("loan", id || null); } });
       if (ui.openLoanPick) { ui.openLoanPick = false; setTimeout(() => { if (loanFld.isConnected) loanFld.click(); }, 0); }
@@ -218,6 +243,12 @@ export function makeLoanReportsPage(env) {
     const lnOk = r => !ui.line || lineOf(r) === ui.line;
 
     let body;
+    // the first table of this tab becomes the grid (not Loan detail: its tables are side by side; Loan status has its own)
+    const tabName0 = TABS.find(t => t[0] === ui.tab)[1];
+    const useGrid = !phone() && ui.tab !== "status" && (ui.tab !== "detail" || (!ui.loan && ui.cust));
+    gridNext = useGrid ? { key: ui.tab + (ui.fcList ? "-list" : "") + (ui.sumList ? "-list" : "") + (ui.tab === "detail" ? "-pick" : ""),
+      title: (ui.tab === "detail" ? "Loans of the customer" : tabName0) + (ui.line && ui.tab !== "detail" ? " · " + ui.line : ""),
+      dt: ui.tab === "lines" ? "Loan status of the line" : ui.tab === "forecast" && !ui.fcList ? "the customers to collect from" : ui.tab === "sum" && !ui.sumList ? "the loans / collections" : "Loan detail" } : null;
     U = ["status", "lines", "npl"].includes(ui.tab) || (ui.tab === "forecast" && !ui.fcList);
     const wait = (k) => !ui.data[k] || ui.data[k].loading;
     if (ui.err) body = h("div", { class: "err" }, ui.err);
@@ -232,12 +263,13 @@ export function makeLoanReportsPage(env) {
       st.filter(r => N(r.balance) > 0 && isNpa(r) && lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)));
     else if (ui.tab === "forecast") body = wait("fc") || wait("st") || wait("np") ? loadingEl() : [strip(st), forecastView(ui, (ui.data.fc.rows || []).filter(r => lnOk(r)))];
     else if (ui.tab === "npl") body = wait("st") || wait("np") ? loadingEl() : nplView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan, collsOf(ui));
+    else if (ui.tab === "detail" && !ui.loan && ui.cust) body = wait("st") ? loadingEl() : custLoansView(st.filter(r => r.party_id === ui.cust), id => { ui.back = null; set("loan", id); });
     else if (ui.tab === "detail") body = !ui.loan ? h("div", { class: "card s" }, "Choose the customer, then the loan, to see its dues, what was paid and when.") : wait("dt") || wait("np") ? loadingEl() : detailView(ui, ui.data.dt.rows);
     else if (ui.tab === "sum" && sumLong) body = h("div", { class: "err" }, "Choose at most about a year (From – To).");
     else if (ui.tab === "sum") body = wait("ss") || wait("sc") ? loadingEl() : sumView(ui, ((ui.data.ss.rows || []).filter(r => lnOk(r) && r.loan_date >= ui.cfrom && r.loan_date <= (ui.cto < ui.cfrom ? ui.cfrom : ui.cto))),
       (ui.data.sc.rows || []).filter(lnOk), openLoan);
     else if (ui.tab === "coll") body = wait("cl") || wait("np") ? loadingEl() : collView(ui, (ui.data.cl.rows || []).filter(r => lnOk(r) && qOk(r)), openLoan);
-    else body = wait("st") ? loadingEl() : closedView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan);
+    else body = wait("st") ? loadingEl() : closedView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan, ratesOf(ui));
 
     const tabName = TABS.find(t => t[0] === ui.tab)[1];
     const listOf = ui.tab === "forecast" && ui.fcList ? " · Collection list " + fcLabel(ui, ui.fcList.p) + (ui.fcList.line != null ? " · " + ui.fcList.line : "") : "";
@@ -245,7 +277,8 @@ export function makeLoanReportsPage(env) {
     // SLIM ABOVE THE GRID (owner: "half the screen occupied with other information; make it sleek"): with the grid, the
     // title line, tabs and filters are not enlarged by the Aa text size and the filters are one low line; the report's
     // title goes into the grid's own bar (printed as before); the report itself keeps the Aa size
-    const slim = ui.tab === "status" && !phone();
+    const slim = (ui.tab === "status" || useGrid) && !phone();
+    gridNext = null;
     return h("div", { class: "lr" + (slim ? " gd-page" : "") },
       h("div", { class: "row noprint rp-top" + (slim ? " gd-slim" : "") }, h("h2", {}, "Loan reports - " + co.code),
         h("div", { class: "rp-tabs" }, TABS.map(([k, t]) => h("button", { class: "seg" + (ui.tab === k ? " on" : ""), onclick: () => { ui.back = null; ui.bucket = null; ui.fcList = null; ui.sumList = null; set("tab", k); } }, t)))),
@@ -253,7 +286,7 @@ export function makeLoanReportsPage(env) {
       adv.length && !phone() ? filterBar(h, { main: ctl, more: adv, open: !!ui.more, onToggle: () => set("more", !ui.more),
           moreSet: ui.tab === "status" ? (ui.show !== "run") + (ui.cond !== "all") + (ui.fmt !== "full") : 0,
           extra: h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print") })
-        : h("div", { class: "card noprint rp-ctl" }, h("div", { class: "row lr-ctl" }, ctl, adv, h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
+        : h("div", { class: "card noprint rp-ctl" + (slim ? " gd-fb" : "") }, h("div", { class: "row lr-ctl" }, ctl, adv, h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
       ui.back && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null; ui.tab = b.tab; render(); scroller().scrollTop = b.y; } }, "‹ Back to " + ui.back.label),
       h("div", { class: "rep-title" + (slim ? " gd-ptitle" : "") }, h("b", {}, co.name), h("span", {}, (co.company_type === "BRANCH" ? "Branch share · " : "") + tabName + listOf + (ui.line && ui.tab !== "detail" ? " · " + ui.line : "") + " · " + period + (U && unitNote() ? " · " + unitNote() : ""))),
       body);
@@ -724,7 +757,12 @@ export function makeLoanReportsPage(env) {
   }
 
   // ---------- Closed loans (DOS CLOSED LOANS - STATUS REPORT) ----------
-  function closedView(ui, st, openLoan) {
+  // RATE GIVEN / RATE REALIZED (owner: "Closed loans: add rate given, realized"): the effective rate by the agreed dues and
+  // by the money that really came back and when (rate.js loanRates, as Loan detail's Rate given / Rate earned); private
+  // figures (sens: left off the paper with the print tick); red when realized is below given
+  function closedView(ui, st, openLoan, rates) {
+    const rt = r => r._k || r.customer == null || !r.loan_id ? null : rates ? rates.get(r.loan_id) || {} : undefined;
+    const rCell = k => r => { const x = rt(r); return x === null ? "" : x === undefined ? "…" : pmText(x[k]); };
     const rows = st.filter(r => N(r.balance) <= 0).sort((a, b) => (b.closed_on || "").localeCompare(a.closed_on || ""));
     if (!rows.length) return empty("No closed loans up to this date.");
     const diff = r => (r.closed_on && r.last_due ? days(r.last_due, r.closed_on) : 0);
@@ -732,10 +770,30 @@ export function makeLoanReportsPage(env) {
       { t: "Customer", v: r => cust(r), cls: "nm" }, { t: "Line", v: r => lineOf(r), ph: false },
       { t: "Date", v: r => fDs(r.loan_date) }, { t: "Loan", num: true, v: r => M(r.loan_amount) }, { t: "Last due", v: r => fDs(r.last_due), ph: false },
       { t: "Closed on", v: r => fDs(r.closed_on) },
-      { t: "", v: r => !r.closed_on ? "" : diff(r) > 0 ? diff(r) + " days late" : diff(r) < 0 ? -diff(r) + " days early" : "on time", cls: r => diff(r) > 0 ? "bad" : "ok" },
-      { t: "Receipts", num: true, v: r => r.receipts, ph: false }],
+      { t: "", v: r => !r.closed_on ? "" : diff(r) > 0 ? diff(r) + " days late" : diff(r) < 0 ? -diff(r) + " days early" : "on time", cls: r => !r.closed_on ? "" : diff(r) > 0 ? "bad" : "ok" },
+      { t: "Receipts", num: true, v: r => r.receipts, ph: false },
+      { t: "Rate given", sens: true, num: true, ph: false, v: rCell("given"), val: r => { const x = rt(r); return x && x.given != null ? x.given * 100 : 0; },
+        title: "Effective interest by the agreed dues" },
+      { t: "Rate realized", sens: true, num: true, ph: false, v: rCell("now"), val: r => { const x = rt(r); return x && x.now != null ? x.now * 100 : 0; },
+        cls: r => { const x = rt(r); return x && x.low ? "bad b" : ""; } }],
       rows.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })),
       [{ customer: rows.length + " loans", loan_no: "", line_name: " ", loan_date: "", loan_amount: sum(rows, "loan_amount"), last_due: "", closed_on: "", receipts: sum(rows, "receipts") }]));
+  }
+
+  // CUSTOMER FIRST, THEN THE LOAN (owner: "Customer selection => Loan selection, use the same table format"): a customer
+  // with several loans shows them as a table (laptop: the grid; Enter / a second click opens the loan's detail),
+  // running loans first, then the newest
+  function custLoansView(ls, pick) {
+    const rows = ls.slice().sort((a, b) => (N(b.balance) > 0) - (N(a.balance) > 0) || String(b.loan_date).localeCompare(String(a.loan_date)));
+    if (!rows.length) return empty("No loans of this customer up to this date.");
+    return h("div", {}, h("div", { class: "s lr-note noprint" }, rows[0].customer + " has " + rows.length + " loans: choose one (Enter, or tap it)."), table([
+      { t: "Loan date", v: r => r._k ? r.loan_date : fDs(r.loan_date) }, { t: "Type", v: r => r._k ? "" : typeOf(r) }, { t: "Loan", num: true, v: r => M(r.loan_amount) },
+      { t: "Collected", num: true, v: r => M(r.collected) }, { t: "Balance", num: true, v: r => Mz(r.balance) },
+      { t: "Pending", num: true, v: r => r._k ? Mz(r.pending) : N(r.pending) > 0 ? r.pending_dues + " · " + M(r.pending) : "–", cls: r => !r._k && N(r.pending) > 0 ? "bad" : "" },
+      { t: "Last due", v: r => fDs(r.last_due), ph: false },
+      { t: "Status", v: r => r._k ? "" : N(r.balance) > 0 ? (isNpa(r) ? "Running · NPA" : "Running") : "Closed " + fDs(r.closed_on), cls: r => !r._k && N(r.balance) <= 0 ? "muted" : "" }],
+      rows.map(r => Object.assign({}, r, { _go: () => pick(r.loan_id) })),
+      [{ loan_date: rows.length + " loans", loan_amount: sum(rows, "loan_amount"), collected: sum(rows, "collected"), balance: sum(rows, "balance"), pending: sum(rows, "pending"), last_due: "", _k: "tot" }]));
   }
 
   page.refresh = () => { const u = state.ui.loanrep; if (u) { u.data = {}; u.err = ""; } };

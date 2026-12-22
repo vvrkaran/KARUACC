@@ -18,6 +18,9 @@
 //     (a column's sens: true = a private figure, left off the paper by print.js)
 //     help                      the keys and what Enter opens (shown by the bar's "⌨ Keys" button)
 //     title                     the report's title, shown at the start of the grid's bar
+//     layout(data, filtered)    instead of group: the screen's own headings / subtotals [{grp, text} | {tot, r} | {r}]
+//     total(data, filtered)     may return several total rows (an array)
+//     wcls                      a class for the grid's outer box
 //     tcls                      the screen's own table class too (Loan reports: "lr-t", so its cell styles apply)
 //   })
 // st = an object kept by the screen between redraws (cursor r / c, column searches, the find text).
@@ -33,7 +36,9 @@ export function grid(h, st, o) {
   st.flt ||= {}; st.clk = null;
   if (st.c == null || st.c >= cols.length) st.c = cols.length > 1 ? 1 : 0;   // start on the second column (the name)
   const lo = s => String(s == null ? "" : s).toLowerCase();
-  const txtOf = (c, r) => c.txt ? c.txt(r) : (() => { const v = c.v(r, 0); return typeof v === "string" || typeof v === "number" ? v : ""; })();
+  // a cell's plain text (find / column search): the column's txt, else the text of what it draws
+  const flat = v => v == null || v === false ? "" : typeof v === "string" || typeof v === "number" ? String(v) : Array.isArray(v) ? v.map(flat).join(" ") : v.textContent || "";
+  const txtOf = (c, r) => c.txt ? c.txt(r) : flat(c.v(r, 0));
   const numOf = (c, r) => c.val ? Number(c.val(r)) || 0 : Number(String(txtOf(c, r)).replace(/[^0-9.\-]/g, "")) || 0;
   // a column search: text = contains; a number column also takes > < >= <= = (">5000")
   const passes = (c, r, q) => {
@@ -47,7 +52,10 @@ export function grid(h, st, o) {
 
   // what is drawn: group headings, data rows, subtotals (data rows carry their place in `data`)
   const items = [];
-  if (o.group) {
+  // LAYOUT GIVEN BY THE SCREEN (o.layout(data, filtered): [{grp, text} | {tot, r} | {r}]), for reports that already
+  // build their own headings and subtotals (Loan reports' table()); a column search gets the found lines only
+  if (o.layout) { let n = 0; for (const x of o.layout(data, data !== o.rows)) items.push(x.r && !x.tot ? { r: x.r, n: ++n } : x); }
+  else if (o.group) {
     const keys = [], by = new Map();
     for (const r of data) { const g = o.group(r); if (!by.has(g)) { by.set(g, []); keys.push(g); } by.get(g).push(r); }
     let n = 0;
@@ -80,12 +88,13 @@ export function grid(h, st, o) {
       oninput: e => { st.flt[i] = e.target.value; clearTimeout(st.t); st.t = setTimeout(() => redraw(e.target), 250); },
       onkeydown: e => { if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); box.focus(); }
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (st.flt[i]) { st.flt[i] = ""; redraw(); } else box.focus(); } } }))));
-  const tot = o.total && data.length ? o.total(data) : null;
+  const tot0 = o.total && data.length ? o.total(data, data !== o.rows) : null;
+  const tot = Array.isArray(tot0) ? (tot0.length ? tot0 : null) : tot0 ? [tot0] : null;   // one or more total rows
   const table = h("table", { class: "gd-t" + (o.tcls ? " " + o.tcls : "") },
     h("thead", {}, h("tr", {}, cols.map((c, i) => h("th", { class: [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.drill ? "gd-dr" : "", c.sens ? "sens" : ""].join(" ").trim() || null,
       title: c.drill ? "Enter: " + (c.dt || "details") : null, style: c.w ? "min-width:" + c.w : null }, c.t))), fRow),
     tbody,
-    tot && h("tfoot", {}, h("tr", { class: "tot" }, cols.map((c, i) => h("td", { class: cellCls(c, i, tot) }, c.v(tot, ""))))));
+    tot && h("tfoot", {}, tot.map(t => h("tr", { class: "tot" }, cols.map((c, i) => h("td", { class: cellCls(c, i, t) }, c.v(t, "")))))));
   box.append(table);
   if (!dataItems.length) box.append(h("div", { class: "s gd-none" }, fl.length ? "No line matches the column search." : "Nothing to show."));
 
@@ -113,7 +122,7 @@ export function grid(h, st, o) {
     o.help ? h("button", { class: "mini" + (st.help ? " on" : ""), title: "Keys and what Enter opens", onclick: () => { st.help = !st.help; redraw(); } }, "⌨ Keys") : null,
     where);
   const help = o.help && st.help ? h("div", { class: "s gd-help noprint" }, o.help) : null;
-  const wrap = h("div", { class: "gd" }, bar, help, box);
+  const wrap = h("div", { class: "gd" + (o.wcls ? " " + o.wcls : "") }, bar, help, box);
 
   // ----- cursor -----
   const curCell = () => rowEls[st.r] && rowEls[st.r].children[st.c];
