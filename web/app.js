@@ -1385,12 +1385,24 @@ const calcBtn = cls => h("button", { class: "calc-btn" + (cls ? " " + cls : ""),
   onmousedown: e => e.preventDefault(),            // keep the cursor in the amount box, so the answer can go back there
   onclick: () => toggleCalc(h) }, "🧮");
 window.calcBtn = calcBtn;
+// Aa, SETTINGS AND FULL SCREEN IN EVERY BAR (owner, the Dashboard in focus: "keep Aa and settings visible like this;
+// similarly switching between full screen / normal"): the focus bar, the top bar and the Collections bar all have
+// Aa (text size, colours), ⚙ (App settings) and ⛶ (the browser's full screen on / off; Esc or F11 also leaves it)
+const fsOn = () => !!document.fullscreenElement;
+const fsToggle = async () => { try { fsOn() ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); } catch (e) { /* refused */ } render(); };
+document.addEventListener("fullscreenchange", () => render());
+const barTools = cls => [
+  h("button", { class: cls, title: "Display: text size, colours, full screen", "aria-label": "Display: text size, colours, full screen", onclick: () => { state.display = true; render(); } }, "Aa"),
+  h("button", { class: cls, title: "Settings", "aria-label": "Settings", onclick: () => { state.page = "prefs"; render(); } }, "\u2699"),
+  document.documentElement.requestFullscreen ? h("button", { class: cls + " fs-btn" + (fsOn() ? " on" : ""), title: fsOn() ? "Normal: leave full screen (Esc)" : "Full screen: hide the browser bars",
+    "aria-label": fsOn() ? "Leave full screen" : "Full screen", onclick: fsToggle }, fsOn() ? "\u2750" : "\u26F6") : null];
+window.barTools = barTools;
 function focusBar() {
   const main = $app.querySelector(".main"); if (!main) return;
   const bar = h("span", { class: "fbar" },
     h("button", { class: "btn sec fbar-menu", title: "Not focus: show the side menu and the top bar", "aria-label": "Show the menu", onclick: () => setFocus(false) }, "☰"),
     h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂"),
-    calcBtn(), updateBtn(), wsBtn("fbar-ws"),
+    calcBtn(), barTools("btn sec fbar-tool"), updateBtn(), wsBtn("fbar-ws"),
     h("button", { class: "fbar-co", title: state.company.name + " · change company", onclick: () => { state.picking = true; render(); } }, state.company.name + (isBranch() ? " (branch)" : "")));
   const t = main.querySelector("h2, .ln2-head > div:first-child");
   if (!t || t.closest(".modal")) { main.prepend(h("div", { class: "fbar-line" }, bar)); return; }
@@ -1424,9 +1436,9 @@ function build() {
       wsBtn(),
       h("span", { class: "who" }, (state.ws && !wsBtn() ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
       calcBtn("disp-btn"),
-      h("button", { class: "disp-btn", title: "Display: text size, colours, full screen", "aria-label": "Display: text size, colours, full screen", onclick: () => { state.display = true; render(); } }, "Aa"),
+      barTools("disp-btn")[0],
       h("button", { class: "disp-btn upd-icon" + (updateReady ? " ready" : ""), title: updateReady ? "A new version is ready: tap to update (asks first if something is not saved)" : "Get the latest version: reload the app with the newest build (asks first if something is not saved)", "aria-label": "Get the latest version", onclick: updateApp }, "\u27F3"),
-      h("button", { class: "disp-btn", title: "Settings", "aria-label": "Settings", onclick: () => { state.page = "prefs"; render(); } }, "\u2699"),
+      barTools("disp-btn").slice(1),
       h("button", { class: "btn sec", style: "height:36px", onclick: () => sb.auth.signOut() }, "Sign out")),
     h("div", { class: "shell" }, window.innerWidth >= 761 ? rail.rail() : h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.yearsMissing && h("div", { class: "err" }, "The database update 009 (financial years) has not been run yet. Run sql/1_FINAL_database_script.sql in Supabase."), cur.view())),
     state.display && displaySheet(h, () => { state.display = false; render(); }, render, () => { state.page = "prefs"; render(); }),
