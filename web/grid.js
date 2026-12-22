@@ -72,10 +72,14 @@ export function grid(h, st, o) {
 
   const fz = o.freeze || 0;
   const cellCls = (c, i, r) => [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.sens ? "sens" : "", typeof c.cls === "function" ? c.cls(r) || "" : c.cls || ""].join(" ").trim() || null;
+  const lead = Math.max(1, cols.findIndex(c => c.num) < 0 ? cols.length : cols.findIndex(c => c.num));   // heading width
   const rowEls = [];
   const box = h("div", { class: "gd-box", tabindex: "0", "data-k": "grid-" + o.key, role: "grid", "aria-rowcount": String(dataItems.length) });
   const tbody = h("tbody", {}, items.map(x => {
-    if (x.grp) return h("tr", { class: "grp" }, h("td", { colspan: cols.length }, h("span", { class: "gd-gt" }, x.text)));
+    // a heading covers only the name columns before the first figure column; each figure column keeps its own (empty)
+    // cell, so the up-and-down column lines run unbroken past the headings (owner: "the lines are cut like this")
+    if (x.grp) return h("tr", { class: "grp" }, h("td", { colspan: lead }, h("span", { class: "gd-gt" }, x.text)),
+      cols.slice(lead).map((c, j) => h("td", { class: [c.num ? "n" : "", lead + j < fz ? "gd-fz" : "", c.sens ? "sens" : ""].join(" ").trim() || null })));
     if (x.tot) return h("tr", { class: "tot" }, cols.map((c, i) => h("td", { class: cellCls(c, i, x.r) }, c.v(x.r, ""))));
     const k = rowEls.length;
     const tr = h("tr", { class: "gd-r" + (o.rowCls ? " " + (o.rowCls(x.r) || "") : "") },
