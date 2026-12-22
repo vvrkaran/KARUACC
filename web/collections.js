@@ -8,6 +8,7 @@
 // financial year may be changed too; its old book lines are removed first): Cash / bank Dr and Collections Cr, the day's totals.
 import { dateBox, keysButton, dateTyping } from "./datebox.js";
 import { nf, getDisplay } from "./display.js";   // figures: Settings > Figures
+import { popup } from "./popup.js";              // the standard pop-up (Dues · customer is its model)
 import { askLeave, footButtons, WORDS, nav as leaveNav } from "./leave.js";
 // the "⌨ Keys" list of this screen ([keys, what]; a row with one item is a heading)
 const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab", "Next cell"],
@@ -552,12 +553,9 @@ export function makeCollectionsPage(env) {
             h("tfoot", {}, h("tr", {}, h("td", {}, cs.length + (cs.length === 1 ? " receipt" : " receipts")), h("td", {}, ""), h("td", { class: "n" }, fig(tot)), h("td", {}, ""), wasWide && h("td", {}, ""))))
             : h("div", { class: "s" }, "No receipts yet.")];
       }
-      return h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); } },
-        h("div", { class: "sheet cpop" },
-          h("div", { class: "cp-hd" }, h("b", {}, title), h("span", { class: "grow" }), h("button", { class: "mini", onclick: close, title: "Close (Esc)" }, "✕")),
-          h("div", { class: "s cp-sub" }, "Loan of " + fmtD(lo.loan_date) + " · " + fig(+lo.loan_amount || 0) + " · " + freq(lo) + " · as on " + fmtD(pp.ason)),
-          body,
-          ui.dirty && h("div", { class: "s cp-note" }, "This sheet's unsaved lines are not included.")));
+      return popup(h, { title, onClose: close, esc: false,   // Esc / F3 / F4: this screen's own keys
+        sub: "Loan of " + fmtD(lo.loan_date) + " · " + fig(+lo.loan_amount || 0) + " · " + freq(lo) + " · as on " + fmtD(pp.ason),
+        body, note: ui.dirty && "This sheet's unsaved lines are not included." });
     };
     const narSheet = () => {
       const ne = ui.narEdit; if (!ne || !ui.lines[ne.i]) return null;
