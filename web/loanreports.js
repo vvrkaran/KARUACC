@@ -392,7 +392,7 @@ export function makeLoanReportsPage(env) {
         total: rs => tot(rs, "Grand total · " + rs.length + (rs.length === 1 ? " loan" : " loans")), help: statusHelp(full) }),
       null);
   }
-  const statusHelp = full => ("Keys: ↑ ↓ ← → move · PgUp / PgDn a page · Ctrl+Home / Ctrl+End first / last line · type letters to find in the column · Ctrl+F search in columns · Enter (or click the marked cell again) opens: Customer / Loan = Loan detail, Due / Pending / Last due = Dues, Paid / Balance = Receipts. "
+  const statusHelp = full => ("Keys: ↑ ↓ ← → move · PgUp / PgDn a page · Ctrl+Home / Ctrl+End first / last line · type (or use 🔍 Find) to go to a line by the cursor's column, Enter = the next one · Ctrl+F = a search box under each heading (keeps only the lines that match) · Enter (or click the marked cell again) opens: Customer / Loan = Loan detail, Due / Pending / Last due = Dues, Paid / Balance = Receipts. "
         + "Dues are paid oldest first. Pending = dues up to the date not yet paid." + (full ? " Rate PM = effective interest a month: as given → now (red when lower)." : ""));
   // THE DUES / RECEIPTS POP-UP of one loan (popup.js standard, as on the Collections screen's F3 / F4), as on the report date
   function loanPop(ui, kind, r) {

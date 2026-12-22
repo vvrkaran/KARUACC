@@ -1716,3 +1716,6 @@ select.cpm option{color:var(--ink);background:var(--card);font-weight:400}
 .gd-ptitle{display:none}
 @media print{.gd-ptitle{display:flex}}
 .gd-help{margin:0 0 4px;padding:4px 8px;border-radius:8px;background:var(--head);font-size:12px;zoom:calc(1 / var(--zoom,1))}
+.gd-q{height:26px;width:190px;font-size:13px;padding:2px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:0}
+.gd-q:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 2px var(--accent-soft)}
+.gd-q.miss{border-color:var(--bad);box-shadow:0 0 0 2px var(--bad-soft)}

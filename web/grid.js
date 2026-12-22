@@ -6,7 +6,7 @@
 //   grid(h, st, {
 //     key,                      a name for the grid (data-k, so the cursor comes back after a redraw)
 //     cols: [{ t, k, v(row, n), txt(row), val(row), num, cls(row) | cls, drill(row) -> fn | null, dt, w }],
-//                               v = the cell content, txt = its plain text (column search / seek), val = a number
+//                               v = the cell content, txt = its plain text (column search / find), val = a number
 //                               (">5000" in a column search), drill = what Enter / a second click on that cell opens,
 //                               dt = its words for the status line ("Dues", "Receipts", "Loan detail")
 //     rows,                     the data rows (objects)
@@ -19,11 +19,12 @@
 //     title                     the report's title, shown at the start of the grid's bar
 //     tcls                      the screen's own table class too (Loan reports: "lr-t", so its cell styles apply)
 //   })
-// st = an object kept by the screen between redraws (cursor r / c, column searches, seek text).
+// st = an object kept by the screen between redraws (cursor r / c, column searches, the find text).
 // KEYS (like TBrowse): ↑ ↓ ← → move · PgUp / PgDn a page · Home / End first / last column · Ctrl+Home / Ctrl+PgUp first
-// line · Ctrl+End / Ctrl+PgDn last line · Enter = drill down / pop-up of the cell · typing letters = seek in the
-// column (the first line from the cursor whose cell starts with them) · Ctrl+F = column search boxes · Esc clears the seek.
-// The bar above the grid has the same as buttons (First, PgUp, PgDn, Last, 🔍 Search in columns) and says where the cursor is.
+// line · Ctrl+End / Ctrl+PgDn last line · Enter = drill down / pop-up of the cell · typing letters = the bar's Find box
+// (goes to the first line from the cursor whose cell in this column starts with them; Enter = next) · Ctrl+F = a search
+// box under each heading (keeps only the lines that match). The bar: the title, small icons ⤒ ⇞ ⇟ ⤓, the Find box,
+// ⌨ Keys and where the cursor is.
 // The grid fills the page down to the window bottom; a wide grid is drawn smaller first (92% .. 75%) so the sideways
 // scroll is rarely needed; the heads stay on top, the totals at the bottom, the frozen columns on the left.
 export function grid(h, st, o) {
@@ -87,14 +88,25 @@ export function grid(h, st, o) {
   if (!dataItems.length) box.append(h("div", { class: "s gd-none" }, fl.length ? "No line matches the column search." : "Nothing to show."));
 
   const where = h("span", { class: "gd-where" });
+  // FIND IN THE CURRENT COLUMN (owner: "no search button; search should be interactive in the current column: if I type
+  // it should go to that record"): a box in the bar; each letter moves the cursor to the first line (from the cursor)
+  // whose cell in the cursor's column starts with what is typed (else contains it); Enter = the next such line;
+  // ↑ ↓ / Esc go back to the grid (Esc also empties it). Typing a letter in the grid starts typing here.
+  const findBox = h("input", { class: "gd-q", "data-k": "gdq-" + o.key, value: st.q || "", autocomplete: "off", spellcheck: "false",
+    title: "Type to go to the line · Enter = next · Esc = back to the grid",
+    oninput: e => { st.q = e.target.value; find(0); },
+    onkeydown: e => { const k = e.key;
+      if (k === "Enter") { e.preventDefault(); find(1); }
+      else if (k === "Escape") { e.preventDefault(); e.stopPropagation(); st.q = ""; findBox.value = ""; paint(false); box.focus({ preventScroll: true }); }
+      else if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); box.focus({ preventScroll: true }); go(st.r + (k === "ArrowDown" ? 1 : -1)); }
+      else if (k === "Tab") { e.preventDefault(); box.focus({ preventScroll: true }); } } });
   const btn = (t, tip, f) => h("button", { class: "mini", title: tip, onclick: () => { f(); box.focus(); } }, t);
   // the bar: the report's title (o.title) on the left, then small buttons (their tips name them and their keys)
   const bar = h("div", { class: "gd-bar noprint" },
     o.title ? h("span", { class: "gd-title" }, o.title) : null,
     btn("⤒", "First line (Ctrl+Home)", () => go(0)), btn("⇞", "A page up (PgUp)", () => go(st.r - page())),
     btn("⇟", "A page down (PgDn)", () => go(st.r + page())), btn("⤓", "Last line (Ctrl+End)", () => go(dataItems.length - 1)),
-    h("button", { class: "mini" + (st.find ? " on" : ""), title: "Search in each column (Ctrl+F)", onclick: () => toggleFind() },
-      "🔍 Search" + (fl.length ? " · " + fl.length : "")),
+    findBox,
     fl.length ? h("button", { class: "mini", title: "Clear every column search", onclick: () => { st.flt = {}; redraw(); } }, "✕ Clear") : null,
     o.help ? h("button", { class: "mini" + (st.help ? " on" : ""), title: "Keys and what Enter opens", onclick: () => { st.help = !st.help; redraw(); } }, "⌨ Keys") : null,
     where);
@@ -108,8 +120,10 @@ export function grid(h, st, o) {
     const tr = rowEls[st.r]; if (tr) { tr.classList.add("gd-cur"); const td = tr.children[st.c]; if (td) td.classList.add("gd-cc"); }
     const x = dataItems[st.r]; if (x && o.rowKey) st.id = o.rowKey(x.r);
     const c = cols[st.c], d = x && c.drill && c.drill(x.r);
+    findBox.placeholder = "🔍 Find in " + c.t;
+    findBox.classList.toggle("miss", !!(st.q && st.miss));
     where.textContent = (dataItems.length ? "Line " + (st.r + 1) + " of " + dataItems.length : "No lines") + " · " + c.t +
-      (st.seek ? " · Seek: " + st.seek : "") + (x && (d || o.onRow) ? " · Enter = " + (d ? c.dt || "details" : o.rowDt || "details") : "");
+      (x && (d || o.onRow) ? " · Enter = " + (d ? c.dt || "details" : o.rowDt || "details") : "");
     if (scroll && tr) {   // keep the cursor in view (not under the frozen heads / totals / columns)
       const td = tr.children[st.c], hd = table.tHead ? table.tHead.offsetHeight : 0, ft = table.tFoot ? table.tFoot.offsetHeight : 0;
       const Z = box.scrollHeight / Math.max(1, table.offsetHeight) || 1;   // the grid may be drawn smaller (rf classes)
@@ -136,15 +150,16 @@ export function grid(h, st, o) {
     const f = k && n.querySelector('[data-k="' + k + '"]');
     if (f) { f.focus(); if (pos != null) f.setSelectionRange(pos, pos); } else n.querySelector(".gd-box").focus();
   }
-  let seekT = 0;
-  const seek = ch => {
-    st.seek = ch == null ? "" : (st.seek || "") + ch; clearTimeout(seekT); seekT = setTimeout(() => { st.seek = ""; paint(false); }, 1500);
-    if (!st.seek) return paint(false);
-    const c = cols[st.c], s = st.seek.toLowerCase(), n = dataItems.length;
-    const hit = test => { for (let j = 0; j < n; j++) { const i = (st.r + j) % n; if (test(lo(txtOf(c, dataItems[i].r)))) return i; } return -1; };
-    let i = hit(t => t.startsWith(s)); if (i < 0) i = hit(t => t.includes(s));
-    if (i >= 0) go(i); else paint(false);
-  };
+  // the first line from the cursor (step 0 = the cursor's own line counts, 1 = the next one) whose cell starts with
+  // the typed text, else contains it
+  function find(step) {
+    const q = lo(st.q || "").trim(), n = dataItems.length; st.miss = false;
+    if (!q || !n) return paint(false);
+    const c = cols[st.c];
+    const hit = test => { for (let j = step; j < n + step; j++) { const i = (st.r + j) % n; if (test(lo(txtOf(c, dataItems[i].r)))) return i; } return -1; };
+    let i = hit(t => t.startsWith(q)); if (i < 0) i = hit(t => t.includes(q));
+    if (i >= 0) go(i); else { st.miss = true; paint(false); }
+  }
   box.addEventListener("keydown", e => {
     if (e.target !== box) return;
     st.clk = null;
@@ -160,9 +175,7 @@ export function grid(h, st, o) {
     else if (k === "End") ctl ? go(dataItems.length - 1) : go(st.r, cols.length - 1);
     else if (k === "Enter") drill();
     else if (ctl && (k === "f" || k === "F")) toggleFind();
-    else if (k === "Escape" && st.seek) seek(null);
-    else if (k === "Backspace" && st.seek) { st.seek = st.seek.slice(0, -1); seek(""); }
-    else if (k.length === 1 && !ctl && !e.altKey && k !== " ") seek(k);
+    else if (k.length === 1 && !ctl && !e.altKey && k !== " ") { st.q = k; findBox.value = k; findBox.focus({ preventScroll: true }); find(0); }
     else done = false;
     if (done) { e.preventDefault(); e.stopPropagation(); }
   });
