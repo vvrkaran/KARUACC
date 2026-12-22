@@ -26,6 +26,7 @@ import { makeLedgerEditPage } from "./ledgeredit.js";
 import { makeLayout, GROUPS } from "./layout.js";
 import { focusDateBox, dateField } from "./datebox.js";
 import { pwBox } from "./pwbox.js";
+import { grid } from "./grid.js";   // the standard table: every master's Edit selection on laptop / tablet
 import { askLeave, nav as leaveNav } from "./leave.js";
 import { initAmountHelp } from "./amtwords.js";
 applyDisplay();
@@ -488,24 +489,26 @@ function masterPage(key) {
   }
   if (ui.focusQ) { ui.focusQ = false; setTimeout(() => { const q = document.querySelector('[data-k="mq"]'); if (q) q.focus(); }, 0); }
 
-  return h("div", {},
-    h("div", { class: "row" }, h("h2", {}, (can ? "Edit " : "") + m.title + scopedT),
+  const W = wideScreen();   // laptop / tablet: slim header above the standard grid
+  return h("div", { class: W ? "gd-page" : "" },
+    h("div", { class: "row" + (W ? " gd-slim" : "") }, h("h2", {}, (can ? "Edit " : "") + m.title + scopedT),
       can && h("button", { class: "ln2-crumb", title: "Add a new " + m.one, onclick: () => goMode("new") }, "+ New " + m.one), h("span", { class: "grow" }), extra),
     m.note && h("div", { class: "s pg-desc" }, m.note),
     key === "parties" && h("div", { class: "s pg-desc" }, "Customers of " + state.company.name + " only (each company has its own customers)"),
-    m.headTags && h("div", { class: "s pg-desc" }, "Common for all companies. The Posting head column shows the accounts chosen in Posting Accounts Assignment. Tap a column title to sort."),
-    h("div", { class: "card" },
+    m.headTags && h("div", { class: "s pg-desc" }, "Common for all companies. The Posting head column shows the accounts chosen in Posting Accounts Assignment." + (W ? "" : " Tap a column title to sort.")),
+    h("div", { class: "card" + (W ? " gd-fb" : "") },
       h("div", { class: "row" },
-        h("div", { class: "grow" }, h("input", { placeholder: "Search " + m.title.toLowerCase().replace("a/c master", "accounts") + (can ? " · tap a row to change it" : ""), value: ui.q, "data-k": "mq",
+        h("div", { class: "grow" }, h("input", { placeholder: "Search " + m.title.toLowerCase().replace("a/c master", "accounts") + (can ? (W ? " · then ↓ and Enter to change one" : " · tap a row to change it") : ""), value: ui.q, "data-k": "mq",
           oninput: e => { ui.q = e.target.value; ui.pg = 0; render(); },
-          onkeydown: e => { if (e.key === "Enter" && can && rows.length === 1) { e.preventDefault(); openForm(key, rows[0]); } } })),
+          onkeydown: e => { if (e.key === "Enter" && can && rows.length === 1) { e.preventDefault(); openForm(key, rows[0]); }
+            else if ((e.key === "ArrowDown" || e.key === "Enter") && W) { const g = document.querySelector(".gd-box"); if (g) { e.preventDefault(); g.focus(); } } } })),
         h("label", { style: "display:flex;gap:8px;align-items:center;margin:0;white-space:nowrap" },
           h("input", { type: "checkbox", style: "width:20px;height:20px", checked: ui.showInactive, onchange: e => { ui.showInactive = e.target.checked; ui.pg = 0; render(); } }),
           "Show inactive"))),
     ui.error && h("div", { class: "err" }, ui.error),
-    h("div", { class: "card" },
+    h("div", { class: W && !ui.loading && rows.length ? "" : "card" },
       ui.loading ? "Loading..." : (rows.length === 0 ? h("div", { class: "s" }, ui.q ? "Nothing matches the search." : "Nothing here yet.") :
-        gridList(m.cols, rows, ui, r => [can && rowMenu(key, r, ui, [])], can ? { onRow: r => openForm(key, r) } : null))));
+        masterGrid(key, m.cols, rows, ui, r => [can && rowMenu(key, r, ui, [])], can ? { onRow: r => openForm(key, r), title: m.title } : { title: m.title }))));
 }
 
 // ---------- the grid used by every master list ----------
@@ -538,6 +541,25 @@ function gridList(cols, rows, ui, actions, opts) {
       h("button", { class: "btn sec", disabled: pg === 0, onclick: () => { ui.pg = pg - 1; render(); } }, "Previous"),
       h("span", {}, `${pg * ps + 1} to ${Math.min(list.length, pg * ps + ps)} of ${list.length}`),
       h("button", { class: "btn sec", disabled: pg >= pages - 1, onclick: () => { ui.pg = pg + 1; render(); } }, "Next"))];
+}
+
+// TABLE SELECTION (owner: "all selections like Customers, A/C Master, Companies, A/C Group, Loans should follow the same
+// table format - grid with the necessary columns; Edit pressed should show the table selection screen"): on laptop / tablet a
+// master's Edit list is the STANDARD GRID (grid.js: keys, Find in a column, column searches, Enter / a second click = open
+// it to change); the phone keeps gridList (cards). Same cols as gridList; the last column holds Inactive and the "…" menu.
+const wideScreen = () => window.innerWidth / (window.appZoom || 1) >= 761;
+function masterGrid(key, cols, rows, ui, actions, opts) {
+  opts = opts || {};
+  if (!wideScreen()) return gridList(cols, rows, ui, actions, opts);
+  const mi = Math.max(0, cols.findIndex(c => c.main));
+  const st = (ui.gst ||= { c: mi });
+  const txt = (c, r) => { const v = c.v(r); return v == null ? "" : String(v); };
+  const gc = cols.map((c, i) => ({ t: c.label, num: !!c.num, txt: r => txt(c, r),
+    v: r => i === mi && opts.indent && opts.indent(r) ? h("span", { style: "padding-left:20px" }, "› " + txt(c, r)) : txt(c, r) }));
+  gc.push({ t: "", k: false, txt: r => (r.active === false ? "Inactive" : ""), v: r => [r.active === false && h("span", { class: "tag off" }, "Inactive"), actions(r)] });
+  return grid(h, st, { key: "m-" + key, cols: gc, rows, rowKey: r => r.id, freeze: mi + 1, title: opts.title || null,
+    rowCls: r => (r.active === false ? "off" : ""), onRow: opts.onRow || null, rowDt: "change it",
+    help: "↑ ↓ choose · type to find in the column · Ctrl+F searches every column" + (opts.onRow ? " · Enter (or a second click) = change it" : "") + " · … = more" });
 }
 
 // the "..." popup used on every list
@@ -697,15 +719,34 @@ function companiesPage() {
   const m = MASTERS.companies;
   const ui = (state.ui.companies ||= { showInactive: false, menu: null });
   const tree = companyTree(ui.showInactive);
-  return h("div", {}, h("h2", {}, "Companies"),
-    h("div", { class: "card" }, h("div", { class: "row" },
+  // NEW FIRST, EDIT = THE TABLE (owner: "Loan / Master -> open in New entry with Edit nearby; Edit shows the table selection
+  // screen"): like every master screen; with no company yet, the New form
+  const can = canWrite(m);
+  if (!can || !tree.length && ui.mode === "list") ui.mode = can && !tree.length ? "new" : "list"; else if (!ui.mode) ui.mode = "new";
+  const goMode = md => { ui.mode = md; ui.formEl = null; render(); };
+  if (ui.mode === "new") {
+    if (!ui.formEl) {
+      ui.formEl = h("div", { class: "mf-new" }, h("div", { class: "card s" }, "Loading..."));
+      openForm("companies", null, null, { inline: ui.formEl, focus: true,
+        onCancel: () => { ui.formEl = null; ui.saidSaved = ""; render(); },
+        onSaved: (id, ins) => { ui.formEl = null; ui.saidSaved = (ins && ins.name) || "Saved"; render(); } });
+    }
+    return h("div", {},
+      h("div", { class: "row" }, h("h2", {}, "New company"),
+        tree.length > 0 && h("button", { class: "ln2-crumb mf-edit", title: "Find and change a company, its years, users and branches (Alt+E)", onclick: () => goMode("list") }, "\u270E Edit")),
+      ui.saidSaved && h("div", { class: "ok" }, "Saved: " + ui.saidSaved + ". A branch is added from \u270E Edit: … on its Common company > Add branch."),
+      ui.formEl);
+  }
+  const W = wideScreen();
+  return h("div", { class: W ? "gd-page" : "" }, h("div", { class: "row" + (W ? " gd-slim" : "") }, h("h2", {}, (can ? "Edit " : "") + "Companies"),
+      can && h("button", { class: "ln2-crumb", title: "Add a new company", onclick: () => goMode("new") }, "+ New company")),
+    h("div", { class: "card" + (W ? " gd-fb" : "") }, h("div", { class: "row" },
       h("label", { class: "grow", style: "display:flex;gap:8px;align-items:center;margin:0" },
-        h("input", { type: "checkbox", style: "width:20px;height:20px", checked: ui.showInactive, onchange: e => { ui.showInactive = e.target.checked; render(); } }), "Show inactive"),
-      canWrite(m) && h("button", { class: "btn", onclick: () => openForm("companies", null) }, "+ Add company"))),
-    h("div", { class: "card" }, tree.length === 0 ? h("div", { class: "s" }, "No companies yet. Add your main company first, then its branches.") :
-      gridList(m.cols, tree.map(x => x.c), ui, c => [canWrite(m) && rowMenu("companies", c, ui, [["Financial years", () => years.openYears(c)]].concat(state.me.role === "admin" ? [["Users who can use it", () => openCompanyUsers(c)]] : []).concat(c.company_type === "COMMON" && c.active ? [["Add branch", () => openForm("companies", null,
+        h("input", { type: "checkbox", style: "width:20px;height:20px", checked: ui.showInactive, onchange: e => { ui.showInactive = e.target.checked; render(); } }), "Show inactive"))),
+    h("div", { class: W && tree.length ? "" : "card" }, tree.length === 0 ? h("div", { class: "s" }, "No companies yet. Add your main company first, then its branches.") :
+      masterGrid("companies", m.cols, tree.map(x => x.c), ui, c => [canWrite(m) && rowMenu("companies", c, ui, [["Financial years", () => years.openYears(c)]].concat(state.me.role === "admin" ? [["Users who can use it", () => openCompanyUsers(c)]] : []).concat(c.company_type === "COMMON" && c.active ? [["Add branch", () => openForm("companies", null,
           { company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day })]] : []))],
-        { noSort: true, indent: c => !!c.parent_id })),
+        { noSort: true, indent: c => !!c.parent_id, title: "Companies", onRow: canWrite(m) ? c => openForm("companies", c) : null })),
     h("div", { class: "s pg-desc" }, "A company either gives loans (customers, loans and collections) or maintains accounts only (cash / bank books, journals and reports). Common companies always give loans. A Branch keeps its own cash / bank books and shows reports only; when a loan or collection is saved in its Common company, the branch's portion is posted to the branch automatically. The ledger master is shared by all companies."));
 }
 
@@ -1238,6 +1279,8 @@ function refreshOnEnter(id) {
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
   else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") { Object.assign(u[id], { mode: null, formEl: null, saidSaved: "", q: "" });   // opens on New again
     loadRows(id).then(() => { if (state.view === id) render(); }).catch(() => {}); }
+  if (id === "companies" && u.companies) Object.assign(u.companies, { mode: null, formEl: null, saidSaved: "" });   // opens on New again
+  if (id === "loans" && u.loans && u.loans.mode === "pick") u.loans.mode = "list";   // the Edit table is not kept
 }
 // A row's "…" menu opens inside a grid that scrolls (Cash / Bank book, collections, dues, lists): it would be cut off
 // at the grid's edge (Delete hidden). Float it over everything next to its button; open it upwards when there is no
