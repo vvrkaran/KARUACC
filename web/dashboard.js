@@ -213,7 +213,8 @@ export function makeDashboardPage(env) {
     // TABS in the owner's order (Settings > Menu & Dashboard); the first opens. "cal" = Calendar, "statements" =
     // the statements below, any other = that screen drawn inside the Dashboard (its own data and keys).
     const tabsList = fixed ? [] : env.dashTabs();
-    if (!fixed && !tabsList.some(t => t.id === ui.tab)) { ui.tab = tabsList[0].id; ui.view = ui.tab === "cal" ? "cal" : (ui.fin || "bs"); ui.stack = []; }
+    // the first tab: Settings > Dashboard > Opens on (dashfirst, per workspace) when that tab is shown, else the first one
+    if (!fixed && !tabsList.some(t => t.id === ui.tab)) { const want = getDisplay().dashfirst; ui.tab = (tabsList.find(t => t.id === want) || tabsList[0]).id; ui.view = ui.tab === "cal" ? "cal" : (ui.fin || "bs"); ui.stack = []; }
     if (!fixed && ui.tab === "cal") ui.view = "cal";
     if (!fixed && ui.tab === "statements" && ui.view === "cal") ui.view = ui.fin || "bs";
     if (fixed && ui.view === "cal") ui.view = ui.fin || "bs";
