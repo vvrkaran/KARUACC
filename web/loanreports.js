@@ -14,7 +14,8 @@ import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
 import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay } from "./display.js";   // figures: Settings > Figures
 import { grid, filterBar } from "./grid.js";     // the standard report grid (TBrowse) and filter bar
 import { popup } from "./popup.js";              // the standard pop-up
-import { printAsk } from "./print.js";          // Print: leave out private details (rates, activity)
+import { printAsk } from "./print.js";
+import { repSwitch } from "./repswitch.js";   // the report title = the switcher to every report          // Print: leave out private details (rates, activity)
 export function makeLoanReportsPage(env) {
   const { h, sb, state, render, niceError, picker } = env;
   const TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
@@ -284,12 +285,13 @@ export function makeLoanReportsPage(env) {
     // title goes into the grid's own bar (printed as before); the report itself keeps the Aa size
     const slim = (ui.tab === "status" || useGrid) && !phone();
     gridNext = null;
+    if (window.innerWidth >= 761) ctl.unshift(repSwitch(h, { label: tabName, code: co.code, cur: "l:" + ui.tab }));
     return h("div", { class: "lr" + (slim ? " gd-page" : "") },
-      h("div", { class: "row noprint rp-top" + (slim ? " gd-slim" : "") },
-        // NO TABS ON LAPTOP / TABLET (owner: "remove these links, I will use the menu to see other reports"): the menu rail
-        // opens each report; the title names the one on view. The phone (no rail) keeps the tabs.
-        h("h2", {}, (window.innerWidth >= 761 ? (TABS.find(([k]) => k === ui.tab) || [, "Loan reports"])[1] : "Loan reports") + " - " + co.code),
-        window.innerWidth < 761 && h("div", { class: "rp-tabs" }, TABS.map(([k, t]) => h("button", { class: "seg" + (ui.tab === k ? " on" : ""), onclick: () => { ui.back = null; ui.bucket = null; ui.fcList = null; ui.sumList = null; set("tab", k); } }, t)))),
+      // NO TITLE LINE ON LAPTOP / TABLET: the report's name is the report switcher at the start of the filter line
+      // (repswitch.js: every report under Accounts / Loans / Common); the phone keeps the title and the tabs
+      window.innerWidth < 761 && h("div", { class: "row noprint rp-top" + (slim ? " gd-slim" : "") },
+        h("h2", {}, "Loan reports - " + co.code),
+        h("div", { class: "rp-tabs" }, TABS.map(([k, t]) => h("button", { class: "seg" + (ui.tab === k ? " on" : ""), onclick: () => { ui.back = null; ui.bucket = null; ui.fcList = null; ui.sumList = null; set("tab", k); } }, t)))),
       // FILTERS (owner: "normal ones on the main screen, some in an advanced '…'"; grid.js filterBar)
       adv.length && !phone() ? filterBar(h, { main: ctl, more: adv, open: !!ui.more, onToggle: () => set("more", !ui.more),
           moreSet: ui.tab === "status" ? (ui.show !== "run") + (ui.cond !== "all") + (ui.fmt !== "full") : 0,
