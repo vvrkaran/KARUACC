@@ -6,7 +6,7 @@
 // per company: a branch gets its share). Read only, no drill-down; a company the person may not open shows "No access".
 import { periodQuick, dateBox } from "./datebox.js";
 import { grid } from "./grid.js";   // the standard report grid (laptop / tablet)
-import { getDisplay, dcWords, dcPair, nfu, nf, unitNote } from "./display.js";
+import { getDisplay, dcWords, dcPair, rpWords, nfu, nf, unitNote } from "./display.js";
 
 export function makeCommonReports(env) {
   const { h, sb, state, render, niceError, years } = env;
@@ -177,7 +177,7 @@ export function makeCommonReports(env) {
   const isPL = r => r.report_type !== "BS" || r.nature === "Income" || r.nature === "Expense";
 
   function tbRows(g, data, ui) {
-    const W = dcWords();
+    const W = rpWords();
     const rows = accountRows(g, data, r => r2(r.closing) !== 0, r => r2(r.closing), ui);
     rows.push({ k: "line", name: "Profit / loss of earlier years (not yet closed to Capital)", v: fill(g, data, d => r2(d.prior || 0)) });
     const dr = d => r2(d.rows.reduce((a, r) => a + (r.closing > 0 ? Number(r.closing) : 0), 0) + (d.prior > 0 ? d.prior : 0));
@@ -199,7 +199,7 @@ export function makeCommonReports(env) {
       .map(r => ({ id: r.group_id, name: r.group_name }));
   }
   function tbDos(g, data, ui, F) {
-    const W = dcWords(), ph = phone();
+    const W = rpWords(), ph = phone();
     const cos = [g.common ? { id: g.cid, code: g.common.code || "Common", name: g.common.name, common: true } : null,
       ...g.branches.map(b => ({ id: b.id, code: b.code || b.name, name: b.name }))]
       .filter(c => c && data[c.id] && !data[c.id].err);
@@ -455,7 +455,7 @@ export function makeCommonReports(env) {
         if (r2(v) === 0) return r.plain || r.k === "tot" ? (U ? "0.00" : "0") : "";
         const s = F(Math.abs(v), { minimumFractionDigits: U ? 2 : 0, maximumFractionDigits: U ? 2 : 0 });
         // the Dr / Cr word and the bracket sit in their own fixed-width place, so the figures line up
-        if (ui.sub === "tb" && !r.plain) return h("span", {}, s, h("span", { class: "cm-dc" }, v > 0 ? dcWords().dr : dcWords().cr));
+        if (ui.sub === "tb" && !r.plain) return h("span", {}, s, h("span", { class: "cm-dc" }, v > 0 ? rpWords().dr : rpWords().cr));
         return h("span", {}, v < 0 ? "(" + s : s, h("span", { class: "cm-rp" + (v < 0 ? "" : " off") }, ")"));
       };
       const RB = { tb: tbRows, pl: plRows, bs: bsRows, wc: wcRows, ls: lsRows, lc: lcRows, lg: lgRows };
