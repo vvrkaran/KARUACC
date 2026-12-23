@@ -287,7 +287,7 @@ export function makeVoucherPage(env) {
       const rowEl = (x, k) => {
         const sel = h("select", { onchange: e => { x.company_id = e.target.value; upd(); } }, h("option", { value: "" }, "— branch —"), branches.map(b => h("option", { value: b.id }, b.name + " (" + b.code + ")")));
         sel.value = x.company_id || "";
-        const head = env.picker.pickerField({ items: env.picker.ledgerItems(ui.ledgers, headerId), value: x.ledger_id, placeholder: "A/C head", title: "The branch's A/C head",
+        const head = env.picker.pickerField({ items: Object.assign(env.picker.ledgerItems(ui.ledgers, headerId), { asOn: ui.date }), value: x.ledger_id, placeholder: "A/C head", title: "The branch's A/C head",
           onPick: id => { const old = x.ledger_id; x.ledger_id = id;   // the rows below with the same head follow (no need to pick it for every branch)
             sp.rows.slice(k + 1).forEach(y => { if (!y.ledger_id || y.ledger_id === old) y.ledger_id = id; }); sp.focus = k; render(); } });
         const inp = h("input", { class: "amt", inputmode: "decimal", value: x.amount, placeholder: "0", "data-cvk": String(k),
@@ -323,7 +323,7 @@ export function makeVoucherPage(env) {
     };
 
     // ----- one line -----
-    const ledgerSel = l => env.picker.pickerField({ items: env.picker.ledgerItems(ui.ledgers, headerId), value: l.ledger, placeholder: "Particulars", title: "Particulars: choose the account",
+    const ledgerSel = l => env.picker.pickerField({ items: Object.assign(env.picker.ledgerItems(ui.ledgers, headerId), { asOn: ui.date }), value: l.ledger, placeholder: "Particulars", title: "Particulars: choose the account",
       disabled: !post, onPick: id => { l.ledger = id; touch(); const i = ui.lines.indexOf(l); setTimeout(() => focusCell(i, "amt"), 0); } });
     // narration suggestions: the account's pinned narrations, then the last ones used with it (loaded when the box is opened)
     const monthText = MONTHS[Number(ui.date.slice(5, 7)) - 1] + " " + ui.date.slice(0, 4);
@@ -654,7 +654,7 @@ export function makeVoucherPage(env) {
           seg(ui.mode === "CASH", "Cash", () => guard(() => { ui.mode = "CASH"; render(); })),
           seg(ui.mode === "BANK", "Bank", () => guard(() => { ui.mode = "BANK"; render(); })),
           ui.mode === "BANK" && banks.length > 0 && (() => {
-            return h("div", { class: "grow", style: "min-width:160px" }, env.picker.pickerField({ items: env.picker.ledgerItems(banks, null, ui.ledgers, true), value: ui.bank, placeholder: "Bank account", title: "Choose the bank account",
+            return h("div", { class: "grow", style: "min-width:160px" }, env.picker.pickerField({ items: Object.assign(env.picker.ledgerItems(banks, null, ui.ledgers, true), { asOn: ui.date }), value: ui.bank, placeholder: "Bank account", title: "Choose the bank account",
               onPick: id => guard(() => { ui.bank = id; ui.refocus = { i: 0, c: "pt" }; render(); }) })); })())),   // then on to the first line
         outsideYear && h("div", { class: "err" }, yc.msg),
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),

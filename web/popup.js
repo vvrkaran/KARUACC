@@ -91,8 +91,12 @@ export function pickPop(h, o) {
   if (o.start) { const ql = q.trim().toLowerCase(), m = rows.filter(r => !ql || String(o.find ? o.find(r) : "").toLowerCase().includes(ql)); const k = m.findIndex(o.start); if (k > 0) cur = k; }
   // ONLY AS WIDE AS ITS COLUMNS (owner: "a sleek pop-up with no dragging columns, the needed width only"): the sheet is
   // measured once with every row in it, then keeps that width, so it does not jump while a search narrows the list
-  const sheet = el.firstChild, q0 = q; q = ""; draw();
-  sheet.style.width = Math.ceil(sheet.getBoundingClientRect().width / ((parseFloat(getComputedStyle(document.body).zoom) || 1))) + "px";
+  const sheet = el.firstChild, q0 = q;
+  // the width of ALL the rows, fixed so a search does not make it jump; measured again when figures that come later
+  // (the customers' loan chips, the A/C heads' entries / balances) arrive, so the last column is never cut
+  const fitW = () => { const q1 = q; q = ""; sheet.style.width = ""; draw();
+    sheet.style.width = Math.ceil(sheet.getBoundingClientRect().width / ((parseFloat(getComputedStyle(document.body).zoom) || 1))) + "px"; q = q1; };
+  fitW();
   q = q0; draw(); search.focus();
-  return { setRows: r => { rows = r || []; draw(); }, redraw: () => draw(), close: () => close(true) };
+  return { setRows: r => { rows = r || []; draw(); }, redraw: () => { fitW(); draw(); }, close: () => close(true) };
 }

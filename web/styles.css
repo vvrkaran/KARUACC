@@ -2146,3 +2146,15 @@ html[data-raillbl="icons"] .rail{gap:12px}
 .lr.gd-page .gd-fb .lr-ctl{column-gap:7px}
 .lr.gd-page .gd-fb .pq-b{padding:4px 7px}
 .lr.gd-page .gd-fb .lr-f select{width:auto;min-width:0;max-width:170px}
+/* CUSTOMER POP-UP: LOAN CHIPS AND ALWAYS INSIDE THE SCREEN (owner: "customer selection going beyond the screen"; "Live / NPA /
+   Total loans count with different colours"; chose A chips; loancounts.js loanChips): the pick pop-up's height and width
+   follow the text size (Aa zoom), so its title and search always show and only the list scrolls; the chips: live green,
+   NPA red, all loans grey, closed quiet */
+.mpick .mp-sheet{max-height:calc(88vh / var(--zoom,1));max-width:min(1180px,calc(100vw / var(--zoom,1) - 40px))}
+.lc-chips{display:inline-flex;gap:4px;align-items:center;white-space:nowrap}
+.lc-chips span{display:inline-block;min-width:22px;text-align:center;border-radius:10px;padding:0 7px;font-size:12px;font-weight:700;line-height:18px}
+.lc-live{background:var(--good-soft);color:var(--good)}
+.lc-npa{background:var(--bad-soft);color:var(--bad)}
+.lc-tot{background:color-mix(in srgb,var(--ink) 9%,var(--card));color:var(--ink)}
+.lc-chips .lc-cl{background:none;color:var(--muted);font-weight:500;padding:0 2px}
+.mp-t tr.on .lc-tot{background:color-mix(in srgb,var(--ink) 14%,var(--card))}

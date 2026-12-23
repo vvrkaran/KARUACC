@@ -4,7 +4,7 @@
 // so the screen knows its name at once.
 import { pickPop } from "./popup.js";
 import { pickCols, PICK_KINDS } from "./pickcols.js";
-export function makePicker({ h, layout }) {
+export function makePicker({ h, layout, counts, figs }) {   // counts(onReady): customer id -> loan counts; figs(date, onReady): account id -> entries / closing (loancounts.js)
   const LIMIT = 60;
   const adders = {};    // kind -> { can(), label, add(text) -> Promise<row|null> }
   const setAdder = (kind, a) => { adders[kind] = a; };
@@ -22,8 +22,16 @@ export function makePicker({ h, layout }) {
       const K = PICK_KINDS[items.kind];
       const rows = items.keepOrder ? items.slice() : items.slice().sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
       const again = v => openPicker({ title, items, value: v, onPick, clearLabel, add, onClose });
-      pickPop(h, { title: title || "Select", what: K.what, rows, query: query || "",
-        cols: pickCols(items.kind, layout ? layout() : {}, it => it.row || { name: it.name }),
+      // a customer list: the Live / NPA / Total chips (the list's own counts, e.g. Loan detail's, else the company's)
+      let pop = null;
+      const cm = (items.kind === "cust" || items.kind === "coll") && counts ? counts(() => { if (pop) pop.redraw(); }) : undefined;
+      const fm = items.kind === "acct" && figs ? figs(items.asOn, () => { if (pop) pop.redraw(); }) : undefined;
+      const getRow = it => { const r = it.row || { name: it.name };
+        if (fm !== undefined) { const m = figs(items.asOn); return { ...r, figs: m ? (m.get(it.id) || { entries: 0, closing: 0 }) : null }; }
+        if (r.counts !== undefined || cm === undefined) return r;
+        const m = counts(); return { ...r, counts: m ? (m.get(it.id) || { total: 0, live: 0, npa: 0, closed: 0 }) : null }; };
+      pop = pickPop(h, { title: title || "Select", what: K.what, rows, query: query || "",
+        cols: pickCols(items.kind, layout ? layout() : {}, getRow),
         find: it => [it.name, it.code, it.find, it.sub].concat(Object.values(it.row || {}).filter(x => typeof x === "string")).filter(Boolean).join(" "),
         start: value ? it => it.id === value : null, rowCls: it => (it.id === value ? "cur" : null),
         placeholder: "Search " + K.what[1] + " · ↑ ↓ choose · Enter = take it",

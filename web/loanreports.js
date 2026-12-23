@@ -224,7 +224,9 @@ export function makeLoanReportsPage(env) {
       const custItems = [...byCust.values()].map(rs => { const r = rs[0], run = rs.filter(x => N(x.balance) > 0).length;
         return { id: r.party_id, name: r.customer, code: "", find: [r.party_code, ...rs.map(x => x.loan_no), ...rs.map(x => x.old_no)].filter(Boolean).join(" "),
           sub: [lineOf(r), rs.length + (rs.length === 1 ? " loan" : " loans") + (run !== rs.length ? " · " + run + " running" : "")].join(" · "),
-          row: { name: r.customer, line: r.line_name || "", loans: rs.length, running: run, balance: rs.reduce((t, x) => t + N(x.balance), 0) } }; })
+          row: { name: r.customer, line: r.line_name || "", loans: rs.length, running: run, balance: rs.reduce((t, x) => t + N(x.balance), 0),
+            // the Live / NPA / Total chips as on the report date (the same NPA rule as the report)
+            counts: (() => { const np = rs.filter(x => N(x.balance) > 0 && isNpa(x)).length; return { total: rs.length, npa: np, live: run - np, closed: rs.length - run }; })() } }; })
         .sort((a, b) => a.name.localeCompare(b.name));
       custItems.kind = "cust";   // laptop / tablet: the pick pop-up table with the owner's columns
       const mine = (byCust.get(ui.cust) || []).slice().sort((a, b) => (N(b.balance) > 0) - (N(a.balance) > 0) || String(b.loan_date).localeCompare(String(a.loan_date)));

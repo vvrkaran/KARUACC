@@ -29,6 +29,7 @@ import { focusDateBox, dateField } from "./datebox.js";
 import { pwBox } from "./pwbox.js";
 import { grid } from "./grid.js";
 import { setRepSwitch, repSwitchKey } from "./repswitch.js";   // the report title = the switcher to every report
+import { custCounts, dropCustCounts, acctFigs } from "./loancounts.js";   // Live / NPA / Total loans per customer (pick pop-ups)
 import { makeRail } from "./rail.js";   // the icon rail menu (laptop / tablet)   // the standard table: every master's Edit selection on laptop / tablet
 import { askLeave, nav as leaveNav } from "./leave.js";
 import { initAmountHelp } from "./amtwords.js";
@@ -105,7 +106,7 @@ function toast(text, undo) {
   toast.t = setTimeout(() => { state.toast = null; render(); }, 6000);
 }
 
-const picker = makePicker({ h, layout: () => state.layout || {} });   // layout: the owner's search box columns (Developer settings)
+const picker = makePicker({ h, layout: () => state.layout || {}, counts: onReady => custCounts(sb, state.company, onReady), figs: (date, onReady) => acctFigs(sb, state.company, date, onReady) });   // + the customers' loan counts (loancounts.js)   // layout: the owner's search box columns (Developer settings)
 // "+ Add new" in a picker opens the master's own form (name already typed); the new row comes back to the picker
 // "+ Add new" in a picker: a clean form; after Save the new row goes into every list that is already loaded
 const addFromPicker = (key, select) => defaults => new Promise(resolve => openForm(key, null, defaults || {}, { onDone: async id => {
@@ -1274,6 +1275,7 @@ function watchUpdates() {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
 }
 async function goHome() {
+  dropCustCounts();   // fresh loan counts in the customer pop-ups
   const open = unsavedList();
   if (importBusy()) { toast("The import is still running. Go Home when it has finished."); return; }
   if (open.length) {
@@ -1361,6 +1363,7 @@ function closeSettings() {
   state.page = p && pageAllowed(p) ? p.id : "dashboard"; render();
 }
 function refreshOnEnter(id) {
+  dropCustCounts();   // a screen opened again: the customer pop-ups count the loans afresh
   const u = state.ui;
   if (id === "dashboard" && u.dash) { Object.assign(u.dash, { key: "", lkey: "", ekey: "", calKey: "" });
     if (u.dash.tab && u.dash.tab !== "cal" && u.dash.tab !== "statements") refreshOnEnter(u.dash.tab); }   // a screen shown as a Dashboard tab

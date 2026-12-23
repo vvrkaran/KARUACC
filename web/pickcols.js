@@ -2,7 +2,8 @@
 // available possibilities"; chose "owner, all workspaces"): every column each search / pick pop-up CAN show, the standard
 // choice, and the owner's choice (platform_settings.ui_layout.pick, saved by owner_set_ui_layout, migration 105).
 // A list gives each picker item a `row` with the field names below (missing = empty cell); picker.js draws the chosen columns.
-import { nfLoan } from "./display.js";
+import { nfLoan, nfAcc, dcWords } from "./display.js";
+import { loanChips } from "./loancounts.js";   // Live / NPA / Total chips
 
 const fD = s => { if (!s) return ""; const [y, m, d] = String(s).slice(0, 10).split("-"); return d + "/" + m + "/" + y; };
 const day = s => s ? new Date(String(s).slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" }) : "";
@@ -18,7 +19,8 @@ const CUST = [
   { id: "area", t: "Area", v: r => r.area || "" },
   { id: "phone", t: "Phone", v: r => r.phone || "" },
   { id: "address", t: "Address", v: r => r.address || "" },
-  { id: "loans", t: "Loans", n: true, v: r => C(r.loans), only: "✎ Edit a loan, Loan detail" },
+  { id: "chips", t: "Loans", v: r => loanChips(r.counts) },   // Live / NPA / Total / closed (loancounts.js)
+  { id: "loans", t: "Loans (number)", n: true, v: r => C(r.loans), only: "✎ Edit a loan, Loan detail" },
   { id: "running", t: "Running", n: true, v: r => r.loans == null ? "" : r.running ? String(r.running) : "–", only: "✎ Edit a loan, Loan detail" },
   { id: "balance", t: "Balance", n: true, v: r => M(r.balance), only: "Loan detail" },
 ];
@@ -43,6 +45,10 @@ const ACCT = [
   { id: "group", t: "Group", v: r => (r.account_groups && r.account_groups.name) || "" },
   { id: "nature", t: "Nature", v: r => r.nature || "" },
   { id: "book", t: "Book", v: r => r.kind === "Bank" ? "Bank book" : "" },
+  // as on the list's date (Cash / Bank book: its day; Reports Ledger: the To date; else today), migration 108
+  { id: "entries", t: "Entries", n: true, v: r => r.figs === undefined ? "" : r.figs === null ? "…" : r.figs.entries ? String(r.figs.entries) : "–" },
+  { id: "closing", t: "Closing balance", n: true, v: r => { const f = r.figs; if (f === undefined) return ""; if (f === null) return "…";
+    const c = Math.round(f.closing * 100) / 100; return !c ? "–" : nfAcc(Math.abs(c)) + " " + (c > 0 ? dcWords().dr : dcWords().cr); } },
 ];
 const COLL = [
   { id: "name", t: "Customer", v: r => r.name || "" },
@@ -51,22 +57,26 @@ const COLL = [
   { id: "area", t: "Area", v: r => r.area || "" },
   { id: "phone", t: "Phone", v: r => r.phone || "" },
   { id: "address", t: "Address", v: r => r.address || "" },
+  { id: "chips", t: "Loans", v: r => loanChips(r.counts) },
   { id: "open", t: "Open loans", n: true, v: r => r.open ? String(r.open) : "–" },
   { id: "loanamt", t: "Loan amount", n: true, v: r => M(r.loan_amount) },
   { id: "balance", t: "Balance", n: true, v: r => M(r.balance) },
 ];
 
 export const PICK_KINDS = {
-  cust: { label: "Customer pick", where: "Loans: the form's Customer and ✎ Edit a loan · Loan reports: Loan detail Customer · other customer boxes", cols: CUST, std: ["name", "line", "area", "phone"], what: ["customer", "customers"] },
+  cust: { label: "Customer pick", where: "Loans: the form's Customer and ✎ Edit a loan · Loan reports: Loan detail Customer · other customer boxes", cols: CUST, std: ["name", "line", "area", "phone", "chips"], added: ["chips"], what: ["customer", "customers"] },
   loan: { label: "Loan pick", where: "Loans of a customer: ✎ Edit a loan, Loan detail, the Collections Loan box", cols: LOAN, std: ["date", "type", "amount", "intdoc", "dues", "collected", "balance", "last", "status", "narration"], what: ["loan", "loans"] },
-  acct: { label: "Account pick", where: "Every A/C head box: Cash / Bank book, Journals, Reports, Reconciliation, forms", cols: ACCT, std: ["name", "group"], what: ["account", "accounts"] },
-  coll: { label: "Collections customer", where: "Collections entry: the Customer box (customers with an open loan)", cols: COLL, std: ["name", "line", "area", "open", "balance"], what: ["customer", "customers"] },
+  acct: { label: "Account pick", where: "Every A/C head box: Cash / Bank book, Journals, Reports, Reconciliation, forms", cols: ACCT, std: ["name", "group", "entries", "closing"], added: ["entries", "closing"], what: ["account", "accounts"] },
+  coll: { label: "Collections customer", where: "Collections entry: the Customer box (customers with an open loan)", cols: COLL, std: ["name", "line", "area", "chips", "balance"], added: ["chips"], what: ["customer", "customers"] },
 };
 
 // the columns of a kind as the owner chose them (layout = state.layout), else the standard
 export function pickColIds(kind, layout) {
   const K = PICK_KINDS[kind], ids = layout && layout.pick && layout.pick[kind];
   const ok = Array.isArray(ids) ? ids.filter(id => K.cols.some(c => c.id === id)) : [];
+  // columns that came later (K.added: the customers' Loans chips, the A/C heads' Entries / Closing balance): a choice saved
+  // before them gets them at the end; a choice saved without them on purpose holds the marker "nonew" (Developer settings save)
+  if (ok.length && K.added && !ids.includes("nonew")) for (const id of K.added) if (!ok.includes(id)) ok.push(id);
   return ok.length ? ok : K.std;
 }
 // pickPop columns for a list of rows (get(row) = the normalized row; default: the row itself)
@@ -102,7 +112,8 @@ export function makeDevSettings({ h, sb, state, render, toast, niceError }) {
     };
     const save = async () => {
       if (ui.saving) return; ui.saving = true; render();
-      const lay = { ...L() }; delete lay.saved_at; lay.pick = d;
+      const lay = { ...L() }; delete lay.saved_at;
+      lay.pick = Object.fromEntries(Object.entries(d).map(([k, a]) => [k, (PICK_KINDS[k].added || []).some(id => !a.includes(id)) ? a.concat("nonew") : a]));
       const { data, error } = await sb.rpc("owner_set_ui_layout", { p_layout: lay });
       ui.saving = false;
       if (error) { toast(niceError(error)); render(); return; }
