@@ -430,7 +430,7 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       h("div", { class: "rail-eg rail rs-" + d.railstyle + " rl-" + d.raillbl }, [["⌂", "Dashboard"], ["👥", "Master"], ["✍", "Transactions"], ["📒", "Rep. Accounts"]]
         .map(([i, t], k) => h("span", { class: "rail-b" + (k === 1 ? " on" : "") }, h("i", {}, i), h("span", { class: "rail-t" }, t))))),
     // READY-MADE (owner: "like this design, but like TBrowse"): one tap sets all the rows of the card (still a draft until Apply)
-    card("Report tables", ["Reports, the whole workspace · Ready-made: ", h("span", { class: "tl-pre" }, [["Paper", { tblook: "paper", tbrow: "normal", tbcolor: "brown", tbhead: "light", tbcursor: "frame", tbtotal: "plain" }],
+    card("Report tables", ["Reports, the whole workspace · Ready-made: ", h("span", { class: "tl-pre" }, [["Paper", { tblook: "paper", tbrow: "normal", tbcolor: "brown", tbhead: "tint", tbcursor: "frame", tbtotal: "plain" }],
           ["TBrowse", { tblook: "grid", tbrow: "compact", tbcolor: "blue", tbhead: "solid", tbcursor: "bar", tbtotal: "tint" }],
           ["Modern", { tblook: "stripes", tbrow: "normal", tbcolor: "theme", tbhead: "tint", tbcursor: "frame", tbtotal: "tint" }]]
           .map(([t, v]) => h("button", { class: "mini", disabled: can ? null : true, title: "Set all the rows below to the " + t + " look (Apply saves it)", onclick: () => pick(v) }, t)))],
@@ -450,7 +450,7 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       row("Colour", "tbcolor", [["theme", "App colour", "The colour of the app's colour theme (Aa)."], ["blue", "Blue", "Deep blue headings, cursor and group lines."],
         ["teal", "Teal", "Teal."], ["green", "Green", "Green."], ["maroon", "Maroon", "Dark red."], ["purple", "Purple", "Purple."], ["brown", "Brown", "Brown / amber."],
         ["slate", "Slate", "Near-black grey: the quietest colour."]], null, "set-wrap"),
-      row("Headings", "tbhead", [["light", "Light", "Small grey headings (as the Lines look draws them)."], ["tint", "Tinted", "A light tint of the colour, bold, a coloured line under them."],
+      row("Headings", "tbhead", [["light", "Light", "Small grey headings (as the Lines look draws them)."], ["tint", "Tinted", "Format B: a light band of the colour, bold coloured headings, a line of the colour under them (the standard)."],
         ["solid", "Solid", "The colour with white text: the TBrowse look."], ["dark", "Dark", "Near-black with white text: the strongest."]]),
       row("Cursor", "tbcursor", [["frame", "Line + frame", "The line lightly tinted and the cell framed (as before)."], ["bar", "Bar", "The whole line in the colour with white text, like the old DOS TBrowse bar."],
         ["cell", "Cell only", "Only the cell is shaded; the line stays plain."]]),
