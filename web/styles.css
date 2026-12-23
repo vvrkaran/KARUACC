@@ -1914,6 +1914,15 @@ html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
 .rail-subi .rail-arr{margin-left:auto;font-size:20px;opacity:.6}
 .rail-subi.cur{background:color-mix(in srgb,var(--accent) 14%,var(--card));border-left-color:var(--accent);color:var(--accent)}
 
+/* ===== LOAN TYPE KEEPS ITS PLACE (owner: "Loan edit sloppy, Loan amount coming somewhere"): with "Every N days" the type
+   stays half width beside Loan date (it used to take the whole row and the grid pulled Loan amount up into the gap);
+   the drop-down takes the room, the days box is small ===== */
+.ln2-det .ln2-typec > .row { min-width: 0; }
+.ln2-det .ln2-typec select { flex: 1 1 auto; min-width: 0; }
+.ln2-det .ln2-typec input.ln2-every, .ln2-two > .ln2-det .ln2-typec input.ln2-every { flex: 0 0 54px; width: 54px; padding: 0 6px; text-align: center; }
+.ln2-det .ln2-typec .s { flex: none; }
+@media (min-width: 761px) { .ln2-det .ln2-typec .row > .s { display: none; }
+  .ln2-det .ln2-typec input.ln2-every, .ln2-two > .ln2-det .ln2-typec input.ln2-every { flex-basis: 46px; width: 46px; } }
 /* ===== AGENT COLLECTIONS (migration 100, web/agentcoll.js): My collections (phone first) and Approve collections ===== */
 .pend-btn { background: var(--accent); color: var(--card); border-color: var(--accent); font-weight: 700; white-space: nowrap; }
 .ag-page { max-width: 1180px; }
