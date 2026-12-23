@@ -1901,9 +1901,9 @@ html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
 .mp-t{width:100%}
 .mp-t thead th{position:sticky;top:0;background:var(--card);z-index:1}
 .mp-t tbody tr{cursor:pointer}
-.mp-t tbody tr:hover td{background:color-mix(in srgb,var(--accent) 7%,var(--card))}
-.mp-t tbody tr.on td{background:color-mix(in srgb,var(--accent) 16%,var(--card))}
-.mp-t tbody tr.on td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.mp-t tbody tr:hover td{background:color-mix(in srgb,var(--tb,var(--accent)) 7%,var(--card))}
+.mp-t tbody tr.on td{background:color-mix(in srgb,var(--tb,var(--accent)) 16%,var(--card))}
+.mp-t tbody tr.on td:first-child{box-shadow:inset 3px 0 0 var(--tb,var(--accent))}
 .mp-act{min-width:26px;height:24px;padding:0 6px;opacity:.55}
 .mp-t tr:hover .mp-act{opacity:1}
 /* MAIN MENU: REPORTS SUB MENUS (owner: "Reports (sub menu Accounts, Loans, Common, Extra)"; rail.js): the Reports list holds
@@ -1998,9 +1998,9 @@ html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
 .gd-t th.gd-dr::after{color:inherit;opacity:.75}
 /* HEADINGS: light = as the Lines look draws it; tint = a tint of the colour, bold, a coloured line under;
    solid = the colour with white text (TBrowse bar); dark = near-black (light in dark themes) */
-:is(html[data-tbhead="tint"] :is(.gd-t,.lr-t):not(.tl-own),.tl-eg[data-tbhead="tint"] .tl-own) thead tr:not(.gd-find)>th{background:color-mix(in srgb,var(--tb) 16%,var(--card))!important;color:var(--tb-ink)!important;font-weight:700!important;border-bottom:2px solid color-mix(in srgb,var(--tb) 55%,var(--card))!important}
-:is(html[data-tbhead="solid"] :is(.gd-t,.lr-t):not(.tl-own),.tl-eg[data-tbhead="solid"] .tl-own) thead tr:not(.gd-find)>th{background:var(--tb)!important;color:var(--tb-on)!important;font-weight:700!important;border-bottom:2px solid var(--tb)!important;border-right-color:color-mix(in srgb,var(--tb-on) 30%,var(--tb))!important}
-:is(html[data-tbhead="dark"] :is(.gd-t,.lr-t):not(.tl-own),.tl-eg[data-tbhead="dark"] .tl-own) thead tr:not(.gd-find)>th{background:color-mix(in srgb,var(--ink) 90%,var(--tb))!important;color:var(--card)!important;font-weight:700!important;border-bottom:2px solid var(--tb)!important;border-right-color:color-mix(in srgb,var(--card) 25%,var(--ink))!important}
+:is(html[data-tbhead="tint"] :is(.gd-t,.lr-t,.mp-t,.cp-t):not(.tl-own),.tl-eg[data-tbhead="tint"] .tl-own) thead tr:not(.gd-find)>th{background:color-mix(in srgb,var(--tb) 11%,var(--card))!important;color:var(--tb-ink)!important;font-weight:700!important;border-bottom:2px solid var(--tb)!important}
+:is(html[data-tbhead="solid"] :is(.gd-t,.lr-t,.mp-t,.cp-t):not(.tl-own),.tl-eg[data-tbhead="solid"] .tl-own) thead tr:not(.gd-find)>th{background:var(--tb)!important;color:var(--tb-on)!important;font-weight:700!important;border-bottom:2px solid var(--tb)!important;border-right-color:color-mix(in srgb,var(--tb-on) 30%,var(--tb))!important}
+:is(html[data-tbhead="dark"] :is(.gd-t,.lr-t,.mp-t,.cp-t):not(.tl-own),.tl-eg[data-tbhead="dark"] .tl-own) thead tr:not(.gd-find)>th{background:color-mix(in srgb,var(--ink) 90%,var(--tb))!important;color:var(--card)!important;font-weight:700!important;border-bottom:2px solid var(--tb)!important;border-right-color:color-mix(in srgb,var(--card) 25%,var(--ink))!important}
 /* CURSOR (the standard grid): frame = the line tinted and its cell framed (as before); bar = the TBrowse bar, the whole
    line in the colour with white text, the cell darker; cell = only the cell, the line stays plain */
 .gd-t tr.gd-cur td{background:color-mix(in srgb,var(--tb) 12%,var(--card))!important}
@@ -2040,3 +2040,7 @@ html[data-tbbar="off"] .gd{position:relative}
 html[data-tbbar="off"] .gd-bar{position:absolute;top:-6px;right:10px;z-index:8;margin:0;padding:4px 6px;background:var(--card);border:1px solid var(--tb,var(--accent));border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 html[data-tbbar="off"] .gd-bar .gd-title{display:none}
 html[data-tbbar="off"] .gd-bar:not(:focus-within):not(:has(.gd-q:not(:placeholder-shown))){opacity:0;pointer-events:none}
+/* FORMAT B EVERYWHERE (owner chose "Format B" of four drawn heading formats for "all reports and search boxes"): the
+   pick pop-ups' headings a little larger, like the grids'; Headings = Tinted (the default) draws Format B on every report
+   grid, Loan reports table, pick pop-up (.mp-t) and drill-down pop-up (.cp-t) */
+html:not([data-tbhead="light"]) .mp-t thead th{font-size:12.5px;padding-top:5px;padding-bottom:5px}
