@@ -2181,3 +2181,9 @@ html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"])
    6 px cell padding hid the indent): an account under its group heading is set in by 22 px in every table look, in the Trial
    Balance, the statements and the Common reports; the group total line is just figures under a line (no "Total <group>") */
 :is(.gd-t.rp-gt td.tbg-acc,.gd-t.rp-stm td.st-ind,.gd-t.cm-g td.nm.cm-acc,.cm-tbl tr.acc td.nm){padding-left:22px!important}
+/* REPORTS .00 SWITCH (owner: "in all reports a small switch which removes .00, on / off, overrides the settings"; display.js
+   paiseSwitch): a small ".00" button next to Print; pressed (accent) = .00 shown, struck through = no .00 */
+.rp-paise{min-width:40px;font-weight:700;padding:3px 8px}
+.rp-paise.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.rp-paise s{color:var(--muted)}
+.rp-xtra{display:inline-flex;gap:6px;align-items:center}
