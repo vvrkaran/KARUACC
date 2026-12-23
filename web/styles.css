@@ -1972,3 +1972,4 @@ html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
 .ag-q { background: color-mix(in srgb, var(--accent) 6%, var(--card)); margin: 0 -6px; padding-left: 6px; padding-right: 6px; border-radius: 6px; }
 .ag-q.bad { background: color-mix(in srgb, crimson 8%, var(--card)); }
 .ag-st { white-space: nowrap; }
+.mp-t tr.cur td:first-child { font-weight: 700; }

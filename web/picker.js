@@ -101,5 +101,6 @@ export function makePicker({ h }) {
   const partyItem = p => ({ id: p.id, name: p.name, code: "", find: [p.name_ta, p.code, p.old_id, p.old_code].filter(Boolean).join(" "), sub: [p.line, p.area, p.phone].filter(Boolean).join(" · ") });
   const partyItems = rows => { const out = (rows || []).map(partyItem); if (rows) out.add = { kind: "party", src: rows, toItem: partyItem }; return out; };
 
-  return { openPicker, pickerField, ledgerItems, partyItems, setAdder, bankNeed };
+  const getAdder = kind => { const a = adders[kind]; return a && a.can() ? a : null; };   // "+ Add new ..." for a screen's own pop-up (e.g. the loan form's customer pop-up)
+  return { openPicker, pickerField, ledgerItems, partyItems, setAdder, bankNeed, getAdder };
 }
