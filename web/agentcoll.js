@@ -25,60 +25,149 @@ const ST = { WAITING: ["Waiting", "ag-w"], APPROVED: ["Approved", "ag-ok"], REJE
 export function makeAgentColl(env) {
   const { h, sb, state, render, toast, niceError, picker } = env;
 
+  // ---------------- OFFLINE (owner: "Offline phone entry"; migration 101) ----------------
+  // On the phone, per person (keys carry the user id, so another login on the same phone sees nothing of it):
+  //   agPack:<user>:<company>  the company's running loans (customer, line, area, phone) with their due figures
+  //                            (agent_coll_pack as on the day it was saved) and the receipts lists last seen, saved each
+  //                            time My collections loads with the signal; used when there is none
+  //   agQ:<user>               receipts typed with no signal (any company), in order; each has an id made on the phone (cid)
+  // sync() sends the waiting ones (agent_coll_save with p_client = cid and p_at = the time typed: a receipt sent twice is
+  // saved once); it runs when the signal comes back, every 30 s while some wait, on opening the screen and at start-up.
+  // A receipt the database refuses (e.g. the loan was deleted) stays on the phone in red with the reason, to delete.
+  const uid = () => (state.me && (state.me.user_id || state.me.id)) || (state.session && state.session.user && state.session.user.id) || "";
+  const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* the phone's storage is full */ } };
+  const packKey = co => "agPack:" + uid() + ":" + co, qKey = () => "agQ:" + uid();
+  const queue = () => lsGet(qKey(), []);
+  const setQueue = q => lsSet(qKey(), q);
+  const netErr = e => !navigator.onLine || /failed to fetch|networkerror|network request failed|load failed|fetch failed|timed? ?out/i.test(String((e && (e.message || e.details)) || e || ""));
+  const newId = () => (crypto && crypto.randomUUID) ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === "x" ? r : (r & 3 | 8)).toString(16); });
+  // weak signal: a call that does not answer in time counts as no signal (a receipt then waits on the phone; if the slow
+  // call did get through after all, sending it again returns the same receipt: no second one)
+  const timed = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r({ error: { message: "timed out" } }), ms))]);
+  let syncing = false, lastSync = null;
+  async function sync(quiet) {
+    if (syncing || !uid()) return 0;
+    let q = queue(); const todo = q.filter(x => !x.err);
+    if (!todo.length || !navigator.onLine) return 0;
+    syncing = true; let sent = 0;
+    try {
+      for (const it of todo) {
+        const { error } = await timed(sb.rpc("agent_coll_save", { p_id: null, p_company: it.company_id, p_loan: it.loan_id, p_date: it.date, p_amount: it.amount,
+          p_mode: it.pm, p_note: it.note || "", p_client: it.cid, p_at: it.at }), 20000);
+        q = queue();
+        if (error && netErr(error)) break;
+        if (error) { const x = q.find(y => y.cid === it.cid); if (x) { x.err = niceError(error); setQueue(q); } continue; }
+        setQueue(q.filter(y => y.cid !== it.cid)); sent++;
+      }
+    } finally { syncing = false; }
+    if (sent) { lastSync = new Date(); const u = state.ui.agentcoll; if (u) u.list = null;
+      if (!quiet) toast("Sent " + sent + " receipt" + (sent > 1 ? "s" : "") + " kept on this phone · waiting for approval"); render(); }
+    return sent;
+  }
+  // the signal is back: fetch the fresh lists (the screen used the phone's copy), then send what waits
+  window.addEventListener("online", () => { const u = state.ui.agentcoll;
+    if (u) { u.listWait = false; u.list = null; if (u.off || u.noPack) { u.loans = null; u.noPack = false; } }
+    sync(); render(); });
+  window.addEventListener("offline", () => render());
+  setInterval(() => { if (queue().some(x => !x.err) && navigator.onLine) sync(); }, 30000);
+
   // ---------------- My collections ----------------
   function myPage() {
     const co = state.company;
-    const ui = (state.ui.agentcoll ||= { date: today(), list: null, loans: null, f: null, coId: null });
-    if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, list: null, loans: null, f: null });
+    const ui = (state.ui.agentcoll ||= { date: today(), list: null, loans: null, st: null, f: null, coId: null });
+    if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, list: null, loans: null, st: null, f: null, off: false, listOld: null });
     ui.f ||= { pm: "CASH" };
     const f = ui.f;
-    if (!ui.loans && !ui.loadingL) { ui.loadingL = true;
-      sb.from("loans").select("id,party_id,loan_date,loan_amount,frequency,every_days,n_dues,parties(name,name_ta,line,area,phone)")
-        .eq("company_id", co.id).is("parent_id", null).eq("status", "ACTIVE").order("loan_date")
-        .then(({ data, error }) => { ui.loadingL = false; if (error) { toast(niceError(error)); return; } ui.loans = data || []; render(); }); }
-    if (!ui.list && !ui.loadingList) loadList(ui);
+    if (!ui.loans && !ui.loadingL && !ui.noPack) loadLoans(ui, co);
+    if (!ui.list && !ui.loadingList && !ui.listWait) loadList(ui);
+    if (!ui.synced) { ui.synced = true; sync(true); }
     const custs = () => { const m = new Map(); for (const l of ui.loans || []) { const p = l.parties || {};
         if (!m.has(l.party_id)) m.set(l.party_id, { id: l.party_id, name: p.name || "?", code: "", n: 0, find: [p.name_ta, p.phone, p.area].filter(Boolean).join(" "), line: p.line || "", area: p.area || "" });
         m.get(l.party_id).n++; }
       return [...m.values()].sort((a, b) => a.name.localeCompare(b.name)).map(c => ({ ...c, sub: [c.n > 1 ? c.n + " loans" : "", c.line, c.area].filter(Boolean).join(" · ") })); };
     const pickCust = () => picker.openPicker({ title: "Customer", items: custs(), value: f.party, onPick: id => {
-      if (!id) return; const it = custs().find(c => c.id === id); Object.assign(f, { party: id, partyName: it ? it.name : "", loan: null, chk: null, amt: "" });
+      if (!id) return; const it = custs().find(c => c.id === id); Object.assign(f, { party: id, partyName: it ? it.name : "", loan: null, chk: null, amt: "", amtTyped: false });
       const ls = (ui.loans || []).filter(l => l.party_id === id); if (ls.length === 1) chooseLoan(ls[0]); else render(); } });
     const chooseLoan = l => { f.loan = l.id; f.loanRow = l; f.chk = null; render(); check(); };
+    // the receipts of this loan on the day kept on this phone (not sent yet), for the warning
+    const phoneSame = () => queue().filter(x => x.loan_id === f.loan && x.date === ui.date && x.cid !== f.qid)
+      .map(x => ({ src: "on this phone", amount: x.amount, at: x.at }));
+    // with no signal: the loan's figures as saved on the phone (rpt_loan_status of that day)
+    const offCheck = () => { const s = (ui.st || {})[f.loan] || {}, l = f.loanRow || {};
+      const seen = (ui.listOld || ui.list || []).filter(x => x.loan_id === f.loan && x.coll_date === ui.date && x.status === "WAITING" && x.id !== f.id)
+        .map(x => ({ src: "waiting", amount: x.amount, at: x.entered_at }));
+      return { off: true, n_dues: s.n_dues || l.n_dues, due_no: s.due_no, due_date: s.due_date, due: Number(s.due || 0),
+        overdue: s.overdue || 0, balance: s.balance != null ? s.balance : l.loan_amount, same: seen }; };
     const check = async () => {
       if (!f.loan) return;
-      const { data, error } = await sb.rpc("agent_coll_check", { p_company: co.id, p_loan: f.loan, p_date: ui.date, p_except: f.id || null });
-      if (error) { toast(niceError(error)); return; }
-      f.chk = data;
-      if (!f.amtTyped) { const due = Number(data.due || 0), bal = Number(data.balance || 0); f.amt = String(Math.max(0, Math.round(due > 0 ? Math.min(due, bal > 0 ? bal : due) : bal))); }
+      let data = null;
+      if (navigator.onLine) { const r = await timed(sb.rpc("agent_coll_check", { p_company: co.id, p_loan: f.loan, p_date: ui.date, p_except: f.id || null }), 8000);
+        if (r.error && !netErr(r.error)) { toast(niceError(r.error)); return; } data = r.error ? null : r.data; }
+      f.chk = data || offCheck();
+      f.chk.same = [...(f.chk.same || []), ...phoneSame()];
+      if (!f.amtTyped) { const due = Number(f.chk.due || 0), bal = Number(f.chk.balance || 0); f.amt = String(Math.max(0, Math.round(due > 0 ? Math.min(due, bal > 0 ? bal : due) : bal))); }
       render(); setTimeout(() => { const a = document.querySelector(".ag-amt"); if (a) { a.focus(); a.select(); } }, 0);
+    };
+    const keepOnPhone = amt => {
+      const l = f.loanRow || {}, q = queue();
+      const it = { cid: f.qid || newId(), company_id: co.id, co_code: co.code, loan_id: f.loan, party_id: f.party, customer: f.partyName,
+        loan_date: l.loan_date, frequency: l.frequency, every_days: l.every_days, date: ui.date, amount: amt, pm: f.pm, note: f.note || "",
+        at: f.qid ? (q.find(x => x.cid === f.qid) || {}).at || new Date().toISOString() : new Date().toISOString() };
+      const k = q.findIndex(x => x.cid === it.cid);
+      if (k >= 0) q[k] = it; else q.push(it);
+      setQueue(q);
     };
     const save = async () => {
       if (!f.loan) return toast("Choose the customer and the loan");
       const amt = Number(String(f.amt || "").replace(/,/g, ""));
-      if (!(amt > 0)) return toast("Enter the amount");
+      if (!(amt > 0) || amt !== Math.trunc(amt)) return toast("Enter the amount in whole rupees");
+      if (f.qid) { keepOnPhone(amt); toast("Changed on this phone: " + f.partyName + " " + R(amt)); ui.f = { pm: f.pm }; render(); sync(); return; }
+      if (f.id && !navigator.onLine) return toast("No signal: a receipt already sent can be changed when the signal is back");
       ui.saving = true; render();
-      const { error } = await sb.rpc("agent_coll_save", { p_id: f.id || null, p_company: co.id, p_loan: f.loan, p_date: ui.date, p_amount: amt, p_mode: f.pm, p_note: f.note || "" });
+      const cid = f.id ? null : newId(), at = new Date().toISOString();
+      let error = null;
+      if (navigator.onLine || f.id) ({ error } = await timed(sb.rpc("agent_coll_save", { p_id: f.id || null, p_company: co.id, p_loan: f.loan, p_date: ui.date, p_amount: amt,
+        p_mode: f.pm, p_note: f.note || "", p_client: cid, p_at: at }), 15000));
+      else error = { message: "Failed to fetch" };
       ui.saving = false;
+      if (error && netErr(error) && !f.id) { f.qid = cid; keepOnPhone(amt); f.qid = null;
+        toast("No signal: kept on this phone · it is sent by itself when the signal is back"); ui.f = { pm: f.pm }; render(); return; }
       if (error) { toast(niceError(error)); render(); return; }
       toast((f.id ? "Changed: " : "Saved: ") + f.partyName + " " + R(amt) + " · waiting for approval");
       ui.f = { pm: f.pm }; ui.list = null; render();
     };
     const edit = r => { ui.f = { id: r.id, party: r.party_id, partyName: r.customer, loan: r.loan_id, loanRow: (ui.loans || []).find(l => l.id === r.loan_id) || r,
       amt: String(Number(r.amount)), amtTyped: true, pm: r.pay_mode, note: r.narration || "" }; render(); check(); window.scrollTo(0, 0); };
+    const editQ = x => { ui.f = { qid: x.cid, party: x.party_id, partyName: x.customer, loan: x.loan_id, loanRow: (ui.loans || []).find(l => l.id === x.loan_id) || x,
+      amt: String(x.amount), amtTyped: true, pm: x.pm, note: x.note || "" }; render(); check(); window.scrollTo(0, 0); };
     const del = async r => { if (!confirm("Delete this receipt: " + r.customer + " " + R(r.amount) + "?")) return;
-      const { error } = await sb.rpc("agent_coll_delete", { p_id: r.id }); if (error) return toast(niceError(error)); ui.list = null; if (ui.f.id === r.id) ui.f = { pm: f.pm }; render(); };
+      const { error } = await sb.rpc("agent_coll_delete", { p_id: r.id }); if (error) return toast(netErr(error) ? "No signal: delete it when the signal is back" : niceError(error));
+      ui.list = null; if (ui.f.id === r.id) ui.f = { pm: f.pm }; render(); };
+    const delQ = x => { if (!confirm("Delete this receipt kept on the phone: " + x.customer + " " + R(x.amount) + "? It was not sent.")) return;
+      setQueue(queue().filter(y => y.cid !== x.cid)); if (ui.f.qid === x.cid) ui.f = { pm: f.pm }; render(); };
 
     const loansOf = f.party ? (ui.loans || []).filter(l => l.party_id === f.party) : [];
     const c = f.chk;
     const same = c && (c.same || []);
+    const online = navigator.onLine;
+    const Q = queue(), Qhere = Q.filter(x => x.company_id === co.id && x.date === ui.date), Qother = Q.length - Qhere.length;
+    const pack = lsGet(packKey(co.id), null);
+    const strip = (!online || Q.length || ui.off) ? h("div", { class: "ag-off" + (online ? " on" : "") },
+      online ? (Q.some(x => !x.err) ? ["⟳ " + Q.filter(x => !x.err).length + " on this phone, sending… ", h("button", { class: "mini", onclick: () => sync() }, "Send now")]
+                                    : (ui.off ? "Back online" : (Q.length ? Q.length + " receipt(s) on this phone could not be sent: see below" : "")))
+        : ["📴 No signal · receipts are kept on this phone and sent by themselves when the signal is back",
+           pack && pack.at ? h("span", { class: "s" }, "Customers and dues as of " + fmtD(pack.at.slice(0, 10)) + " " + time(pack.at)) : null],
+      Qother > 0 ? h("div", { class: "s" }, Qother + " more on this phone for other days / companies") : null) : null;
     const form = h("div", { class: "card ag-form" },
       h("div", { class: "ag-row" }, h("label", {}, "Customer"),
-        h("button", { class: "ag-pick" + (f.party ? "" : " empty"), onclick: pickCust }, f.party ? f.partyName : (ui.loans ? "Choose the customer ›" : "Loading…"))),
+        h("button", { class: "ag-pick" + (f.party ? "" : " empty"), onclick: pickCust, disabled: !ui.loans }, f.party ? f.partyName
+          : (ui.loans ? "Choose the customer ›" : ui.noPack ? "No signal, and no customer list on this phone yet" : "Loading…"))),
       f.party && loansOf.length > 1 && h("div", { class: "ag-row" }, h("label", {}, "Loan"),
         h("div", { class: "ag-chips" }, loansOf.map(l => h("button", { class: "chip" + (f.loan === l.id ? " on" : ""), onclick: () => chooseLoan(l) }, "Loan of " + fmtD(l.loan_date) + " · " + R(l.loan_amount))))),
-      f.loan && h("div", { class: "s ag-info" }, c ? [c.due_no ? "Due " + c.due_no + "/" + c.n_dues + " · " + fmtD(c.due_date) + " · " + R(c.due) : "All dues paid",
-          Number(c.overdue) > 0 ? h("span", { class: "neg" }, " · Overdue " + R(c.overdue)) : null, " · Balance " + R(c.balance)] : "…"),
+      f.loan && h("div", { class: "s ag-info" }, c ? [c.due_no ? "Due " + c.due_no + "/" + c.n_dues + (c.due_date ? " · " + fmtD(c.due_date) : "") + " · " + R(c.due) : "All dues paid",
+          Number(c.overdue) > 0 ? h("span", { class: "neg" }, " · Overdue " + R(c.overdue)) : null, " · Balance " + R(c.balance),
+          c.off ? h("span", { class: "ag-w" }, " (as of the last signal)") : null] : "…"),
       same && same.length ? h("div", { class: "ag-warn" }, "⚠ Already today for this loan: " + same.map(x => R(x.amount) + " (" + (x.src === "sheet" ? "on the sheet" : x.src) + (x.by ? ", " + x.by : "") + ", " + time(x.at) + ")").join(" · ") + ". Saving adds another receipt.") : null,
       f.loan && h("div", { class: "ag-row" }, h("label", {}, "Amount"),
         h("input", { class: "ag-amt", inputmode: "numeric", "data-money": "1", value: f.amt || "", oninput: e => { f.amt = e.target.value; f.amtTyped = true; },
@@ -87,35 +176,75 @@ export function makeAgentColl(env) {
         h("div", { class: "ag-chips" }, MODES.map(([k, t]) => h("button", { class: "chip" + (f.pm === k ? " on" : ""), onclick: () => { f.pm = k; render(); } }, t)))),
       f.loan && h("div", { class: "ag-row" }, h("label", {}, "Note"), h("input", { value: f.note || "", placeholder: "Optional", oninput: e => { f.note = e.target.value; } })),
       h("div", { class: "ag-btns" },
-        (f.party || f.id) && h("button", { class: "btn sec", onclick: () => { ui.f = { pm: f.pm }; render(); } }, f.id ? "Cancel change" : "Clear"),
-        h("button", { class: "btn", disabled: !f.loan || ui.saving, onclick: save }, ui.saving ? "Saving…" : f.id ? "Save change" : "Save")));
+        (f.party || f.id || f.qid) && h("button", { class: "btn sec", onclick: () => { ui.f = { pm: f.pm }; render(); } }, f.id || f.qid ? "Cancel change" : "Clear"),
+        h("button", { class: "btn", disabled: !f.loan || ui.saving, onclick: save }, ui.saving ? "Saving…" : f.id || f.qid ? "Save change" : online ? "Save" : "Save on phone")));
 
-    const L = ui.list || [];
+    const L = ui.list || ui.listOld || [];
     const tot = st => L.filter(r => r.status === st).reduce((s, r) => s + Number(r.amount), 0);
+    const qTot = Qhere.reduce((s, x) => s + Number(x.amount), 0);
+    const qItem = x => h("div", { class: "ag-it ag-q" + (x.err ? " bad" : "") },
+      h("div", { class: "ag-l1" }, h("b", {}, x.customer), h("span", { class: "grow" }), h("b", {}, R(x.amount))),
+      h("div", { class: "ag-l2 s" }, time(x.at) + " · " + loanShort(x) + " · " + modeName(x.pm) + (x.note ? " · " + x.note : ""),
+        h("span", { class: "grow" }), h("span", { class: "ag-st " + (x.err ? "ag-no" : "ag-ph") }, x.err ? "Not accepted" : "On this phone")),
+      x.err ? h("div", { class: "ag-no s" }, x.err + " · delete it and enter it again if needed") : null,
+      h("div", { class: "ag-acts" }, !x.err && h("button", { class: "mini", onclick: () => editQ(x) }, "✎ Change"), h("button", { class: "mini danger", onclick: () => delQ(x) }, "Delete")));
     const list = h("div", { class: "card ag-list" },
       h("div", { class: "ag-lh" }, h("b", {}, "My receipts · " + fmtD(ui.date)),
-        h("span", { class: "s" }, L.length ? [L.length + " · ", h("span", { class: "ag-w" }, "Waiting " + R(tot("WAITING"))), " · ", h("span", { class: "ag-ok" }, "Approved " + R(tot("APPROVED")))] : "")),
-      ui.list === null ? h("div", { class: "s" }, "Loading…") : !L.length ? h("div", { class: "s" }, "No receipts on this day yet.") :
+        h("span", { class: "s" }, (L.length || Qhere.length) ? [(L.length + Qhere.length) + " · ",
+          Qhere.length ? [h("span", { class: "ag-ph" }, "On phone " + R(qTot)), " · "] : null,
+          h("span", { class: "ag-w" }, "Waiting " + R(tot("WAITING"))), " · ", h("span", { class: "ag-ok" }, "Approved " + R(tot("APPROVED")))] : "")),
+      ui.listOldAt && !ui.list ? h("div", { class: "s ag-w" }, "As last seen " + fmtD(ui.listOldAt.slice(0, 10)) + " " + time(ui.listOldAt) + " (no signal)") : null,
+      Qhere.slice().reverse().map(qItem),
+      ui.list === null && !ui.listOld ? (Qhere.length ? null : h("div", { class: "s" }, online ? "Loading…" : "No signal: the receipts already sent show when it is back.")) :
+        !L.length && !Qhere.length ? h("div", { class: "s" }, "No receipts on this day yet.") :
         L.slice().reverse().map(r => h("div", { class: "ag-it" },
           h("div", { class: "ag-l1" }, h("b", {}, r.customer), h("span", { class: "grow" }), h("b", {}, R(r.amount))),
           h("div", { class: "ag-l2 s" }, time(r.entered_at) + " · " + loanShort(r) + " · " + modeName(r.pay_mode) + (r.narration ? " · " + r.narration : ""),
             h("span", { class: "grow" }), h("span", { class: "ag-st " + ST[r.status][1] }, ST[r.status][0])),
           r.status === "REJECTED" && r.reason ? h("div", { class: "ag-no s" }, "Reason: " + r.reason + (r.decided_by ? " (" + r.decided_by + ")" : "")) : null,
           r.status === "APPROVED" ? h("div", { class: "s" }, "Approved" + (r.decided_by ? " by " + r.decided_by : "") + " · on the Collections sheet") : null,
-          r.status === "WAITING" && r.mine ? h("div", { class: "ag-acts" }, h("button", { class: "mini", onclick: () => edit(r) }, "✎ Change"), h("button", { class: "mini danger", onclick: () => del(r) }, "Delete")) : null)));
+          r.status === "WAITING" && r.mine && ui.list ? h("div", { class: "ag-acts" }, h("button", { class: "mini", onclick: () => edit(r) }, "✎ Change"), h("button", { class: "mini danger", onclick: () => del(r) }, "Delete")) : null)));
 
     return h("div", { class: "ag-page" },
       h("div", { class: "row ag-top" }, h("h2", {}, "My collections - " + co.code),
-        dateBox(h, { key: "ag-date", value: ui.date, onChange: v => { if (v && v !== ui.date) { ui.date = v; ui.list = null; if (f.loan) check(); render(); } } }),
+        dateBox(h, { key: "ag-date", value: ui.date, onChange: v => { if (v && v !== ui.date) { ui.date = v; ui.list = null; ui.listWait = false; ui.listOld = null; ui.listOldAt = null; if (f.loan) check(); render(); } } }),
         h("span", { class: "grow" })),
-      h("div", { class: "s pg-desc" }, "Each receipt waits for the manager's approval, then goes to that day's Collections. A waiting receipt can be changed or deleted; an approved one cannot."),
+      strip,
+      h("div", { class: "s pg-desc" }, "Each receipt waits for the manager's approval, then goes to that day's Collections. A waiting receipt can be changed or deleted; an approved one cannot. With no signal, receipts are kept on this phone and sent by themselves later."),
       form, list);
+  }
+  // the running loans and their due figures; saved on the phone for use with no signal
+  async function loadLoans(ui, co) {
+    ui.loadingL = true;
+    const [a, b] = await Promise.all([
+      sb.from("loans").select("id,party_id,loan_date,loan_amount,frequency,every_days,n_dues,parties(name,name_ta,line,area,phone)")
+        .eq("company_id", co.id).is("parent_id", null).eq("status", "ACTIVE").order("loan_date").order("id"),
+      sb.rpc("agent_coll_pack", { p_company: co.id, p_date: today() })]);
+    ui.loadingL = false;
+    if (a.error) {
+      const pk = lsGet(packKey(co.id), null);
+      if (netErr(a.error) && pk) { ui.loans = pk.loans || []; ui.st = pk.st || {}; ui.off = true; }
+      else if (netErr(a.error)) ui.noPack = true;
+      else toast(niceError(a.error));
+      render(); return;
+    }
+    const st = b.error ? {} : b.data || {}, at = new Date().toISOString();   // loan id -> due_no / due_date / due / overdue / balance (migration 101)
+    ui.loans = a.data || []; ui.st = st; ui.off = false; ui.noPack = false;
+    const old = lsGet(packKey(co.id), {}) || {};
+    lsSet(packKey(co.id), { at, loans: ui.loans, st, lists: old.lists || {} });
+    render();
   }
   async function loadList(ui) {
     ui.loadingList = true;
-    const { data, error } = await sb.rpc("agent_coll_list", { p_company: state.company.id, p_from: ui.date, p_to: ui.date, p_status: null, p_all: false });
+    const co = state.company.id, d = ui.date;
+    const { data, error } = await timed(sb.rpc("agent_coll_list", { p_company: co, p_from: d, p_to: d, p_status: null, p_all: false }), 12000);
     ui.loadingList = false;
-    if (error) { toast(niceError(error)); ui.list = []; } else ui.list = data || [];
+    const pk = lsGet(packKey(co), null);
+    if (error) {
+      if (netErr(error)) { const o = pk && pk.lists && pk.lists[d]; ui.listOld = o ? o.rows : null; ui.listOldAt = o ? o.at : null; ui.list = null; ui.listWait = true; }
+      else { toast(niceError(error)); ui.list = []; }
+    } else { ui.list = data || []; ui.listOld = null; ui.listOldAt = null; ui.listWait = false;
+      if (pk) { pk.lists = { [d]: { at: new Date().toISOString(), rows: ui.list } }; lsSet(packKey(co), pk); } }
     render();
   }
 
@@ -196,5 +325,5 @@ export function makeAgentColl(env) {
     ui.done = [...(a.data || []), ...(r.data || [])].sort((x, y) => String(y.decided_at).localeCompare(String(x.decided_at)));
     render();
   }
-  return { myPage, approvePage };
+  return { myPage, approvePage, sync, queue };
 }
