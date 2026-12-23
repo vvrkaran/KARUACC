@@ -4,7 +4,8 @@ import { effPM, pmText } from "./rate.js";   // effective interest per month (IR
 import { askLeave, footButtons, WORDS } from "./leave.js";
 import { grid } from "./grid.js";   // the standard table (Edit: choose the customer, then the loan)
 import { pickPop } from "./popup.js";
-import { pickCols } from "./pickcols.js";   // the search boxes' columns (owner's Developer settings)   // ✎ Edit: the customer, then the loan, in the pick pop-up
+import { pickCols } from "./pickcols.js";
+import { custCounts } from "./loancounts.js";   // Live / NPA / Total chips in the customer pop-ups   // the search boxes' columns (owner's Developer settings)   // ✎ Edit: the customer, then the loan, in the pick pop-up
 // the "⌨ Keys" lists ([keys, what]; a row with one item is a heading)
 const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Loan type → Customer → Amount → Interest → Documents → Mediator → Number of dues → Narration → Dues → Save)"], ["↑", "Back to the previous field (not in a date)"],
   ["Tab / Shift+Tab", "Next / previous field"],
@@ -166,9 +167,10 @@ export function makeLoansPage(env) {
     const custRows = [...by.entries()].map(([pid, rs]) => { const p = rs[0].parties || {}, it = items.find(x => x.id === pid) || {};
       return { id: pid, name: p.name || "?", n: rs.length, run: rs.filter(x => x.status === "ACTIVE").length, line: p.line || "", area: p.area || "", phone: p.phone || "", find: it.find || "" }; })
       .sort((a, b) => a.name.localeCompare(b.name));
-    return pickPop(h, { title: "Edit a loan - " + state.company.code + ": choose the customer", what: ["customer", "customers"], rows: custRows,
+    let ePop = null; const ecm = () => custCounts(sb, state.company, () => ePop && ePop.redraw());
+    return ePop = pickPop(h, { title: "Edit a loan - " + state.company.code + ": choose the customer", what: ["customer", "customers"], rows: custRows,
       placeholder: "Search customers (a loan number too) · ↑ ↓ choose · Enter = the customer's loans",
-      cols: pickCols("cust", state.layout, r => ({ ...r, loans: r.n, running: r.run })),
+      cols: pickCols("cust", state.layout, r => { const m = ecm(); return { ...r, loans: r.n, running: r.run, counts: m ? (m.get(r.id) || { total: 0, live: 0, npa: 0, closed: 0 }) : null }; }),
       find: r => [r.name, r.find, r.line, r.area, r.phone].join(" "), rowCls: r => (r.run ? "" : "done"),
       onPick: r => customerLoans(ui, r.id, r.name) });
     ui.pick = { cust: [...by.entries()].map(([pid, rs]) => { const p = rs[0].parties || {}, it = items.find(x => x.id === pid) || {};
@@ -337,10 +339,11 @@ export function makeLoansPage(env) {
     // CUSTOMER POP-UP (owner: "Loans -> Customer selection -> search box -> make it the same as Edit (popup)"): laptop / tablet
     // = the pick pop-up of ✎ Edit (Customer / Line / Area / Phone, search, ↑ ↓ Enter; the value chosen now is marked; a
     // letter typed on the Customer box starts the search with it; "+ Add new customer" in its title line); phone = the list
-    const openParty = query => layout() === "phone" ? openPartyList(query) : pickPop(h, { title: "Choose the customer - " + co.code, what: ["customer", "customers"],
+    let pPop = null; const pcm = () => custCounts(sb, co, () => pPop && pPop.redraw());
+    const openParty = query => layout() === "phone" ? openPartyList(query) : (pPop = pickPop(h, { title: "Choose the customer - " + co.code, what: ["customer", "customers"],
       rows: ui.parties || [], query, start: r => r.id === f.party,
       placeholder: "Search customers (name, line, area, phone) · ↑ ↓ choose · Enter = take it",
-      cols: pickCols("cust", state.layout),
+      cols: pickCols("cust", state.layout, r => { const m = pcm(); return { ...r, counts: m ? (m.get(r.id) || { total: 0, live: 0, npa: 0, closed: 0 }) : null }; }),
       find: r => [r.name, r.name_ta, r.line, r.area, r.phone, r.code, r.old_id, r.old_code].filter(Boolean).join(" "),
       rowCls: r => (r.id === f.party ? "cur" : null),
       extra: close => { const a = env.picker.getAdder("party"); return a && h("button", { class: "btn pk-add", onclick: async () => {
@@ -349,7 +352,7 @@ export function makeLoansPage(env) {
         if (!ui.parties.some(p => p.id === row.id)) ui.parties.push(row);
         set({ party: row.id }); setTimeout(() => goNext("party"), 0); } }, "+ Add new " + a.label); },
       onClose: () => setTimeout(() => { const b = document.querySelector('[data-k="party"]'); if (b && (!document.activeElement || document.activeElement === document.body)) b.focus(); }, 0),
-      onPick: r => { set({ party: r.id }); setTimeout(() => goNext("party"), 0); } });   // chosen: on to the Loan amount
+      onPick: r => { set({ party: r.id }); setTimeout(() => goNext("party"), 0); } }));   // chosen: on to the Loan amount
     const openPartyList = query => env.picker.openPicker({ title: "Select customer", items: env.picker.partyItems(ui.parties), value: f.party, query,
         onClose: () => setTimeout(() => { const b = document.querySelector('[data-k="party"]'); if (b && (!document.activeElement || document.activeElement === document.body)) b.focus(); }, 0),
         onPick: id => { set({ party: id }); setTimeout(() => goNext("party"), 0); } });   // chosen: on to the Loan amount
