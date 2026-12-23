@@ -136,7 +136,7 @@ export function makeLoanReportsPage(env) {
         else if (!lab && typeof t[k] === "string" && /\d/.test(t[k])) { t[k] = d.length + " of " + data.length + " found"; lab = true; } }
       return t; };
     return grid(h, st, { key: "lr-" + g.key, cols: cols.map(c => Object.assign({}, c, { cls: c.cls })), rows: data, layout, total,
-      rowKey: r => r.loan_id || r.k || r.line || r.p || null, onRow: r => r._go && r._go(), rowDt: g.dt || "details",
+      rowKey: g.rowKey || (r => r.loan_id || r.k || r.line || r.p || null), onRow: r => r._go && r._go(), rowDt: g.dt || "details", rowCls: r => r._cls || null,
       freeze: g.freeze == null ? 1 : g.freeze, title: g.title, tcls: "lr-t", wcls: cls || "",
       help: "↑ ↓ ← → move · PgUp / PgDn · Ctrl+Home / Ctrl+End first / last line · type to find in the column (Enter = next) · Ctrl+F search under each heading · Enter or a second click = " + (g.dt || "open the line") });
   }
@@ -642,6 +642,34 @@ export function makeLoanReportsPage(env) {
       chips.push(["Eff. loss", M(loss) + " · " + (pct(loss, net) || "0%") + " of paid out", "If the balance is never collected: paid out " + M(net) + " - collected " + M(collected), loss > 0 ? "bad" : ""],
         ["Rate if no more", pmSigned(stop), "Effective interest if nothing more is collected" + (stop != null && stop > -1 ? " (" + paText(stop) + ")" : ""), stop != null && stop < 0 ? "bad" : ""]); }
     const BY = canHist() && ui.data.lh && ui.data.lh.rows ? byDay(ui.data.lh.rows) : null;
+    // WHO PAID WHAT (owner: "like TBrowse"): the collections up to the as-on date, oldest first, each into the oldest unpaid
+    // due (the same rule as the database); Enter / a second click on a receipt = the dues it paid, on a due = its receipts
+    const byDue = new Map(), byColl = new Map();
+    { const left = dues.map(x => ({ x, left: N(x.amount) })); let k = 0;
+      const cs = d.collections.map((c, i) => ({ c, i })).sort((a, b) => a.c.coll_date < b.c.coll_date ? -1 : a.c.coll_date > b.c.coll_date ? 1 : N(a.c.line_no) - N(b.c.line_no));
+      for (const { c, i } of cs) { let amt = N(c.amount); const got = [];
+        while (amt > 0 && k < left.length) { const take = Math.min(amt, left[k].left);
+          if (take > 0) { got.push([left[k].x, take]); if (!byDue.has(left[k].x.due_no)) byDue.set(left[k].x.due_no, []); byDue.get(left[k].x.due_no).push([c, take]); left[k].left -= take; amt -= take; }
+          if (left[k].left <= 0) k++; }
+        if (amt > 0) got.push([null, amt]);
+        byColl.set(i, got); } }
+    const pop = o => { const back = document.activeElement; let el = null;
+      const close = () => { if (el) el.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
+      el = popup(h, Object.assign({ onClose: close, sub: "Loan of " + fD(L.loan_date) + " · " + M(L.loan_amount) + " · " + typeOf(L) + " · as on " + fD(ason) }, o));
+      document.body.append(el); const x = el.querySelector(".cp-hd button"); if (x) x.focus({ preventScroll: true }); };
+    const popColl = (c, i) => { const got = byColl.get(i) || [];
+      pop({ title: "Receipt of " + fD(c.coll_date) + (c.line_no != null ? " · Sl.No " + c.line_no : "") + " · " + cust(L), chips: [["Amount", M(c.amount)], ["Paid in", c.book || "Cash"]],
+        cols: [{ t: "Due" }, { t: "Due date" }, { t: "Due amount", n: true }, { t: "Paid into it", n: true }],
+        rows: got.map(([x, a]) => x ? { cells: [x.due_no, fDs(x.due_date), M(x.amount), M(a)] } : { cls: "late", cells: ["–", "", "", M(a) + " over the loan balance"] }),
+        foot: ["Total", "", "", M(got.reduce((s, g) => s + g[1], 0))], empty: "This receipt is not counted up to " + fD(ason) + "." }); };
+    const popDue = x => { const got = byDue.get(x.due_no) || [];
+      pop({ title: "Due " + x.due_no + " of " + fD(x.due_date) + " · " + cust(L), chips: [["Due", M(x.amount)], ["Paid", M(x.paid)], ["Still to pay", M(x.left), x.left > 0 && x.due_date <= ason ? "neg" : null], ["Status", x.st]],
+        cols: [{ t: "Date" }, { t: "Sl.No" }, { t: "Receipt", n: true }, { t: "Into this due", n: true }],
+        rows: got.map(([c, a]) => ({ cells: [fDs(c.coll_date), c.line_no == null ? "" : String(c.line_no), M(c.amount), M(a)] })),
+        foot: got.length ? ["Total", "", "", M(got.reduce((s, g) => s + g[1], 0))] : null, empty: "Nothing paid into this due up to " + fD(ason) + "." }); };
+    const G = !phone();   // laptop / tablet: the two tables are standard grids (TBrowse keys), side by side
+    const collRows = d.collections.map((c, i) => Object.assign({}, c, { k: "c" + i, _go: G ? () => popColl(c, i) : null }));
+    const dueRows = dues.map(x => Object.assign({}, x, { k: "d" + x.due_no, _go: G ? () => popDue(x) : null }));
     return h("div", {},
       h("div", { class: "card lr-head" },
         h("div", {}, h("b", {}, cust(L)), h("span", { class: "s" }, " · " + (L.line_name || NOLINE)), " ", npaBar(ui, L, bal)),
@@ -651,15 +679,15 @@ export function makeLoanReportsPage(env) {
       // laptop / tablet SIDE BY SIDE: the COLLECTIONS on the LEFT (owner: "collections are the source of truth"), the dues they pay
       // (oldest first) on the right; phone: collections first, then the dues
       h("div", { class: "lr-side" },
-      h("div", {}, h("h3", { class: "lr-h3" }, "Collections"),
+      h("div", {}, !G && h("h3", { class: "lr-h3" }, "Collections"), (G && (gridNext = { key: "detail-coll", title: "Collections", dt: "the dues it paid", freeze: 0, rowKey: r => r.k }), null),
       // Sl.No = the line's No on that day's Collections sheet (owner: "the serial number tagged in the entry is important")
       d.collections.length ? table([{ t: "Date", v: r => fDs(r.coll_date) }, { t: "Sl.No", v: r => r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" }, { t: "Amount", num: true, v: r => M(r.amount) }, { t: "Paid in", v: r => r.book || "" },
         { t: "Narration", v: r => r.narration || "", ph: false },
-        ...(BY ? [{ t: "By", sens: true, v: r => { const b = BY.get(String(r.coll_date).slice(0, 10)); return b ? (b.first || "") + (b.changed ? (b.first ? " · " : "") + "changed by " + b.who : "") : ""; } }] : [])], d.collections, [{ coll_date: "", amount: collected, book: d.collections.length + " receipts", narration: "" }])
+        ...(BY ? [{ t: "By", sens: true, v: r => { const b = BY.get(String(r.coll_date).slice(0, 10)); return b ? (b.first || "") + (b.changed ? (b.first ? " · " : "") + "changed by " + b.who : "") : ""; } }] : [])], collRows, [{ coll_date: "", amount: collected, book: d.collections.length + " receipts", narration: "" }])
         : empty("No collections up to " + fD(ason) + ".")),
-      h("div", {}, h("h3", { class: "lr-h3" }, "Dues"),
+      h("div", {}, !G && h("h3", { class: "lr-h3" }, "Dues"), (G && (gridNext = { key: "detail-dues", title: "Dues", dt: "the receipts that paid it", freeze: 0, rowKey: r => r.k }), null),
       table([{ t: "Due", v: r => r.due_no }, { t: "Date", v: r => fDs(r.due_date) }, { t: "Amount", num: true, v: r => M(r.amount) },
-        { t: "Paid", num: true, v: r => Mz(r.paid) }, { t: "Still to pay", num: true, v: r => Mz(r.left) }, { t: "Status", v: r => r.st, cls: "st" }], dues,
+        { t: "Paid", num: true, v: r => Mz(r.paid) }, { t: "Still to pay", num: true, v: r => Mz(r.left) }, { t: "Status", v: r => r.st, cls: "st" }], dueRows,
         [{ due_no: "", due_date: "", amount: sum(dues, "amount"), paid: sum(dues, "paid"), left: sum(dues, "left"), st: "" }]))),
       historyCard(ui));
   }

@@ -69,7 +69,7 @@ function normDisplay(d) {
     focustop: ["s", "m", "l"].includes(d.focustop) ? d.focustop : "m",   // the top bar's size in focus (migration 097)
     railstyle: ["dark", "light", "soft", "black"].includes(d.railstyle) ? d.railstyle : "dark",   // the menu rail's colours (migration 094)
     raillbl: d.raillbl === "icons" ? "icons" : "labels",                                          // icon and name / icons only
-    tblook: ["lines", "stripes", "boxes", "clean", "popup", "cols", "grid", "ledger", "shaded"].includes(d.tblook) ? d.tblook : "lines",   // report tables' look (migration 092)
+    tblook: ["lines", "stripes", "boxes", "clean", "popup", "cols", "grid", "ledger", "shaded", "paper"].includes(d.tblook) ? d.tblook : "lines",   // report tables' look (migration 092)
     tbrow: ["compact", "normal", "roomy"].includes(d.tbrow) ? d.tbrow : "normal",
     // REPORT TABLE COLOURS (migration 102): the table colour, headings, cursor and grand total, each on its own
     tbcolor: ["theme", "blue", "teal", "green", "maroon", "purple", "brown", "slate"].includes(d.tbcolor) ? d.tbcolor : "theme",
@@ -302,9 +302,9 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
   const d = { ...base, ...draft };
   const can = other ? true : canChangeSettings();
   const changed = Object.keys(draft).filter(k => draft[k] !== base[k]);
-  const pick = patch => { const k = Object.keys(patch)[0];
-    if (!can && !SIDE_KEYS.includes(k)) return;
-    if (patch[k] === base[k]) delete draft[k]; else draft[k] = patch[k];
+  const pick = patch => {   // one choice, or several at once (Report tables > Ready-made)
+    for (const k of Object.keys(patch)) { if (!can && !SIDE_KEYS.includes(k)) continue;
+      if (patch[k] === base[k]) delete draft[k]; else draft[k] = patch[k]; }
     render(); };
   const undo = () => { for (const k of Object.keys(draft)) delete draft[k]; copied = null; render(); };
   const apply = () => {
@@ -428,7 +428,11 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       row("Show", "raillbl", [["labels", "Icon and name", "Each icon with its name under it."], ["icons", "Icons only", "A narrower rail: icons only, the name shows as a tip."]]),
       h("div", { class: "rail-eg rail rs-" + d.railstyle + " rl-" + d.raillbl }, [["⌂", "Dashboard"], ["👥", "Master"], ["✍", "Transactions"], ["📒", "Rep. Accounts"]]
         .map(([i, t], k) => h("span", { class: "rail-b" + (k === 1 ? " on" : "") }, h("i", {}, i), h("span", { class: "rail-t" }, t))))),
-    card("Report tables", "Reports on every screen, the whole workspace",
+    // READY-MADE (owner: "like this design, but like TBrowse"): one tap sets all the rows of the card (still a draft until Apply)
+    card("Report tables", ["Reports, the whole workspace · Ready-made: ", h("span", { class: "tl-pre" }, [["Paper", { tblook: "paper", tbrow: "normal", tbcolor: "brown", tbhead: "light", tbcursor: "frame", tbtotal: "plain" }],
+          ["TBrowse", { tblook: "grid", tbrow: "compact", tbcolor: "blue", tbhead: "solid", tbcursor: "bar", tbtotal: "tint" }],
+          ["Modern", { tblook: "stripes", tbrow: "normal", tbcolor: "theme", tbhead: "tint", tbcursor: "frame", tbtotal: "tint" }]]
+          .map(([t, v]) => h("button", { class: "mini", disabled: can ? null : true, title: "Set all the rows below to the " + t + " look (Apply saves it)", onclick: () => pick(v) }, t)))],
       row("Lines", "tblook", [["lines", "Lines", "A thin line under each row (as before)."], ["stripes", "Stripes", "Every other row lightly shaded, no lines: easy to follow a row across."],
         ["boxes", "Boxes", "Lines between the columns too, like a ledger or a spreadsheet."], ["clean", "Clean", "No lines between rows: the quietest look; totals keep their lines."],
         ["popup", "Pop-up", "Like the Dues pop-up (owner: \u201cuser liked it\u201d): small light headings, thin row lines, close rows, one thin line over the total."],
@@ -436,7 +440,9 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         ["cols", "Columns", "Only up-and-down lines between the columns, no lines across: figures stay in their column."],
         ["grid", "Full grid", "Every cell in a box: lines across and up-and-down, a darker line under the headings."],
         ["ledger", "Ledger book", "Like a paper account book: light lines across, coloured lines between the columns, a double line over the totals."],
-        ["shaded", "Shaded grid", "Full grid with shaded headings and every other row lightly shaded."]], null, "set-wrap"),
+        ["shaded", "Shaded grid", "Full grid with shaded headings and every other row lightly shaded."],
+        // PAPER (owner, showing Loan detail's Dues table in the Ledger paper colours: "make like this design / colours, but like TBrowse")
+        ["paper", "Paper", "Cream paper with brown lines and quiet headings, like the Loan detail Dues table in the Ledger paper colours (whatever the colour theme; dark themes keep their own)."]], null, "set-wrap"),
       row("Rows", "tbrow", [["compact", "Compact", "Low rows: the most lines on the screen."], ["normal", "Normal", "As before."], ["roomy", "Roomy", "Taller rows: easier to read."]]),
       // REPORT TABLE COLOURS (owner: "a nice look combining TBrowse style and a modern look; the header looks light; give
       // me settings separately"; migration 102): the colour, the headings, the cursor and the grand total, each on its own
@@ -451,10 +457,10 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       h("div", { class: "tl-eg", "data-tbcolor": d.tbcolor, "data-tbhead": d.tbhead, "data-tbcursor": d.tbcursor, "data-tbtotal": d.tbtotal },
         h("table", { class: "lr-t gd-t tl-own tl-" + d.tblook + " trh-" + d.tbrow },
         h("thead", {}, h("tr", {}, h("th", {}, "Customer"), h("th", { class: "n" }, "Loan"), h("th", { class: "n" }, "Balance"))),
-        h("tbody", {}, h("tr", { class: "grp" }, h("td", { colspan: 3 }, "East Route · 3 loans")),
-          [["Customer one", "1,00,000", "40,000"], ["Customer two", "50,000", "12,500"], ["Customer three", "75,000", "75,000"]]
+        h("tbody", {}, h("tr", { class: "grp" }, h("td", { colspan: 3 }, "East Route · 2 loans")),
+          [["Customer one", "1,00,000", "40,000"], ["Customer two", "50,000", "12,500"]]
           .map((r, i) => h("tr", { class: i === 1 ? "gd-cur" : null }, h("td", {}, r[0]), h("td", { class: "n" + (i === 1 ? " gd-cc" : "") }, r[1]), h("td", { class: "n" }, r[2])))),
-        h("tfoot", {}, h("tr", { class: "tot" }, h("td", {}, "Total"), h("td", { class: "n" }, "2,25,000"), h("td", { class: "n" }, "1,27,500")))))),
+        h("tfoot", {}, h("tr", { class: "tot" }, h("td", {}, "Total"), h("td", { class: "n" }, "1,50,000"), h("td", { class: "n" }, "52,500")))))),
     card("Print", "Printed reports, the whole workspace",
       row("Text size", "prsize", [["s", "Small", "Printed reports a little smaller (90%): more lines on a page."], ["n", "Normal", "Printed reports at the normal size."],
         ["l", "Large", "Printed reports 115%: easier to read; wide reports may need landscape."], ["xl", "Extra large", "Printed reports 130%: for weak eyesight; choose landscape for wide reports."]]),

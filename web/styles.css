@@ -2019,3 +2019,15 @@ html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
 /* on paper: headings and totals black on light grey, no cursor */
 @media print{:is(.gd-t,.lr-t) thead tr>th,:is(.gd-t,.lr-t) tfoot td{background:#eee!important;color:#000!important}
   :is(.gd-t,.lr-t) tfoot td *{color:#000!important}.gd-t tr.gd-cur>td,.gd-t tr.gd-cur>td *{background:none!important;color:inherit!important;outline:none!important}}
+/* PAPER (Settings > Report tables > Lines "Paper"; owner, showing Loan detail's Dues table in the Ledger paper colours:
+   "make like this design / colours, but like TBrowse"): the Ledger paper colours on report tables whatever the colour theme
+   (the dark themes keep their own); the colours are set on the table, so the cursor, headings and lines all follow */
+html[data-tblook="paper"]:not([data-theme="dark"]):not([data-theme="night"]) :is(.gd-box,.lr-wrap,.gd-t,.lr-t):not(.tl-own),.tl-own.tl-paper{
+  --card:#FFFBF0;--head:#F3EAD3;--line:#DCCDA9;--line-soft:#E9DEC3;--line-strong:#B9A47A;--ink:#2B2118;--muted:#5C4B3A;color:var(--ink)}
+html[data-tblook="paper"]:not([data-theme="dark"]):not([data-theme="night"]) .gd-box{border-color:#DCCDA9}
+.tl-pre{display:inline-flex;gap:4px;vertical-align:middle}.tl-pre .mini{height:24px;min-height:0;padding:0 8px;font-size:12px}
+/* LOAN DETAIL GRIDS (Collections | Dues side by side, each the standard grid): the grid bar stays on one line in the half
+   width: a narrower Find box, "where" cut with … */
+.lr-side .gd-bar{flex-wrap:nowrap}.lr-side .gd-bar .gd-q{width:110px;min-width:70px;flex:0 1 110px}
+.lr-side .gd-where{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;text-align:right}
+.lr-side .gd-bar .gd-title{flex:none!important}
