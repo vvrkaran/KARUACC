@@ -1,5 +1,5 @@
-// Minimal offline shell: the app files load without network. (Data sync for collections comes in a later step.)
-const V = "shell-v245";
+// Offline shell: the app files (and the database library from the CDN) load without network; My collections works offline (agentcoll.js).
+const V = "shell-v246";
 const FILES = ["./", "index.html", "app.js", "voucher.js", "voucher-dos.js", "years.js", "journal.js", "picker.js", "rail.js", "tamil.js", "lang.js", "reports.js", "commonreports.js", "loanreports.js", "opening.js", "loans.js", "rate.js", "collections.js", "agentcoll.js", "display.js", "import.js", "importloans.js", "dashboard.js", "calendar.js", "bankimport.js", "bankbooks.js", "pdfstatement.js", "workspaces.js", "logins.js", "ledgeredit.js", "layout.js", "datebox.js", "leave.js", "calc.js", "coa.js", "activity.js", "recent.js", "pwbox.js", "bills.js", "stmtread.js", "stmtanalyse.js", "stmtanalyser.js", "styles.css", "config.js", "amtwords.js", "popup.js", "grid.js", "print.js", "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "manifest.webmanifest"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -12,6 +12,13 @@ const OFFLINE = "<!doctype html><meta charset=utf-8><meta name=viewport content=
   "<p>FINyx Books could not reach the internet. Check the Wi-Fi or mobile data, then <a href='./'>try again</a>.</p></body>";
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
+  // OFFLINE START (owner: "Offline phone entry"): the database library comes from the CDN as ES modules (".../+esm");
+  // keep a copy of each, so the app starts with no signal (network first, the copy only when there is none)
+  if (e.request.method === "GET" && u.hostname === "cdn.jsdelivr.net" && /\/\+esm$/.test(u.pathname)) {
+    e.respondWith(fetch(e.request).then(r => { if (r.ok) { const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)).catch(() => {}); } return r; })
+      .catch(async () => (await caches.match(e.request)) || Response.error()));
+    return;
+  }
   if (e.request.method !== "GET" || u.origin !== location.origin) return;   // never cache API calls
   const nav = e.request.mode === "navigate";
   // the network first, asking the server again each time (no-cache: never an old copy from the browser's own store); offline: the saved copy

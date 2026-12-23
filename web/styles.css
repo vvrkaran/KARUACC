@@ -1961,3 +1961,14 @@ html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
   .ag-page:not(.ag-app) > .ag-top, .ag-page:not(.ag-app) > .pg-desc { grid-column: 1 / -1; } }
 .ag-t input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; margin: 0; }
 .ag-t td, .ag-t th { padding: 5px 8px; }
+
+/* ===== AGENT COLLECTIONS OFFLINE (migration 101, web/agentcoll.js): the 📴 strip and receipts kept on the phone ===== */
+.ag-off { grid-column: 1 / -1; border: 1px solid var(--line); border-left: 4px solid var(--neg, crimson); background: var(--card); color: var(--ink);
+  border-radius: 8px; padding: 8px 10px; font-size: 14px; font-weight: 600; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 4px 0 8px; }
+.ag-off.on { border-left-color: var(--accent); }
+.ag-off .s { font-weight: 400; }
+.ag-ph { color: var(--neg, crimson); }
+.ag-st.ag-ph { border-style: dashed; }
+.ag-q { background: color-mix(in srgb, var(--accent) 6%, var(--card)); margin: 0 -6px; padding-left: 6px; padding-right: 6px; border-radius: 6px; }
+.ag-q.bad { background: color-mix(in srgb, crimson 8%, var(--card)); }
+.ag-st { white-space: nowrap; }
