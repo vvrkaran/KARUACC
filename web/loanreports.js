@@ -235,7 +235,9 @@ export function makeLoanReportsPage(env) {
         row: { ...r, last: r.last_coll || null, running: N(r.balance) > 0 } }));
       loanItems.keepOrder = true; loanItems.kind = "loan";   // running loans first, then the newest
       const pickCust = id => { ui.back = null; ui.cust = id || null; const ls = byCust.get(id) || [];
-        ui.loan = ls.length === 1 ? ls[0].loan_id : null; ui.openLoanPick = ls.length > 1 && phone(); render(); };
+        ui.loan = ls.length === 1 ? ls[0].loan_id : null;
+        // owner: "Customer -> Loan should pop up like Loan Edit": several loans open the loan pop-up at once on every screen
+        ui.openLoanPick = ls.length > 1; render(); };
       const loanFld = picker.pickerField({ items: loanItems, value: ui.loan || "", placeholder: !ui.cust ? "Choose the customer first" : "Choose the loan...", title: "Loan of " + ((custItems.find(x => x.id === ui.cust) || {}).name || ""),
         disabled: !ui.cust || !loanItems.length, onPick: id => { ui.back = null; set("loan", id || null); } });
       if (ui.openLoanPick) { ui.openLoanPick = false; setTimeout(() => { if (loanFld.isConnected) loanFld.click(); }, 0); }
