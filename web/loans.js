@@ -65,7 +65,7 @@ export function makeLoansPage(env) {
     ui.staticStarted = true;
     const co = state.company;
     const [p, l, hd, md] = await Promise.all([
-      sb.from("parties").select("id,name,code,phone,area,line,old_id,old_code").eq("company_id", co.id).eq("active", true).order("name").order("id"),
+      sb.from("parties").select("id,name,name_ta,code,phone,area,line,old_id,old_code").eq("company_id", co.id).eq("active", true).order("name").order("id"),
       sb.from("ledger_accounts").select("id,name,code,kind").eq("active", true).order("name"),
       sb.from("account_heads").select("head_key,ledger_id"),
       sb.rpc("mediator_names"),
@@ -340,12 +340,28 @@ export function makeLoansPage(env) {
     // party
     const party = ui.parties.find(p => p.id === f.party);
     const partyMeta = p => [p.line, p.area].filter(Boolean).join(" · ");
-    const openParty = query => env.picker.openPicker({ title: "Select customer", items: env.picker.partyItems(ui.parties), value: f.party, query,
+    // CUSTOMER POP-UP (owner: "Loans -> Customer selection -> search box -> make it the same as Edit (popup)"): laptop / tablet
+    // = the pick pop-up of ✎ Edit (Customer / Line / Area / Phone, search, ↑ ↓ Enter; the value chosen now is marked; a
+    // letter typed on the Customer box starts the search with it; "+ Add new customer" in its title line); phone = the list
+    const openParty = query => layout() === "phone" ? openPartyList(query) : pickPop(h, { title: "Choose the customer - " + co.code, what: ["customer", "customers"],
+      rows: ui.parties || [], query, start: r => r.id === f.party,
+      placeholder: "Search customers (name, line, area, phone) · ↑ ↓ choose · Enter = take it",
+      cols: [{ t: "Customer", v: r => r.name }, { t: "Line", v: r => r.line || "" }, { t: "Area", v: r => r.area || "" }, { t: "Phone", v: r => r.phone || "" }],
+      find: r => [r.name, r.name_ta, r.line, r.area, r.phone, r.code, r.old_id, r.old_code].filter(Boolean).join(" "),
+      rowCls: r => (r.id === f.party ? "cur" : null),
+      extra: close => { const a = env.picker.getAdder("party"); return a && h("button", { class: "btn pk-add", onclick: async () => {
+        close(); const row = await a.add({});
+        if (!row) { openParty(); return; }                             // cancelled: the pop-up again
+        if (!ui.parties.some(p => p.id === row.id)) ui.parties.push(row);
+        set({ party: row.id }); setTimeout(() => goNext("party"), 0); } }, "+ Add new " + a.label); },
+      onClose: () => setTimeout(() => { const b = document.querySelector('[data-k="party"]'); if (b && (!document.activeElement || document.activeElement === document.body)) b.focus(); }, 0),
+      onPick: r => { set({ party: r.id }); setTimeout(() => goNext("party"), 0); } });   // chosen: on to the Loan amount
+    const openPartyList = query => env.picker.openPicker({ title: "Select customer", items: env.picker.partyItems(ui.parties), value: f.party, query,
         onClose: () => setTimeout(() => { const b = document.querySelector('[data-k="party"]'); if (b && (!document.activeElement || document.activeElement === document.body)) b.focus(); }, 0),
         onPick: id => { set({ party: id }); setTimeout(() => goNext("party"), 0); } });   // chosen: on to the Loan amount
     const partyBtn = () => h("button", { class: "ln2-party", "data-k": "party", disabled: !post, onclick: () => openParty(),
         onkeydown: e => { if (e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); openParty(e.key); } } },
-      h("span", { class: "grow" }, party ? [h("b", {}, party.name), h("span", { class: "s" }, " · " + partyMeta(party))] : h("span", { class: "s" }, "Choose the customer")),
+      h("span", { class: "grow" }, party ? [h("b", {}, party.name), partyMeta(party) ? h("span", { class: "s" }, " · " + partyMeta(party)) : null] : h("span", { class: "s" }, "Choose the customer")),
       h("span", { class: "ln2-link" }, party ? "Change" : "Search"));
 
     // repeat

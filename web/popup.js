@@ -44,9 +44,11 @@ export function popup(h, o) {
 //              act(row) -> element (last cell), placeholder, back: [label, fn] (a "‹ ..." button), what: [one, many] })
 export function pickPop(h, o) {
   document.querySelectorAll(".mpick").forEach(x => x._close && x._close(true));
-  let q = "", cur = 0, list = [], rows = o.rows || [];
+  // o.query: start with this text in the search box (a letter typed on the field that opened it); o.start(row): the row
+  // the cursor starts on (the value chosen now); o.extra: an element, or a function (close) -> element for a header button
+  let q = o.query || "", cur = 0, list = [], rows = o.rows || [];
   const tbody = h("tbody"), count = h("span", { class: "s" });
-  const search = h("input", { class: "mp-q", placeholder: o.placeholder || "Search · ↑ ↓ choose · Enter = open", oninput: () => { q = search.value; cur = 0; draw(); } });
+  const search = h("input", { class: "mp-q", placeholder: o.placeholder || "Search · ↑ ↓ choose · Enter = open", value: q, oninput: () => { q = search.value; cur = 0; draw(); } });
   const wrap = h("div", { class: "mp-wrap" }, h("table", { class: "cp-t mp-t" },
     h("thead", {}, h("tr", {}, o.cols.map(c => h("th", { class: c.n ? "n" : null }, c.t)), o.act && h("th", {}, ""))), tbody));
   const mark = scroll => { [...tbody.children].forEach((tr, i) => tr.classList.toggle("on", i === cur));
@@ -80,12 +82,13 @@ export function pickPop(h, o) {
     h("div", { class: "sheet cpop mp-sheet" },
       h("div", { class: "cp-hd" }, h("b", {}, o.title), h("span", { class: "grow" }),
         o.back && h("button", { class: "back-btn", onclick: () => { close(true); o.back[1](); } }, o.back[0]),
-        o.extra || null, h("button", { class: "mini", onclick: () => close(), title: "Close (Esc)" }, "✕")),
+        (typeof o.extra === "function" ? o.extra(() => close(true)) : o.extra) || null, h("button", { class: "mini", onclick: () => close(), title: "Close (Esc)" }, "✕")),
       h("div", { class: "cp-sub mp-bar" }, search, count),
       wrap));
   el._close = close;
   document.body.append(el);
   document.addEventListener("keydown", keys, true);
+  if (o.start) { const ql = q.trim().toLowerCase(), m = rows.filter(r => !ql || String(o.find ? o.find(r) : "").toLowerCase().includes(ql)); const k = m.findIndex(o.start); if (k > 0) cur = k; }
   draw(); search.focus();
   return { setRows: r => { rows = r || []; draw(); }, redraw: () => draw(), close: () => close(true) };
 }
