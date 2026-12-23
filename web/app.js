@@ -470,6 +470,65 @@ const canWrite = m => state.me && m.writeRoles.includes(state.me.role);
 async function refresh(key) { if (key === "companies") await loadCompanies(); else await loadRows(key); }
 
 // ---------- master list page ----------
+// MASTER PICK POP-UP (laptop / tablet; the popup.js look): title, search, every row in one scrolling table (heads stay),
+// ↑ ↓ PgUp PgDn Ctrl+Home Ctrl+End move, Enter / a tap = the edit form, Esc / ✕ / a tap outside close; drawn outside render()
+// so typing in the search never redraws the screen
+function masterPick(key) {
+  const m = MASTERS[key];
+  if (document.querySelector(".mpick")) return;
+  let q = "", showOff = false, cur = 0, list = [];
+  const cols = m.cols;
+  const many = m.title.toLowerCase().replace("a/c master", "accounts");
+  const txt = (c, r) => { const v = c.v(r); return v == null ? "" : String(v); };
+  const tbody = h("tbody");
+  const count = h("span", { class: "s" });
+  const search = h("input", { class: "mp-q", placeholder: "Search " + many + " · ↑ ↓ choose · Enter = change it", oninput: () => { q = search.value; cur = 0; draw(); } });
+  const wrap = h("div", { class: "mp-wrap" }, h("table", { class: "cp-t mp-t" },
+    h("thead", {}, h("tr", {}, cols.map(c => h("th", { class: c.num ? "n" : null }, c.label)), h("th", {}, ""))), tbody));
+  const mark = scroll => { [...tbody.children].forEach((tr, i) => tr.classList.toggle("on", i === cur));
+    if (scroll) { const tr = tbody.children[cur]; if (tr) tr.scrollIntoView({ block: "nearest" }); } };
+  const pick = r => openForm(key, r, null, { onDone: () => { draw(); search.focus(); } }).then(() => {   // the cursor into the form (its Esc / Ctrl+S)
+    const f = [...document.querySelectorAll(".modal:not(.mpick)")].pop(), i = f && f.querySelector("input:not([type=hidden]):not([type=checkbox]), textarea");
+    if (i) i.focus(); });
+  function draw() {
+    const ql = q.trim().toLowerCase();
+    list = (cache[key] || []).filter(r => (showOff || r.active !== false) && (!ql || (m.searchText ? m.searchText(r) : m.title1(r)).toLowerCase().includes(ql)));
+    if (cur >= list.length) cur = Math.max(0, list.length - 1);
+    tbody.replaceChildren(...(list.length ? list.map((r, i) => h("tr", { class: r.active === false ? "done" : null, onclick: () => { cur = i; mark(); pick(r); } },
+        cols.map(c => h("td", { class: c.num ? "n" : null }, txt(c, r))),
+        h("td", { class: "n" }, r.active === false && h("span", { class: "tag off" }, "Inactive"),
+          h("button", { class: "mini mp-act", title: r.active === false ? "Make active" : "Make inactive", onclick: async e => { e.stopPropagation();
+            if (!confirm((r.active === false ? "Make active: " : "Make inactive: ") + (m.title1 ? m.title1(r) : "") + "?")) return;
+            await setActive(key, r, r.active === false); draw(); search.focus(); } }, r.active === false ? "↺" : "⊘"))))
+      : [h("tr", {}, h("td", { colspan: cols.length + 1, class: "s" }, q ? "Nothing matches the search." : "Nothing here yet."))]));
+    count.textContent = list.length + " " + (list.length === 1 ? m.one : many);
+    mark(true);
+  }
+  const close = () => { el.remove(); document.removeEventListener("keydown", keys, true); const f = document.querySelector(".mf-new input"); if (f) f.focus(); };
+  const keys = e => {
+    if (!el.isConnected) { document.removeEventListener("keydown", keys, true); return; }
+    if (document.querySelector(".modal:not(.mpick)")) return;   // the edit form is open on top
+    const page = Math.max(1, Math.floor(wrap.clientHeight / 34) - 1);
+    const mv = n => { e.preventDefault(); cur = Math.max(0, Math.min(list.length - 1, n)); mark(true); };
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === "ArrowDown") mv(cur + 1); else if (e.key === "ArrowUp") mv(cur - 1);
+    else if (e.key === "PageDown") mv(cur + page); else if (e.key === "PageUp") mv(cur - page);
+    else if (e.key === "Home" && e.ctrlKey) mv(0); else if (e.key === "End" && e.ctrlKey) mv(list.length - 1);
+    else if (e.key === "Enter" && list[cur]) { e.preventDefault(); pick(list[cur]); }
+  };
+  const el = h("div", { class: "modal mpick", onclick: e => { if (e.target === e.currentTarget) close(); } },
+    h("div", { class: "sheet cpop mp-sheet" },
+      h("div", { class: "cp-hd" }, h("b", {}, m.title + (m.scoped ? " · " + state.company.code : "")), h("span", { class: "grow" }),
+        h("label", { class: "mp-off" }, h("input", { type: "checkbox", onchange: e => { showOff = e.target.checked; draw(); search.focus(); } }), "Show inactive"),
+        h("button", { class: "mini", onclick: close, title: "Close (Esc)" }, "✕")),
+      h("div", { class: "cp-sub mp-bar" }, search, count),
+      wrap));
+  document.body.append(el);
+  document.addEventListener("keydown", keys, true);
+  draw(); search.focus();
+  if (!cache[key]) loadRows(key).then(draw).catch(() => {});
+}
+
 // "Fill Tamil names": every customer of the company without a Tamil name gets one from the rules (and the learnt words)
 async function fillTamil(btn) {
   await loadLearnt();
@@ -500,7 +559,9 @@ function masterPage(key) {
   // the screen opens on a blank New form on the page; "✎ Edit" shows the grid (search, tap a row to change it); "+ New" comes back
   const can = canWrite(m);
   if (!can) ui.mode = "list"; else if (!ui.mode) ui.mode = "new";
-  const goMode = md => { ui.mode = md; ui.formEl = null; ui.q = ""; ui.pg = 0; ui.focusQ = md === "list"; render(); };
+  // laptop / tablet: ✎ Edit opens the pick list as a POP-UP over the New form (owner: "customer selection like the Dues pop-up, no navigation buttons, full lines scrolling")
+  if (can && ui.mode === "list" && wideScreen()) { ui.mode = "new"; setTimeout(() => masterPick(key), 0); }
+  const goMode = md => { if (md === "list" && wideScreen()) { masterPick(key); return; } ui.mode = md; ui.formEl = null; ui.q = ""; ui.pg = 0; ui.focusQ = md === "list"; render(); };
   const extra = [key === "ledgers" && h("button", { class: "btn sec", title: "The groups the accounts belong to", onclick: () => { state.page = "coa"; render(); } }, "Chart of accounts ›"),
     key === "groups" && h("button", { class: "back-btn", onclick: () => { state.page = "ledgers"; render(); } }, "‹ Back to A/C Master"),
     key === "parties" && ui.mode === "list" && canWrite(m) && h("button", { class: "btn sec mini", title: "Fill the Tamil name of every customer that has none, from the English name (check and correct them in the list)",
