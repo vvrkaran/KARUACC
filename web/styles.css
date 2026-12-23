@@ -2164,3 +2164,12 @@ html[data-raillbl="icons"] .rail{gap:12px}
 .gd-box,.gd-t,.lr-wrap,.lr-t,.rc-wrap,.act-wrap,.cm-wrap,.cpop .cp-t,.mpick .mp-t,.tb-r,.lg-r,.rp-lgh,.rs-dd,.stm-grid,.stm-g,.dbk-day,.rc-tbl,.act-t,.cm-tbl{-webkit-user-select:none;user-select:none;cursor:default}
 .gd-t td,.gd-t th,.lr-t td,.cp-t td,.mp-t td{caret-color:transparent}
 .gd-box input,.gd-box textarea,.gd-t input,.lr-wrap input,.cm-wrap input,.act-wrap input{-webkit-user-select:text;user-select:text;cursor:text;caret-color:auto}
+/* NO CELL MARK IN REPORTS (owner, shown the blue underline on the clicked cell: "yes, remove underline"; it looked like being
+   inside the cell to edit it): the clicked cell looks like the rest of its line in every cursor style (Frame, Bar; Cell keeps
+   only its tint): no underline, no outline, no frame. The grid still knows the column (Enter / double click open its drill,
+   Find searches in it, the bar says "Line n of N · <column>") */
+.gd-t td.gd-cc,.tl-eg .tl-own td.gd-cc{outline:none!important;box-shadow:none!important}
+:is(html:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own),.tl-eg[data-tbcursor="frame"] .tl-own) tr.gd-cur>td.gd-cc{background:color-mix(in srgb,var(--tb) 16%,var(--card))!important}
+html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own) tr.gd-cur>td.gd-cc{background:color-mix(in srgb,var(--tb) 26%,var(--card))!important}
+:is(html:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own),.tl-eg[data-tbcursor="frame"] .tl-own) tr.gd-cur>td.gd-cc:first-child{box-shadow:inset 4px 0 0 var(--tb)!important}
+:is(html[data-tbcursor="bar"] .gd-t:not(.tl-own),.tl-eg[data-tbcursor="bar"] .tl-own) tr.gd-cur>td.gd-cc{background:var(--tb)!important}
