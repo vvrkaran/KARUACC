@@ -2089,3 +2089,9 @@ html:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own) t
 :is(html[data-tbcursor="cell"] .gd-t:not(.tl-own),.tl-eg[data-tbcursor="cell"] .tl-own) td.gd-cc{outline:none!important;box-shadow:inset 0 -2px 0 var(--tb)}
 .gd-t:not(.tl-own) tbody td{padding-top:5px;padding-bottom:5px}
 @media print{.gd-t tr.gd-cur>td,.gd-t td.gd-cc{box-shadow:none!important}.mp-t tbody tr.on td{font-weight:inherit}}
+/* BORDER IN USE (owner: "this border looks bold; make it without border or slim border, I will select one"; App setting
+   tbframe, migration 106): the border round a report grid while it has the cursor: slim (standard) = one thin line of the
+   table colour; none = no border at all, also when not in use; bold = the thick line as before */
+html .gd-box:focus{border-color:var(--tb,var(--accent))!important;box-shadow:none!important}
+html[data-tbframe="none"] .gd-box,html[data-tbframe="none"] .gd-box:focus{border-color:transparent!important;box-shadow:none!important}
+html[data-tbframe="bold"] .gd-box:focus{box-shadow:0 0 0 1px var(--tb,var(--accent))!important}
