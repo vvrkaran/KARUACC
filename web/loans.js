@@ -1,7 +1,7 @@
 import { dcWords, nf, nfLoan } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
 import { effPM, pmText } from "./rate.js";   // effective interest per month (IRR)
-import { askLeave, footButtons, WORDS } from "./leave.js";
+import { askLeave, footButtons, WORDS, nav as leaveNav } from "./leave.js";
 import { grid } from "./grid.js";   // the standard table (Edit: choose the customer, then the loan)
 import { pickPop } from "./popup.js";
 import { pickCols } from "./pickcols.js";
@@ -561,9 +561,10 @@ export function makeLoansPage(env) {
     ui.save = save;
     // LEAVING A LOAN (owner: "New loan -> Edit -> load loan -> Close: this goes to the list; it should go back to the new loan
     // entry"): Close, Save & close and Delete of a SAVED loan (opened through ✎ Edit, the list, Recent entries ...) come back
-    // to a blank NEW LOAN, cursor in Loan date; leaving a new loan (or a viewer) goes to the Loans list as before
+    // to a blank NEW LOAN, cursor in Loan date; leaving a NEW loan goes Home to the Dashboard (owner), a viewer to the Loans list
     const done = () => {
       if (f.id && canPost()) { ui.mode = "form"; ui.form = blankForm(); ui.focusNew = false; }
+      else if (!f.id && canPost() && leaveNav.home) { ui.mode = "list"; ui.form = null; leaveNav.home(); return; }   // owner: closing a NEW loan goes Home (the Dashboard), not to the list
       else { ui.mode = "list"; ui.form = null; }
       render();
     };
