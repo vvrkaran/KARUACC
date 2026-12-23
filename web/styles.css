@@ -2108,3 +2108,10 @@ html[data-tblook="popup"] .gd-t:not(.tl-own) .rp-nr{font-size:11.5px}
 html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own) tr.gd-cur>td{background:color-mix(in srgb,var(--tb) 26%,var(--card))!important;font-weight:600}
 html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own) td.gd-cc{background:color-mix(in srgb,var(--tb) 26%,var(--card))!important}
 @media print{html[data-tblook="popup"] .gd-t tr.gd-cur>td{font-weight:inherit}}
+/* MENU SPACING (owner: "remove Dashboard from the menu; Entries / Reports / Settings / Extra: keep the text, give vertical
+   space between them considerably"): the rail's groups stand apart (18 px between them, a little more room in each);
+   with Icons only a little less */
+.rail{gap:18px;padding-top:14px}
+.rail-b{padding-top:9px;padding-bottom:8px;gap:3px}
+html[data-raillbl="icons"] .rail{gap:12px}
+@media (max-height:620px){.rail{gap:8px}}

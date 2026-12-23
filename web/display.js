@@ -433,7 +433,7 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       row("Colours", "railstyle", [["dark", "Dark", "The app colour with white icons (as first shown)."], ["light", "Light", "White rail, icons and names in the app colour."],
         ["soft", "Soft", "A light tint of the app colour, dark icons."], ["black", "Black", "Near-black rail with white icons: strongest contrast."]]),
       row("Show", "raillbl", [["labels", "Icon and name", "Each icon with its name under it."], ["icons", "Icons only", "A narrower rail: icons only, the name shows as a tip."]]),
-      h("div", { class: "rail-eg rail rs-" + d.railstyle + " rl-" + d.raillbl }, [["⌂", "Dashboard"], ["👥", "Master"], ["✍", "Transactions"], ["📒", "Rep. Accounts"]]
+      h("div", { class: "rail-eg rail rs-" + d.railstyle + " rl-" + d.raillbl }, [["✍", "Entry/Edit"], ["📊", "Reports"], ["⚙", "Settings"], ["✨", "Extra"]]
         .map(([i, t], k) => h("span", { class: "rail-b" + (k === 1 ? " on" : "") }, h("i", {}, i), h("span", { class: "rail-t" }, t))))),
     // READY-MADE (owner: "like this design, but like TBrowse"): one tap sets all the rows of the card (still a draft until Apply)
     card("Report tables", ["Reports, the whole workspace · Ready-made: ", h("span", { class: "tl-pre" }, [["Sleek", { tblook: "popup", tbrow: "normal", tbcolor: "theme", tbhead: "tint", tbcursor: "frame", tbtotal: "plain", tbframe: "slim" }], ["Paper", { tblook: "paper", tbrow: "normal", tbcolor: "brown", tbhead: "tint", tbcursor: "frame", tbtotal: "plain" }],
