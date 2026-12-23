@@ -31,7 +31,8 @@ import { makeRail } from "./rail.js";   // the icon rail menu (laptop / tablet) 
 import { askLeave, nav as leaveNav } from "./leave.js";
 import { initAmountHelp } from "./amtwords.js";
 import { toTamil, learnFrom, setLearnt } from "./tamil.js";
-import { startLang } from "./lang.js";   // Language English / தமிழ் (Settings > Just for you)   // Tamil names of customers, automatic (migration 098)
+import { startLang } from "./lang.js";
+import { pickPop } from "./popup.js";   // the pick pop-up of every ✎ Edit   // Language English / தமிழ் (Settings > Just for you)   // Tamil names of customers, automatic (migration 098)
 // the workspace's learnt Tamil spellings (tamil_words), read once per sign-in / workspace
 let learntP = null;
 const loadLearnt = () => (learntP ||= sb.from("tamil_words").select("en,ta").then(({ data }) => setLearnt(data || []), () => {}));
@@ -470,63 +471,26 @@ const canWrite = m => state.me && m.writeRoles.includes(state.me.role);
 async function refresh(key) { if (key === "companies") await loadCompanies(); else await loadRows(key); }
 
 // ---------- master list page ----------
-// MASTER PICK POP-UP (laptop / tablet; the popup.js look): title, search, every row in one scrolling table (heads stay),
-// ↑ ↓ PgUp PgDn Ctrl+Home Ctrl+End move, Enter / a tap = the edit form, Esc / ✕ / a tap outside close; drawn outside render()
-// so typing in the search never redraws the screen
+// MASTER PICK POP-UP (laptop / tablet; popup.js pickPop): ✎ Edit shows every row in the pop-up; Enter / a tap CLOSES it and
+// loads the row into the form on the page (owner: "once Enter or a click, close the pop-up and load the details to the fixed
+// entry form; the same for all edits"); ⊘ / ↺ make a row inactive / active
 function masterPick(key) {
-  const m = MASTERS[key];
-  if (document.querySelector(".mpick")) return;
-  let q = "", showOff = false, cur = 0, list = [];
-  const cols = m.cols;
+  const m = MASTERS[key], ui = (state.ui[key] ||= {});
   const many = m.title.toLowerCase().replace("a/c master", "accounts");
-  const txt = (c, r) => { const v = c.v(r); return v == null ? "" : String(v); };
-  const tbody = h("tbody");
-  const count = h("span", { class: "s" });
-  const search = h("input", { class: "mp-q", placeholder: "Search " + many + " · ↑ ↓ choose · Enter = change it", oninput: () => { q = search.value; cur = 0; draw(); } });
-  const wrap = h("div", { class: "mp-wrap" }, h("table", { class: "cp-t mp-t" },
-    h("thead", {}, h("tr", {}, cols.map(c => h("th", { class: c.num ? "n" : null }, c.label)), h("th", {}, ""))), tbody));
-  const mark = scroll => { [...tbody.children].forEach((tr, i) => tr.classList.toggle("on", i === cur));
-    if (scroll) { const tr = tbody.children[cur]; if (tr) tr.scrollIntoView({ block: "nearest" }); } };
-  const pick = r => openForm(key, r, null, { onDone: () => { draw(); search.focus(); } }).then(() => {   // the cursor into the form (its Esc / Ctrl+S)
-    const f = [...document.querySelectorAll(".modal:not(.mpick)")].pop(), i = f && f.querySelector("input:not([type=hidden]):not([type=checkbox]), textarea");
-    if (i) i.focus(); });
-  function draw() {
-    const ql = q.trim().toLowerCase();
-    list = (cache[key] || []).filter(r => (showOff || r.active !== false) && (!ql || (m.searchText ? m.searchText(r) : m.title1(r)).toLowerCase().includes(ql)));
-    if (cur >= list.length) cur = Math.max(0, list.length - 1);
-    tbody.replaceChildren(...(list.length ? list.map((r, i) => h("tr", { class: r.active === false ? "done" : null, onclick: () => { cur = i; mark(); pick(r); } },
-        cols.map(c => h("td", { class: c.num ? "n" : null }, txt(c, r))),
-        h("td", { class: "n" }, r.active === false && h("span", { class: "tag off" }, "Inactive"),
-          h("button", { class: "mini mp-act", title: r.active === false ? "Make active" : "Make inactive", onclick: async e => { e.stopPropagation();
-            if (!confirm((r.active === false ? "Make active: " : "Make inactive: ") + (m.title1 ? m.title1(r) : "") + "?")) return;
-            await setActive(key, r, r.active === false); draw(); search.focus(); } }, r.active === false ? "↺" : "⊘"))))
-      : [h("tr", {}, h("td", { colspan: cols.length + 1, class: "s" }, q ? "Nothing matches the search." : "Nothing here yet."))]));
-    count.textContent = list.length + " " + (list.length === 1 ? m.one : many);
-    mark(true);
-  }
-  const close = () => { el.remove(); document.removeEventListener("keydown", keys, true); const f = document.querySelector(".mf-new input"); if (f) f.focus(); };
-  const keys = e => {
-    if (!el.isConnected) { document.removeEventListener("keydown", keys, true); return; }
-    if (document.querySelector(".modal:not(.mpick)")) return;   // the edit form is open on top
-    const page = Math.max(1, Math.floor(wrap.clientHeight / 34) - 1);
-    const mv = n => { e.preventDefault(); cur = Math.max(0, Math.min(list.length - 1, n)); mark(true); };
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
-    else if (e.key === "ArrowDown") mv(cur + 1); else if (e.key === "ArrowUp") mv(cur - 1);
-    else if (e.key === "PageDown") mv(cur + page); else if (e.key === "PageUp") mv(cur - page);
-    else if (e.key === "Home" && e.ctrlKey) mv(0); else if (e.key === "End" && e.ctrlKey) mv(list.length - 1);
-    else if (e.key === "Enter" && list[cur]) { e.preventDefault(); pick(list[cur]); }
-  };
-  const el = h("div", { class: "modal mpick", onclick: e => { if (e.target === e.currentTarget) close(); } },
-    h("div", { class: "sheet cpop mp-sheet" },
-      h("div", { class: "cp-hd" }, h("b", {}, m.title + (m.scoped ? " · " + state.company.code : "")), h("span", { class: "grow" }),
-        h("label", { class: "mp-off" }, h("input", { type: "checkbox", onchange: e => { showOff = e.target.checked; draw(); search.focus(); } }), "Show inactive"),
-        h("button", { class: "mini", onclick: close, title: "Close (Esc)" }, "✕")),
-      h("div", { class: "cp-sub mp-bar" }, search, count),
-      wrap));
-  document.body.append(el);
-  document.addEventListener("keydown", keys, true);
-  draw(); search.focus();
-  if (!cache[key]) loadRows(key).then(draw).catch(() => {});
+  let showOff = false, pp = null;
+  const rowsNow = () => (cache[key] || []).filter(r => showOff || r.active !== false);
+  pp = pickPop(h, { title: m.title + (m.scoped ? " · " + state.company.code : ""), what: [m.one, many],
+    placeholder: "Search " + many + " · ↑ ↓ choose · Enter = load it into the form",
+    cols: m.cols.map(c => ({ t: c.label, n: !!c.num, v: r => { const v = c.v(r); return v == null ? "" : String(v); } })),
+    rows: rowsNow(), find: r => (m.searchText ? m.searchText(r) : m.title1(r)), rowCls: r => (r.active === false ? "done" : ""),
+    extra: h("label", { class: "mp-off" }, h("input", { type: "checkbox", onchange: e => { showOff = e.target.checked; pp.setRows(rowsNow()); } }), "Show inactive"),
+    act: r => [r.active === false && h("span", { class: "tag off" }, "Inactive"),
+      h("button", { class: "mini mp-act", title: r.active === false ? "Make active" : "Make inactive", onclick: async () => {
+        if (!confirm((r.active === false ? "Make active: " : "Make inactive: ") + (m.title1 ? m.title1(r) : "") + "?")) return;
+        await setActive(key, r, r.active === false); pp.setRows(rowsNow()); } }, r.active === false ? "↺" : "⊘")],
+    onPick: r => { ui.mode = "new"; ui.editRow = r; ui.formEl = null; ui.saidSaved = ""; render(); },
+    onClose: () => { const f = document.querySelector(".mf-new input:not([type=hidden])"); if (f) f.focus(); } });
+  if (!cache[key]) loadRows(key).then(() => pp.setRows(rowsNow())).catch(() => {});
 }
 
 // "Fill Tamil names": every customer of the company without a Tamil name gets one from the rules (and the learnt words)
@@ -571,12 +535,14 @@ function masterPage(key) {
     if (!ui.formEl) {
       ui.formEl = h("div", { class: "mf-new" }, h("div", { class: "card s" }, "Loading..."));
       const holder = ui.formEl;
-      openForm(key, null, null, { inline: holder, focus: true,
-        onCancel: () => { ui.formEl = null; ui.saidSaved = ""; render(); },
-        onSaved: (id, ins) => { ui.formEl = null; ui.saidSaved = (ins && m.title1 ? m.title1(ins) : "") || "Saved"; render(); } });
+      // a row picked in the ✎ Edit pop-up is loaded into this same form (ui.editRow); Save or Clear = a blank New form again
+      openForm(key, ui.editRow || null, null, { inline: holder, focus: true,
+        onCancel: () => { ui.formEl = null; ui.editRow = null; ui.saidSaved = ""; render(); },
+        onSaved: (id, ins) => { ui.formEl = null; ui.editRow = null; ui.saidSaved = (ins && m.title1 ? m.title1(ins) : "") || "Saved"; render(); } });
     }
     return h("div", {},
-      h("div", { class: "row" }, h("h2", {}, "New " + m.one + scopedT),
+      h("div", { class: "row" }, h("h2", {}, (ui.editRow ? "Edit " : "New ") + m.one + scopedT),
+        ui.editRow && h("button", { class: "ln2-crumb", title: "A blank form for a new " + m.one, onclick: () => { ui.editRow = null; ui.formEl = null; ui.saidSaved = ""; render(); } }, "+ New " + m.one),
         h("button", { class: "ln2-crumb mf-edit", title: "Find and change a saved " + m.one + " (Alt+E)", onclick: () => goMode("list") }, "\u270E Edit"), h("span", { class: "grow" }), extra),
       ui.saidSaved && h("div", { class: "ok" }, "Saved: " + ui.saidSaved + ". Type the next one, or \u270E Edit to change one."),
       ui.formEl,
@@ -1384,7 +1350,7 @@ function refreshOnEnter(id) {
   else if (id === "activity") activityPage.refresh();
   else if (id === "recent") recentPage.refresh();
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
-  else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") { Object.assign(u[id], { mode: null, formEl: null, saidSaved: "", q: "" });   // opens on New again
+  else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") { Object.assign(u[id], { mode: null, formEl: null, editRow: null, saidSaved: "", q: "" });   // opens on New again
     loadRows(id).then(() => { if (state.view === id) render(); }).catch(() => {}); }
   if (id === "companies" && u.companies) Object.assign(u.companies, { mode: null, formEl: null, saidSaved: "" });   // opens on New again
   if (id === "loans" && u.loans && u.loans.mode === "pick") u.loans.mode = "list";   // the Edit table is not kept

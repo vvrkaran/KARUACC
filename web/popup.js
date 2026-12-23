@@ -34,3 +34,58 @@ export function popup(h, o) {
   }
   return el;
 }
+
+// PICK POP-UP (owner: "customer selection like this pop-up; no navigation buttons, full lines scrolling; once Enter or a click,
+// close the pop-up and load the details into the entry form; the same for all edits (masters, loans ...)"):
+// the same look as popup(); a search box (the cursor in it), every row in one table that scrolls by itself (the heads stay),
+// ↑ ↓ PgUp PgDn Ctrl+Home Ctrl+End move, Enter / a tap = onPick(row) AFTER the pop-up has closed, Esc / ✕ / a tap outside close.
+// Drawn outside the screen's render, so typing never redraws the screen.
+// pickPop(h, { title, cols: [{ t, n?, v(row) }], rows, find(row) -> text, onPick, onClose, rowCls(row), extra (header element),
+//              act(row) -> element (last cell), placeholder, back: [label, fn] (a "‹ ..." button), what: [one, many] })
+export function pickPop(h, o) {
+  document.querySelectorAll(".mpick").forEach(x => x._close && x._close(true));
+  let q = "", cur = 0, list = [], rows = o.rows || [];
+  const tbody = h("tbody"), count = h("span", { class: "s" });
+  const search = h("input", { class: "mp-q", placeholder: o.placeholder || "Search · ↑ ↓ choose · Enter = open", oninput: () => { q = search.value; cur = 0; draw(); } });
+  const wrap = h("div", { class: "mp-wrap" }, h("table", { class: "cp-t mp-t" },
+    h("thead", {}, h("tr", {}, o.cols.map(c => h("th", { class: c.n ? "n" : null }, c.t)), o.act && h("th", {}, ""))), tbody));
+  const mark = scroll => { [...tbody.children].forEach((tr, i) => tr.classList.toggle("on", i === cur));
+    if (scroll) { const tr = tbody.children[cur]; if (tr) tr.scrollIntoView({ block: "nearest" }); } };
+  const choose = r => { close(true); o.onPick && o.onPick(r); };
+  function draw() {
+    const ql = q.trim().toLowerCase();
+    list = rows.filter(r => !ql || String(o.find ? o.find(r) : o.cols.map(c => c.v(r)).join(" ")).toLowerCase().includes(ql));
+    if (cur >= list.length) cur = Math.max(0, list.length - 1);
+    tbody.replaceChildren(...(list.length ? list.map((r, i) => h("tr", { class: (o.rowCls && o.rowCls(r)) || null, onclick: () => { cur = i; choose(r); } },
+        o.cols.map(c => { const v = c.v(r); return h("td", { class: c.n ? "n" : null }, v == null ? "" : v); }),
+        o.act && h("td", { class: "n", onclick: e => e.stopPropagation() }, o.act(r, draw))))
+      : [h("tr", {}, h("td", { colspan: o.cols.length + 1, class: "s" }, q ? "Nothing matches the search." : "Nothing here yet."))]));
+    const [one, many] = o.what || ["line", "lines"];
+    count.textContent = list.length + " " + (list.length === 1 ? one : many);
+    mark(true);
+  }
+  const keys = e => {
+    if (!el.isConnected) { document.removeEventListener("keydown", keys, true); return; }
+    if ([...document.querySelectorAll(".modal")].pop() !== el) return;   // something is open on top
+    const page = Math.max(1, Math.floor(wrap.clientHeight / 34) - 1);
+    const mv = n => { e.preventDefault(); e.stopPropagation(); cur = Math.max(0, Math.min(list.length - 1, n)); mark(true); };
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === "ArrowDown") mv(cur + 1); else if (e.key === "ArrowUp") mv(cur - 1);
+    else if (e.key === "PageDown") mv(cur + page); else if (e.key === "PageUp") mv(cur - page);
+    else if (e.key === "Home" && e.ctrlKey) mv(0); else if (e.key === "End" && e.ctrlKey) mv(list.length - 1);
+    else if (e.key === "Enter" && list[cur]) { e.preventDefault(); e.stopPropagation(); choose(list[cur]); }
+  };
+  function close(picked) { el.remove(); document.removeEventListener("keydown", keys, true); if (!picked && o.onClose) o.onClose(); }
+  const el = h("div", { class: "modal mpick", onclick: e => { if (e.target === e.currentTarget) close(); } },
+    h("div", { class: "sheet cpop mp-sheet" },
+      h("div", { class: "cp-hd" }, h("b", {}, o.title), h("span", { class: "grow" }),
+        o.back && h("button", { class: "back-btn", onclick: () => { close(true); o.back[1](); } }, o.back[0]),
+        o.extra || null, h("button", { class: "mini", onclick: () => close(), title: "Close (Esc)" }, "✕")),
+      h("div", { class: "cp-sub mp-bar" }, search, count),
+      wrap));
+  el._close = close;
+  document.body.append(el);
+  document.addEventListener("keydown", keys, true);
+  draw(); search.focus();
+  return { setRows: r => { rows = r || []; draw(); }, redraw: () => draw(), close: () => close(true) };
+}
