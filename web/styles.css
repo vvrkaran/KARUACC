@@ -1892,7 +1892,7 @@ html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
 .rail-ln{margin:6px 10px;background:color-mix(in srgb,var(--ink) 18%,transparent)}
 /* MASTER PICK POP-UP (owner: "customer selection like the Dues pop-up; no navigation buttons, full lines scrolling"; app.js masterPick) */
 .mpick{z-index:60;align-items:center}
-.mpick .mp-sheet{width:min(1180px,calc(100vw - 60px));max-width:none;max-height:88vh;overflow:hidden;display:flex;flex-direction:column;padding:14px 18px}
+.mpick .mp-sheet{width:fit-content;min-width:min(460px,calc(100vw - 60px));max-width:min(1180px,calc(100vw - 60px));max-height:88vh;overflow:hidden;display:flex;flex-direction:column;padding:14px 18px}
 .mp-bar{display:flex;gap:12px;align-items:center;margin:6px 0 8px}
 .mp-q{flex:1;height:34px;font-size:14px}
 .mp-off{display:flex;gap:6px;align-items:center;margin:0 10px 0 0;font-size:13px;white-space:nowrap}
@@ -2137,3 +2137,7 @@ html[data-raillbl="icons"] .rail{gap:12px}
    show every line (grid o.natural, the page scrolls); Collections takes its own width (at most 55%), Dues the rest; an
    empty Narration / By column is left out; a side still too wide is drawn smaller (rf1..rf4) before it scrolls */
 @media (min-width:761px){.lr-side{grid-template-columns:fit-content(55%) minmax(0,1fr)}}
+/* PICK POP-UP ONLY AS WIDE AS NEEDED (owner, the Ledger's account list stretched across the window): the sheet fits its
+   columns (popup.js keeps the measured width), the cells do not wrap, a little room between columns */
+.mp-t td,.mp-t th{white-space:nowrap}
+.mp-t td+td,.mp-t th+th{padding-left:22px}
