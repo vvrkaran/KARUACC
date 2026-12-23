@@ -5,7 +5,7 @@ import { printAsk } from "./print.js";   // Print: leave out private details whe
 import { periodQuick, dateBox } from "./datebox.js";
 import { makeCommonReports } from "./commonreports.js";
 import { grid } from "./grid.js";   // the standard report grid (Trial Balance, Ledger, Day book on laptop / tablet)
-import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf, nfu, unitNote } from "./display.js";
+import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, dcPair, nf, nfu, unitNote } from "./display.js";
 export function makeReportsPage(env) {
   const { h, sb, state, render, niceError, years, picker } = env;
   const KINDS = [["ledger", "Ledger"], ["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["daybook", "Day book"]];
@@ -321,14 +321,14 @@ export function makeReportsPage(env) {
     const L = { drill: go, dt: "the ledger" };
     const cols = [{ t: "Account", v: r => r.name, cls: r => "nm" + (r.kind === "acc" && !byGroup ? " tbg-acc" : "") + (r.kind === "line" ? " bad" : ""), ...L },
       ...(full ? [{ t: "Opening", num: true, v: r => opT(r.op), val: r => r.op, ...L },
-        { t: W.dr, num: true, v: r => r.dr == null ? "" : money(r.dr), val: r => r.dr, ...L },
-        { t: W.cr, num: true, v: r => r.cr == null ? "" : money(r.cr), val: r => r.cr, ...L }] : []),
-      { t: "Closing " + W.dr, num: true, v: cdr, val: r => r.cl > 0 ? r.cl : 0, ...L },
-      { t: "Closing " + W.cr, num: true, v: ccr, val: r => r.cl < 0 ? -r.cl : 0, ...L }];
+        ...dcPair({ t: W.dr, num: true, v: r => r.dr == null ? "" : money(r.dr), val: r => r.dr, ...L },
+          { t: W.cr, num: true, v: r => r.cr == null ? "" : money(r.cr), val: r => r.cr, ...L })] : []),
+      ...dcPair({ t: "Closing " + W.dr, num: true, v: cdr, val: r => r.cl > 0 ? r.cl : 0, ...L },
+        { t: "Closing " + W.cr, num: true, v: ccr, val: r => r.cl < 0 ? -r.cl : 0, ...L })];   // Settings > Dr / Cr columns: the order
     return [grid(h, gst(ui, "tb" + (byGroup ? "g" : "") + (full ? "f" : "")), { key: "rp-tb", cols, rows: all, layout, total, freeze: 1, title, tcls: "rp-gt",
         rowKey: r => r.id || r.name, help: HELP + " · Enter or a second click on an account = its ledger" }),
       h("div", { class: "card " + (r2(tdr - tcr) === 0 ? "ok" : "warn"), style: "font-weight:700;margin-top:6px" },
-        r2(tdr - tcr) === 0 ? W.dr + " total = " + W.cr + " total: " + moneyZ(tdr) : W.dr + " and " + W.cr + " totals differ")];
+        r2(tdr - tcr) === 0 ? dcPair(W.dr, W.cr).join(" total = ") + " total: " + moneyZ(tdr) : dcPair(W.dr, W.cr).join(" and ") + " totals differ")];
   }
   // the Ledger: the Opening balance first, each line with its running balance; Period total and the Closing balance (on its
   // side: Dr column when Dr or 0, Cr column when Cr, as the old layout) at the bottom
@@ -346,7 +346,7 @@ export function makeReportsPage(env) {
     const cols = [{ t: "Date", v: r => fmtD(r.date), txt: r => fmtD(r.date) },
       { t: "Particulars", v: r => r.k === "op" ? h("b", {}, r.name) : [r.name, r.tag ? h("span", { class: "vtag" }, r.tag) : null, r.nr ? h("div", { class: "s rp-nr" }, r.nr) : null],
         txt: r => [r.name, r.tag, r.nr].filter(Boolean).join(" "), cls: "nm" },
-      { t: W.dr, num: true, v: am("dr"), val: r => r.dr }, { t: W.cr, num: true, v: am("cr"), val: r => r.cr },
+      ...dcPair({ t: W.dr, num: true, v: am("dr"), val: r => r.dr }, { t: W.cr, num: true, v: am("cr"), val: r => r.cr }),   // Settings > Dr / Cr columns
       { t: "Balance", num: true, v: r => r.bal == null ? "" : drcr(r.bal), val: r => r.bal }];
     return [h("div", { class: "rp-lgh" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, " " + (d.ledger.group || ""))),
       grid(h, gst(ui, "lg"), { key: "rp-lg", cols, rows, total, freeze: 2, title, tcls: "rp-gt", rowKey: r => r.k, help: HELP })];

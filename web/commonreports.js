@@ -6,7 +6,7 @@
 // per company: a branch gets its share). Read only, no drill-down; a company the person may not open shows "No access".
 import { periodQuick, dateBox } from "./datebox.js";
 import { grid } from "./grid.js";   // the standard report grid (laptop / tablet)
-import { getDisplay, dcWords, nfu, nf, unitNote } from "./display.js";
+import { getDisplay, dcWords, dcPair, nfu, nf, unitNote } from "./display.js";
 
 export function makeCommonReports(env) {
   const { h, sb, state, render, niceError, years } = env;
@@ -234,7 +234,7 @@ export function makeCommonReports(env) {
           h("td", { class: "nm" }, i ? "" : x.name),
           h("td", { class: "co" + (c.common ? " cm-cc" : ""), title: c.name }, c.code),
           ph ? h("td", { class: "am" }, F(Math.abs(n), { minimumFractionDigits: 2, maximumFractionDigits: 2 }), h("span", { class: "cm-dc" }, n > 0 ? W.dr : W.cr))
-            : [h("td", { class: "am" }, amt(n, 1)), h("td", { class: "am" }, amt(n, -1))]));
+            : dcPair(h("td", { class: "am" }, amt(n, 1)), h("td", { class: "am" }, amt(n, -1)))));
       });
     }
     if (!no) rows.push(h("tr", {}, h("td", { colspan: ph ? 3 : 5, class: "s" }, "No balances" + (grp ? " in this group." : "."))));
@@ -243,8 +243,8 @@ export function makeCommonReports(env) {
       const F2 = n => F(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const totRow = (cls, label, code, tip, t) => h("tr", { class: cls },
         ph ? null : h("td", { class: "no" }), h("td", { class: "nm" }, label), h("td", { class: "co", title: tip || "" }, code),
-        ph ? h("td", { class: "am" }, h("div", {}, F2(t.dr), h("span", { class: "cm-dc" }, W.dr)), h("div", {}, F2(t.cr), h("span", { class: "cm-dc" }, W.cr)))
-          : [h("td", { class: "am" }, F2(t.dr)), h("td", { class: "am" }, F2(t.cr))]);
+        ph ? h("td", { class: "am" }, ...dcPair(h("div", {}, F2(t.dr), h("span", { class: "cm-dc" }, W.dr)), h("div", {}, F2(t.cr), h("span", { class: "cm-dc" }, W.cr))))
+          : dcPair(h("td", { class: "am" }, F2(t.dr)), h("td", { class: "am" }, F2(t.cr))));
       const T = { dr: 0, cr: 0 }; let first = true;
       for (const c of cos) { const t = tot[c.id] || { dr: 0, cr: 0 };
         G.push({ tot: true, r: { name: first ? "Total" + (grp ? " (this group)" : "") : "", co: c.code, coName: c.name, dr: F2(t.dr), cr: F2(t.cr) } });
@@ -261,12 +261,14 @@ export function makeCommonReports(env) {
       const layout = (d, filtered) => filtered ? d.map(r => ({ r: Object.assign({}, r, { name: r.head }) })) : G;
       const cols = [{ t: "No.", v: r => r.no || "" }, { t: ui.cMode === "groups" ? "A/C group" : "A/C head", v: r => r.name, txt: r => r.head || r.name, cls: r => "nm" + (r.line ? " cm-line" : "") },
         { t: "Company", v: r => r.co, cls: r => "co" + (r.common ? " cm-cc" : "") },
-        { t: W.dr, num: true, v: r => r.diff ? h("span", { class: "bad" }, r.diff) : r.dr, txt: r => r.dr || "" }, { t: W.cr, num: true, v: r => r.diff ? "" : r.cr, txt: r => r.cr || "" }];
+        ...dcPair({ t: W.dr, num: true, v: r => r.dr, txt: r => r.dr || "" }, { t: W.cr, num: true, v: r => r.cr, txt: r => r.cr || "" })];   // Settings > Dr / Cr columns: the order
+      // the "Difference (opening balances)" note goes in the first amount column, whichever it is
+      cols[3].v = (v => r => r.diff ? h("span", { class: "bad" }, r.diff) : v(r))(cols[3].v); cols[4].v = (v => r => r.diff ? "" : v(r))(cols[4].v);
       return grid(h, gst("tbdos" + (ui.cMode || "")), { key: "cm-tbdos", cols, rows: data, layout, freeze: 2, title: ui.gTitle, tcls: "cm-tbl cm-dos cm-g", rowKey: r => r.key, help: HELP });
     }
     const w = h("div", { class: "card cm-wrap" }, h("table", { class: "cm-tbl cm-dos" },
       h("thead", {}, h("tr", {}, ph ? null : h("th", { class: "no" }, "No."), h("th", { class: "nm" }, ui.cMode === "groups" ? "A/C group" : "A/C head"),
-        h("th", { class: "co" }, "Company"), ph ? h("th", { class: "am" }, "Balance") : [h("th", { class: "am" }, W.dr), h("th", { class: "am" }, W.cr)])),
+        h("th", { class: "co" }, "Company"), ph ? h("th", { class: "am" }, "Balance") : dcPair(h("th", { class: "am" }, W.dr), h("th", { class: "am" }, W.cr)))),
       h("tbody", {}, rows)));
     requestAnimationFrame(() => fitWrap(w));
     return w;
