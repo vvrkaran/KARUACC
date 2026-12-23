@@ -27,7 +27,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -69,8 +69,13 @@ function normDisplay(d) {
     focustop: ["s", "m", "l"].includes(d.focustop) ? d.focustop : "m",   // the top bar's size in focus (migration 097)
     railstyle: ["dark", "light", "soft", "black"].includes(d.railstyle) ? d.railstyle : "dark",   // the menu rail's colours (migration 094)
     raillbl: d.raillbl === "icons" ? "icons" : "labels",                                          // icon and name / icons only
-    tblook: ["lines", "stripes", "boxes", "clean", "popup", "cols", "grid", "ledger", "shaded"].includes(d.tblook) ? d.tblook : "lines",   // report tables' look (migration 092)
-    tbrow: ["compact", "normal", "roomy"].includes(d.tbrow) ? d.tbrow : "normal",           // report tables' row height   // the calendar view that opens (migration 091)   // the Dashboard tab that opens first                 // amount boxes: the letter for thousand after a number, 50K (default) / 50T
+    tblook: ["lines", "stripes", "boxes", "clean", "popup", "cols", "grid", "ledger", "shaded", "paper"].includes(d.tblook) ? d.tblook : "lines",   // report tables' look (migration 092)
+    tbrow: ["compact", "normal", "roomy"].includes(d.tbrow) ? d.tbrow : "normal",
+    // REPORT TABLE COLOURS (migration 102): the table colour, headings, cursor and grand total, each on its own
+    tbcolor: ["theme", "blue", "teal", "green", "maroon", "purple", "brown", "slate"].includes(d.tbcolor) ? d.tbcolor : "theme",
+    tbhead: ["light", "tint", "solid", "dark"].includes(d.tbhead) ? d.tbhead : "tint",
+    tbcursor: ["frame", "bar", "cell"].includes(d.tbcursor) ? d.tbcursor : "frame",
+    tbtotal: ["plain", "tint", "solid"].includes(d.tbtotal) ? d.tbtotal : "plain",           // report tables' row height   // the calendar view that opens (migration 091)   // the Dashboard tab that opens first                 // amount boxes: the letter for thousand after a number, 50K (default) / 50T
     colltot: d.colltot === "mode" ? "mode" : "line",   // Collections totals at the bottom: per Line (default) / per Mode (Cash / RTGS / Cheque / GPay)   // Collections lines: overdue shown in red (default) / hidden
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
@@ -189,6 +194,7 @@ export function applyDisplay() {
   document.documentElement.dataset.railstyle = d.railstyle; document.documentElement.dataset.raillbl = d.raillbl;   // MENU RAIL (rail.js)
   document.documentElement.dataset.tblook = d.tblook;   // REPORT TABLES (styles.css end): look and row height, the whole workspace
   document.documentElement.dataset.tbrow = d.tbrow;
+  for (const k of ["tbcolor", "tbhead", "tbcursor", "tbtotal"]) document.documentElement.dataset[k] = d[k];   // REPORT TABLE COLOURS
   document.documentElement.dataset.runbal = d.runbal;      // phone ledger: running balance shown or hidden
   document.documentElement.dataset.prsize = d.prsize;      // print text size and weight (styles.css @media print)
   document.documentElement.dataset.prweight = d.prweight;
@@ -296,9 +302,9 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
   const d = { ...base, ...draft };
   const can = other ? true : canChangeSettings();
   const changed = Object.keys(draft).filter(k => draft[k] !== base[k]);
-  const pick = patch => { const k = Object.keys(patch)[0];
-    if (!can && !SIDE_KEYS.includes(k)) return;
-    if (patch[k] === base[k]) delete draft[k]; else draft[k] = patch[k];
+  const pick = patch => {   // one choice, or several at once (Report tables > Ready-made)
+    for (const k of Object.keys(patch)) { if (!can && !SIDE_KEYS.includes(k)) continue;
+      if (patch[k] === base[k]) delete draft[k]; else draft[k] = patch[k]; }
     render(); };
   const undo = () => { for (const k of Object.keys(draft)) delete draft[k]; copied = null; render(); };
   const apply = () => {
@@ -422,21 +428,39 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       row("Show", "raillbl", [["labels", "Icon and name", "Each icon with its name under it."], ["icons", "Icons only", "A narrower rail: icons only, the name shows as a tip."]]),
       h("div", { class: "rail-eg rail rs-" + d.railstyle + " rl-" + d.raillbl }, [["⌂", "Dashboard"], ["👥", "Master"], ["✍", "Transactions"], ["📒", "Rep. Accounts"]]
         .map(([i, t], k) => h("span", { class: "rail-b" + (k === 1 ? " on" : "") }, h("i", {}, i), h("span", { class: "rail-t" }, t))))),
-    card("Report tables", "Reports on every screen, the whole workspace",
-      row("Look", "tblook", [["lines", "Lines", "A thin line under each row (as before)."], ["stripes", "Stripes", "Every other row lightly shaded, no lines: easy to follow a row across."],
+    // READY-MADE (owner: "like this design, but like TBrowse"): one tap sets all the rows of the card (still a draft until Apply)
+    card("Report tables", ["Reports, the whole workspace · Ready-made: ", h("span", { class: "tl-pre" }, [["Paper", { tblook: "paper", tbrow: "normal", tbcolor: "brown", tbhead: "light", tbcursor: "frame", tbtotal: "plain" }],
+          ["TBrowse", { tblook: "grid", tbrow: "compact", tbcolor: "blue", tbhead: "solid", tbcursor: "bar", tbtotal: "tint" }],
+          ["Modern", { tblook: "stripes", tbrow: "normal", tbcolor: "theme", tbhead: "tint", tbcursor: "frame", tbtotal: "tint" }]]
+          .map(([t, v]) => h("button", { class: "mini", disabled: can ? null : true, title: "Set all the rows below to the " + t + " look (Apply saves it)", onclick: () => pick(v) }, t)))],
+      row("Lines", "tblook", [["lines", "Lines", "A thin line under each row (as before)."], ["stripes", "Stripes", "Every other row lightly shaded, no lines: easy to follow a row across."],
         ["boxes", "Boxes", "Lines between the columns too, like a ledger or a spreadsheet."], ["clean", "Clean", "No lines between rows: the quietest look; totals keep their lines."],
         ["popup", "Pop-up", "Like the Dues pop-up (owner: \u201cuser liked it\u201d): small light headings, thin row lines, close rows, one thin line over the total."],
         // MORE LOOKS WITH LINES (owner: "I need some more table styles with horizontal / vertical lines")
         ["cols", "Columns", "Only up-and-down lines between the columns, no lines across: figures stay in their column."],
         ["grid", "Full grid", "Every cell in a box: lines across and up-and-down, a darker line under the headings."],
         ["ledger", "Ledger book", "Like a paper account book: light lines across, coloured lines between the columns, a double line over the totals."],
-        ["shaded", "Shaded grid", "Full grid with shaded headings and every other row lightly shaded."]], null, "set-wrap"),
+        ["shaded", "Shaded grid", "Full grid with shaded headings and every other row lightly shaded."],
+        // PAPER (owner, showing Loan detail's Dues table in the Ledger paper colours: "make like this design / colours, but like TBrowse")
+        ["paper", "Paper", "Cream paper with brown lines and quiet headings, like the Loan detail Dues table in the Ledger paper colours (whatever the colour theme; dark themes keep their own)."]], null, "set-wrap"),
       row("Rows", "tbrow", [["compact", "Compact", "Low rows: the most lines on the screen."], ["normal", "Normal", "As before."], ["roomy", "Roomy", "Taller rows: easier to read."]]),
-      h("div", { class: "tl-eg" }, h("table", { class: "lr-t gd-t tl-own tl-" + d.tblook + " trh-" + d.tbrow },
+      // REPORT TABLE COLOURS (owner: "a nice look combining TBrowse style and a modern look; the header looks light; give
+      // me settings separately"; migration 102): the colour, the headings, the cursor and the grand total, each on its own
+      row("Colour", "tbcolor", [["theme", "App colour", "The colour of the app's colour theme (Aa)."], ["blue", "Blue", "Deep blue headings, cursor and group lines."],
+        ["teal", "Teal", "Teal."], ["green", "Green", "Green."], ["maroon", "Maroon", "Dark red."], ["purple", "Purple", "Purple."], ["brown", "Brown", "Brown / amber."],
+        ["slate", "Slate", "Near-black grey: the quietest colour."]], null, "set-wrap"),
+      row("Headings", "tbhead", [["light", "Light", "Small grey headings (as the Lines look draws them)."], ["tint", "Tinted", "A light tint of the colour, bold, a coloured line under them."],
+        ["solid", "Solid", "The colour with white text: the TBrowse look."], ["dark", "Dark", "Near-black with white text: the strongest."]]),
+      row("Cursor", "tbcursor", [["frame", "Line + frame", "The line lightly tinted and the cell framed (as before)."], ["bar", "Bar", "The whole line in the colour with white text, like the old DOS TBrowse bar."],
+        ["cell", "Cell only", "Only the cell is shaded; the line stays plain."]]),
+      row("Grand total", "tbtotal", [["plain", "Plain", "As the Lines look draws it."], ["tint", "Tinted", "A light tint of the colour."], ["solid", "Solid", "The colour with white text."]]),
+      h("div", { class: "tl-eg", "data-tbcolor": d.tbcolor, "data-tbhead": d.tbhead, "data-tbcursor": d.tbcursor, "data-tbtotal": d.tbtotal },
+        h("table", { class: "lr-t gd-t tl-own tl-" + d.tblook + " trh-" + d.tbrow },
         h("thead", {}, h("tr", {}, h("th", {}, "Customer"), h("th", { class: "n" }, "Loan"), h("th", { class: "n" }, "Balance"))),
-        h("tbody", {}, [["Customer one", "1,00,000", "40,000"], ["Customer two", "50,000", "12,500"], ["Customer three", "75,000", "75,000"]]
-          .map(r => h("tr", {}, h("td", {}, r[0]), h("td", { class: "n" }, r[1]), h("td", { class: "n" }, r[2])))),
-        h("tfoot", {}, h("tr", { class: "tot" }, h("td", {}, "Total"), h("td", { class: "n" }, "2,25,000"), h("td", { class: "n" }, "1,27,500")))))),
+        h("tbody", {}, h("tr", { class: "grp" }, h("td", { colspan: 3 }, "East Route · 2 loans")),
+          [["Customer one", "1,00,000", "40,000"], ["Customer two", "50,000", "12,500"]]
+          .map((r, i) => h("tr", { class: i === 1 ? "gd-cur" : null }, h("td", {}, r[0]), h("td", { class: "n" + (i === 1 ? " gd-cc" : "") }, r[1]), h("td", { class: "n" }, r[2])))),
+        h("tfoot", {}, h("tr", { class: "tot" }, h("td", {}, "Total"), h("td", { class: "n" }, "1,50,000"), h("td", { class: "n" }, "52,500")))))),
     card("Print", "Printed reports, the whole workspace",
       row("Text size", "prsize", [["s", "Small", "Printed reports a little smaller (90%): more lines on a page."], ["n", "Normal", "Printed reports at the normal size."],
         ["l", "Large", "Printed reports 115%: easier to read; wide reports may need landscape."], ["xl", "Extra large", "Printed reports 130%: for weak eyesight; choose landscape for wide reports."]]),
