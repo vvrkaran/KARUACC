@@ -167,7 +167,8 @@ export function makeLoansPage(env) {
     const custRows = [...by.entries()].map(([pid, rs]) => { const p = rs[0].parties || {}, it = items.find(x => x.id === pid) || {};
       return { id: pid, name: p.name || "?", n: rs.length, run: rs.filter(x => x.status === "ACTIVE").length, line: p.line || "", area: p.area || "", phone: p.phone || "", find: it.find || "" }; })
       .sort((a, b) => a.name.localeCompare(b.name));
-    let ePop = null; const ecm = () => custCounts(sb, state.company, () => ePop && ePop.redraw());
+    let ePop = null; const ecm = () => custCounts(sb, state.company);
+    custCounts(sb, state.company, () => ePop && ePop.redraw());   // told ONCE when the counts arrive (never per row)
     return ePop = pickPop(h, { title: "Edit a loan - " + state.company.code + ": choose the customer", what: ["customer", "customers"], rows: custRows,
       placeholder: "Search customers (a loan number too) · ↑ ↓ choose · Enter = the customer's loans",
       cols: pickCols("cust", state.layout, r => { const m = ecm(); return { ...r, loans: r.n, running: r.run, counts: m ? (m.get(r.id) || { total: 0, live: 0, npa: 0, closed: 0 }) : null }; }),
@@ -339,8 +340,8 @@ export function makeLoansPage(env) {
     // CUSTOMER POP-UP (owner: "Loans -> Customer selection -> search box -> make it the same as Edit (popup)"): laptop / tablet
     // = the pick pop-up of ✎ Edit (Customer / Line / Area / Phone, search, ↑ ↓ Enter; the value chosen now is marked; a
     // letter typed on the Customer box starts the search with it; "+ Add new customer" in its title line); phone = the list
-    let pPop = null; const pcm = () => custCounts(sb, co, () => pPop && pPop.redraw());
-    const openParty = query => layout() === "phone" ? openPartyList(query) : (pPop = pickPop(h, { title: "Choose the customer - " + co.code, what: ["customer", "customers"],
+    let pPop = null; const pcm = () => custCounts(sb, co);
+    const openParty = query => layout() === "phone" ? openPartyList(query) : (custCounts(sb, co, () => pPop && pPop.redraw()), pPop = pickPop(h, { title: "Choose the customer - " + co.code, what: ["customer", "customers"],
       rows: ui.parties || [], query, start: r => r.id === f.party,
       placeholder: "Search customers (name, line, area, phone) · ↑ ↓ choose · Enter = take it",
       cols: pickCols("cust", state.layout, r => { const m = pcm(); return { ...r, counts: m ? (m.get(r.id) || { total: 0, live: 0, npa: 0, closed: 0 }) : null }; }),
