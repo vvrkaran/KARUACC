@@ -2133,3 +2133,7 @@ html[data-raillbl="icons"] .rail{gap:12px}
 .rs-i:hover,.rs-i.kb{background:color-mix(in srgb,var(--accent) 12%,var(--card))}
 .rs-i.on{background:color-mix(in srgb,var(--accent) 22%,var(--card));border-left-color:var(--accent);font-weight:700}
 @media print{.rs-btn,.rs-dd{display:none!important}}
+/* LOAN DETAIL WITHOUT SCROLL BARS (owner, Extra large text: "try to remove scroll bars"): the Collections and Dues grids
+   show every line (grid o.natural, the page scrolls); Collections takes its own width (at most 55%), Dues the rest; an
+   empty Narration / By column is left out; a side still too wide is drawn smaller (rf1..rf4) before it scrolls */
+@media (min-width:761px){.lr-side{grid-template-columns:fit-content(55%) minmax(0,1fr)}}
