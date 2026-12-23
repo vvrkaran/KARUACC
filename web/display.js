@@ -27,7 +27,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -82,7 +82,8 @@ function normDisplay(d) {
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
     calstyle: CALSTYLE.some(c => c[0] === d.calstyle) ? d.calstyle : "boxes",   // the Dashboard calendar's look   // Dashboard Statements tab (Balance Sheet / Working Capital / P&L) shown or hidden
-    tbcols: d.tbcols === "full" ? "full" : "closing",   // Trial Balance: Closing Dr / Cr only (default) or with Opening, Debit, Credit
+    tbcols: d.tbcols === "full" ? "full" : "closing",
+    dcorder: d.dcorder === "cr" ? "cr" : "dr",   // Ledger / Trial Balance / Common Trial Balance: which amount column comes first (migration 107)   // Trial Balance: Closing Dr / Cr only (default) or with Opening, Debit, Credit
     calday: CALDAY.some(c => c[0] === d.calday) ? d.calday : "count",
     words: d.words === "tl" ? "dc" : WORDS.some(w => w[0] === d.words) ? d.words : "en",   // default Payments / Receipts in the book (other screens Dr / Cr)
     calacc: typeof d.calacc === "string" ? d.calacc : "", calaccName: typeof d.calaccName === "string" ? d.calaccName : "" };
@@ -114,6 +115,10 @@ export const bookWords = () => { const d = getDisplay();
 // Payments column first (the old DOS book) or the Dr (receipts) column first
 export const payFirst = () => getDisplay().bookcols === "dos";
 // the Dr / Cr words for every other screen (reports, dashboard, journals, openings): Dr / Cr, or வரவு / பற்று in Tamil
+// LEDGER / TRIAL BALANCE COLUMN ORDER (owner: "a setting: in Ledger / Trial Balance / Common trial balance பற்று / வரவு or
+// வரவு / பற்று"; App setting dcorder dr (default) / cr): only the ORDER of the two columns; the Dr column (வரவு) still holds Dr
+export const crFirst = () => getDisplay().dcorder === "cr";
+export const dcPair = (dr, cr) => (crFirst() ? [cr, dr] : [dr, cr]);
 export const dcWords = () => getDisplay().words === "ta" ? { dr: "வரவு", cr: "பற்று" } : { dr: "Dr", cr: "Cr" };
 // how a ledger line is described: main text (the other account), a small mark (cv / bv / jv 12) and the narration
 export function ledgerLine(r) {
@@ -491,6 +496,8 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
     card("Ledger and statements", "Dashboard and Reports",
       row("Phone ledger balance", "runbal", [["show", "Show", "A small grey \u201cBal\u201d under each amount."], ["hide", "Hide", "Only the amounts; the opening and closing balance still show."]]),
       row("Group entries in a ledger", "grpdrill", [["off", "No drill down", "A line of a loan, journal or collection (\u201cHead + 3 more\u201d) does nothing when tapped."], ["on", "Drill down", "Tapping such a line shows the whole group of entries tied together."]]),
+      row("Dr / Cr columns", "dcorder", [["dr", dcWords().dr + " | " + dcWords().cr, "Ledger, Trial Balance and Common Trial Balance: the " + dcWords().dr + " (Dr, received) column first, then " + dcWords().cr + " (the standard)."],
+        ["cr", dcWords().cr + " | " + dcWords().dr, "Ledger, Trial Balance and Common Trial Balance: the " + dcWords().cr + " (Cr, paid out) column first, then " + dcWords().dr + ". Each figure stays in its own column; only the order changes."]]),
       row("Trial Balance", "tbcols", [["closing", "Closing Dr / Cr", "Only each account's closing balance, Dr or Cr."], ["full", "With movements", "Also Opening and the year's Dr and Cr movements (laptop and print)."]]),
       row("Other side", "neg", NEG.map(([id, label, desc]) => [id, id === "brackets" ? "Brackets" : id === "group" ? "Move group" : "Move A/c", desc])))));
   tabsEl.append(...SET_TABS.map(([id, t]) => h("button", { class: "seg" + (setTab === id ? " on" : ""), role: "tab", "aria-selected": setTab === id ? "true" : "false",
