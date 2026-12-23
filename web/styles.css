@@ -2201,3 +2201,16 @@ html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"])
 .rp-paise.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .rp-paise s{color:var(--muted)}
 .rp-xtra{display:inline-flex;gap:6px;align-items:center}
+/* REPORT NOTES: SMALL, DARK BLUE, ONE LINE (owner: "in every report there is some informative footer; make it a small font with
+   dark blue or another suitable colour but 1 line only, regardless of the aA setting"): every note around a report (Day book,
+   Loan reports, the NPA assumption, Common reports, the Trial Balance / P&L / Working Capital check line) is 12.5 px whatever
+   the text size (body has zoom: var(--zoom), so the size is divided by it), on one line with "..." when longer; hover or tap
+   it to read all of it. The check line keeps its green (balanced) look, the NPA assumption its red edge. Print shows all. */
+html[data-rep="1"] .main :is(.dbk-note,.lr-note,.cm-note,.lr-assume,.card.ok,.card.warn){font-size:calc(12.5px / var(--zoom,1))!important;line-height:1.5;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;box-sizing:border-box}
+html[data-rep="1"] .main :is(.dbk-note,.lr-note,.cm-note){color:#1d3b8b;margin:4px 2px 6px}
+html[data-rep="1"] .main :is(.card.ok,.card.warn){padding:4px 10px;margin:6px 0}
+html[data-rep="1"] .main .lr-assume{padding:3px 10px}
+html[data-rep="1"] .main :is(.dbk-note,.lr-note,.cm-note,.lr-assume,.card.ok,.card.warn):hover{white-space:normal;overflow:visible}
+html:is([data-theme="dark"],[data-theme="night"])[data-rep="1"] .main :is(.dbk-note,.lr-note,.cm-note){color:#a9c1ff}
+@media print{html[data-rep="1"] .main :is(.dbk-note,.lr-note,.cm-note,.lr-assume,.card.ok,.card.warn){white-space:normal;overflow:visible}}
