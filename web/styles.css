@@ -2115,3 +2115,7 @@ html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"])
 .rail-b{padding-top:9px;padding-bottom:8px;gap:3px}
 html[data-raillbl="icons"] .rail{gap:12px}
 @media (max-height:620px){.rail{gap:8px}}
+/* LOAN DETAIL WITHOUT SCROLL BARS (owner, Extra large text: "try to remove scroll bars"): the Collections and Dues grids
+   show every line (grid o.natural, the page scrolls); Collections takes its own width (at most 55%), Dues the rest; an
+   empty Narration / By column is left out; a side still too wide is drawn smaller (rf1..rf4) before it scrolls */
+@media (min-width:761px){.lr-side{grid-template-columns:fit-content(55%) minmax(0,1fr)}}

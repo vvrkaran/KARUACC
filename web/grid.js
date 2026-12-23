@@ -217,13 +217,17 @@ export function grid(h, st, o) {
     if (table.tFoot) { let b = 0; for (const tr of [...table.tFoot.rows].reverse()) { for (const td of tr.children) td.style.bottom = b + "px"; b += tr.offsetHeight; } }
     // height: down to the bottom of the page area (measured, so the text size / zoom is taken into account)
     const main = box.closest(".main");
-    if (main && window.innerWidth > 760 && getComputedStyle(main).overflowY !== "visible") {
+    // o.natural (Loan detail's side-by-side grids): every line shows, the page scrolls instead (no inner scroll bar)
+    if (o.natural) box.style.maxHeight = "none";
+    else if (main && window.innerWidth > 760 && getComputedStyle(main).overflowY !== "visible") {
       const want = main.getBoundingClientRect().bottom - box.getBoundingClientRect().top - 10;
       const ratio = (box.getBoundingClientRect().height / Math.max(1, box.offsetHeight)) || 1;   // screen px per CSS px (text size)
       box.style.maxHeight = Math.max(200, want / ratio) + "px";
     }
     virt();
     paint(true);
+    // a natural grid beside another (Loan detail) may be measured before its neighbour has its width: once more next frame
+    if (o.natural && !st.refit && box.scrollWidth > box.clientWidth + 1) { st.refit = 1; requestAnimationFrame(() => { fit(); st.refit = 0; }); }
     // the cursor starts in the grid when nothing else has it (laptop), like the old TBrowse screen
     const a = document.activeElement; if (window.innerWidth > 760 && (!a || a === document.body)) box.focus({ preventScroll: true });
   };

@@ -137,7 +137,7 @@ export function makeLoanReportsPage(env) {
       return t; };
     return grid(h, st, { key: "lr-" + g.key, cols: cols.map(c => Object.assign({}, c, { cls: c.cls })), rows: data, layout, total,
       rowKey: g.rowKey || (r => r.loan_id || r.k || r.line || r.p || null), onRow: r => r._go && r._go(), rowDt: g.dt || "details", rowCls: r => r._cls || null,
-      freeze: g.freeze == null ? 1 : g.freeze, title: g.title, tcls: "lr-t", wcls: cls || "",
+      freeze: g.freeze == null ? 1 : g.freeze, title: g.title, tcls: "lr-t", wcls: cls || "", natural: !!g.natural,
       help: "↑ ↓ ← → move · PgUp / PgDn · Ctrl+Home / Ctrl+End first / last line · type to find in the column (Enter = next) · Ctrl+F search under each heading · Enter or a second click = " + (g.dt || "open the line") });
   }
 
@@ -682,13 +682,14 @@ export function makeLoanReportsPage(env) {
       // laptop / tablet SIDE BY SIDE: the COLLECTIONS on the LEFT (owner: "collections are the source of truth"), the dues they pay
       // (oldest first) on the right; phone: collections first, then the dues
       h("div", { class: "lr-side" },
-      h("div", {}, !G && h("h3", { class: "lr-h3" }, "Collections"), (G && (gridNext = { key: "detail-coll", title: "Collections", dt: "the dues it paid", freeze: 0, rowKey: r => r.k }), null),
+      h("div", {}, !G && h("h3", { class: "lr-h3" }, "Collections"), (G && (gridNext = { key: "detail-coll", title: "Collections", dt: "the dues it paid", freeze: 0, rowKey: r => r.k, natural: true }), null),
       // Sl.No = the line's No on that day's Collections sheet (owner: "the serial number tagged in the entry is important")
       d.collections.length ? table([{ t: "Date", v: r => fDs(r.coll_date) }, { t: "Sl.No", v: r => r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" }, { t: "Amount", num: true, v: r => M(r.amount) }, { t: "Paid in", v: r => r.book || "" },
-        { t: "Narration", v: r => r.narration || "", ph: false },
-        ...(BY ? [{ t: "By", sens: true, v: r => { const b = BY.get(String(r.coll_date).slice(0, 10)); return b ? (b.first || "") + (b.changed ? (b.first ? " · " : "") + "changed by " + b.who : "") : ""; } }] : [])], collRows, [{ coll_date: "", amount: collected, book: d.collections.length + " receipts", narration: "" }])
+        // an EMPTY Narration / By column is left out (owner, Extra large text: "try to remove scroll bars")
+        ...(d.collections.some(r => r.narration) ? [{ t: "Narration", v: r => r.narration || "", ph: false }] : []),
+        ...(BY && d.collections.some(r => BY.get(String(r.coll_date).slice(0, 10))) ? [{ t: "By", sens: true, v: r => { const b = BY.get(String(r.coll_date).slice(0, 10)); return b ? (b.first || "") + (b.changed ? (b.first ? " · " : "") + "changed by " + b.who : "") : ""; } }] : [])], collRows, [{ coll_date: "", amount: collected, book: d.collections.length + " receipts", narration: "" }])
         : empty("No collections up to " + fD(ason) + ".")),
-      h("div", {}, !G && h("h3", { class: "lr-h3" }, "Dues"), (G && (gridNext = { key: "detail-dues", title: "Dues", dt: "the receipts that paid it", freeze: 0, rowKey: r => r.k }), null),
+      h("div", {}, !G && h("h3", { class: "lr-h3" }, "Dues"), (G && (gridNext = { key: "detail-dues", title: "Dues", dt: "the receipts that paid it", freeze: 0, rowKey: r => r.k, natural: true }), null),
       table([{ t: "Due", v: r => r.due_no }, { t: "Date", v: r => fDs(r.due_date) }, { t: "Amount", num: true, v: r => M(r.amount) },
         { t: "Paid", num: true, v: r => Mz(r.paid) }, { t: "Still to pay", num: true, v: r => Mz(r.left) }, { t: "Status", v: r => r.st, cls: "st" }], dueRows,
         [{ due_no: "", due_date: "", amount: sum(dues, "amount"), paid: sum(dues, "paid"), left: sum(dues, "left"), st: "" }]))),
