@@ -18,7 +18,7 @@ import { printAsk } from "./print.js";
 import { repSwitch } from "./repswitch.js";   // the report title = the switcher to every report          // Print: leave out private details (rates, activity)
 export function makeLoanReportsPage(env) {
   const { h, sb, state, render, niceError, picker } = env;
-  const TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
+  const TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["ledger", "Loan ledger"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
   const pad = n => String(n).padStart(2, "0");
   const isoOf = d => d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate());
   const P = s => { const [y, m, d] = String(s).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
@@ -160,14 +160,14 @@ export function makeLoanReportsPage(env) {
 
     // what to fetch (each kind cached by its parameters)
     const need = [];
-    const statusTabs = ["status", "lines", "npl", "closed", "detail", "forecast"];
+    const statusTabs = ["status", "lines", "npl", "closed", "detail", "ledger", "forecast"];
     if (statusTabs.includes(ui.tab)) need.push(["st", "rpt_loan_status", { p_company: co.id, p_ason: ui.ason }]);
-    if (["status", "lines", "npl", "forecast", "detail"].includes(ui.tab)) need.push(["np", "rpt_loan_npa", { p_company: co.id, p_ason: ui.ason }]);
+    if (["status", "lines", "npl", "forecast", "detail", "ledger"].includes(ui.tab)) need.push(["np", "rpt_loan_npa", { p_company: co.id, p_ason: ui.ason }]);
     if (ui.tab === "coll") need.push(["np", "rpt_loan_npa", { p_company: co.id, p_ason: ui.cto < ui.cfrom ? ui.cfrom : ui.cto }]);
     if (ui.tab === "detail" && ui.loan) need.push(["nh", "loan_npa_history", { p_loan: ui.loan }]);
     if (ui.tab === "forecast") need.push(["fc", "rpt_loan_forecast", { p_company: co.id, p_ason: ui.ason, p_to: ui.fto < ui.ason ? ui.ason : ui.fto, p_step: ui.step }]);
     if (ui.tab === "forecast" && ui.fcList) { const [f, t] = fcRange(ui, ui.fcList.p); need.push(["fl", "rpt_loan_due_list", { p_company: co.id, p_ason: ui.ason, p_from: f, p_to: t }]); }
-    if (ui.tab === "detail" && ui.loan) need.push(["dt", "rpt_loan_detail", { p_loan: ui.loan, p_ason: ui.ason, p_company: co.id }]);
+    if ((ui.tab === "detail" || ui.tab === "ledger") && ui.loan) need.push(["dt", "rpt_loan_detail", { p_loan: ui.loan, p_ason: ui.ason, p_company: co.id }]);
     if (ui.tab === "detail" && ui.loan && canHist()) need.push(["lh", "rpt_loan_history", { p_loan: ui.loan }]);
     // Loan status (Full): each loan's dues and collections for the Rate given / Rate now columns (migration 055)
     if ((ui.tab === "status" && (ui.fmt === "full" || ui.cond === "low")) || ui.tab === "npl" || ui.tab === "closed") need.push(["rf", "rpt_loan_flows", { p_company: co.id, p_ason: ui.ason }]);
@@ -215,7 +215,7 @@ export function makeLoanReportsPage(env) {
       periodQuick(h, ui.cfrom, ui.cto, (f, t) => { ui.sumList = null; ui.cfrom = f; set("cto", t); }),
       lab("Totals by", sel(ui.sby, [["day", "Day"], ["week", "Week"], ["month", "Month"], ["cust", "Customer"]], v => { ui.sumList = null; set("sby", v); })), lineSel());
     if (ui.tab === "closed") ctl.push(lineSel());
-    if (ui.tab === "detail") {
+    if (ui.tab === "detail" || ui.tab === "ledger") {   // the Loan ledger chooses the same way
       // CUSTOMER FIRST, then the loan (owner): one loan is taken at once, several open the loan list
       const cur = ui.loan && st.find(r => r.loan_id === ui.loan);
       if (cur) ui.cust = cur.party_id;
@@ -253,9 +253,10 @@ export function makeLoanReportsPage(env) {
     let body;
     // the first table of this tab becomes the grid (not Loan detail: its tables are side by side; Loan status has its own)
     const tabName0 = TABS.find(t => t[0] === ui.tab)[1];
-    const useGrid = !phone() && ui.tab !== "status" && (ui.tab !== "detail" || (!ui.loan && ui.cust));
-    gridNext = useGrid ? { key: ui.tab + (ui.fcList ? "-list" : "") + (ui.sumList ? "-list" : "") + (ui.tab === "detail" ? "-pick" : ""),
-      title: (ui.tab === "detail" ? "Loans of the customer" : tabName0) + (ui.line && ui.tab !== "detail" ? " · " + ui.line : ""),
+    const det = ui.tab === "detail" || ui.tab === "ledger", pickList = det && !ui.loan && ui.cust;
+    const useGrid = !phone() && ui.tab !== "status" && (!det || pickList || (ui.tab === "ledger" && ui.loan));
+    gridNext = useGrid ? { key: ui.tab + (ui.fcList ? "-list" : "") + (ui.sumList ? "-list" : "") + (pickList ? "-pick" : ""),
+      title: (pickList ? "Loans of the customer" : tabName0) + (ui.line && !det ? " · " + ui.line : ""),
       dt: ui.tab === "lines" ? "Loan status of the line" : ui.tab === "forecast" && !ui.fcList ? "the customers to collect from" : ui.tab === "sum" && !ui.sumList ? "the loans / collections" : "Loan detail" } : null;
     U = ["status", "lines", "npl"].includes(ui.tab) || (ui.tab === "forecast" && !ui.fcList);
     const wait = (k) => !ui.data[k] || ui.data[k].loading;
@@ -271,7 +272,9 @@ export function makeLoanReportsPage(env) {
       st.filter(r => N(r.balance) > 0 && isNpa(r) && lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)));
     else if (ui.tab === "forecast") body = wait("fc") || wait("st") || wait("np") ? loadingEl() : [strip(st), forecastView(ui, (ui.data.fc.rows || []).filter(r => lnOk(r)))];
     else if (ui.tab === "npl") body = wait("st") || wait("np") ? loadingEl() : nplView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan, collsOf(ui));
-    else if (ui.tab === "detail" && !ui.loan && ui.cust) body = wait("st") ? loadingEl() : custLoansView(st.filter(r => r.party_id === ui.cust), id => { ui.back = null; set("loan", id); });
+    else if (ui.tab === "ledger" && ui.loan) body = wait("dt") || wait("np") ? loadingEl() : ledgerView(ui, ui.data.dt.rows);
+    else if (ui.tab === "ledger" && !ui.cust) body = h("div", { class: "card s" }, "Choose the customer, then the loan, to see its loan ledger: the loan and every receipt.");
+    else if (det && !ui.loan && ui.cust) body = wait("st") ? loadingEl() : custLoansView(st.filter(r => r.party_id === ui.cust), id => { ui.back = null; set("loan", id); });
     else if (ui.tab === "detail") body = !ui.loan ? h("div", { class: "card s" }, "Choose the customer, then the loan, to see its dues, what was paid and when.") : wait("dt") || wait("np") ? loadingEl() : detailView(ui, ui.data.dt.rows);
     else if (ui.tab === "sum" && sumLong) body = h("div", { class: "err" }, "Choose at most about a year (From – To).");
     else if (ui.tab === "sum") body = wait("ss") || wait("sc") ? loadingEl() : sumView(ui, ((ui.data.ss.rows || []).filter(r => lnOk(r) && r.loan_date >= ui.cfrom && r.loan_date <= (ui.cto < ui.cfrom ? ui.cfrom : ui.cto))),
@@ -826,6 +829,34 @@ export function makeLoanReportsPage(env) {
   // CUSTOMER FIRST, THEN THE LOAN (owner: "Customer selection => Loan selection, use the same table format"): a customer
   // with several loans shows them as a table (laptop: the grid; Enter / a second click opens the loan's detail),
   // running loans first, then the newest
+  // LOAN LEDGER (owner: "create a Loan Ledger report like Loan detail but without big boxes, only the collection details",
+  // showing the old DOS LOAN LEDGER: Date - 04/03/2024 - 14D 8 x 11250 = 90000; DATE / Description / Loan / Receipt; the totals,
+  // Closing Balance, the Loan Closing Date and the status): the same customer -> loan choice as Loan detail, ONE slim line
+  // about the loan, then one table: the loan on its date, each receipt up to the as-on date (Sl.No, paid in, narration),
+  // the totals, the closing balance, the last due date and the status. No chips, no rates (nothing private to print).
+  function ledgerView(ui, d) {
+    if (!d) return empty("Loan not found.");
+    const L = d.loan, cs = (d.collections || []).slice().sort((a, b) => a.coll_date < b.coll_date ? -1 : a.coll_date > b.coll_date ? 1 : N(a.line_no) - N(b.line_no));
+    const dues = d.dues || [], amts = [...new Set(dues.map(x => N(x.amount)))], last = dues.length ? dues[dues.length - 1].due_date : null;
+    const got = sum(cs, "amount"), bal = N(L.loan_amount) - got;
+    let run = 0, closedOn = null; for (const c of cs) { run += N(c.amount); if (!closedOn && run >= N(L.loan_amount)) closedOn = c.coll_date; }
+    const plan = dues.length ? (amts.length === 1 ? dues.length + " × " + M(amts[0]) : dues.length + " dues") + " = " + M(sum(dues, "amount")) : "";
+    const x = NP.get(L.id) || {}, stat = bal <= 0 ? "Closed" + (closedOn ? " on " + fD(closedOn) : "") : x.npa ? "Running · NPA" : "Running";
+    const ndue = dues.filter(q => q.due_date <= ui.ason), pend = ndue.reduce((t, q) => t + Math.max(0, N(q.amount) - N(q.paid)), 0);
+    const rows = [{ date: L.loan_date, desc: L.narration || "Loan", loan: N(L.loan_amount) }]
+      .concat(cs.map(c => ({ date: c.coll_date, desc: ["Sl.No " + (c.line_no || "–"), c.book && !/^cash/i.test(c.book) ? c.book : "", c.narration || ""].filter(Boolean).join(" · "), rec: N(c.amount) })));
+    const foot = [{ date: "", desc: cs.length + (cs.length === 1 ? " receipt" : " receipts"), loan: N(L.loan_amount), rec: got, _k: "tot" },
+      { date: "", desc: "Closing balance", rec: bal, _k: "tot", _bal: true }];
+    return h("div", {},
+      h("div", { class: "s lr-lgl" }, h("b", {}, (L.customer || "") + " · "), "Loan of " + fD(L.loan_date) + " · " + typeOf(L) + (plan ? " · " + plan : "") + (L.line_name ? " · " + L.line_name : "") + " · as on " + fD(ui.ason)),
+      table([{ t: "Date", v: r => r._k ? "" : fD(r.date) }, { t: "Description", v: r => r._bal ? h("b", {}, r.desc) : r.desc },
+        { t: "Loan", num: true, v: r => r.loan == null ? "" : M(r.loan) },
+        { t: "Receipt", num: true, v: r => r.rec == null ? "" : r._bal ? h("b", { class: r.rec < 0 ? "bad" : "" }, M(r.rec)) : M(r.rec) }], rows, foot),
+      h("div", { class: "lr-lgs" },
+        h("span", {}, h("span", { class: "s" }, "Loan closing date (last due) "), h("b", {}, last ? fD(last) : "–")),
+        h("span", {}, h("span", { class: "s" }, "Status "), h("b", { class: bal > 0 && x.npa ? "bad" : "" }, stat)),
+        bal > 0 ? h("span", {}, h("span", { class: "s" }, "Due till now "), h("b", {}, ndue.length + " of " + dues.length), h("span", { class: "s" }, " · pending "), h("b", { class: pend > 0 ? "bad" : "" }, M(pend))) : null));
+  }
   function custLoansView(ls, pick) {
     const rows = ls.slice().sort((a, b) => (N(b.balance) > 0) - (N(a.balance) > 0) || String(b.loan_date).localeCompare(String(a.loan_date)));
     if (!rows.length) return empty("No loans of this customer up to this date.");

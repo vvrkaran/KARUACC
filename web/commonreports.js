@@ -169,7 +169,7 @@ export function makeCommonReports(env) {
       if (ui.cMode === "groups") { out.push({ k: "grp1", name: gr.name, v: gv }); continue; }
       out.push({ k: "grp", name: gr.name, v: {} });
       out.push(...rowsA);
-      if (rowsA.length > 1) out.push({ k: "gtot", name: "Total " + gr.name, v: gv });
+      if (rowsA.length > 1) out.push({ k: "gtot", name: "", v: gv });   // owner: just the line, no "Total <group>"
     }
     return out;
   }
@@ -363,7 +363,7 @@ export function makeCommonReports(env) {
         if (!gr || gr.n !== n) groups.push(gr = { n, ks: [] }); gr.ks.push(k); }
       for (const gr of groups) {
         if (o.grpOnly) { out.push({ k: "grp1", name: gr.n + " · " + o.count(gr.ks.length), v: sumOf(gr.ks) }); continue; }
-        out.push({ k: "grp", name: gr.n, v: {} }, ...gr.ks.map(row), { k: "gtot", name: "Total " + gr.n + " · " + o.count(gr.ks.length), v: sumOf(gr.ks) });
+        out.push({ k: "grp", name: gr.n, v: {} }, ...gr.ks.map(row), { k: "gtot", name: o.count(gr.ks.length), v: sumOf(gr.ks) });
       }
     } else out.push(...keys.map(row));
     out.push({ k: "tot", name: keys.length ? "Total · " + o.count(keys.length) : "Nothing in this period", v: keys.length ? sumOf(keys) : {} });

@@ -2173,3 +2173,11 @@ html[data-raillbl="icons"] .rail{gap:12px}
 html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own) tr.gd-cur>td.gd-cc{background:color-mix(in srgb,var(--tb) 26%,var(--card))!important}
 :is(html:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own),.tl-eg[data-tbcursor="frame"] .tl-own) tr.gd-cur>td.gd-cc:first-child{box-shadow:inset 4px 0 0 var(--tb)!important}
 :is(html[data-tbcursor="bar"] .gd-t:not(.tl-own),.tl-eg[data-tbcursor="bar"] .tl-own) tr.gd-cur>td.gd-cc{background:var(--tb)!important}
+/* LOAN LEDGER (owner, the old DOS LOAN LEDGER; loanreports.js ledgerView): one slim line about the loan above the table and
+   one slim line under it (last due date, status, due till now) */
+.lr-lgl{margin:2px 0 6px;color:var(--ink)}
+.lr-lgs{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:8px;font-size:14px}
+/* GROUP HEAD -> A/C HEADS INDENT (owner: "Group head -> A/C heads make a small indent so that it will be good"; the Sleek look's
+   6 px cell padding hid the indent): an account under its group heading is set in by 22 px in every table look, in the Trial
+   Balance, the statements and the Common reports; the group total line is just figures under a line (no "Total <group>") */
+:is(.gd-t.rp-gt td.tbg-acc,.gd-t.rp-stm td.st-ind,.gd-t.cm-g td.nm.cm-acc,.cm-tbl tr.acc td.nm){padding-left:22px!important}
