@@ -2176,8 +2176,22 @@ html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"])
 /* LOAN LEDGER (owner, the old DOS LOAN LEDGER; loanreports.js ledgerView): one slim line about the loan above the table and
    one slim line under it (last due date, status, due till now) */
 .lr-lgl{margin:2px 0 6px;color:var(--ink)}
-.lr-lgs{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:8px;font-size:14px}
+.lr-lgs{display:flex;flex-wrap:wrap;gap:4px 22px}
 /* GROUP HEAD -> A/C HEADS INDENT (owner: "Group head -> A/C heads make a small indent so that it will be good"; the Sleek look's
    6 px cell padding hid the indent): an account under its group heading is set in by 22 px in every table look, in the Trial
    Balance, the statements and the Common reports; the group total line is just figures under a line (no "Total <group>") */
 :is(.gd-t.rp-gt td.tbg-acc,.gd-t.rp-stm td.st-ind,.gd-t.cm-g td.nm.cm-acc,.cm-tbl tr.acc td.nm){padding-left:22px!important}
+/* LOAN LEDGER LINES INSIDE THE FRAME (owner: "make the heading 2 lines, the footer also two lines, within the frame"; grid.js
+   o.cap / o.capFoot): two lines above the column headings and two under the totals, across the whole table */
+.gd-t tr.gd-cap th{text-align:left;font-weight:400;color:var(--ink);background:var(--card);border-bottom:0;padding-top:6px;padding-bottom:2px;white-space:nowrap}
+.gd-t tr.gd-cap:first-child th{padding-top:10px}.gd-t tr.gd-cap + tr:not(.gd-cap) th{border-top:1px solid var(--line)}
+.gd-t tr.gd-capf td{text-align:left;font-weight:400;background:var(--card);border:0;padding-top:6px;padding-bottom:4px;white-space:nowrap}
+.gd-t tr.tot + tr.gd-capf td{border-top:1px solid var(--line);padding-top:10px}
+.gd-t tr.gd-capf:last-child td{padding-bottom:10px}
+.lr-lg1{font-size:1.06em}.lr-lg1 b{font-weight:700}
+.lr-lgl{margin:4px 0 8px}
+/* REPORTS CENTRED (owner: "make all the report screens centred, now left justified"): on a laptop the report's table box sits
+   in the middle of the screen (Reports, Common, Loan reports; app.js sets html[data-rep]); the controls bar stays full width */
+@media (min-width:761px){html[data-rep="1"] .main .gd-box{margin-left:auto;margin-right:auto}
+  html[data-rep="1"] .main :is(.lr-wrap,.cm-tbl,.rc-tbl,.act-wrap){margin-left:auto;margin-right:auto}}
+@media print{html[data-rep="1"] .main .gd-box{margin-left:0}}

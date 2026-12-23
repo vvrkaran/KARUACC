@@ -1430,6 +1430,7 @@ function restoreFocus(fk) {
 function render() {
   if (shownPage !== null && state.page !== shownPage) refreshOnEnter(state.page);
   state.view = state.page;                            // the screen drawn: the Dashboard sets it to the screen shown in its tab
+  document.documentElement.dataset.rep = state.page === "reports" || state.page === "loanrep" ? "1" : "";   // styles.css REPORTS CENTRED
   const keep = document.activeElement && document.activeElement.placeholder === "Search" ? document.activeElement.selectionStart : null;
   // laptop: the menu and the page scroll inside themselves; keep where they were when the same page is drawn again
   const oldMain = $app.querySelector(".main"), oldNav = $app.querySelector(".nav");

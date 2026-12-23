@@ -95,10 +95,13 @@ export function grid(h, st, o) {
   const tot0 = o.total && data.length ? o.total(data, data !== o.rows) : null;
   const tot = Array.isArray(tot0) ? (tot0.length ? tot0 : null) : tot0 ? [tot0] : null;   // one or more total rows
   const table = h("table", { class: "gd-t" + (o.tcls ? " " + o.tcls : "") },
-    h("thead", {}, h("tr", {}, cols.map((c, i) => h("th", { class: [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.drill ? "gd-dr" : "", c.sens ? "sens" : ""].join(" ").trim() || null,
+    // o.cap / o.capFoot (Loan ledger, owner: "heading 2 lines, footer also two lines within the frame"): lines across the
+    // whole table, above the column headings and under the totals, inside the grid's frame
+    h("thead", {}, (o.cap || []).map(x => h("tr", { class: "gd-cap" }, h("th", { colspan: cols.length }, x))), h("tr", {}, cols.map((c, i) => h("th", { class: [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.drill ? "gd-dr" : "", c.sens ? "sens" : ""].join(" ").trim() || null,
       title: c.drill ? "Enter: " + (c.dt || "details") : null, style: c.w ? "min-width:" + c.w : null }, c.t))), fRow),
     tbody,
-    tot && h("tfoot", {}, tot.map(t => h("tr", { class: "tot" }, cols.map((c, i) => h("td", { class: cellCls(c, i, t) }, c.v(t, "")))))));
+    (tot || o.capFoot) && h("tfoot", {}, (tot || []).map(t => h("tr", { class: "tot" }, cols.map((c, i) => h("td", { class: cellCls(c, i, t) }, c.v(t, ""))))),
+      (o.capFoot || []).map(x => h("tr", { class: "gd-capf" }, h("td", { colspan: cols.length }, x)))));
   box.append(table);
   if (!dataItems.length) box.append(h("div", { class: "s gd-none" }, fl.length ? "No line matches the column search." : "Nothing to show."));
 
