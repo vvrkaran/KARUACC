@@ -1529,7 +1529,7 @@ function build() {
   if (state.me.active && state.me.must_change_pw) return [logins.changePasswordPage(async () => { await loadMe(); render(); })];
   if (!state.me.active) return [h("div", { class: "login" }, h("h2", {}, "Waiting for approval"),
     h("div", { class: "warn" }, "Your account is created but not active yet. Ask the administrator to approve you."),
-    h("button", { class: "btn sec", onclick: () => sb.auth.signOut() }, "Sign out"))];
+    h("button", { class: "btn sec", onclick: signOut }, "Sign out"))];
   const pages = PAGES.filter(pageAllowed);
   let cur = pages.find(p => p.id === state.page) || pages[0];
   if (state.picking || (cur.needsCompany && !state.company)) return [workspaces.banner(), selectCompanyPage()].filter(Boolean);
@@ -1555,8 +1555,9 @@ function build() {
       barTools("disp-btn")[0],
       h("button", { class: "disp-btn upd-icon" + (updateReady ? " ready" : ""), title: updateReady ? "A new version is ready: tap to update (asks first if something is not saved)" : "Get the latest version: reload the app with the newest build (asks first if something is not saved)", "aria-label": "Get the latest version", onclick: updateApp }, "\u27F3"),
       barTools("disp-btn").slice(1),
-      h("button", { class: "btn sec", style: "height:36px", onclick: () => sb.auth.signOut() }, "Sign out")),
-    h("div", { class: "shell" }, window.innerWidth >= 761 ? rail.rail() : h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.yearsMissing && h("div", { class: "err" }, "The database update 009 (financial years) has not been run yet. Run sql/1_FINAL_database_script.sql in Supabase."), cur.view())),
+      h("button", { class: "btn sec", style: "height:36px", onclick: signOut }, "Sign out")),
+    h("div", { class: "shell" }, window.innerWidth >= 761 ? rail.rail() : h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.offline && state.page !== "agentcoll" && h("div", { class: "warn" }, "📴 No signal: only My collections works now. Everything loads again when the signal is back."),
+      state.yearsMissing && h("div", { class: "err" }, "The database update 009 (financial years) has not been run yet. Run sql/1_FINAL_database_script.sql in Supabase."), cur.view())),
     state.display && displaySheet(h, () => { state.display = false; render(); }, render, () => { state.page = "prefs"; render(); }),
     state.toast && h("div", { class: "toast" }, state.toast.text, state.toast.undo && h("button", { onclick: state.toast.undo }, "Undo")),
   ].filter(Boolean);
@@ -1598,8 +1599,43 @@ function logSignin() {
   const br = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "browser";
   logAct("signin", "Sign-in", dev + " · " + br + (window.innerWidth < 761 ? " (phone size)" : ""));
 }
+// OFFLINE START (owner: "Offline phone entry"; agentcoll.js): after each start-up WITH the signal the person, workspace,
+// layout, companies and years are kept on the phone ("boot:<user>"); with NO signal the app starts from that copy
+// (state.offline), opens My collections (receipts wait on the phone and are sent by themselves) and shows the 📴 strip;
+// when the signal is back everything is loaded afresh.
+const bootKey = () => "boot:" + (state.session && state.session.user ? state.session.user.id : "");
+const isNetErr = e => !navigator.onLine || /failed to fetch|networkerror|network request failed|load failed|fetch failed/i.test(String((e && (e.message || e.details)) || e || ""));
+function offlineStart() {
+  let b = null; try { b = JSON.parse(localStorage.getItem(bootKey()) || "null"); } catch (e) {}
+  if (!b || !b.me) return false;
+  state.offline = true;
+  state.me = b.me; state.ws = b.ws || null; state.layout = b.layout || {}; state.companies = b.companies || []; state.years = b.years || [];
+  setSideUser(state.me.user_id || state.session.user.id);
+  useWorkspaceSettings(state.ws && state.ws.settings || null, null);
+  let saved = null; try { saved = localStorage.getItem(workKey()); } catch (e) {}
+  state.company = state.companies.find(c => c.id === saved && c.active) || null;
+  if (!state.company) { const t = companyTree(false); state.picking = t.length > 0; }
+  if (state.company && PAGES.find(p => p.id === "agentcoll" && pageAllowed(p))) state.page = "agentcoll";
+  return true;
+}
+async function backOnline() {
+  if (!state.offline || !navigator.onLine) return;
+  const { data } = await sb.auth.getSession();
+  if (!data.session) return;                         // still no answer: try again with the next "online"
+  state.session = data.session; const page = state.page;
+  await loadMe();
+  if (!state.offline) { state.page = page; toast("Back online"); render(); }
+}
+window.addEventListener("online", () => setTimeout(backOnline, 1500));
+function signOut() {
+  const n = agentColl.queue().length;
+  if (n && !confirm(n + " receipt(s) on this phone are not sent yet. They stay on this phone and are sent when you sign in again here. Sign out?")) return;
+  sb.auth.signOut();
+}
 async function loadMe() {
   const { data, error } = await sb.from("app_users").select("*").eq("user_id", state.session.user.id).maybeSingle();
+  if (error && isNetErr(error) && offlineStart()) return;
+  state.offline = false;
   state.me = data || { user_id: state.session.user.id, email: state.session.user.email, role: "viewer", active: false };
   setSideUser(state.me.user_id || state.session.user.id);   // Balance Sheet / P&L left-right: each user's own choice
   // the language (each user on this device); in Tamil the customers' Tamil names show, except on the Customers screen itself
@@ -1632,12 +1668,21 @@ async function loadMe() {
       state.company = state.companies.find(c => c.id === saved && c.active) || null;
       if (!state.company) { const t = companyTree(false); state.picking = t.length > 0; }
     } catch (e) { console.error(e); }
+    try { localStorage.setItem(bootKey(), JSON.stringify({ at: new Date().toISOString(), me: state.me, ws: state.ws, layout: state.layout,
+      companies: state.companies, years: state.years })); } catch (e) {}
+    agentColl.sync(true);                              // receipts kept on this phone (no signal earlier): send them now
   }
 }
 async function start() {
   if (configured) {
     const { data } = await sb.auth.getSession();
     state.session = data.session;
+    // no signal and the sign-in is older than an hour: it cannot be renewed now, but it is still on the phone; start
+    // offline with it (nothing can reach the database anyway); it is renewed when the signal is back (backOnline)
+    if (!state.session && !navigator.onLine) try {
+      const k = Object.keys(localStorage).find(x => /^sb-.*-auth-token$/.test(x)), v = k && JSON.parse(localStorage.getItem(k));
+      if (v && v.user && v.refresh_token) state.session = v;
+    } catch (e) {}
     if (state.session) state.ui = seedUi();   // the last used choices of this tab (keptUi), e.g. after ⟳ Update
     if (state.session) await loadMe();
     sb.auth.onAuthStateChange(async (ev, session) => {
