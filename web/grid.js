@@ -115,15 +115,18 @@ export function grid(h, st, o) {
       else if (k === "Escape") { e.preventDefault(); e.stopPropagation(); st.q = ""; findBox.value = ""; paint(false); box.focus({ preventScroll: true }); }
       else if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); box.focus({ preventScroll: true }); go(st.r + (k === "ArrowDown" ? 1 : -1)); }
       else if (k === "Tab") { e.preventDefault(); box.focus({ preventScroll: true }); } } });
-  const btn = (t, tip, f) => h("button", { class: "mini", title: tip, onclick: () => { f(); box.focus(); } }, t);
-  // the bar: the report's title (o.title) on the left, then small buttons (their tips name them and their keys)
+  const btn = (t, tip, f) => h("button", { class: "mini gd-nav", title: tip, onclick: () => { f(); box.focus(); } }, t);
+  // the bar: the report's title (o.title) on the left, then small buttons (their tips name them and their keys).
+  // GRID BAR setting (owner: "make this line / symbols optional, the user knows how to navigate"; App setting `tbbar`,
+  // styles.css GRID BAR): full = all of it; slim = title, Find box and ✕ Clear; off = no line, the Find box floats in
+  // the grid's corner only while typing (typing a letter in the grid still starts it)
   const bar = h("div", { class: "gd-bar noprint" },
     o.title ? h("span", { class: "gd-title" }, o.title) : null,
     btn("⤒", "First line (Ctrl+Home)", () => go(0)), btn("⇞", "A page up (PgUp)", () => go(st.r - page())),
     btn("⇟", "A page down (PgDn)", () => go(st.r + page())), btn("⤓", "Last line (Ctrl+End)", () => go(dataItems.length - 1)),
     findBox,
     fl.length ? h("button", { class: "mini", title: "Clear every column search", onclick: () => { st.flt = {}; redraw(); } }, "✕ Clear") : null,
-    o.help ? h("button", { class: "mini" + (st.help ? " on" : ""), title: "Keys and what Enter opens", onclick: () => { st.help = !st.help; redraw(); } }, "⌨ Keys") : null,
+    o.help ? h("button", { class: "mini gd-kb" + (st.help ? " on" : ""), title: "Keys and what Enter opens", onclick: () => { st.help = !st.help; redraw(); } }, "⌨ Keys") : null,
     where);
   const help = o.help && st.help ? h("div", { class: "s gd-help noprint" }, o.help) : null;
   const wrap = h("div", { class: "gd" + (o.wcls ? " " + o.wcls : "") }, bar, help, box);

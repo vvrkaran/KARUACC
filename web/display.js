@@ -27,7 +27,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -75,7 +75,8 @@ function normDisplay(d) {
     tbcolor: ["theme", "blue", "teal", "green", "maroon", "purple", "brown", "slate"].includes(d.tbcolor) ? d.tbcolor : "theme",
     tbhead: ["light", "tint", "solid", "dark"].includes(d.tbhead) ? d.tbhead : "tint",
     tbcursor: ["frame", "bar", "cell"].includes(d.tbcursor) ? d.tbcursor : "frame",
-    tbtotal: ["plain", "tint", "solid"].includes(d.tbtotal) ? d.tbtotal : "plain",           // report tables' row height   // the calendar view that opens (migration 091)   // the Dashboard tab that opens first                 // amount boxes: the letter for thousand after a number, 50K (default) / 50T
+    tbtotal: ["plain", "tint", "solid"].includes(d.tbtotal) ? d.tbtotal : "plain",
+    tbbar: ["full", "slim", "off"].includes(d.tbbar) ? d.tbbar : "full",   // the grid's bar above the table (migration 103)           // report tables' row height   // the calendar view that opens (migration 091)   // the Dashboard tab that opens first                 // amount boxes: the letter for thousand after a number, 50K (default) / 50T
     colltot: d.colltot === "mode" ? "mode" : "line",   // Collections totals at the bottom: per Line (default) / per Mode (Cash / RTGS / Cheque / GPay)   // Collections lines: overdue shown in red (default) / hidden
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
@@ -194,7 +195,7 @@ export function applyDisplay() {
   document.documentElement.dataset.railstyle = d.railstyle; document.documentElement.dataset.raillbl = d.raillbl;   // MENU RAIL (rail.js)
   document.documentElement.dataset.tblook = d.tblook;   // REPORT TABLES (styles.css end): look and row height, the whole workspace
   document.documentElement.dataset.tbrow = d.tbrow;
-  for (const k of ["tbcolor", "tbhead", "tbcursor", "tbtotal"]) document.documentElement.dataset[k] = d[k];   // REPORT TABLE COLOURS
+  for (const k of ["tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar"]) document.documentElement.dataset[k] = d[k];   // REPORT TABLE COLOURS
   document.documentElement.dataset.runbal = d.runbal;      // phone ledger: running balance shown or hidden
   document.documentElement.dataset.prsize = d.prsize;      // print text size and weight (styles.css @media print)
   document.documentElement.dataset.prweight = d.prweight;
@@ -453,6 +454,8 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         ["solid", "Solid", "The colour with white text: the TBrowse look."], ["dark", "Dark", "Near-black with white text: the strongest."]]),
       row("Cursor", "tbcursor", [["frame", "Line + frame", "The line lightly tinted and the cell framed (as before)."], ["bar", "Bar", "The whole line in the colour with white text, like the old DOS TBrowse bar."],
         ["cell", "Cell only", "Only the cell is shaded; the line stays plain."]]),
+      row("Grid bar", "tbbar", [["full", "Full", "The line above each report grid: title, ⤒ ⇞ ⇟ ⤓, Find box, ⌨ Keys and \u201cLine n of N\u201d."],
+        ["slim", "Slim", "Only the title and the Find box: the keys still work."], ["off", "Off", "No line at all: the keys still work, and typing shows the Find box in the grid's corner."]]),
       row("Grand total", "tbtotal", [["plain", "Plain", "As the Lines look draws it."], ["tint", "Tinted", "A light tint of the colour."], ["solid", "Solid", "The colour with white text."]]),
       h("div", { class: "tl-eg", "data-tbcolor": d.tbcolor, "data-tbhead": d.tbhead, "data-tbcursor": d.tbcursor, "data-tbtotal": d.tbtotal },
         h("table", { class: "lr-t gd-t tl-own tl-" + d.tblook + " trh-" + d.tbrow },
