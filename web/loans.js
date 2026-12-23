@@ -3,6 +3,7 @@ import { dateBox, keysButton } from "./datebox.js";
 import { effPM, pmText } from "./rate.js";   // effective interest per month (IRR)
 import { askLeave, footButtons, WORDS } from "./leave.js";
 import { grid } from "./grid.js";   // the standard table (Edit: choose the customer, then the loan)
+import { pickPop } from "./popup.js";   // ✎ Edit: the customer, then the loan, in the pick pop-up
 // the "⌨ Keys" lists ([keys, what]; a row with one item is a heading)
 const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Loan type → Customer → Amount → Interest → Documents → Mediator → Number of dues → Narration → Dues → Save)"], ["↑", "Back to the previous field (not in a date)"],
   ["Tab / Shift+Tab", "Next / previous field"],
@@ -160,6 +161,16 @@ export function makeLoansPage(env) {
     // TABLE SELECTION (owner: "all selections should follow the same table format, grid with the necessary columns; Edit
     // pressed should show the table selection screen"): laptop / tablet = the standard grid on the page; phone = the pick list
     if (layout() === "phone") return env.picker.openPicker({ title: "Change a loan: choose the customer", items, onPick: pid => { if (pid) customerLoans(ui, pid, (items.find(x => x.id === pid) || {}).name); } });
+    // laptop / tablet: the PICK POP-UP (owner: "once Enter or a click, close the pop-up and load the details into the entry form; the same for all edits")
+    const custRows = [...by.entries()].map(([pid, rs]) => { const p = rs[0].parties || {}, it = items.find(x => x.id === pid) || {};
+      return { id: pid, name: p.name || "?", n: rs.length, run: rs.filter(x => x.status === "ACTIVE").length, line: p.line || "", area: p.area || "", phone: p.phone || "", find: it.find || "" }; })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return pickPop(h, { title: "Edit a loan - " + state.company.code + ": choose the customer", what: ["customer", "customers"], rows: custRows,
+      placeholder: "Search customers (a loan number too) · ↑ ↓ choose · Enter = the customer's loans",
+      cols: [{ t: "Customer", v: r => r.name }, { t: "Loans", n: true, v: r => String(r.n) }, { t: "Running", n: true, v: r => r.run ? String(r.run) : "–" },
+        { t: "Line", v: r => r.line }, { t: "Area", v: r => r.area }, { t: "Phone", v: r => r.phone }],
+      find: r => [r.name, r.find, r.line, r.area, r.phone].join(" "), rowCls: r => (r.run ? "" : "done"),
+      onPick: r => customerLoans(ui, r.id, r.name) });
     ui.pick = { cust: [...by.entries()].map(([pid, rs]) => { const p = rs[0].parties || {}, it = items.find(x => x.id === pid) || {};
       return { id: pid, name: p.name || "?", n: rs.length, run: rs.filter(x => x.status === "ACTIVE").length, line: p.line || "", area: p.area || "", phone: p.phone || "", find: it.find || "" }; })
       .sort((a, b) => a.name.localeCompare(b.name)), loans: null, st: { c: 0 } };
@@ -203,6 +214,20 @@ export function makeLoansPage(env) {
     }
     // running loans first, then the newest
     loans.sort((a, b) => (b.status === "ACTIVE") - (a.status === "ACTIVE") || String(b.loan_date).localeCompare(String(a.loan_date)));
+    if (layout() !== "phone") {   // the loans of the customer in the same pick pop-up; a pick opens the loan in the form
+      const typeOf = l => l.frequency === "MONTHLY" ? "Monthly" : repeatText({ mode: "days", every: l.every_days || (l.frequency === "WEEKLY" ? 7 : 1) });
+      return pickPop(h, { title: "Loans of " + (name || "the customer") + " · " + loans.length, what: ["loan", "loans"], rows: loans,
+        placeholder: "Search the loans · ↑ ↓ choose · Enter = open the loan", back: ["‹ Another customer", () => editFlow(ui)],
+        cols: [{ t: "Loan date", v: l => dayName(l.loan_date) + ", " + fmtD(l.loan_date) }, { t: "Type", v: l => typeOf(l) },
+          { t: "Loan amount", n: true, v: l => R(l.loan_amount) }, { t: "Interest + docs", n: true, v: l => R(Number(l.interest) + Number(l.documents)) },
+          { t: "Dues", n: true, v: l => String(l.n_dues) }, { t: "Collected", n: true, v: l => got[l.id] ? R(got[l.id]) : "–" },
+          { t: "Balance", n: true, v: l => l.status === "ACTIVE" ? R(Number(l.loan_amount) - (got[l.id] || 0)) : "–" },
+          { t: "Last receipt", v: l => last[l.id] ? fmtD(last[l.id]) : "–" },
+          { t: "Status", v: l => h("span", { class: "le-tag" + (l.status === "ACTIVE" ? " run" : "") }, l.status === "ACTIVE" ? "Running" : "Closed") },
+          { t: "Narration", v: l => l.narration || "" }],
+        find: l => [fmtD(l.loan_date), l.loan_amount, l.loan_no, l.old_no, l.narration, l.status === "ACTIVE" ? "running" : "closed"].join(" "),
+        rowCls: l => (l.status === "ACTIVE" ? "" : "done"), onPick: l => openForm(ui, l.id, l) });
+    }
     if (ui.mode === "pick" && ui.pick) { ui.pick.loans = { name: name || "the customer", rows: loans, got, last, st: { c: 0 } }; render(); return; }   // the table on the page
     const typeOf = l => l.frequency === "MONTHLY" ? "Monthly" : repeatText({ mode: "days", every: l.every_days || (l.frequency === "WEEKLY" ? 7 : 1) });
     const box = h("div", { class: "modal" }), done = () => { document.removeEventListener("keydown", onKey, true); box.remove(); };
