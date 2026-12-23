@@ -1906,3 +1906,10 @@ html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
 .mp-t tbody tr.on td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
 .mp-act{min-width:26px;height:24px;padding:0 6px;opacity:.55}
 .mp-t tr:hover .mp-act{opacity:1}
+/* MAIN MENU: REPORTS SUB MENUS (owner: "Reports (sub menu Accounts, Loans, Common, Extra)"; rail.js): the Reports list holds
+   its sub menus (icon, name, ›); the chosen one opens its own list beside it */
+.rail-fly.rail-sub{left:calc(78px + 330px + 8px);z-index:47}
+.rail-subi{display:flex;align-items:center;gap:10px}
+.rail-subi .rail-si{width:22px;text-align:center}
+.rail-subi .rail-arr{margin-left:auto;font-size:20px;opacity:.6}
+.rail-subi.cur{background:color-mix(in srgb,var(--accent) 14%,var(--card));border-left-color:var(--accent);color:var(--accent)}

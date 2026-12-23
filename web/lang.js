@@ -9,7 +9,7 @@ export const TA = {
   // menu, groups, report tabs
   "Dashboard": "டாஷ்போர்டு", "Master": "மாஸ்டர்", "Transactions": "பரிவர்த்தனைகள்", "Reports": "அறிக்கைகள்", "REPORTS": "அறிக்கைகள்",
   "Accounts": "கணக்குகள்", "Loans": "கடன்கள்", "Common": "பொது", "Settings": "அமைப்புகள்", "Extras": "கூடுதல்", "Under Dev": "உருவாக்கத்தில்",
-  "Recent": "சமீபத்தியவை", "Reports - Accounts": "அறிக்கைகள் - கணக்குகள்", "Reports - Loans": "அறிக்கைகள் - கடன்கள்", "Work": "பணி",
+  "Recent": "சமீபத்தியவை", "Entry / Edit": "பதிவு / திருத்தம்", "Entry/Edit": "பதிவு/திருத்தம்", "Extra": "கூடுதல்", "Reports - Accounts": "அறிக்கைகள் - கணக்குகள்", "Reports - Loans": "அறிக்கைகள் - கடன்கள்", "Work": "பணி",
   "Cash / Bank book": "ரொக்கம் / வங்கிப் புத்தகம்", "Cash book": "ரொக்கப் புத்தகம்", "Bank book": "வங்கிப் புத்தகம்",
   "Journals": "பொதுப் பதிவுகள்", "Opening balances": "தொடக்க இருப்புகள்", "Collections": "வசூல்", "Bank import": "வங்கி இறக்குமதி",
   "Reconciliation": "சரிபார்ப்பு", "Ledger": "பேரேடு", "Trial Balance": "இருப்பாய்வு", "Profit & Loss": "லாப நஷ்டம்",

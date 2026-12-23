@@ -17,15 +17,21 @@ export function makeRail(env) {
   // THE LISTS AND THEIR DIVIDING LINES (owner: "I need sub divisions like a line in each pop up menu and give me option
   // to arrange on my own"): the standard arrangement, "-" = a line; the owner rearranges them on Settings > Menu & Dashboard
   // (layout.js, saved in the layout as `rail`, migration 095, the same for every workspace)
+  // MAIN MENU (owner: "Entry / Edit, Reports (sub menu Accounts, Loans, Common, Extra), Settings, Extra; I will assign the
+  // final items"): Entry / Edit = the old Master and Transactions lists together ("trans"; an older saved "master" list is
+  // added to it); Reports opens a small list of its sub menus, each opening its own list beside it; Reports · Extra ("rext",
+  // migration 099) starts empty and shows once the owner puts items in it
   const DEF = {
-    master: ["p:parties", "p:lines", "-", "p:ledgers", "p:groups", "p:coa", "p:heads", "-", "p:companies", "p:standing"],
-    trans: ["p:vouchers", "p:journals", "p:opening", "-", "p:loans", "p:collections", "-", "p:bankimport", "p:ledgeredit"],
+    trans: ["p:vouchers", "p:journals", "p:opening", "-", "p:loans", "p:collections", "-", "p:bankimport", "p:ledgeredit",
+      "-", "p:parties", "p:lines", "-", "p:ledgers", "p:groups", "p:coa", "p:heads", "-", "p:companies", "p:standing"],
     racc: ["r:ledger", "r:daybook", "-", "r:tb", "r:pl", "r:bs", "r:wc"],
     rloan: ["l:status", "l:lines", "l:detail", "l:closed", "-", "l:forecast", "l:npl", "-", "l:sum", "l:coll"],
+    rext: [],
     set: ["p:prefs", "p:layout", "-", "p:users", "p:workspaces", "-", "p:lock", "p:import", "p:activity"],
     extra: ["p:recent", "p:stmtan", "p:statements", "-", "a:calc", "a:upd"] };
-  const META = [["master", "\uD83D\uDC65", "Master"], ["trans", "\u270D", "Transactions"], ["racc", "\uD83D\uDCD2", "Reports - Accounts", "Accounts"],
-    ["rloan", "\uD83D\uDCB0", "Reports - Loans", "Loans"], ["set", "\u2699", "Settings"], ["extra", "\u2728", "Extras"]];
+  const META = [["trans", "\u270D", "Entry / Edit"], ["racc", "\uD83D\uDCD2", "Reports \u00B7 Accounts", "Accounts"],
+    ["rloan", "\uD83D\uDCB0", "Reports \u00B7 Loans", "Loans"], ["rext", "\uD83D\uDCC8", "Reports \u00B7 Extra", "Extra"],
+    ["set", "\u2699", "Settings"], ["extra", "\u2728", "Extra"]];
   const NOT_ITEM = new Set(["dashboard", "reports", "loanrep"]);
   // every item that may be in a list: key -> item; any = the owner's editor (all screens, not only those allowed now)
   function catalog(any) {
@@ -42,12 +48,14 @@ export function makeRail(env) {
   // (a new screen) goes to its standard list, else Extras
   function arrange(lay, cat = catalog(true)) {
     const saved = (lay && lay.rail) || {}, placed = new Set(), out = {};
-    for (const [g] of META) out[g] = (Array.isArray(saved[g]) ? saved[g] : DEF[g]).filter(k => k === "-" || (cat.has(k) && !placed.has(k) && !!placed.add(k)));
+    const src = g => { if (g !== "trans" || !Array.isArray(saved.master) || !saved.master.length) return Array.isArray(saved[g]) ? saved[g] : DEF[g];
+      return [...(Array.isArray(saved.trans) ? saved.trans : DEF.trans), "-", ...saved.master]; };   // an older arrangement's Master list
+    for (const [g] of META) out[g] = src(g).filter(k => k === "-" || (cat.has(k) && !placed.has(k) && !!placed.add(k)));
     for (const k of cat.keys()) if (!placed.has(k)) { const g = (META.find(([g]) => DEF[g].includes(k)) || ["extra"])[0]; out[g].push(k); }
     return out;
   }
   const meta = () => META.map(([k, icon, t]) => ({ k, icon, t }));
-  const ui = { open: null };
+  const ui = { open: null, sub: null };
   const recKey = () => "railRecent:" + (state.me ? state.me.id : "");
   const recent = () => { try { return JSON.parse(localStorage.getItem(recKey()) || "[]"); } catch (e) { return []; } };
   const remember = it => { const l = recent().filter(k => k !== it.key); l.unshift(it.key); try { localStorage.setItem(recKey(), JSON.stringify(l.slice(0, 10))); } catch (e) { /* full */ } };
@@ -60,21 +68,28 @@ export function makeRail(env) {
       while (l.length && l[l.length - 1].line) l.pop(); return l; };
     const dash = env.allPages().find(p => p.id === "dashboard");
     const rep = cat.has("r:tb");
+    const M = k => META.find(m => m[0] === k);
+    const sub = (k, items) => { const [, icon, t, short] = M(k); return { k, icon, t, short, items }; };
+    const subs = [sub("racc", list("racc")), sub("rloan", list("rloan")),
+      { k: "rcom", icon: "\uD83C\uDFE2", t: "Reports \u00B7 Common", short: "Common", items: rep && env.hasCommon() ? [{ sec: "Accounts" }, ...C_ACC.map(([k, t]) => ({ key: "c:" + k, label: t, page: "reports", rep: { kind: "common", sub: k } })),
+        { sec: "Loans" }, ...C_LOAN.map(([k, t]) => ({ key: "c:" + k, label: t, grpT: "Common \u00B7 Loans", page: "reports", rep: { kind: "common", sub: k } }))] : [] },
+      sub("rext", list("rext"))];
+    for (const g of subs) { g.items = g.items.filter(Boolean); if (!g.items.some(x => x.key)) g.items = null; }
+    const liveSubs = subs.filter(g => g.items);
     const G = [
       { k: "dash", icon: "\u2302", t: "Dashboard", go: dash && env.allowed(dash) ? { key: "p:dashboard", label: dash.label, page: "dashboard" } : null },
-      ...META.slice(0, 4).map(([k, icon, t, short]) => ({ k, icon, t, short, items: list(k) })),
-      { k: "rcom", icon: "\uD83C\uDFE2", t: "Reports - Common", short: "Common", items: rep && env.hasCommon() ? [{ sec: "Accounts" }, ...C_ACC.map(([k, t]) => ({ key: "c:" + k, label: t, page: "reports", rep: { kind: "common", sub: k } })),
-        { sec: "Loans" }, ...C_LOAN.map(([k, t]) => ({ key: "c:" + k, label: t, grpT: "Common · Loans", page: "reports", rep: { kind: "common", sub: k } }))] : [] },
-      ...META.slice(4).map(([k, icon, t, short]) => ({ k, icon, t, short, items: list(k) })),
+      { k: "trans", icon: M("trans")[1], t: "Entry / Edit", short: "Entry/Edit", items: list("trans") },
+      { k: "rep", icon: "\uD83D\uDCCA", t: "Reports", subs: liveSubs, items: liveSubs.length ? liveSubs.map(g => ({ subk: g.k, label: g.short, icon: g.icon })) : null },
+      ...["set", "extra"].map(k => { const [, icon, t, short] = M(k); return { k, icon, t, short, items: list(k) }; }),
       { k: "dev", icon: "\uD83E\uDDEA", t: "Under Dev", short: "Under Dev", items: dev.map(p => ({ key: "p:" + p.id, label: p.label, page: p.id })) }];
-    for (const g of G) if (g.items) { g.items = g.items.filter(Boolean); if (!g.items.some(x => x.key)) g.items = null; }
-    const all = new Map(); for (const g of G) for (const x of g.items || []) if (x.key) all.set(x.key, Object.assign({ grpT: g.t }, x));
+    for (const g of G) if (g.items && !g.subs) { g.items = g.items.filter(Boolean); if (!g.items.some(x => x.key)) g.items = null; }
+    const all = new Map(); for (const g of [...G, ...liveSubs]) for (const x of g.items || []) if (x.key) all.set(x.key, Object.assign({ grpT: g.t }, x));
     const rec = recent().map(k => all.get(k)).filter(Boolean);
     G.push({ k: "recent", icon: "\uD83D\uDD58", t: "Recent", items: rec.length ? rec : [{ sec: "Nothing yet: screens you open from this menu show here" }], rec: true });
     return G.filter(g => g.go || g.items);
   }
   function go(it) {
-    ui.open = null; remember(it);
+    ui.open = null; ui.sub = null; remember(it);
     if (it.act) { render(); it.act(); return; }
     if (it.rep) { const r = (state.ui.reports ||= {}); Object.assign(r, { kind: it.rep.kind, back: null, key: "", data: null }); if (it.rep.sub) r.sub = it.rep.sub; }
     if (it.lr) { const l = (state.ui.loanrep ||= {}); Object.assign(l, { tab: it.lr, back: null, bucket: null, fcList: null, sumList: null }); }
@@ -83,29 +98,37 @@ export function makeRail(env) {
   // which group holds the screen on view (its icon is marked)
   function curGroup(G) {
     const r = state.ui.reports || {}, id = state.page;
+    const has = items => (items || []).some(x => x.page === id && (id !== "reports" || (x.rep && (x.rep.kind === "common") === (r.kind === "common"))));
     for (const g of G) { if (g.rec) continue;
       if (g.go && g.go.page === id) return g.k;
+      if (g.subs && g.subs.some(s => has(s.items))) return g.k;
       if ((g.items || []).some(x => x.page === id && (id !== "reports" || (x.rep && (x.rep.kind === "common") === (r.kind === "common"))))) return g.k; }
     return null;
   }
   function rail() {
     const G = groups(), cur = curGroup(G), open = G.find(g => g.k === ui.open);
-    const btn = g => h("button", { class: "rail-b" + (["racc", "rloan", "rcom"].includes(g.k) ? " rail-rep" : "") + (g.k === cur ? " on" : "") + (g.k === ui.open ? " open" : "") + (g.k === "recent" ? " rail-rec" : ""), title: g.t + (g.go ? "" : " (Alt+M, then ← →)"), "aria-label": g.t, "data-rail": g.k,
-      onclick: () => { if (g.go) { go(g.go); return; } ui.open = ui.open === g.k ? null : g.k; render(); } },
+    const btn = g => h("button", { class: "rail-b" + (g.k === "rep" ? " rail-rep" : "") + (g.k === cur ? " on" : "") + (g.k === ui.open ? " open" : "") + (g.k === "recent" ? " rail-rec" : ""), title: g.t + (g.go ? "" : " (Alt+M, then ← →)"), "aria-label": g.t, "data-rail": g.k,
+      onclick: () => { if (g.go) { go(g.go); return; } ui.open = ui.open === g.k ? null : g.k; ui.sub = null; render(); } },
       h("i", {}, g.icon), h("span", { class: "rail-t" }, g.short || g.t));
-    const fly = open && h("div", { class: "rail-fly", role: "menu" },
-      h("div", { class: "rail-fh" }, open.icon + " " + open.t, h("button", { class: "rail-x", "aria-label": "Close", onclick: () => { ui.open = null; render(); } }, "\u2715")),
-      open.items.map(x => x.line ? h("div", { class: "rail-ln", role: "separator" }) : x.sec ? h("div", { class: "rail-sec" }, x.sec)
-        : h("button", { class: "rail-i" + (x.page === state.page && !x.rep && !x.lr ? " on" : ""), role: "menuitem", onclick: () => go(x) }, x.label, open.rec && h("span", { class: "rail-g" }, x.grpT))));
-    if (fly) setTimeout(() => { const f = document.querySelector(".rail-fly .rail-i"); if (f && !document.querySelector(".rail-fly :focus")) f.focus(); }, 0);
+    const panel = (g, cls) => h("div", { class: "rail-fly" + (cls || ""), role: "menu" },
+      h("div", { class: "rail-fh" }, g.icon + " " + g.t, h("button", { class: "rail-x", "aria-label": "Close", onclick: () => { if (cls) ui.sub = null; else ui.open = null; render(); } }, "\u2715")),
+      g.items.map(x => x.line ? h("div", { class: "rail-ln", role: "separator" }) : x.sec ? h("div", { class: "rail-sec" }, x.sec)
+        : x.subk ? h("button", { class: "rail-i rail-subi" + (ui.sub === x.subk ? " cur" : ""), role: "menuitem", "data-sub": x.subk,
+            onclick: () => { ui.sub = ui.sub === x.subk ? null : x.subk; render(); } }, h("span", { class: "rail-si" }, x.icon), x.label, h("span", { class: "rail-arr" }, "\u203A"))
+        : h("button", { class: "rail-i" + (x.page === state.page && !x.rep && !x.lr ? " on" : ""), role: "menuitem", onclick: () => go(x) }, x.label, g.rec && h("span", { class: "rail-g" }, x.grpT))));
+    const subG = open && open.subs && open.subs.find(s => s.k === ui.sub);
+    const fly = open && [panel(open), subG && panel(subG, " rail-sub")];
+    // the cursor: into the sub menu when it is open, else the first item of the panel
+    if (open) setTimeout(() => { const sel = subG ? ".rail-sub .rail-i" : ".rail-fly .rail-i"; const f = document.querySelector(sel);
+      if (f && !document.querySelector((subG ? ".rail-sub" : ".rail-fly") + " :focus")) f.focus(); }, 0);
     // REPORTS LABEL (owner: "I need some label to show it is reports"): a small "REPORTS" heading with a thin line above the
     // first report icon and a line under the last one (Accounts / Loans / Common)
-    const REP = new Set(["racc", "rloan", "rcom"]), main = G.filter(g => g.k !== "recent");
+    const REP = new Set(), main = G.filter(g => g.k !== "recent");   // one Reports icon now: no REPORTS label
     const firstR = main.findIndex(g => REP.has(g.k)), lastR = main.map(g => REP.has(g.k)).lastIndexOf(true);
     const icons = main.flatMap((g, i) => [i === firstR && h("span", { class: "rail-grp", "aria-hidden": "true" }, h("span", { class: "rail-grp-t" }, "Reports")),
       btn(g), i === lastR && h("span", { class: "rail-grp-end", "aria-hidden": "true" })]).filter(Boolean);
     return [h("nav", { class: "rail", "aria-label": "Menu" }, icons, h("span", { class: "rail-gap" }), G.filter(g => g.k === "recent").map(btn)),
-      fly && h("div", { class: "rail-back", onclick: () => { ui.open = null; render(); } }), fly];
+      fly && h("div", { class: "rail-back", onclick: () => { ui.open = null; ui.sub = null; render(); } }), fly];
   }
   // keys while a panel is open: ↑ ↓ move, Enter picks (a button), Esc closes, ← → the group before / after
   document.addEventListener("keydown", e => {
@@ -113,11 +136,16 @@ export function makeRail(env) {
     if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === "KeyM") && document.querySelector(".rail") && !document.querySelector(".modal")) {
       e.preventDefault(); e.stopPropagation(); const G = groups().filter(g => g.items); ui.open = ui.open ? null : (curGroup(G) || (G[0] && G[0].k)); render(); return; }
     if (!ui.open || !document.querySelector(".rail-fly")) return;
-    const items = [...document.querySelectorAll(".rail-fly .rail-i")], k = items.indexOf(document.activeElement);
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); ui.open = null; render(); }
+    const act = document.activeElement, inSub = !!(act && act.closest(".rail-sub"));
+    const pane = (act && act.closest(".rail-fly")) || document.querySelector(".rail-fly");
+    const items = [...pane.querySelectorAll(".rail-i")], k = items.indexOf(act);
+    const backToParent = () => { const was = ui.sub; ui.sub = null; render(); setTimeout(() => { const b = document.querySelector('.rail-fly [data-sub="' + was + '"]'); if (b) b.focus(); }, 0); };
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (ui.sub) backToParent(); else { ui.open = null; render(); } }
     else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && items.length) { e.preventDefault(); e.stopPropagation(); items[(k + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus(); }
+    else if (e.key === "ArrowRight" && act && act.classList.contains("rail-subi")) { e.preventDefault(); e.stopPropagation(); ui.sub = act.dataset.sub; render(); }
+    else if (e.key === "ArrowLeft" && inSub) { e.preventDefault(); e.stopPropagation(); backToParent(); }
     else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); e.stopPropagation();
-      const G = groups().filter(g => g.items), i = G.findIndex(g => g.k === ui.open); ui.open = G[(i + (e.key === "ArrowRight" ? 1 : G.length - 1)) % G.length].k; render(); }
+      const G = groups().filter(g => g.items), i = G.findIndex(g => g.k === ui.open); ui.open = G[(i + (e.key === "ArrowRight" ? 1 : G.length - 1)) % G.length].k; ui.sub = null; render(); }
   }, true);
-  return { rail, close: () => { ui.open = null; }, arrange: lay => arrange(lay), catalog: () => catalog(true), meta };
+  return { rail, close: () => { ui.open = null; ui.sub = null; }, arrange: lay => arrange(lay), catalog: () => catalog(true), meta };
 }
