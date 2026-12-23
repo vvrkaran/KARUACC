@@ -138,7 +138,7 @@ export function makeLoanReportsPage(env) {
       return t; };
     return grid(h, st, { key: "lr-" + g.key, cols: cols.map(c => Object.assign({}, c, { cls: c.cls })), rows: data, layout, total,
       rowKey: g.rowKey || (r => r.loan_id || r.k || r.line || r.p || null), onRow: r => r._go && r._go(), rowDt: g.dt || "details", rowCls: r => r._cls || null,
-      freeze: g.freeze == null ? 1 : g.freeze, title: g.title, tcls: "lr-t", wcls: cls || "", natural: !!g.natural,
+      freeze: g.freeze == null ? 1 : g.freeze, title: g.title, cap: g.cap, capFoot: g.capFoot, tcls: "lr-t", wcls: cls || "", natural: !!g.natural,
       help: "↑ ↓ ← → move · PgUp / PgDn · Ctrl+Home / Ctrl+End first / last line · type to find in the column (Enter = next) · Ctrl+F search under each heading · Enter or a second click = " + (g.dt || "open the line") });
   }
 
@@ -843,19 +843,26 @@ export function makeLoanReportsPage(env) {
     const plan = dues.length ? (amts.length === 1 ? dues.length + " × " + M(amts[0]) : dues.length + " dues") + " = " + M(sum(dues, "amount")) : "";
     const x = NP.get(L.id) || {}, stat = bal <= 0 ? "Closed" + (closedOn ? " on " + fD(closedOn) : "") : x.npa ? "Running · NPA" : "Running";
     const ndue = dues.filter(q => q.due_date <= ui.ason), pend = ndue.reduce((t, q) => t + Math.max(0, N(q.amount) - N(q.paid)), 0);
+    // OVERDUE DAYS (owner): from the oldest due still not fully paid on the as-on date
+    const od = bal > 0 ? ndue.find(q => N(q.amount) - N(q.paid) > 0) : null, odDays = od ? days(od.due_date, ui.ason) : 0;
     const rows = [{ date: L.loan_date, desc: L.narration || "Loan", loan: N(L.loan_amount) }]
       .concat(cs.map(c => ({ date: c.coll_date, desc: ["Sl.No " + (c.line_no || "–"), c.book && !/^cash/i.test(c.book) ? c.book : "", c.narration || ""].filter(Boolean).join(" · "), rec: N(c.amount) })));
     const foot = [{ date: "", desc: cs.length + (cs.length === 1 ? " receipt" : " receipts"), loan: N(L.loan_amount), rec: got, _k: "tot" },
       { date: "", desc: "Closing balance", rec: bal, _k: "tot", _bal: true }];
+    const sp = (t, v, c) => h("span", {}, h("span", { class: "s" }, t + " "), h("b", { class: c || "" }, v));
+    const head = [h("div", { class: "lr-lg1" }, h("b", {}, L.customer || ""), L.line_name ? h("span", { class: "s" }, " · " + L.line_name) : null),
+      h("div", { class: "lr-lg2" }, "Loan of " + fD(L.loan_date) + " · " + typeOf(L) + (plan ? " · " + plan : "") + " · as on " + fD(ui.ason))];
+    const tail = [h("div", { class: "lr-lgs" }, sp("Loan closing date (last due)", last ? fD(last) : "–"), sp("Status", stat, bal > 0 && x.npa ? "bad" : "")),
+      bal > 0 ? h("div", { class: "lr-lgs" }, sp("Due till now", ndue.length + " of " + dues.length), sp("Pending", M(pend), pend > 0 ? "bad" : ""),
+        sp("Overdue", odDays > 0 ? odDays + (odDays === 1 ? " day" : " days") + " (since " + fD(od.due_date) + ")" : "–", odDays > 0 ? "bad" : "")) : null].filter(Boolean);
+    const inFrame = !!gridNext;   // laptop: the lines go inside the grid's frame; phone: above / under the table
+    if (inFrame) Object.assign(gridNext, { cap: head, capFoot: tail, title: null });
     return h("div", {},
-      h("div", { class: "s lr-lgl" }, h("b", {}, (L.customer || "") + " · "), "Loan of " + fD(L.loan_date) + " · " + typeOf(L) + (plan ? " · " + plan : "") + (L.line_name ? " · " + L.line_name : "") + " · as on " + fD(ui.ason)),
+      inFrame ? null : h("div", { class: "lr-lgl" }, head),
       table([{ t: "Date", v: r => r._k ? "" : fD(r.date) }, { t: "Description", v: r => r._bal ? h("b", {}, r.desc) : r.desc },
         { t: "Loan", num: true, v: r => r.loan == null ? "" : M(r.loan) },
         { t: "Receipt", num: true, v: r => r.rec == null ? "" : r._bal ? h("b", { class: r.rec < 0 ? "bad" : "" }, M(r.rec)) : M(r.rec) }], rows, foot),
-      h("div", { class: "lr-lgs" },
-        h("span", {}, h("span", { class: "s" }, "Loan closing date (last due) "), h("b", {}, last ? fD(last) : "–")),
-        h("span", {}, h("span", { class: "s" }, "Status "), h("b", { class: bal > 0 && x.npa ? "bad" : "" }, stat)),
-        bal > 0 ? h("span", {}, h("span", { class: "s" }, "Due till now "), h("b", {}, ndue.length + " of " + dues.length), h("span", { class: "s" }, " · pending "), h("b", { class: pend > 0 ? "bad" : "" }, M(pend))) : null));
+      inFrame ? null : h("div", { class: "lr-lgl" }, tail));
   }
   function custLoansView(ls, pick) {
     const rows = ls.slice().sort((a, b) => (N(b.balance) > 0) - (N(a.balance) > 0) || String(b.loan_date).localeCompare(String(a.loan_date)));
