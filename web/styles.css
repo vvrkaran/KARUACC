@@ -2031,3 +2031,12 @@ html[data-tblook="paper"]:not([data-theme="dark"]):not([data-theme="night"]) .gd
 .lr-side .gd-bar{flex-wrap:nowrap}.lr-side .gd-bar .gd-q{width:110px;min-width:70px;flex:0 1 110px}
 .lr-side .gd-where{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;text-align:right}
 .lr-side .gd-bar .gd-title{flex:none!important}
+/* GRID BAR (Settings > Report tables > Grid bar; html data-tbbar; owner: "make this line / symbols optional, the user knows
+   how to navigate"): slim = title + Find box (+ ✕ Clear); off = no line, the Find box floats in the grid's top-right corner
+   only while it has the cursor or text (typing a letter in the grid moves the cursor there) */
+html:is([data-tbbar="slim"],[data-tbbar="off"]) .gd-bar :is(.gd-nav,.gd-kb,.gd-where){display:none}
+html:is([data-tbbar="slim"],[data-tbbar="off"]) .gd-help{display:none}
+html[data-tbbar="off"] .gd{position:relative}
+html[data-tbbar="off"] .gd-bar{position:absolute;top:-6px;right:10px;z-index:8;margin:0;padding:4px 6px;background:var(--card);border:1px solid var(--tb,var(--accent));border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+html[data-tbbar="off"] .gd-bar .gd-title{display:none}
+html[data-tbbar="off"] .gd-bar:not(:focus-within):not(:has(.gd-q:not(:placeholder-shown))){opacity:0;pointer-events:none}
