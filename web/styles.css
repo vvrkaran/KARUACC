@@ -2158,3 +2158,9 @@ html[data-raillbl="icons"] .rail{gap:12px}
 .lc-tot{background:color-mix(in srgb,var(--ink) 9%,var(--card));color:var(--ink)}
 .lc-chips .lc-cl{background:none;color:var(--muted);font-weight:500;padding:0 2px}
 .mp-t tr.on .lc-tot{background:color-mix(in srgb,var(--ink) 14%,var(--card))}
+/* REPORTS ARE NOT EDITABLE (owner: "in reports a double click goes inside the cell with a cursor; make sure no cell is editable
+   in reports"): report tables, grids and pop-up tables never select text or show the text cursor, so a double click (= the
+   drill-down) does not look like editing; the boxes in them (find, column search) stay typeable */
+.gd-box,.gd-t,.lr-wrap,.lr-t,.rc-wrap,.act-wrap,.cm-wrap,.cpop .cp-t,.mpick .mp-t,.tb-r,.lg-r,.rp-lgh,.rs-dd,.stm-grid,.stm-g,.dbk-day,.rc-tbl,.act-t,.cm-tbl{-webkit-user-select:none;user-select:none;cursor:default}
+.gd-t td,.gd-t th,.lr-t td,.cp-t td,.mp-t td{caret-color:transparent}
+.gd-box input,.gd-box textarea,.gd-t input,.lr-wrap input,.cm-wrap input,.act-wrap input{-webkit-user-select:text;user-select:text;cursor:text;caret-color:auto}
