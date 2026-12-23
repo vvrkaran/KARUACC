@@ -89,7 +89,7 @@ export function makeCollectionsPage(env) {
   function applyCtx(ui, ctx) {
     ui.ctx = ctx; ui.idx = null;
     ui.loans = ctx.loans || [];
-    ui.lines = (ctx.lines || []).map(l => ({ party: l.party_id, loan: l.loan_id, amt: String(Number(l.amount)), mode: l.ledger_id, pm: l.pay_mode || "CASH", nar: l.narration || "" }));
+    ui.lines = (ctx.lines || []).map(l => ({ party: l.party_id, loan: l.loan_id, amt: String(Number(l.amount)), mode: l.ledger_id, pm: l.pay_mode || "CASH", nar: l.narration || "", agent: l.agent || null }));   // agent: approved from the phone (migration 100)
     ui.dirty = false;
   }
   // the dues of the loans in use (loaded once per loan; dues are paid oldest first)
@@ -342,6 +342,7 @@ export function makeCollectionsPage(env) {
       if (d.loading) return [h("span", { class: "s" }, "…")];
       const bal = d.after < 0 ? "Over the balance " + fig(d.bal) : "Bal " + fig(d.after);
       const due = [ui.npa && ui.npa.has(ui.lines[i].loan) && h("span", { class: "ctag-npa", title: "NPA loan: collect whatever comes in" }, "NPA"),
+        ui.lines[i].agent && h("span", { class: "ctag-ag", title: "Entered on the phone by " + ui.lines[i].agent + " and approved (My collections)" }, "\uD83D\uDCF1"),
         d.next ? d.next.due_no + "/" + d.n + " · " + shortD(d.next.due_date) : "All paid"];
       // laptop / tablet: "7/20 · 03/08", the overdue under it in red (the balance is in its own column)
       // Settings > Screen > Overdue in Collections (workspace): Show (default) / Hide (owner: optional)

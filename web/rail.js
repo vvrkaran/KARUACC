@@ -22,7 +22,7 @@ export function makeRail(env) {
   // added to it); Reports opens a small list of its sub menus, each opening its own list beside it; Reports · Extra ("rext",
   // migration 099) starts empty and shows once the owner puts items in it
   const DEF = {
-    trans: ["p:vouchers", "p:journals", "p:opening", "-", "p:loans", "p:collections", "-", "p:bankimport", "p:ledgeredit",
+    trans: ["p:vouchers", "p:journals", "p:opening", "-", "p:loans", "p:collections", "p:agentcoll", "p:agentapprove", "-", "p:bankimport", "p:ledgeredit",
       "-", "p:parties", "p:lines", "-", "p:ledgers", "p:groups", "p:coa", "p:heads", "-", "p:companies", "p:standing"],
     racc: ["r:ledger", "r:daybook", "-", "r:tb", "r:pl", "r:bs", "r:wc"],
     rloan: ["l:status", "l:lines", "l:detail", "l:closed", "-", "l:forecast", "l:npl", "-", "l:sum", "l:coll"],

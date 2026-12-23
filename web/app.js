@@ -119,6 +119,7 @@ const voucherPage = makeVoucherPage({ h, sb, state, render, toast, niceError, ye
 const voucherDosPage = makeVoucherDosPage({ h, sb, state, render, toast, niceError, years, picker });   // test design
 const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, years, picker });
 const loansPage = makeLoansPage({ h, sb, state, render, toast, niceError, years, picker });
+import { makeAgentColl } from "./agentcoll.js";
 const collectionsPage = makeCollectionsPage({ h, sb, state, render, toast, niceError, years, picker });
 const importPage = makeImportPage({ h, sb, state, render, niceError,
   reload: async () => { Object.keys(cache).forEach(k => delete cache[k]); const keep = state.ui.import; state.ui = { import: keep }; await loadCompanies(); } });
@@ -227,6 +228,28 @@ const shellNav = { h, sb, state, render, niceError, years,
   switchCompany: c => { state.company = c; state.picking = false; state.ui = keptUi(state.ui); markCoUsed(c); Object.keys(cache).forEach(k => delete cache[k]);
     try { localStorage.setItem(workKey(), c.id); } catch (e) {} } };
 const dashboardPage = makeDashboardPage(shellNav);
+// AGENT COLLECTIONS (migration 100, web/agentcoll.js): "My collections" (agents' receipts wait for approval) and "Approve
+// collections"; the 🔔 alert (pendBtn) in the top bar and every screen's focus bar for administrator / manager, checked
+// every minute (agent_coll_pending: receipts waiting per company)
+const isBoss = () => !!state.me && (state.ws && state.ws.acting ? true : ["admin", "manager"].includes(state.me.role));
+let pendAt = 0, pendBusy = false;
+function refreshPending(force) {
+  if (!state.session || !isBoss() || pendBusy || (!force && Date.now() - pendAt < 60000)) return;
+  pendBusy = true; pendAt = Date.now();
+  sb.rpc("agent_coll_pending").then(({ data, error }) => { pendBusy = false; if (error) return;
+    const before = JSON.stringify(state.agentPending || []); state.agentPending = data || [];
+    if (JSON.stringify(state.agentPending) !== before) render(); });
+}
+setInterval(() => refreshPending(), 60000);
+function pendBtn(cls) {
+  refreshPending();
+  const L = isBoss() ? (state.agentPending || []) : [], n = L.reduce((s, p) => s + Number(p.n || 0), 0);
+  if (!n) return null;
+  return h("button", { class: cls + " pend-btn", title: n + " collection(s) from agents waiting for approval: " + L.map(p => p.code + " " + p.n).join(", "),
+    onclick: () => { if (!L.some(p => state.company && p.company_id === state.company.id)) { const c = (state.companies || []).find(x => x.id === L[0].company_id); if (c) shellNav.switchCompany(c); }
+      state.page = "agentapprove"; render(); } }, "\uD83D\uDD14 " + n + (window.innerWidth >= 761 ? " to approve" : ""));
+}
+const agentColl = makeAgentColl({ h, sb, state, render, toast, niceError, picker, switchCompany: c => shellNav.switchCompany(c), refreshPending: () => refreshPending(true) });
 const recentPage = makeRecentPage(shellNav);
 
 // ---------- screens definition (master data) ----------
@@ -1170,6 +1193,8 @@ const PAGES = [
   { id: "journals", hide: true, label: "Journals", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: journalPage },
   { id: "loans", hide: true, label: "Loans", group: "Work", needsCompany: true, feature: "main", view: loansPage },
   { id: "collections", hide: true, label: "Collections", group: "Work", needsCompany: true, feature: "main", view: collectionsPage },
+  { id: "agentcoll", hide: true, label: "My collections", group: "Work", needsCompany: true, feature: "main", roles: ["admin", "manager", "agent"], view: () => agentColl.myPage() },
+  { id: "agentapprove", hide: true, label: "Approve collections", group: "Work", needsCompany: true, feature: "main", roles: ["admin", "manager"], view: () => agentColl.approvePage() },
   { id: "loanrep", hide: true, label: "Loan reports", group: "Work", needsCompany: true, feature: "loanrep", view: loanReportsPage },
   { id: "bankimport", hide: true, label: "Bank import", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: bankImportPage },
   { id: "stmtan", hide: true, label: "Statement Analyser", group: "Work", needsCompany: true, view: stmtAnalyserPage },
@@ -1338,6 +1363,8 @@ function refreshOnEnter(id) {
   else if (id === "reports" && u.reports) Object.assign(u.reports, { key: "", ledgers: null, ledgersStarted: false });
   else if (id === "vouchers" && u.voucher && !u.voucher.dirty) Object.assign(u.voucher, { staticStarted: false, key: "" });
   else if (id === "collections" && u.collections && !u.collections.dirty) Object.assign(u.collections, { staticStarted: false, key: "" });
+  else if (id === "agentcoll" && u.agentcoll) Object.assign(u.agentcoll, { list: null, loans: null });
+  else if (id === "agentapprove" && u.agentapp) { Object.assign(u.agentapp, { list: null, done: null }); refreshPending(true); }
   else if (id === "journals" && u.journal) Object.assign(u.journal, { started: false, ledgers: null });
   else if (id === "opening" && u.opening) Object.assign(u.opening, { started: false, ledgers: null });
   else if (id === "loans" && u.loans && u.loans.mode === "list") Object.assign(u.loans, { listStarted: false, staticStarted: false, fresh: !u.loans.day });
@@ -1488,7 +1515,7 @@ function focusBar() {
   const bar = h("span", { class: "fbar" },
     h("button", { class: "btn sec fbar-menu", title: "Not focus: show the side menu and the top bar", "aria-label": "Show the menu", onclick: () => setFocus(false) }, "☰"),
     h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂"),
-    calcBtn(), barTools("btn sec fbar-tool"), updateBtn(), wsBtn("fbar-ws"),
+    calcBtn(), pendBtn("btn sec fbar-tool"), barTools("btn sec fbar-tool"), updateBtn(), wsBtn("fbar-ws"),
     h("button", { class: "fbar-co", title: state.company.name + " · change company", onclick: () => { state.picking = true; render(); } }, state.company.name + (isBranch() ? " (branch)" : "")));
   const t = main.querySelector("h2, .ln2-head > div:first-child");
   if (!t || t.closest(".modal")) { main.prepend(h("div", { class: "fbar-line" }, bar)); return; }
@@ -1523,6 +1550,7 @@ function build() {
       h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: () => { state.picking = true; render(); } }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
       wsBtn(),
       h("span", { class: "who" }, (state.ws && !wsBtn() ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
+      pendBtn("disp-btn"),
       calcBtn("disp-btn"),
       barTools("disp-btn")[0],
       h("button", { class: "disp-btn upd-icon" + (updateReady ? " ready" : ""), title: updateReady ? "A new version is ready: tap to update (asks first if something is not saved)" : "Get the latest version: reload the app with the newest build (asks first if something is not saved)", "aria-label": "Get the latest version", onclick: updateApp }, "\u27F3"),
