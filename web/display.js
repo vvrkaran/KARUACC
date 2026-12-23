@@ -219,11 +219,11 @@ let sideUser = "";
 export function setSideUser(uid) { sideUser = uid || ""; }
 const sideKey = () => "sides:" + sideUser;
 export function getSides() { let s = {}; try { s = JSON.parse(localStorage.getItem(sideKey()) || "{}") || {}; } catch (e) {}
-  return { bsside: s.bsside === "al" ? "al" : "la", plside: s.plside === "ie" ? "ie" : "ei" }; }
+  return { bsside: s.bsside === "al" ? "al" : "la", plside: s.plside === "ie" ? "ie" : "ei", lang: s.lang === "ta" ? "ta" : "en" }; }   // lang: lang.js
 export function setSides(p) { try { localStorage.setItem(sideKey(), JSON.stringify({ ...getSides(), ...p })); } catch (e) {} }
 // kind "bs" (Balance Sheet, Working Capital) or "pl" (Trading, P&L): true = draw the right-hand side on the left
 export const sideSwap = kind => kind === "pl" ? getSides().plside === "ie" : getSides().bsside === "al";
-export const SIDE_KEYS = ["bsside", "plside"];
+export const SIDE_KEYS = ["bsside", "plside", "lang"];
 
 // The Aa box: only text size, colours and full screen. Everything else is on the Settings screen (settingsPage).
 export function displaySheet(h, close, render, openSettings) {
@@ -307,6 +307,7 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
     if ("dashv" in ws) { const v = ws.dashv; delete ws.dashv; Object.assign(ws, v === "hide" ? { dashstmts: "hide" } : { dashstmts: "show", start: v }); }
     const jobs = [];
     if (Object.keys(mine).length) setSides(mine);
+    if ("lang" in mine) { setTimeout(() => location.reload(), 50); return; }   // the language: every screen is drawn afresh
     const fin = () => { for (const k of Object.keys(draft)) delete draft[k]; render(); };
     if (Object.keys(ws).length) jobs.push(other ? (other.settings = { ...other.settings, ...ws }, other.save(ws)) : setDisplay(ws));
     if (!jobs.length) return fin();
@@ -363,6 +364,8 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
     foot,
     h("div", { class: "set-cards" },
     !other && card("Just for you", "Your own view on this device; others keep theirs",
+      // LANGUAGE (owner: "Tamil / English: if Tamil selected, all the words in Tamil"; lang.js; stage 1: menu, titles, buttons, headings, customer names)
+      row("Language", "lang", [["en", "English", "The screens in English."], ["ta", "தமிழ்", "The menu, screen titles, buttons, tabs and column headings in Tamil, and customers by their Tamil name (where one is saved). More screens follow."]]),
       row("Balance Sheet", "bsside", [["la", "Liabilities | Assets", "Liabilities on the left, Assets on the right (also Working Capital)."], ["al", "Assets | Liabilities", "Assets on the left, Liabilities on the right (also Working Capital)."]]),
       row("Profit & Loss", "plside", [["ei", "Expenses | Income", "Expenses (Dr, loss side) on the left, Income (Cr, profit side) on the right (also Trading)."], ["ie", "Income | Expenses", "Income on the left, Expenses on the right (also Trading)."]])),
     card("Words on screen", "Every screen",

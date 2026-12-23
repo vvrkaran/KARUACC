@@ -16,7 +16,7 @@ import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
 import { makeCollectionsPage } from "./collections.js";
-import { setSideUser, settingsDirty, dropSettingsDrafts, applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords, useWorkspaceSettings, deviceWsValues, canChangeSettings, nf } from "./display.js";
+import { getSides, setSideUser, settingsDirty, dropSettingsDrafts, applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords, useWorkspaceSettings, deviceWsValues, canChangeSettings, nf } from "./display.js";
 import { makeImportPage } from "./import.js";
 import { makeBankImportPage } from "./bankimport.js";
 import { makeStmtAnalyserPage } from "./stmtanalyser.js";
@@ -30,7 +30,8 @@ import { grid } from "./grid.js";
 import { makeRail } from "./rail.js";   // the icon rail menu (laptop / tablet)   // the standard table: every master's Edit selection on laptop / tablet
 import { askLeave, nav as leaveNav } from "./leave.js";
 import { initAmountHelp } from "./amtwords.js";
-import { toTamil, learnFrom, setLearnt } from "./tamil.js";   // Tamil names of customers, automatic (migration 098)
+import { toTamil, learnFrom, setLearnt } from "./tamil.js";
+import { startLang } from "./lang.js";   // Language English / தமிழ் (Settings > Just for you)   // Tamil names of customers, automatic (migration 098)
 // the workspace's learnt Tamil spellings (tamil_words), read once per sign-in / workspace
 let learntP = null;
 const loadLearnt = () => (learntP ||= sb.from("tamil_words").select("en,ta").then(({ data }) => setLearnt(data || []), () => {}));
@@ -1451,7 +1452,7 @@ window.addEventListener("keydown", e => {
   const vis = el => el && el.offsetParent !== null;
   const back = [...main.querySelectorAll(".back-btn")].find(vis);
   if (back) { e.preventDefault(); back.click(); return; }
-  const close = [...main.querySelectorAll("button")].find(b => vis(b) && !b.disabled && b.textContent.trim() === "Close");
+  const close = [...main.querySelectorAll("button")].find(b => vis(b) && !b.disabled && /^(Close|மூடு)$/.test(b.textContent.trim()));
   if (close) { e.preventDefault(); close.click(); return; }
   if (state.page !== "dashboard") { e.preventDefault(); state.page = "dashboard"; render(); }
 });
@@ -1546,6 +1547,8 @@ async function loadMe() {
   const { data, error } = await sb.from("app_users").select("*").eq("user_id", state.session.user.id).maybeSingle();
   state.me = data || { user_id: state.session.user.id, email: state.session.user.email, role: "viewer", active: false };
   setSideUser(state.me.user_id || state.session.user.id);   // Balance Sheet / P&L left-right: each user's own choice
+  // the language (each user on this device); in Tamil the customers' Tamil names show, except on the Customers screen itself
+  startLang(getSides().lang, () => sb.from("parties").select("name,name_ta").not("name_ta", "is", null).then(r => r.data || []), () => state.view === "parties");
   if (error) console.error(error);
   state.ws = null;
   if (state.me.active) {
