@@ -66,7 +66,8 @@ export function makeRail(env) {
     const dev = env.allPages().filter(p => env.isDev(p) && env.allowed(p));
     const list = g => { const l = []; for (const k of arr[g]) { if (k === "-") { if (l.length && !l[l.length - 1].line) l.push({ line: true }); } else l.push(cat.get(k)); }
       while (l.length && l[l.length - 1].line) l.pop(); return l; };
-    const dash = env.allPages().find(p => p.id === "dashboard");
+    // NO DASHBOARD ICON (owner: "Home / Dashboard mean the same thing; remove Dashboard from the menu"): the top bar's
+    // ⌂ Home (Alt+H, also in each screen's focus bar) opens the Dashboard
     const rep = cat.has("r:tb");
     const M = k => META.find(m => m[0] === k);
     const sub = (k, items) => { const [, icon, t, short] = M(k); return { k, icon, t, short, items }; };
@@ -77,7 +78,6 @@ export function makeRail(env) {
     for (const g of subs) { g.items = g.items.filter(Boolean); if (!g.items.some(x => x.key)) g.items = null; }
     const liveSubs = subs.filter(g => g.items);
     const G = [
-      { k: "dash", icon: "\u2302", t: "Dashboard", go: dash && env.allowed(dash) ? { key: "p:dashboard", label: dash.label, page: "dashboard" } : null },
       { k: "trans", icon: M("trans")[1], t: "Entry / Edit", short: "Entry/Edit", items: list("trans") },
       { k: "rep", icon: "\uD83D\uDCCA", t: "Reports", subs: liveSubs, items: liveSubs.length ? liveSubs.map(g => ({ subk: g.k, label: g.short, icon: g.icon })) : null },
       ...["set", "extra"].map(k => { const [, icon, t, short] = M(k); return { k, icon, t, short, items: list(k) }; }),
