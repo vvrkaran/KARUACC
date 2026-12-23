@@ -825,18 +825,27 @@ function companiesPage() {
   // screen"): like every master screen; with no company yet, the New form
   const can = canWrite(m);
   if (!can || !tree.length && ui.mode === "list") ui.mode = can && !tree.length ? "new" : "list"; else if (!ui.mode) ui.mode = "new";
-  const goMode = md => { ui.mode = md; ui.formEl = null; render(); };
+  // LIKE EVERY MASTER (owner: "Company -> Edit -> the list is not a pop-up, and selecting shows a pop-up; check all the masters"):
+  // laptop / tablet: ✎ Edit opens the companies as a PICK POP-UP; the company picked is loaded into the form on the page
+  // (ui.editRow), with its Financial years / Users / Add branch buttons above it. Phone: the list page as before.
+  if (can && ui.mode === "list" && wideScreen()) { ui.mode = "new"; setTimeout(companyPick, 0); }
+  const goMode = md => { if (md === "list" && wideScreen()) { companyPick(); return; } ui.mode = md; ui.formEl = null; render(); };
+  const fresh = () => { ui.formEl = null; ui.editRow = null; ui.newDef = null; ui.saidSaved = ""; render(); };
   if (ui.mode === "new") {
+    const er = ui.editRow && (cache.companies || []).find(c => c.id === ui.editRow.id) || ui.editRow;
     if (!ui.formEl) {
       ui.formEl = h("div", { class: "mf-new" }, h("div", { class: "card s" }, "Loading..."));
-      openForm("companies", null, null, { inline: ui.formEl, focus: true,
-        onCancel: () => { ui.formEl = null; ui.saidSaved = ""; render(); },
-        onSaved: (id, ins) => { ui.formEl = null; ui.saidSaved = (ins && ins.name) || "Saved"; render(); } });
+      openForm("companies", er || null, er ? null : ui.newDef || null, { inline: ui.formEl, focus: true,
+        onCancel: () => fresh(),
+        onSaved: (id, ins) => { const nm = (ins && ins.name) || "Saved"; fresh(); ui.saidSaved = nm; render(); } });
     }
+    const acts = er ? companyActs(er, () => { ui.editRow = null; ui.newDef = { company_type: "BRANCH", parent_id: er.id, begin_date: er.begin_date, end_date: er.end_date, week_start_day: er.week_start_day }; ui.formEl = null; render(); }) : [];
     return h("div", {},
-      h("div", { class: "row" }, h("h2", {}, "New company"),
-        tree.length > 0 && h("button", { class: "ln2-crumb mf-edit", title: "Find and change a company, its years, users and branches (Alt+E)", onclick: () => goMode("list") }, "\u270E Edit")),
-      ui.saidSaved && h("div", { class: "ok" }, "Saved: " + ui.saidSaved + ". A branch is added from \u270E Edit: … on its Common company > Add branch."),
+      h("div", { class: "row" }, h("h2", {}, er ? "Edit company · " + er.name : ui.newDef ? "New branch" : "New company"),
+        (er || ui.newDef) && h("button", { class: "ln2-crumb", title: "A blank form for a new company", onclick: fresh }, "+ New company"),
+        tree.length > 0 && h("button", { class: "ln2-crumb mf-edit", title: "Find and change a company, its years, users and branches (Alt+E)", onclick: () => goMode("list") }, "\u270E Edit"),
+        acts.map(([t, tip, fn]) => h("button", { class: "mini", title: tip, onclick: fn }, t))),
+      ui.saidSaved && h("div", { class: "ok" }, "Saved: " + ui.saidSaved + ". A branch is added from \u270E Edit: choose its Common company > + Branch."),
       ui.formEl);
   }
   const W = wideScreen();
@@ -850,6 +859,33 @@ function companiesPage() {
           { company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day })]] : []))],
         { noSort: true, indent: c => !!c.parent_id, title: "Companies", onRow: canWrite(m) ? c => openForm("companies", c) : null })),
     h("div", { class: "s pg-desc" }, "A company either gives loans (customers, loans and collections) or maintains accounts only (cash / bank books, journals and reports). Common companies always give loans. A Branch keeps its own cash / bank books and shows reports only; when a loan or collection is saved in its Common company, the branch's portion is posted to the branch automatically. The ledger master is shared by all companies."));
+}
+
+// the buttons of a company being edited / in the Edit pop-up: [text, tip, action]
+function companyActs(c, addBranch) {
+  return [["Financial years", "Its financial years", () => years.openYears(c)]]
+    .concat(state.me.role === "admin" ? [["Users", "Users who can use it", () => openCompanyUsers(c)]] : [])
+    .concat(c.company_type === "COMMON" && c.active && addBranch ? [["+ Branch", "Add a branch under this Common company", addBranch]] : []);
+}
+// ✎ Edit on Companies (laptop / tablet): the pick pop-up like every master; a branch is set in under its Common company
+function companyPick() {
+  const m = MASTERS.companies, ui = (state.ui.companies ||= {});
+  let showOff = false, pp = null;
+  const rowsNow = () => companyTree(showOff).map(x => x.c);
+  const branchOf = c => { ui.mode = "new"; ui.editRow = null; ui.formEl = null; ui.saidSaved = "";
+    ui.newDef = { company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day }; pp.close(); render(); };
+  pp = pickPop(h, { title: "Companies", what: ["company", "companies"], keepOrder: true,
+    placeholder: "Search companies · ↑ ↓ choose · Enter = load it into the form",
+    cols: m.cols.map((c, i) => ({ t: c.label, n: !!c.num, v: r => { const v = c.v(r); return (i === 1 && r.parent_id ? "\u2003\u2514 " : "") + (v == null ? "" : String(v)); } })),
+    rows: rowsNow(), find: r => (r.code || "") + " " + (r.name || ""), rowCls: r => (r.active === false ? "done" : ""),
+    extra: h("label", { class: "mp-off" }, h("input", { type: "checkbox", onchange: e => { showOff = e.target.checked; pp.setRows(rowsNow()); } }), "Show inactive"),
+    act: r => [r.active === false && h("span", { class: "tag off" }, "Inactive"),
+      ...companyActs(r, () => branchOf(r)).map(([t, tip, fn]) => h("button", { class: "mini mp-act", title: tip, onclick: e => { e.stopPropagation(); fn(); } }, t)),
+      h("button", { class: "mini mp-act", title: r.active === false ? "Make active" : "Make inactive", onclick: async e => { e.stopPropagation();
+        if (!confirm((r.active === false ? "Make active: " : "Make inactive: ") + r.name + "?")) return;
+        await setActive("companies", r, r.active === false); pp.setRows(rowsNow()); } }, r.active === false ? "↺" : "⊘")],
+    onPick: r => { ui.mode = "new"; ui.editRow = r; ui.newDef = null; ui.formEl = null; ui.saidSaved = ""; render(); },
+    onClose: () => { const f = document.querySelector(".mf-new input:not([type=hidden])"); if (f) f.focus(); } });
 }
 
 // ---------- company selection (shared by everyone, for info and to choose where to work) ----------
