@@ -3,7 +3,10 @@
 // working company, customer id -> { total, live, npa, closed }. NPA = a running loan that rpt_loan_npa flags today (by the
 // days late or marked by hand: the same rule as Loan reports); live = the other running loans; closed = status CLOSED.
 // Two calls per company, kept 2 minutes (a save on another screen shows after that, or at once after Home / a new company).
-let C = { co: null, at: 0, map: null, wait: null, subs: [] };
+// SPEED (owner: "customer selection in Loans not working, hanging" with 1,187 customers): a pop-up asks to be told ONCE when
+// the counts arrive (subs is a Set, and the screens pass onReady only when the pop-up opens, never per row), and a failed
+// read is not tried again for every row (an empty answer is kept for the 2 minutes).
+let C = { co: null, at: 0, map: null, wait: null, subs: new Set() };
 const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 
 // the counts now (null while loading); onReady is called once when they arrive
@@ -11,9 +14,9 @@ export function custCounts(sb, co, onReady) {
   if (!co || co.company_type === "BRANCH") return null;   // a branch has no customers of its own
   const fresh = C.co === co.id && Date.now() - C.at < 120000;
   if (fresh && C.map) return C.map;
-  if (onReady) C.subs.push(onReady);
-  if (C.wait && C.co === co.id) return C.map && C.co === co.id ? C.map : null;
-  C = { co: co.id, at: Date.now(), map: C.co === co.id ? C.map : null, wait: null, subs: C.co === co.id ? C.subs : (onReady ? [onReady] : []) };
+  if (C.wait && C.co === co.id) { if (onReady) C.subs.add(onReady); return C.map; }
+  C = { co: co.id, at: Date.now(), map: C.co === co.id ? C.map : null, wait: null, subs: C.co === co.id ? C.subs : new Set() };
+  if (onReady) C.subs.add(onReady);
   const mine = C;
   mine.wait = Promise.all([
     sb.from("loans").select("id,party_id,status").eq("company_id", co.id).order("id"),
@@ -28,11 +31,11 @@ export function custCounts(sb, co, onReady) {
       m.set(r.party_id, x);
     }
     mine.map = m; mine.at = Date.now(); mine.wait = null;
-    const s = mine.subs; mine.subs = []; s.forEach(f => { try { f(); } catch (e) { /* a closed pop-up */ } });
-  }).catch(() => { if (C === mine) { mine.wait = null; mine.at = 0; } });
+    const s = [...mine.subs]; mine.subs = new Set(); s.forEach(f => { try { f(); } catch (e) { /* a closed pop-up */ } });
+  }).catch(() => { if (C === mine) { mine.wait = null; mine.at = Date.now(); mine.map = mine.map || new Map(); mine.subs = new Set(); } });
   return mine.map;
 }
-export function dropCustCounts() { C = { co: null, at: 0, map: null, wait: null, subs: [] }; AF.clear(); }
+export function dropCustCounts() { C = { co: null, at: 0, map: null, wait: null, subs: new Set() }; AF.clear(); }
 
 // the chips: "2 live" green · "1 NPA" red · "3" (all loans) grey · "1 closed" quiet; null counts = nothing yet
 export function loanChips(c) {
@@ -54,15 +57,15 @@ export function acctFigs(sb, co, date, onReady) {
   if (!co) return null;
   const d = date || today(), k = co.id + "|" + d; let e = AF.get(k);
   if (e && e.map && Date.now() - e.at < 120000) return e.map;
-  if (e && e.wait) { if (onReady) e.subs.push(onReady); return e.map; }
+  if (e && e.wait) { if (onReady) e.subs.add(onReady); return e.map; }
   if (AF.size > 6) AF.clear();
-  e = { at: Date.now(), map: e ? e.map : null, wait: null, subs: onReady ? [onReady] : [] }; AF.set(k, e);
+  e = { at: Date.now(), map: e ? e.map : null, wait: null, subs: new Set(onReady ? [onReady] : []) }; AF.set(k, e);
   e.wait = sb.rpc("rpt_ledger_pick", { p_company: co.id, p_ason: d }).then(({ data, error }) => {
     if (error) throw error;
     e.map = new Map((data || []).map(r => [r.ledger_id, { entries: r.entries, closing: Number(r.closing) }]));
     e.at = Date.now(); e.wait = null;
-    const s = e.subs; e.subs = []; s.forEach(f => { try { f(); } catch (x) { /* a closed pop-up */ } });
-  }).catch(() => { e.wait = null; e.at = 0; e.map = e.map || new Map(); });
+    const s = [...e.subs]; e.subs = new Set(); s.forEach(f => { try { f(); } catch (x) { /* a closed pop-up */ } });
+  }).catch(() => { e.wait = null; e.at = Date.now(); e.map = e.map || new Map(); e.subs = new Set(); });
   return e.map;
 }
 const dropAcct = () => AF.clear();
