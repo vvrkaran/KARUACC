@@ -187,7 +187,7 @@ export function makeReportsPage(env) {
       if (ui.tbMode === "groups") { body.push(row("grp1", g.name, gx)); continue; }
       body.push(row("grp", g.name, { op: null, dr: null, cr: null, cl: 0 }));
       for (const r of g.rows) body.push(row("acc", r.name, r, () => drill(r.id)));
-      if (g.rows.length > 1) body.push(row("gtot", "Total " + g.name, gx));
+      if (g.rows.length > 1) body.push(row("gtot", "", gx));   // owner: no "Total <group>" words, just the line
     }
     // balancing lines: earlier years' profit / loss (P&L postings before the year start, not in any balance above)
     const prior = r2(Number(data.prior || 0));
@@ -301,7 +301,8 @@ export function makeReportsPage(env) {
     const sum = (list, k) => r2(list.reduce((a, r) => a + (r[k] || 0), 0));
     const groups = [];
     for (const r of rows) { let g = groups.find(x => x.id === r.gid); if (!g) groups.push(g = { id: r.gid, name: r.gname, rows: [] }); g.rows.push(r); }
-    const gx = g => ({ name: "Total " + g.name, op: sum(g.rows, "op"), dr: sum(g.rows, "dr"), cr: sum(g.rows, "cr"), cl: sum(g.rows, "cl"), kind: "gtot" });
+    const gx = g => ({ name: "",   // the group total: just the figures under a line (owner: "no need to repeat Total ADVANCES")
+      gname: g.name, op: sum(g.rows, "op"), dr: sum(g.rows, "dr"), cr: sum(g.rows, "cr"), cl: sum(g.rows, "cl"), kind: "gtot" });
     const extra = [];
     const prior = r2(Number(data.prior || 0));
     if (prior) extra.push({ name: prior > 0 ? "Loss of earlier years (not yet closed to Capital)" : "Profit of earlier years (not yet closed to Capital)", cl: prior, kind: "line" });
