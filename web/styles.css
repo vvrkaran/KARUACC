@@ -2044,6 +2044,22 @@ html[data-tbbar="off"] .gd-bar:not(:focus-within):not(:has(.gd-q:not(:placeholde
    pick pop-ups' headings a little larger, like the grids'; Headings = Tinted (the default) draws Format B on every report
    grid, Loan reports table, pick pop-up (.mp-t) and drill-down pop-up (.cp-t) */
 html:not([data-tbhead="light"]) .mp-t thead th{font-size:12.5px;padding-top:5px;padding-bottom:5px}
+/* SLEEK GRIDS (owner, the Day book: "in any reports, showing dragged like this is not good; make it sleek based on columns,
+   and vertical lines / text placements adjust"): every standard grid is as wide as its columns need (no column is
+   stretched to fill the window; the box hugs the table, up to the page width), each cell's text and figures sit on its
+   FIRST line (an account and its amount line up; a narration under it does not push the figure down), the date on the
+   entry's first line, each cell on one line (a narration under an account wraps past about 38 letters) */
+.gd-box{width:fit-content;max-width:100%}
+.gd-t{width:auto}
+.gd-t td,.gd-t th{vertical-align:top}
+.gd-t thead th{vertical-align:bottom}
+.gd-t td,.gd-t.rp-gt td.nm,.gd-t.lr-t td.nm{white-space:nowrap}
+.gd-t .rp-nr{white-space:normal;max-width:38em}
+.gd-t td,.gd-t th{padding-left:10px;padding-right:10px}
+.gd-t td.n,.gd-t th.n{padding-left:22px}
+.gd-t.rp-gt td.nm{min-width:0}
+.gd-t.rp-gt .rp-nr{line-height:1.25}
+@media print{.gd-box{width:auto}}
 /* DEVELOPER SETTINGS (owner only, pickcols.js): the search boxes' columns, one card per search box with a live heading sample */
 .dv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;margin-top:8px}
 .dv-card{padding:10px 12px}
