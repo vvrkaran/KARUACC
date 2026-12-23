@@ -452,7 +452,7 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         ["slate", "Slate", "Near-black grey: the quietest colour."]], null, "set-wrap"),
       row("Headings", "tbhead", [["light", "Light", "Small grey headings (as the Lines look draws them)."], ["tint", "Tinted", "Format B: a light band of the colour, bold coloured headings, a line of the colour under them (the standard)."],
         ["solid", "Solid", "The colour with white text: the TBrowse look."], ["dark", "Dark", "Near-black with white text: the strongest."]]),
-      row("Cursor", "tbcursor", [["frame", "Line + frame", "The line lightly tinted and the cell framed (as before)."], ["bar", "Bar", "The whole line in the colour with white text, like the old DOS TBrowse bar."],
+      row("Cursor", "tbcursor", [["frame", "Soft line", "The line tinted with a coloured edge on the left, the cell a little darker with a line under it (like the search pop-ups)."], ["bar", "Bar", "The whole line in the colour with white text, like the old DOS TBrowse bar."],
         ["cell", "Cell only", "Only the cell is shaded; the line stays plain."]]),
       row("Grid bar", "tbbar", [["full", "Full", "The line above each report grid: title, ⤒ ⇞ ⇟ ⤓, Find box, ⌨ Keys and \u201cLine n of N\u201d."],
         ["slim", "Slim", "Only the title and the Find box: the keys still work."], ["off", "Off", "No line at all: the keys still work, and typing shows the Find box in the grid's corner."]]),
