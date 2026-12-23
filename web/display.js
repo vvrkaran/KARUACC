@@ -69,7 +69,7 @@ function normDisplay(d) {
     focustop: ["s", "m", "l"].includes(d.focustop) ? d.focustop : "m",   // the top bar's size in focus (migration 097)
     railstyle: ["dark", "light", "soft", "black"].includes(d.railstyle) ? d.railstyle : "dark",   // the menu rail's colours (migration 094)
     raillbl: d.raillbl === "icons" ? "icons" : "labels",                                          // icon and name / icons only
-    tblook: ["lines", "stripes", "boxes", "clean", "popup", "cols", "grid", "ledger", "shaded", "paper"].includes(d.tblook) ? d.tblook : "lines",   // report tables' look (migration 092)
+    tblook: ["lines", "stripes", "boxes", "clean", "popup", "cols", "grid", "ledger", "shaded", "paper"].includes(d.tblook) ? d.tblook : "popup",   // report tables' look (migration 092)
     tbrow: ["compact", "normal", "roomy"].includes(d.tbrow) ? d.tbrow : "normal",
     // REPORT TABLE COLOURS (migration 102): the table colour, headings, cursor and grand total, each on its own
     tbcolor: ["theme", "blue", "teal", "green", "maroon", "purple", "brown", "slate"].includes(d.tbcolor) ? d.tbcolor : "theme",
@@ -431,13 +431,13 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       h("div", { class: "rail-eg rail rs-" + d.railstyle + " rl-" + d.raillbl }, [["⌂", "Dashboard"], ["👥", "Master"], ["✍", "Transactions"], ["📒", "Rep. Accounts"]]
         .map(([i, t], k) => h("span", { class: "rail-b" + (k === 1 ? " on" : "") }, h("i", {}, i), h("span", { class: "rail-t" }, t))))),
     // READY-MADE (owner: "like this design, but like TBrowse"): one tap sets all the rows of the card (still a draft until Apply)
-    card("Report tables", ["Reports, the whole workspace · Ready-made: ", h("span", { class: "tl-pre" }, [["Paper", { tblook: "paper", tbrow: "normal", tbcolor: "brown", tbhead: "tint", tbcursor: "frame", tbtotal: "plain" }],
+    card("Report tables", ["Reports, the whole workspace · Ready-made: ", h("span", { class: "tl-pre" }, [["Sleek", { tblook: "popup", tbrow: "normal", tbcolor: "theme", tbhead: "tint", tbcursor: "frame", tbtotal: "plain", tbframe: "slim" }], ["Paper", { tblook: "paper", tbrow: "normal", tbcolor: "brown", tbhead: "tint", tbcursor: "frame", tbtotal: "plain" }],
           ["TBrowse", { tblook: "grid", tbrow: "compact", tbcolor: "blue", tbhead: "solid", tbcursor: "bar", tbtotal: "tint" }],
           ["Modern", { tblook: "stripes", tbrow: "normal", tbcolor: "theme", tbhead: "tint", tbcursor: "frame", tbtotal: "tint" }]]
           .map(([t, v]) => h("button", { class: "mini", disabled: can ? null : true, title: "Set all the rows below to the " + t + " look (Apply saves it)", onclick: () => pick(v) }, t)))],
       row("Lines", "tblook", [["lines", "Lines", "A thin line under each row (as before)."], ["stripes", "Stripes", "Every other row lightly shaded, no lines: easy to follow a row across."],
         ["boxes", "Boxes", "Lines between the columns too, like a ledger or a spreadsheet."], ["clean", "Clean", "No lines between rows: the quietest look; totals keep their lines."],
-        ["popup", "Pop-up", "Like the Dues pop-up (owner: \u201cuser liked it\u201d): small light headings, thin row lines, close rows, one thin line over the total."],
+        ["popup", "Sleek", "Like the search pop-ups (owner: \u201csleek / perfect for me\u201d; the standard): 13 px text, thin row lines only, close rows, the chosen line darker and semi-bold with a coloured edge."],
         // MORE LOOKS WITH LINES (owner: "I need some more table styles with horizontal / vertical lines")
         ["cols", "Columns", "Only up-and-down lines between the columns, no lines across: figures stay in their column."],
         ["grid", "Full grid", "Every cell in a box: lines across and up-and-down, a darker line under the headings."],

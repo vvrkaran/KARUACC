@@ -2095,3 +2095,16 @@ html:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own) t
 html .gd-box:focus{border-color:var(--tb,var(--accent))!important;box-shadow:none!important}
 html[data-tbframe="none"] .gd-box,html[data-tbframe="none"] .gd-box:focus{border-color:transparent!important;box-shadow:none!important}
 html[data-tbframe="bold"] .gd-box:focus{box-shadow:0 0 0 1px var(--tb,var(--accent))!important}
+/* SLEEK = THE SEARCH POP-UP LOOK (owner, comparing Loan status with the customer pick pop-up: "second one looks
+   sleek / perfect for me"): Lines "Sleek" (tblook popup, now the standard and the "Sleek" ready-made button) draws every
+   report grid like the pick pop-up table: 13 px text, headings 12.5 px (Format B with Headings Tinted), thin row lines
+   only, close rows, the cursor line 26% of the colour, semi-bold, with a 4 px edge; the cell under the cursor only gets a
+   2 px line under it */
+html[data-tblook="popup"] .gd-t:not(.tl-own),.tl-own.tl-popup{font-size:13px}
+html[data-tblook="popup"] .gd-t:not(.tl-own) thead th,.tl-own.tl-popup thead th{font-size:12.5px;padding:5px 8px}
+html[data-tblook="popup"] .gd-t:not(.tl-own) :is(tbody,tfoot) td,.tl-own.tl-popup :is(tbody,tfoot) td{padding-left:8px;padding-right:8px}
+html[data-tblook="popup"] .gd-t:not(.tl-own) :is(tbody,tfoot) td.n,html[data-tblook="popup"] .gd-t:not(.tl-own) thead th.n{padding-left:20px}
+html[data-tblook="popup"] .gd-t:not(.tl-own) .rp-nr{font-size:11.5px}
+html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own) tr.gd-cur>td{background:color-mix(in srgb,var(--tb) 26%,var(--card))!important;font-weight:600}
+html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own) td.gd-cc{background:color-mix(in srgb,var(--tb) 26%,var(--card))!important}
+@media print{html[data-tblook="popup"] .gd-t tr.gd-cur>td{font-weight:inherit}}
