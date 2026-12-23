@@ -514,7 +514,7 @@ export function makeLoansPage(env) {
       toast(data && data.posted === false ? "Loan saved · no accounts posting (old financial year)" : data && data.old_lines_removed > 0 ? "Loan saved · " + data.old_lines_removed + " old book lines replaced" : "Loan saved"); ui.focusNew = true;
       const mn = body.mediator_name; if (mn && !(ui.mediators || []).includes(mn)) ui.mediators = (ui.mediators || []).concat(mn).sort();
       ui.listStarted = false; ui.rows = null;
-      if (andClose === true) { ui.mode = "list"; ui.form = null; render(); return; }
+      if (andClose === true) { done(); return; }
       // Save (stay): the saved loan stays open, as it is now in the database (new version, its id for a new loan)
       ui.focusNew = false;
       const id = (data && data.id) || f.id, r = await sb.rpc("get_loan", { p_id: id });
@@ -542,17 +542,25 @@ export function makeLoansPage(env) {
       const { error } = await sb.rpc("delete_loan", { p_id: f.id, p_version: f.version });
       if (error) { f.err = niceError(error); render(); return; }
       toast("Loan deleted");
-      ui.mode = "list"; ui.form = null; ui.listStarted = false; ui.rows = null; render();
+      ui.listStarted = false; ui.rows = null; done();
     }
     ui.save = save;
-    // Close (web/leave.js): back to the Loans list; unsaved changes are asked about first
+    // LEAVING A LOAN (owner: "New loan -> Edit -> load loan -> Close: this goes to the list; it should go back to the new loan
+    // entry"): Close, Save & close and Delete of a SAVED loan (opened through ✎ Edit, the list, Recent entries ...) come back
+    // to a blank NEW LOAN, cursor in Loan date; leaving a new loan (or a viewer) goes to the Loans list as before
+    const done = () => {
+      if (f.id && canPost()) { ui.mode = "form"; ui.form = blankForm(); ui.focusNew = false; }
+      else { ui.mode = "list"; ui.form = null; }
+      render();
+    };
+    // Close (web/leave.js): unsaved changes are asked about first
     ui.cancel = async () => {
       if (post && f.dirty) {
         const a = await askLeave({ text: (f.id ? "The loan of " + fmtD(f.date) : "This new loan") + " has changes that are not saved.", canSave: !bad && !f.saving });
         if (a === "stay") return;
         if (a === "save") return save(true);
       }
-      ui.mode = "list"; ui.form = null; render();
+      done();
     };
 
     // the loan details: always these fields, in this order (laptop / tablet: one block on top; phone: step 1)
