@@ -6,7 +6,7 @@ import { repSwitch } from "./repswitch.js";   // the report title = the switcher
 import { periodQuick, dateBox } from "./datebox.js";
 import { makeCommonReports } from "./commonreports.js";
 import { grid } from "./grid.js";   // the standard report grid (Trial Balance, Ledger, Day book on laptop / tablet)
-import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, dcPair, nf, nfu, unitNote } from "./display.js";
+import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, dcPair, rpWords, nf, nfu, unitNote } from "./display.js";
 export function makeReportsPage(env) {
   const { h, sb, state, render, niceError, years, picker } = env;
   const KINDS = [["ledger", "Ledger"], ["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["daybook", "Day book"]];
@@ -20,7 +20,7 @@ export function makeReportsPage(env) {
   const F = (n, o) => (U ? nfu : nf)(n, o);
   const money = n => { const v = r2(n); return v === 0 ? "" : F(Math.abs(v), { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
   const moneyZ = n => F(Math.abs(r2(n)), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const drcr = n => { const v = r2(n); return v === 0 ? "0.00" : moneyZ(v) + (v > 0 ? " " + dcWords().dr : " " + dcWords().cr); };
+  const drcr = n => { const v = r2(n); return v === 0 ? "0.00" : moneyZ(v) + (v > 0 ? " " + rpWords().dr : " " + rpWords().cr); };
 
   // ---------- figures -> two sides ----------
   // rows: [{ id, name, group_id, group_name, show_schedule, chart_code, chart_name, amt }]  (amt already signed for its side)
@@ -177,7 +177,7 @@ export function makeReportsPage(env) {
     for (const r of rows) { let g = groups.find(x => x.id === r.gid); if (!g) groups.push(g = { id: r.gid, name: r.gname, rows: [] }); g.rows.push(r); }
     const sum = (list, k) => r2(list.reduce((a, r) => a + r[k], 0));
     const sd = v => r2(v) > 0 ? money(v) : "", sc = v => r2(v) < 0 ? money(v) : "";
-    const opT = v => r2(v) === 0 ? "" : moneyZ(v) + (v > 0 ? " " + dcWords().dr : " " + dcWords().cr);
+    const opT = v => r2(v) === 0 ? "" : moneyZ(v) + (v > 0 ? " " + rpWords().dr : " " + rpWords().cr);
     const row = (cls, name, x, onclick) => h("div", { class: "tb-r " + cls + (onclick ? " click" : ""), onclick, role: onclick ? "button" : null },
       h("span", { class: "nm" }, name), h("span", { class: "am w" }, x.op == null ? "" : opT(x.op)), h("span", { class: "am w" }, x.dr == null ? "" : money(x.dr)),
       h("span", { class: "am w" }, x.cr == null ? "" : money(x.cr)), h("span", { class: "am" }, sd(x.cl)), h("span", { class: "am" }, sc(x.cl)));
@@ -199,12 +199,12 @@ export function makeReportsPage(env) {
     const els = [];
     if (diff) els.push(h("div", { class: "note-bad" }, "Differs by " + moneyZ(diff) + " (opening balances; shown as a separate line)"));
     els.push(h("div", { class: "card tb" + (getDisplay().tbcols === "full" ? "" : " closing") },
-      h("div", { class: "tb-r head" }, h("span", { class: "nm" }, "Account"), h("span", { class: "am w" }, "Opening"), h("span", { class: "am w" }, dcWords().dr), h("span", { class: "am w" }, dcWords().cr),
-        h("span", { class: "am" }, "Closing " + dcWords().dr), h("span", { class: "am" }, "Closing " + dcWords().cr)),
+      h("div", { class: "tb-r head" }, h("span", { class: "nm" }, "Account"), h("span", { class: "am w" }, "Opening"), h("span", { class: "am w" }, rpWords().dr), h("span", { class: "am w" }, rpWords().cr),
+        h("span", { class: "am" }, "Closing " + rpWords().dr), h("span", { class: "am" }, "Closing " + rpWords().cr)),
       body,
       h("div", { class: "tb-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am w" }, ""), h("span", { class: "am w" }, moneyZ(sum(rows, "dr"))), h("span", { class: "am w" }, moneyZ(sum(rows, "cr"))),
         h("span", { class: "am" }, moneyZ(tdr)), h("span", { class: "am" }, moneyZ(tcr)))));
-    els.push(h("div", { class: "card " + (r2(tdr - tcr) === 0 ? "ok" : "warn"), style: "font-weight:700" }, r2(tdr - tcr) === 0 ? dcWords().dr + " total = " + dcWords().cr + " total: " + moneyZ(tdr) : dcWords().dr + " and " + dcWords().cr + " totals differ"));
+    els.push(h("div", { class: "card " + (r2(tdr - tcr) === 0 ? "ok" : "warn"), style: "font-weight:700" }, r2(tdr - tcr) === 0 ? rpWords().dr + " total = " + rpWords().cr + " total: " + moneyZ(tdr) : rpWords().dr + " and " + rpWords().cr + " totals differ"));
     return els;
   }
 
@@ -261,14 +261,14 @@ export function makeReportsPage(env) {
         (() => { const L = ledgerLine(r); return h("span", { class: "ds" }, L.main, L.tag && h("span", { class: "vtag" }, L.tag),
           r.narration && h("span", { class: "s", style: "display:block" }, r.narration)); })(),
         h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr)),
-        h("span", { class: "am n " + (Number(r.dr) ? "dr" : "cr") }, (Number(r.dr) ? dcWords().dr + " " + moneyZ(r.dr) : dcWords().cr + " " + moneyZ(r.cr))),
+        h("span", { class: "am n " + (Number(r.dr) ? "dr" : "cr") }, (Number(r.dr) ? rpWords().dr + " " + moneyZ(r.dr) : rpWords().cr + " " + moneyZ(r.cr))),
         h("span", { class: "am bl" }, drcr(bal))); });
     return h("div", { class: "card lg" },
       h("div", { class: "lg-h" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, (d.ledger.group || ""))),
-      h("div", { class: "lg-r head" }, h("span", { class: "dt" }, "Date"), h("span", { class: "ds" }, "Particulars"), h("span", { class: "am w" }, dcWords().dr), h("span", { class: "am w" }, dcWords().cr), h("span", { class: "am n" }, "Amount"), h("span", { class: "am bl" }, "Balance")),
+      h("div", { class: "lg-r head" }, h("span", { class: "dt" }, "Date"), h("span", { class: "ds" }, "Particulars"), h("span", { class: "am w" }, rpWords().dr), h("span", { class: "am w" }, rpWords().cr), h("span", { class: "am n" }, "Amount"), h("span", { class: "am bl" }, "Balance")),
       h("div", { class: "lg-r" }, h("span", { class: "dt" }), h("span", { class: "ds" }, h("b", {}, "Opening balance")), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.opening))),
       body.length ? body : h("div", { class: "s", style: "padding:10px 4px" }, "No entries in this period."),
-      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), h("span", { class: "am dr w" }, moneyZ(d.dr)), h("span", { class: "am cr w" }, moneyZ(d.cr)), h("span", { class: "am n" }, dcWords().dr + " " + moneyZ(d.dr) + " · " + dcWords().cr + " " + moneyZ(d.cr)), h("span", { class: "am bl" }, "")),
+      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), h("span", { class: "am dr w" }, moneyZ(d.dr)), h("span", { class: "am cr w" }, moneyZ(d.cr)), h("span", { class: "am n" }, rpWords().dr + " " + moneyZ(d.dr) + " · " + rpWords().cr + " " + moneyZ(d.cr)), h("span", { class: "am bl" }, "")),
       closeRow(d.closing, moneyZ));
   }
 
@@ -297,7 +297,7 @@ export function makeReportsPage(env) {
     const rows = data.rows.map(r => ({ id: r.ledger_id, name: r.ledger_name, gid: r.group_id, gname: r.group_name,
       op: r2(r.opening), dr: r2(r.dr), cr: r2(r.cr), cl: r2(r.closing), kind: "acc" })).filter(r => r.op || r.dr || r.cr || r.cl);
     if (!rows.length) return h("div", { class: "card s" }, "No balances on this date.");
-    const W = dcWords(), full = getDisplay().tbcols === "full";
+    const W = rpWords(), full = getDisplay().tbcols === "full";
     const sum = (list, k) => r2(list.reduce((a, r) => a + (r[k] || 0), 0));
     const groups = [];
     for (const r of rows) { let g = groups.find(x => x.id === r.gid); if (!g) groups.push(g = { id: r.gid, name: r.gname, rows: [] }); g.rows.push(r); }
@@ -336,7 +336,7 @@ export function makeReportsPage(env) {
   // the Ledger: the Opening balance first, each line with its running balance; Period total and the Closing balance (on its
   // side: Dr column when Dr or 0, Cr column when Cr, as the old layout) at the bottom
   function ledgerGrid(d, ui, title) {
-    const W = dcWords();
+    const W = rpWords();
     let bal = Number(d.opening);
     const rows = [{ k: "op", name: "Opening balance", bal: Number(d.opening) }].concat(d.rows.map((r, i) => { bal = r2(bal + Number(r.dr) - Number(r.cr));
       const L = ledgerLine(r); return { k: "e" + i, date: r.date, name: L.main, tag: L.tag, nr: r.narration, dr: Number(r.dr), cr: Number(r.cr), bal }; }));
