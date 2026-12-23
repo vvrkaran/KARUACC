@@ -419,7 +419,8 @@ export function makeCommonReports(env) {
     }
     const setK = (k, v) => { ui[k] = v; render(); };
     const dateIn = (v, on, key) => dateBox(h, { key: "cm-" + key, value: v, onChange: on });
-    const ctr = [h("div", { class: "cm-sub" }, SUB.map(([k, t]) => h("button", { class: "seg" + (ui.sub === k ? " on" : ""), onclick: () => setK("sub", k) }, t)))];
+    // laptop / tablet: no button row, the report switcher (the title) lists the Common reports (repswitch.js)
+    const ctr = window.innerWidth >= 761 ? [] : [h("div", { class: "cm-sub" }, SUB.map(([k, t]) => h("button", { class: "seg" + (ui.sub === k ? " on" : ""), onclick: () => setK("sub", k) }, t)))];
     if (isAsOn) ctr.push(h("div", {}, h("label", {}, "As on"), dateIn(ui.cAsof, v => setK("cAsof", v), "asof")));
     else ctr.push(h("div", {}, h("label", {}, "From"), dateIn(ui.cFrom, v => { ui.cFrom = v; if (ui.cTo < v) ui.cTo = v; render(); }, "from")),
       h("div", {}, h("label", {}, "To"), dateIn(ui.cTo, v => { ui.cTo = v; if (ui.cFrom > v) ui.cFrom = v; render(); }, "to")),

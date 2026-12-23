@@ -28,6 +28,7 @@ import { makeDevSettings } from "./pickcols.js";
 import { focusDateBox, dateField } from "./datebox.js";
 import { pwBox } from "./pwbox.js";
 import { grid } from "./grid.js";
+import { setRepSwitch, repSwitchKey } from "./repswitch.js";   // the report title = the switcher to every report
 import { makeRail } from "./rail.js";   // the icon rail menu (laptop / tablet)   // the standard table: every master's Edit selection on laptop / tablet
 import { askLeave, nav as leaveNav } from "./leave.js";
 import { initAmountHelp } from "./amtwords.js";
@@ -197,6 +198,7 @@ const rail = makeRail({ h, state, render, allPages: () => PAGES, allowed: pageAl
     return !!cid && (state.companies || []).some(c => c.parent_id === cid && c.company_type === "BRANCH" && c.active !== false); },
   calc: () => openCalc(h), update: () => updateApp(),
   open: id => { state.page = id; if (getDisplay().screen === "full") state.showMenu = false; render(); } });
+setRepSwitch({ lists: () => rail.reportLists(), go: it => rail.goItem(it) });
 const shellNav = { h, sb, state, render, niceError, years,
   canOpenVouchers: () => pageAllowed(PAGES.find(p => p.id === "vouchers")),
   // the Dashboard tabs this person may see, in the owner's order (Statements also needs the workspace's dashstmts "show")
@@ -1332,6 +1334,7 @@ document.addEventListener("keydown", e => {
   if (k === "n") { e.preventDefault(); newMenu(); return; }
   if (k === "e") { const b = document.querySelector(".mf-edit, .ln-edit"); if (b) { e.preventDefault(); b.click(); } return; }   // Edit: find a saved one
   if (k === "d") { if (focusDateBox()) e.preventDefault(); return; }
+  if (k === "r" && repSwitchKey()) { e.preventDefault(); return; }   // a report screen: the list of reports (repswitch.js)
   const id = { c: "vouchers", l: "loans", k: "collections" }[k];
   const p = id && PAGES.find(x => x.id === id);
   if (!p || !pageAllowed(p)) return;

@@ -147,5 +147,11 @@ export function makeRail(env) {
     else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); e.stopPropagation();
       const G = groups().filter(g => g.items), i = G.findIndex(g => g.k === ui.open); ui.open = G[(i + (e.key === "ArrowRight" ? 1 : G.length - 1)) % G.length].k; ui.sub = null; render(); }
   }, true);
-  return { rail, close: () => { ui.open = null; ui.sub = null; }, arrange: lay => arrange(lay), catalog: () => catalog(true), meta };
+  // THE REPORT SWITCHER (repswitch.js): the Reports sub menus (Accounts, Loans, Common, Extra) with the items the person
+  // may open, as arranged by the owner; go() opens one like the menu does
+  function reportLists() {
+    const G = groups(), rep = G.find(g => g.k === "rep");
+    return rep && rep.subs ? rep.subs.map(s => ({ k: s.k, t: s.short, icon: s.icon, items: s.items || [] })) : [];
+  }
+  return { rail, reportLists, goItem: it => go(it), close: () => { ui.open = null; ui.sub = null; }, arrange: lay => arrange(lay), catalog: () => catalog(true), meta };
 }

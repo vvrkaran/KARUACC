@@ -2115,3 +2115,21 @@ html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"])
 .rail-b{padding-top:9px;padding-bottom:8px;gap:3px}
 html[data-raillbl="icons"] .rail{gap:12px}
 @media (max-height:620px){.rail{gap:8px}}
+/* THE REPORT SWITCHER (repswitch.js; owner: "heading, as on and other filters in one line"): the report's name as a
+   button at the start of the filter line, the list of every report in columns Accounts / Loans / Common under it */
+.rs-btn{display:inline-flex;align-items:center;gap:5px;height:30px;min-height:0;padding:0 10px;border:1px solid var(--accent);border-radius:8px;
+  background:color-mix(in srgb,var(--accent) 8%,var(--card));color:var(--accent);font:inherit;font-size:14.5px;white-space:nowrap;cursor:pointer;align-self:center;flex:none}
+.rs-btn b{font-weight:700}.rs-btn .rs-car{font-size:11px}.rs-btn .rs-co{color:var(--muted);font-size:12.5px;font-weight:600}
+.rs-btn:hover,.rs-btn:focus-visible{background:color-mix(in srgb,var(--accent) 16%,var(--card))}
+.rs-dd{position:fixed;z-index:80;display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;
+  box-shadow:0 10px 28px color-mix(in srgb,var(--ink) 22%,transparent);padding:6px;font-size:13.5px;max-width:calc(100vw - 16px)}
+.rs-col{display:flex;flex-direction:column;min-width:170px;padding:2px}
+.rs-col+.rs-col{border-left:1px solid var(--line);padding-left:6px}
+.rs-h{font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:4px 10px 6px}.rs-h i{font-style:normal}
+.rs-sec{font-size:11.5px;color:var(--muted);padding:6px 10px 2px}
+.rs-col hr{border:0;border-top:1px solid var(--line);margin:3px 6px}
+.rs-i{display:block;width:100%;text-align:left;background:none;border:0;border-left:4px solid transparent;border-radius:6px;padding:6px 10px;
+  font:inherit;color:var(--ink);cursor:pointer;min-height:0;white-space:nowrap}
+.rs-i:hover,.rs-i.kb{background:color-mix(in srgb,var(--accent) 12%,var(--card))}
+.rs-i.on{background:color-mix(in srgb,var(--accent) 22%,var(--card));border-left-color:var(--accent);font-weight:700}
+@media print{.rs-btn,.rs-dd{display:none!important}}
