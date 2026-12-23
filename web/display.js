@@ -182,8 +182,26 @@ let numCfg = { loc: "en-IN", paise: "auto", units: "rs" };
 // thousands, lakhs or crores with two decimals (1,88,000 = 1.88 in lakhs) through nfu(), and say so (unitNote).
 // Entry screens, Day book, ledgers, single entries and single loans' dues stay in rupees: a 150 entry would read 0.00.
 export const UNITS = { rs: [1, ""], k: [1e3, "thousands"], l: [1e5, "lakhs"], cr: [1e7, "crores"] };
+// REPORTS .00 SWITCH (owner: "in all reports add a small switch which removes .00 - on / off, override the settings"): the
+// ".00" button next to Print in Reports (Accounts, Common) and Loan reports; per DEVICE (localStorage "rpPaise" show / hide,
+// none = follow Settings > Figures); app.js render turns report mode on only while a report screen is drawn
+let repOn = false;
+const repOv = () => { try { return localStorage.getItem("rpPaise") || ""; } catch (e) { return ""; } };
+export function setReportMode(on) { repOn = !!on; }
+// the switch: kind "acc" (account reports: .00 by default with "Accounts only") or "loan" (whole rupees by default)
+export function paiseSwitch(h, render, kind) {
+  const ov = repOv(), base = numCfg.paise === "always" || (numCfg.paise === "auto" && kind !== "loan");
+  const shown = ov ? ov === "show" : base;
+  return h("button", { class: "mini rp-paise noprint" + (shown ? " on" : ""), "aria-pressed": shown ? "true" : "false",
+    title: (shown ? "Showing .00 · tap to hide it" : "No .00 · tap to show it") + " in reports on this device" + (ov ? " (Settings say: " + (base ? "show" : "hide") + "; tap until it matches to follow Settings again)" : " (as Settings > Figures)"),
+    onclick: () => { const next = shown ? "hide" : "show"; try { if ((next === "show") === base) localStorage.removeItem("rpPaise"); else localStorage.setItem("rpPaise", next); } catch (e) { /* private mode */ } render(); } },
+    shown ? ".00" : h("s", {}, ".00"));
+}
 export function nf(n, o) {
   const { count, ...opt } = o || {};
+  const ov = repOn && !count ? repOv() : "";
+  if (ov === "show") { opt.minimumFractionDigits = 2; opt.maximumFractionDigits = 2; return Number(n).toLocaleString(numCfg.loc, opt); }
+  if (ov === "hide") { opt.minimumFractionDigits = 0; opt.maximumFractionDigits = 0; return Number(n).toLocaleString(numCfg.loc, opt); }   // the switch: no paise at all
   if (numCfg.paise === "always" && !count) { opt.minimumFractionDigits = 2; opt.maximumFractionDigits = 2; }
   else if (numCfg.paise === "none" && !count) { opt.minimumFractionDigits = 0; opt.maximumFractionDigits = 2; }   // 1,500 · real paise stay: 1,500.5
   return Number(n).toLocaleString(numCfg.loc, opt);

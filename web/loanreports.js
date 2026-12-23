@@ -11,7 +11,7 @@
 // Dues are paid OLDEST FIRST from what was collected (as on the Collections screen). Read only, every role.
 import { dateBox, periodQuick } from "./datebox.js";
 import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
-import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay } from "./display.js";   // figures: Settings > Figures
+import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay, paiseSwitch } from "./display.js";   // figures: Settings > Figures
 import { grid, filterBar } from "./grid.js";     // the standard report grid (TBrowse) and filter bar
 import { popup } from "./popup.js";              // the standard pop-up
 import { printAsk } from "./print.js";
@@ -301,8 +301,8 @@ export function makeLoanReportsPage(env) {
       // FILTERS (owner: "normal ones on the main screen, some in an advanced '…'"; grid.js filterBar)
       adv.length && !phone() ? filterBar(h, { main: ctl, more: adv, open: !!ui.more, onToggle: () => set("more", !ui.more),
           moreSet: ui.tab === "status" ? (ui.show !== "run") + (ui.cond !== "all") + (ui.fmt !== "full") : 0,
-          extra: h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print") })
-        : h("div", { class: "card noprint rp-ctl" + (slim ? " gd-fb" : "") }, h("div", { class: "row lr-ctl" }, ctl, adv, h("span", { class: "grow" }), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
+          extra: h("span", { class: "rp-xtra" }, paiseSwitch(h, render, "loan"), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print")) })
+        : h("div", { class: "card noprint rp-ctl" + (slim ? " gd-fb" : "") }, h("div", { class: "row lr-ctl" }, ctl, adv, h("span", { class: "grow" }), paiseSwitch(h, render, "loan"), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
       ui.back && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null; ui.tab = b.tab; render(); scroller().scrollTop = b.y; } }, "‹ Back to " + ui.back.label),
       h("div", { class: "rep-title" + (slim ? " gd-ptitle" : "") }, h("b", {}, co.name), h("span", {}, (co.company_type === "BRANCH" ? "Branch share · " : "") + tabName + listOf + (ui.line && ui.tab !== "detail" ? " · " + ui.line : "") + " · " + period + (U && unitNote() ? " · " + unitNote() : ""))),
       body);
