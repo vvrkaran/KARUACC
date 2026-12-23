@@ -92,7 +92,7 @@ export function makeLayout(env) {
         h("div", { class: "lay-gh" }, m.icon + " " + m.t),
         rl[m.k].length ? rl[m.k].map((k, i) => rItem(m.k, k, i)) : h("div", { class: "s lay-empty" }, "—"),
         h("button", { class: "mini lay-addln", onclick: () => { rl[m.k].push("-"); render(); } }, "+ Line at the end")))),
-      h("div", { class: "lay-tip" }, "Dashboard, Reports - Common, Under Dev and Recent are fixed. Each person sees only the items they may open; a line with nothing under it is not drawn."));
+      h("div", { class: "lay-tip" }, "Main menu: Dashboard · Entry / Edit · Reports (Accounts, Loans, Common, Extra) · Settings · Extra. Dashboard, Reports · Common, Under Dev and Recent are fixed; Reports · Extra shows once it has items. Each person sees only the items they may open; a line with nothing under it is not drawn."));
 
     // DASHBOARD TABS: in order, the first opens; + add any Work / Masters screen
     const opts = tabOptions();
