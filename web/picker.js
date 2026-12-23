@@ -20,7 +20,7 @@ export function makePicker({ h, layout }) {
     if (items.kind && PICK_KINDS[items.kind] && wide && !clearLabel) return tablePick();
     function tablePick() {
       const K = PICK_KINDS[items.kind];
-      const rows = items.keepOrder ? items.slice() : items.slice().sort((a, b) => a.name.localeCompare(b.name));
+      const rows = items.keepOrder ? items.slice() : items.slice().sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
       const again = v => openPicker({ title, items, value: v, onPick, clearLabel, add, onClose });
       pickPop(h, { title: title || "Select", what: K.what, rows, query: query || "",
         cols: pickCols(items.kind, layout ? layout() : {}, it => it.row || { name: it.name }),

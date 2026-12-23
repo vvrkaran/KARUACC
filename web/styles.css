@@ -2141,3 +2141,8 @@ html[data-raillbl="icons"] .rail{gap:12px}
    columns (popup.js keeps the measured width), the cells do not wrap, a little room between columns */
 .mp-t td,.mp-t th{white-space:nowrap}
 .mp-t td+td,.mp-t th+th{padding-left:22px}
+/* the slim Loan reports filter line: a narrower Search box, so Collections (From, To, quick periods, Group by, Line, Search) fits one line */
+.gd-page .gd-fb .lr-q{width:120px;min-width:0}
+.lr.gd-page .gd-fb .lr-ctl{column-gap:7px}
+.lr.gd-page .gd-fb .pq-b{padding:4px 7px}
+.lr.gd-page .gd-fb .lr-f select{width:auto;min-width:0;max-width:170px}

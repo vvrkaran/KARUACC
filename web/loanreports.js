@@ -283,7 +283,8 @@ export function makeLoanReportsPage(env) {
     // SLIM ABOVE THE GRID (owner: "half the screen occupied with other information; make it sleek"): with the grid, the
     // title line, tabs and filters are not enlarged by the Aa text size and the filters are one low line; the report's
     // title goes into the grid's own bar (printed as before); the report itself keeps the Aa size
-    const slim = (ui.tab === "status" || useGrid) && !phone();
+    // every tab on laptop / tablet (owner, Loan detail before a loan was chosen: "why not aligned, make it like other reports")
+    const slim = !phone();
     gridNext = null;
     if (window.innerWidth >= 761) ctl.unshift(repSwitch(h, { label: tabName, code: co.code, cur: "l:" + ui.tab }));
     return h("div", { class: "lr" + (slim ? " gd-page" : "") },
