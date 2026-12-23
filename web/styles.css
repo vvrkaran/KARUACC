@@ -2195,3 +2195,9 @@ html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"])
 @media (min-width:761px){html[data-rep="1"] .main .gd-box{margin-left:auto;margin-right:auto}
   html[data-rep="1"] .main :is(.lr-wrap,.cm-tbl,.rc-tbl,.act-wrap){margin-left:auto;margin-right:auto}}
 @media print{html[data-rep="1"] .main .gd-box{margin-left:0}}
+/* REPORTS .00 SWITCH (owner: "in all reports a small switch which removes .00, on / off, overrides the settings"; display.js
+   paiseSwitch): a small ".00" button next to Print; pressed (accent) = .00 shown, struck through = no .00 */
+.rp-paise{min-width:40px;font-weight:700;padding:3px 8px}
+.rp-paise.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.rp-paise s{color:var(--muted)}
+.rp-xtra{display:inline-flex;gap:6px;align-items:center}
