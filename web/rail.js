@@ -27,7 +27,7 @@ export function makeRail(env) {
     racc: ["r:ledger", "r:daybook", "-", "r:tb", "r:pl", "r:bs", "r:wc"],
     rloan: ["l:status", "l:lines", "l:detail", "l:closed", "-", "l:forecast", "l:npl", "-", "l:sum", "l:coll"],
     rext: [],
-    set: ["p:prefs", "p:layout", "-", "p:users", "p:workspaces", "-", "p:lock", "p:import", "p:activity"],
+    set: ["p:prefs", "p:layout", "p:devset", "-", "p:users", "p:workspaces", "-", "p:lock", "p:import", "p:activity"],
     extra: ["p:recent", "p:stmtan", "p:statements", "-", "a:calc", "a:upd"] };
   const META = [["trans", "\u270D", "Entry / Edit"], ["racc", "\uD83D\uDCD2", "Reports \u00B7 Accounts", "Accounts"],
     ["rloan", "\uD83D\uDCB0", "Reports \u00B7 Loans", "Loans"], ["rext", "\uD83D\uDCC8", "Reports \u00B7 Extra", "Extra"],

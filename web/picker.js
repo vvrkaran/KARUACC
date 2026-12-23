@@ -2,7 +2,9 @@
 // "+ Add new ..." always shown at the top right, next to the title (accounts, customers, groups): app.js registers an adder per kind with setAdder;
 // the list says which kind it is (items.add = { kind, src, toItem }). The new row goes into src (the screen's own list),
 // so the screen knows its name at once.
-export function makePicker({ h }) {
+import { pickPop } from "./popup.js";
+import { pickCols, PICK_KINDS } from "./pickcols.js";
+export function makePicker({ h, layout }) {
   const LIMIT = 60;
   const adders = {};    // kind -> { can(), label, add(text) -> Promise<row|null> }
   const setAdder = (kind, a) => { adders[kind] = a; };
@@ -12,18 +14,23 @@ export function makePicker({ h }) {
     add = add || items.add;
     const a0 = add && (add.adder || adders[add.kind]);   // an adder registered by kind, or one given with the list
     const adder = a0 && a0.can() ? a0 : null;
-    const box = h("div", { class: "modal" });
-    const close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); if (onClose) onClose(); };
-    let hi = 0, shown = [];
-    const list = h("div", { class: "pk-list" });
-    const hint = h("div", { class: "s", style: "padding:6px 8px" });
-    const q = h("input", { placeholder: "Search by name or code", autocomplete: "off", "aria-label": "Search" });
-    // "+ Add new ..." always shows, at the top right next to the title (no need to type or scroll first)
-    const addBtn = adder ? h("button", { type: "button", class: "btn pk-add" }, "+ Add new " + adder.label) : null;
-    const choose = it => { close(); onPick(it ? it.id : ""); };
-    const addNew = async () => {
-      close();
-      const again = v => openPicker({ title, items, value: v, onPick, clearLabel, add, onClose });   // back to this list
+    // SEARCH BOX COLUMNS (owner's Developer settings): a list that says its kind (items.kind) opens on laptop / tablet as the
+    // pick pop-up TABLE with the columns chosen for that kind; the phone keeps this list
+    const wide = window.innerWidth / (window.appZoom || 1) >= 760;
+    if (items.kind && PICK_KINDS[items.kind] && wide && !clearLabel) return tablePick();
+    function tablePick() {
+      const K = PICK_KINDS[items.kind];
+      const rows = items.keepOrder ? items.slice() : items.slice().sort((a, b) => a.name.localeCompare(b.name));
+      const again = v => openPicker({ title, items, value: v, onPick, clearLabel, add, onClose });
+      pickPop(h, { title: title || "Select", what: K.what, rows, query: query || "",
+        cols: pickCols(items.kind, layout ? layout() : {}, it => it.row || { name: it.name }),
+        find: it => [it.name, it.code, it.find, it.sub].concat(Object.values(it.row || {}).filter(x => typeof x === "string")).filter(Boolean).join(" "),
+        start: value ? it => it.id === value : null, rowCls: it => (it.id === value ? "cur" : null),
+        placeholder: "Search " + K.what[1] + " · ↑ ↓ choose · Enter = take it",
+        extra: adder ? close => h("button", { class: "btn pk-add", onclick: () => { close(); addNew(again); } }, "+ Add new " + adder.label) : null,
+        onClose, onPick: it => { if (onClose) onClose(); onPick(it.id); } });
+    }
+    async function addNew(again) {
       const row = await adder.add({});   // a clean form
       if (!row) { again(value); return; }   // cancelled: the list again, as it was
       if (add.src && !add.src.some(r => r.id === row.id)) add.src.push(row);   // the screen's own list
@@ -33,7 +40,17 @@ export function makePicker({ h }) {
       const it = (add.toItem || (r => ({ id: r.id, name: r.name })))(row);
       if (!items.some(x => x.id === it.id)) items.push(it);
       again(it.id);   // the list again, with the new one found and highlighted: tap it (or Enter) to choose it
-    };
+    }
+    const box = h("div", { class: "modal" });
+    const close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); if (onClose) onClose(); };
+    let hi = 0, shown = [];
+    const list = h("div", { class: "pk-list" });
+    const hint = h("div", { class: "s", style: "padding:6px 8px" });
+    const q = h("input", { placeholder: "Search by name or code", autocomplete: "off", "aria-label": "Search" });
+    // "+ Add new ..." always shows, at the top right next to the title (no need to type or scroll first)
+    const addBtn = adder ? h("button", { type: "button", class: "btn pk-add" }, "+ Add new " + adder.label) : null;
+    const choose = it => { close(); onPick(it ? it.id : ""); };
+    const listAddNew = () => { close(); addNew(v => openPicker({ title, items, value: v, onPick, clearLabel, add, onClose })); };   // back to this list
     const draw = () => {
       const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
       const m = items.filter(it => { const t = (it.name + " " + (it.code || "") + " " + (it.find || "") + " " + (it.sub || "")).toLowerCase(); return words.every(w => t.includes(w)); });
@@ -58,7 +75,7 @@ export function makePicker({ h }) {
     };
     q.addEventListener("input", () => { hi = 0; draw(); });
     document.addEventListener("keydown", onKey, true);
-    if (addBtn) addBtn.addEventListener("click", addNew);
+    if (addBtn) addBtn.addEventListener("click", listAddNew);
     box.append(h("div", { class: "sheet" }, h("div", { class: "pk-head" }, h("h2", {}, title || "Select"), addBtn), q, hint, list));
     box.addEventListener("click", e => { if (e.target === box) close(); });
     document.body.append(box);
@@ -91,15 +108,15 @@ export function makePicker({ h }) {
   }
 
   // accounts from the ledger master -> picker items
-  const ledgerItem = l => ({ id: l.id, name: l.name, code: "", find: l.code || "", sub: (l.account_groups && l.account_groups.name) || l.nature || "" });
+  const ledgerItem = l => ({ id: l.id, name: l.name, code: "", find: l.code || "", sub: (l.account_groups && l.account_groups.name) || l.nature || "", row: l });
   // all = the screen's full account list when rows is a filtered part of it (a new account goes into the full list);
   // bankOnly = a list of bank books: a new account must be in a Bank book group (Settings) to be chosen there
   const bankNeed = r => r.kind === "Bank" ? "" : "\u201c" + r.name + "\u201d is saved, but it is not a bank book: its group is not a Bank book group. Choose the groups in Settings > Cash / Bank book > Bank book groups.";
   const ledgerItems = (rows, exceptId, all, bankOnly) => { const out = (rows || []).filter(l => l.id !== exceptId).map(ledgerItem);
-    if (rows) out.add = { kind: "ledger", src: all || rows, toItem: ledgerItem, need: bankOnly ? bankNeed : null }; return out; };
+    if (rows) out.add = { kind: "ledger", src: all || rows, toItem: ledgerItem, need: bankOnly ? bankNeed : null }; out.kind = "acct"; return out; };
   // customers (parties) -> picker items
-  const partyItem = p => ({ id: p.id, name: p.name, code: "", find: [p.name_ta, p.code, p.old_id, p.old_code].filter(Boolean).join(" "), sub: [p.line, p.area, p.phone].filter(Boolean).join(" · ") });
-  const partyItems = rows => { const out = (rows || []).map(partyItem); if (rows) out.add = { kind: "party", src: rows, toItem: partyItem }; return out; };
+  const partyItem = p => ({ id: p.id, name: p.name, code: "", find: [p.name_ta, p.code, p.old_id, p.old_code].filter(Boolean).join(" "), sub: [p.line, p.area, p.phone].filter(Boolean).join(" · "), row: p });
+  const partyItems = rows => { const out = (rows || []).map(partyItem); if (rows) out.add = { kind: "party", src: rows, toItem: partyItem }; out.kind = "cust"; return out; };
 
   const getAdder = kind => { const a = adders[kind]; return a && a.can() ? a : null; };   // "+ Add new ..." for a screen's own pop-up (e.g. the loan form's customer pop-up)
   return { openPicker, pickerField, ledgerItems, partyItems, setAdder, bankNeed, getAdder };

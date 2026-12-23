@@ -52,7 +52,7 @@ export function makeCollectionsPage(env) {
     Promise.all([
       sb.from("ledger_accounts").select("id,name,code,kind,nature,account_groups(name)").eq("active", true).eq("kind", "Bank").order("name"),
       sb.from("account_heads").select("head_key,ledger_id").in("head_key", ["cash", "collections"]),
-      sb.from("parties").select("id,name,code,phone,area,old_id,old_code,line,line_id").eq("company_id", state.company.id).eq("active", true).order("name").order("id"),
+      sb.from("parties").select("id,name,name_ta,code,phone,address,area,old_id,old_code,line,line_id").eq("company_id", state.company.id).eq("active", true).order("name").order("id"),
       sb.from("lines").select("id,name,code").eq("active", true).order("name"),
     ]).then(([b, hd, p, ln]) => {
       const er = b.error || hd.error || p.error || ln.error; if (er) ui.error = niceError(er);
@@ -279,15 +279,17 @@ export function makeCollectionsPage(env) {
       if (ls.length === 1) { pickLoan(l, ls[0].id); return; }
       ui.dirty = true; ui.refocus = { i, c: "ln", open: ls.length > 1 }; render();
     };
-    const partyItem = p => { const n = openLoans(p.id).length;
-      return { id: p.id, name: p.name, code: "", find: p.code || "", sub: [p.line, p.area, n ? n + (n === 1 ? " loan" : " loans") : "no open loan"].filter(Boolean).join(" · ") }; };
+    const partyItem = p => { const ls = openLoans(p.id), n = ls.length;
+      return { id: p.id, name: p.name, code: "", find: p.code || "", sub: [p.line, p.area, n ? n + (n === 1 ? " loan" : " loans") : "no open loan"].filter(Boolean).join(" · "),
+        row: { ...p, open: n, loan_amount: ls.reduce((t, x) => t + Number(x.loan_amount), 0), balance: ls.reduce((t, x) => t + Number(x.loan_amount) - Number(x.paid), 0) } }; };
+    const kinded = (a, k) => { a.kind = k; return a; };   // laptop / tablet: the pick pop-up table with the owner's columns
     // customers with an open loan, of the chosen line if a line is picked: ONE list per draw shared by every line
     let custList = null;
-    const custItems = () => custList ||= (ui.parties || []).filter(p => (!ui.lineF || p.line_id === ui.lineF) && openLoans(p.id).length).map(partyItem);
+    const custItems = () => custList ||= kinded((ui.parties || []).filter(p => (!ui.lineF || p.line_id === ui.lineF) && openLoans(p.id).length).map(partyItem), "coll");
     const partyField = l => {
       // (the customer already on the line is in it even when not open any more)
       let items = custItems();
-      if (l.party && !items.some(x => x.id === l.party) && partyOf(l.party)) items = [partyItem(partyOf(l.party))].concat(items);
+      if (l.party && !items.some(x => x.id === l.party) && partyOf(l.party)) items = kinded([partyItem(partyOf(l.party))].concat(items), "coll");
       const b = env.picker.pickerField({ items, value: l.party, placeholder: "Customer", title: "Customer",
         disabled: !post, onPick: id => pickParty(l, id) });
       b.dataset.c = "cu"; return b;
@@ -295,14 +297,15 @@ export function makeCollectionsPage(env) {
     const loanItem = lo => { const p = partyOf(lo.party_id) || {}, bal = Number(lo.loan_amount) - Number(lo.paid);
       return { id: lo.id, name: loanD(lo), code: "", find: [p.name, lo.loan_no, lo.old_no].filter(Boolean).join(" "),   // no loan number on screen (owner); typing it still finds the loan
        
-        sub: [p.name, "Loan " + fig(lo.loan_amount), "balance " + fig(bal)].filter(Boolean).join(" · ") }; };
+        sub: [p.name, "Loan " + fig(lo.loan_amount), "balance " + fig(bal)].filter(Boolean).join(" · "),
+        row: { ...lo, customer: p.name || "", collected: lo.paid, balance: bal, running: true } }; };
     let allLoanList = null;
-    const allLoanItems = () => allLoanList ||= (ui.loans || []).filter(x => x.status === "ACTIVE" && (!ui.lineF || (partyOf(x.party_id) || {}).line_id === ui.lineF)).map(loanItem);
+    const allLoanItems = () => allLoanList ||= kinded((ui.loans || []).filter(x => x.status === "ACTIVE" && (!ui.lineF || (partyOf(x.party_id) || {}).line_id === ui.lineF)).map(loanItem), "loan");
     const loanField = l => {
       // with a customer: that customer's open loans; without one: every open loan (type the loan number), which also sets the customer
       const list = l.party ? openLoans(l.party) : null;
       const lo = loanOf(l.loan);
-      const items = list ? list.map(loanItem) : allLoanItems();
+      const items = list ? kinded(list.map(loanItem), "loan") : allLoanItems();
       const b = env.picker.pickerField({ items, value: l.loan, placeholder: list && !list.length ? "No open loan" : "Loan", title: "Loan: choose the loan",
         disabled: !post, onPick: id => pickLoan(l, id) });
       b.dataset.c = "ln";

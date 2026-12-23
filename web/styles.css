@@ -2044,3 +2044,16 @@ html[data-tbbar="off"] .gd-bar:not(:focus-within):not(:has(.gd-q:not(:placeholde
    pick pop-ups' headings a little larger, like the grids'; Headings = Tinted (the default) draws Format B on every report
    grid, Loan reports table, pick pop-up (.mp-t) and drill-down pop-up (.cp-t) */
 html:not([data-tbhead="light"]) .mp-t thead th{font-size:12.5px;padding-top:5px;padding-bottom:5px}
+/* DEVELOPER SETTINGS (owner only, pickcols.js): the search boxes' columns, one card per search box with a live heading sample */
+.dv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;margin-top:8px}
+.dv-card{padding:10px 12px}
+.dv-h{display:flex;align-items:center;gap:8px}.dv-h b{font-size:15px}
+.dv-where{margin:2px 0 8px;font-size:12px}
+.dv-egw{overflow-x:auto;margin-bottom:8px}.dv-eg{width:auto;min-width:100%}
+.dv-row{display:flex;align-items:center;gap:8px;padding:3px 4px;border-bottom:1px solid var(--line)}
+.dv-row:not(.on){color:var(--muted)}
+.dv-row.on{background:color-mix(in srgb,var(--tb,var(--accent)) 6%,var(--card))}
+.dv-tick{display:flex;align-items:center;gap:8px;flex:1;margin:0;font-size:13px;cursor:pointer}
+.dv-tick input{width:16px;height:16px}
+.dv-only{font-size:11px;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-mv{display:flex;gap:2px}.dv-mv .mini{min-width:26px;height:24px;padding:0 4px}

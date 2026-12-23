@@ -222,12 +222,15 @@ export function makeLoanReportsPage(env) {
       for (const r of st) { if (!byCust.has(r.party_id)) byCust.set(r.party_id, []); byCust.get(r.party_id).push(r); }
       const custItems = [...byCust.values()].map(rs => { const r = rs[0], run = rs.filter(x => N(x.balance) > 0).length;
         return { id: r.party_id, name: r.customer, code: "", find: [r.party_code, ...rs.map(x => x.loan_no), ...rs.map(x => x.old_no)].filter(Boolean).join(" "),
-          sub: [lineOf(r), rs.length + (rs.length === 1 ? " loan" : " loans") + (run !== rs.length ? " · " + run + " running" : "")].join(" · ") }; })
+          sub: [lineOf(r), rs.length + (rs.length === 1 ? " loan" : " loans") + (run !== rs.length ? " · " + run + " running" : "")].join(" · "),
+          row: { name: r.customer, line: r.line_name || "", loans: rs.length, running: run, balance: rs.reduce((t, x) => t + N(x.balance), 0) } }; })
         .sort((a, b) => a.name.localeCompare(b.name));
+      custItems.kind = "cust";   // laptop / tablet: the pick pop-up table with the owner's columns
       const mine = (byCust.get(ui.cust) || []).slice().sort((a, b) => (N(b.balance) > 0) - (N(a.balance) > 0) || String(b.loan_date).localeCompare(String(a.loan_date)));
       const loanItems = mine.map(r => ({ id: r.loan_id, name: "Loan of " + fD(r.loan_date), code: "", find: [r.loan_no, r.old_no].filter(Boolean).join(" "),
-        sub: M(r.loan_amount) + (N(r.balance) > 0 ? " · balance " + M(r.balance) : " · closed") + " · " + typeOf(r) }));
-      loanItems.keepOrder = true;   // running loans first, then the newest
+        sub: M(r.loan_amount) + (N(r.balance) > 0 ? " · balance " + M(r.balance) : " · closed") + " · " + typeOf(r),
+        row: { ...r, last: r.last_coll || null, running: N(r.balance) > 0 } }));
+      loanItems.keepOrder = true; loanItems.kind = "loan";   // running loans first, then the newest
       const pickCust = id => { ui.back = null; ui.cust = id || null; const ls = byCust.get(id) || [];
         ui.loan = ls.length === 1 ? ls[0].loan_id : null; ui.openLoanPick = ls.length > 1 && phone(); render(); };
       const loanFld = picker.pickerField({ items: loanItems, value: ui.loan || "", placeholder: !ui.cust ? "Choose the customer first" : "Choose the loan...", title: "Loan of " + ((custItems.find(x => x.id === ui.cust) || {}).name || ""),

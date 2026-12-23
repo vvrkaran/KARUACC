@@ -24,6 +24,7 @@ import { makeWorkspaces } from "./workspaces.js";
 import { makeLogins } from "./logins.js";
 import { makeLedgerEditPage } from "./ledgeredit.js";
 import { makeLayout, GROUPS } from "./layout.js";
+import { makeDevSettings } from "./pickcols.js";
 import { focusDateBox, dateField } from "./datebox.js";
 import { pwBox } from "./pwbox.js";
 import { grid } from "./grid.js";
@@ -103,7 +104,7 @@ function toast(text, undo) {
   toast.t = setTimeout(() => { state.toast = null; render(); }, 6000);
 }
 
-const picker = makePicker({ h });
+const picker = makePicker({ h, layout: () => state.layout || {} });   // layout: the owner's search box columns (Developer settings)
 // "+ Add new" in a picker opens the master's own form (name already typed); the new row comes back to the picker
 // "+ Add new" in a picker: a clean form; after Save the new row goes into every list that is already loaded
 const addFromPicker = (key, select) => defaults => new Promise(resolve => openForm(key, null, defaults || {}, { onDone: async id => {
@@ -187,6 +188,7 @@ const activityPage = makeActivityPage({ h, sb, state, render, niceError, toast }
 const ledgerEditPage = makeLedgerEditPage({ h, sb, state, render, toast, niceError, picker, years });
 // Dashboard -> "Open in the Cash / Bank book": show that book on that date
 // Menu & Dashboard layout (migration 045): one for all workspaces, set by the owner
+const devset = makeDevSettings({ h, sb, state, render, toast, niceError });   // Developer settings: search box columns (owner)
 const layout = makeLayout({ h, sb, state, render, toast, niceError, pages: () => PAGES, rail: () => rail });   // rail: the laptop menu's lists (arranged on the same screen)
 // MENU RAIL (rail.js): the groups Dashboard / Master / Transactions / Reports - Accounts / Loans / Common / Settings / Extras /
 // Under Dev / Recent; only screens pageAllowed lets through
@@ -1221,6 +1223,7 @@ const PAGES = [
   { id: "import", hide: true, label: "Import (old DOS)", group: "Settings", roles: ["admin"], view: importPage },
   { id: "workspaces", label: "Workspaces", group: "Settings", owner: true, view: () => workspaces.page() },
   { id: "layout", label: "Menu & Dashboard", group: "Settings", owner: true, view: () => layout.page() },
+  { id: "devset", label: "Developer settings", group: "Settings", owner: true, view: () => devset.page() },
 ];
 // HOME (owner: "a Home button - it should close all active windows / refresh / go home"; ⌂ in the top bar, Alt+H): screens with
 // unsaved changes are named first (Keep working / Close without saving); then every open sheet, form and screen state is
@@ -1360,6 +1363,7 @@ function refreshOnEnter(id) {
     if (u.dash.tab && u.dash.tab !== "cal" && u.dash.tab !== "statements") refreshOnEnter(u.dash.tab); }   // a screen shown as a Dashboard tab
   else if (id === "statements" && u.stmts) Object.assign(u.stmts, { key: "", lkey: "", ekey: "" });
   else if (id === "layout") layout.refresh();
+  else if (id === "devset") devset.refresh();
   else if (id === "reports" && u.reports) Object.assign(u.reports, { key: "", ledgers: null, ledgersStarted: false });
   else if (id === "vouchers" && u.voucher && !u.voucher.dirty) Object.assign(u.voucher, { staticStarted: false, key: "" });
   else if (id === "collections" && u.collections && !u.collections.dirty) Object.assign(u.collections, { staticStarted: false, key: "" });
