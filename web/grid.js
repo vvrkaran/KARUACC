@@ -73,18 +73,18 @@ export function grid(h, st, o) {
   const fz = o.freeze || 0;
   const cellCls = (c, i, r) => [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.sens ? "sens" : "", typeof c.cls === "function" ? c.cls(r) || "" : c.cls || ""].join(" ").trim() || null;
   const lead = Math.max(1, cols.findIndex(c => c.num) < 0 ? cols.length : cols.findIndex(c => c.num));   // heading width
-  const rowEls = [];
+  const rowEls = [], trs = [], rowAt = [];   // rowEls: data rows; trs: every body row in order; rowAt[k] = rowEls[k]'s place in trs
   const box = h("div", { class: "gd-box", tabindex: "0", "data-k": "grid-" + o.key, role: "grid", "aria-rowcount": String(dataItems.length) });
   const tbody = h("tbody", {}, items.map(x => {
     // a heading covers only the name columns before the first figure column; each figure column keeps its own (empty)
     // cell, so the up-and-down column lines run unbroken past the headings (owner: "the lines are cut like this")
-    if (x.grp) return h("tr", { class: "grp" }, h("td", { colspan: lead }, h("span", { class: "gd-gt" }, x.text)),
-      cols.slice(lead).map((c, j) => h("td", { class: [c.num ? "n" : "", lead + j < fz ? "gd-fz" : "", c.sens ? "sens" : ""].join(" ").trim() || null })));
-    if (x.tot) return h("tr", { class: "tot" }, cols.map((c, i) => h("td", { class: cellCls(c, i, x.r) }, c.v(x.r, ""))));
+    if (x.grp) return trs[trs.push(h("tr", { class: "grp" }, h("td", { colspan: lead }, h("span", { class: "gd-gt" }, x.text)),
+      cols.slice(lead).map((c, j) => h("td", { class: [c.num ? "n" : "", lead + j < fz ? "gd-fz" : "", c.sens ? "sens" : ""].join(" ").trim() || null })))) - 1];
+    if (x.tot) return trs[trs.push(h("tr", { class: "tot" }, cols.map((c, i) => h("td", { class: cellCls(c, i, x.r) }, c.v(x.r, ""))))) - 1];
     const k = rowEls.length;
     const tr = h("tr", { class: "gd-r" + (o.rowCls ? " " + (o.rowCls(x.r) || "") : "") },
       cols.map((c, i) => h("td", { class: cellCls(c, i, x.r), "data-c": String(i), onclick: () => click(k, i) }, c.v(x.r, x.n))));
-    rowEls.push(tr); return tr;
+    rowEls.push(tr); rowAt.push(trs.length); trs.push(tr); return tr;
   }));
   const fRow = st.find && h("tr", { class: "gd-find" }, cols.map((c, i) => h("th", { class: i < fz ? "gd-fz" : null },
     c.k === false ? null : h("input", { value: st.flt[i] || "", "data-k": "gridf-" + o.key + "-" + i, placeholder: c.num ? "> 1000" : "🔍",
@@ -133,9 +133,12 @@ export function grid(h, st, o) {
 
   // ----- cursor -----
   const curCell = () => rowEls[st.r] && rowEls[st.r].children[st.c];
+  let onTr = null, onTd = null;
   function paint(scroll) {
-    box.querySelectorAll(".gd-cur, .gd-cc").forEach(e => e.classList.remove("gd-cur", "gd-cc"));
-    const tr = rowEls[st.r]; if (tr) { tr.classList.add("gd-cur"); const td = tr.children[st.c]; if (td) td.classList.add("gd-cc"); }
+    if (scroll) show(rowAt[st.r]);   // a long list: the cursor's line is drawn before it is measured
+    const tr = rowEls[st.r], td0 = tr && tr.children[st.c];
+    if (onTr !== tr) { if (onTr) onTr.classList.remove("gd-cur"); if (tr) tr.classList.add("gd-cur"); onTr = tr; }
+    if (onTd !== td0) { if (onTd) onTd.classList.remove("gd-cc"); if (td0) td0.classList.add("gd-cc"); onTd = td0; }
     const x = dataItems[st.r]; if (x && o.rowKey) st.id = o.rowKey(x.r);
     const c = cols[st.c], d = x && c.drill && c.drill(x.r);
     findBox.placeholder = "🔍 Find in " + c.t;
@@ -153,7 +156,7 @@ export function grid(h, st, o) {
         if (l - fw < box.scrollLeft) box.scrollLeft = l - fw; else if (r > box.scrollLeft + box.clientWidth) box.scrollLeft = r - box.clientWidth; }
     }
   }
-  const page = () => { const tr = rowEls[0]; const Z = box.scrollHeight / Math.max(1, table.offsetHeight) || 1;
+  const page = () => { const tr = rowEls.find(t => t.isConnected); const Z = box.scrollHeight / Math.max(1, table.offsetHeight) || 1;
     return Math.max(1, Math.floor(box.clientHeight / Math.max(18, (tr ? tr.offsetHeight : 28) * Z)) - 3); };
   const go = (r, c) => { if (!dataItems.length) return; st.r = Math.max(0, Math.min(r, dataItems.length - 1)); if (c != null) st.c = Math.max(0, Math.min(c, cols.length - 1)); paint(true); };
   const drill = () => { const x = dataItems[st.r]; if (!x) return; const c = cols[st.c], d = c.drill && c.drill(x.r);
@@ -201,6 +204,7 @@ export function grid(h, st, o) {
   // after it is on screen: freeze the first columns, fit the width (smaller steps), fill the height to the window bottom
   const fit = () => {
     if (!box.isConnected) return;
+    full();   // measure with every line in place
     box.classList.remove("rf1", "rf2", "rf3", "rf4");
     for (const c of ["rf1", "rf2", "rf3", "rf4"]) { if (box.scrollWidth <= box.clientWidth + 1) break; box.classList.remove("rf1", "rf2", "rf3", "rf4"); box.classList.add(c); }
     // frozen columns: each one's left edge = the widths of the frozen columns before it
@@ -218,10 +222,56 @@ export function grid(h, st, o) {
       const ratio = (box.getBoundingClientRect().height / Math.max(1, box.offsetHeight)) || 1;   // screen px per CSS px (text size)
       box.style.maxHeight = Math.max(200, want / ratio) + "px";
     }
+    virt();
     paint(true);
     // the cursor starts in the grid when nothing else has it (laptop), like the old TBrowse screen
     const a = document.activeElement; if (window.innerWidth > 760 && (!a || a === document.body)) box.focus({ preventScroll: true });
   };
+  // LONG LISTS DRAW ONLY WHAT IS IN VIEW (owner, a company with many loans: "check scrolling, it is taking long time; no
+  // backend process on scrolling required"; like the old TBrowse, which drew only the screen's lines): every line is
+  // built and drawn once to measure the column widths and each line's height; then the widths are fixed (colgroup +
+  // table-layout fixed) and only about 100 lines around the view stay in the table, between two spacer rows of the
+  // measured height. Scrolling, the arrows and Find swap lines in and out (no data is fetched). Print puts every line
+  // back. Short lists (VMIN lines or fewer) stay as they are.
+  const VMIN = 150, PAD = 50;
+  let V = null;   // { tops, hts, s, e }: each body row's top and height (CSS px of the table), the drawn range s..e
+  const spacer = hgt => h("tr", { class: "gd-sp", "aria-hidden": "true" }, h("td", { colspan: cols.length, style: "height:" + hgt + "px;padding:0;border:0;background:none" }));
+  function full() {
+    if (!V) return; V = null;
+    table.style.tableLayout = ""; table.style.width = ""; const cg = table.querySelector("colgroup"); if (cg) cg.remove();
+    tbody.replaceChildren(...trs);
+  }
+  function virt() {
+    if (trs.length <= VMIN || !window.matchMedia || window.matchMedia("print").matches) return;
+    const tops = trs.map(t => t.offsetTop), hts = trs.map(t => t.offsetHeight);
+    const ws = [...table.tHead.rows[0].children].map(th => th.getBoundingClientRect().width / ((table.getBoundingClientRect().width / Math.max(1, table.offsetWidth)) || 1));
+    table.prepend(h("colgroup", {}, ws.map(w => h("col", { style: "width:" + w + "px" }))));
+    table.style.width = table.offsetWidth + "px"; table.style.tableLayout = "fixed";
+    V = { tops, hts, s: -1, e: -1 };
+    draw(0, Math.min(trs.length - 1, 2 * PAD));
+  }
+  // draw body rows a..b (spacers above and below; the stripes keep their odd / even place)
+  function draw(a, b) {
+    if (!V) return; a = Math.max(0, a); b = Math.min(trs.length - 1, b);
+    if (a === V.s && b === V.e) return;
+    const end = V.tops[trs.length - 1] + V.hts[trs.length - 1], top = V.tops[a] - V.tops[0], bot = end - (V.tops[b] + V.hts[b]);
+    const lead = a % 2 === 0 ? [spacer(top), spacer(0)] : [spacer(top)];
+    tbody.replaceChildren(...lead, ...trs.slice(a, b + 1), spacer(bot));
+    V.s = a; V.e = b;
+  }
+  // body row j drawn (with PAD lines either side)
+  function show(j) { if (!V || j == null) return; if (j < V.s + 5 || j > V.e - 5) draw(j - PAD, j + PAD); }
+  // scrolling: draw the lines that came into view
+  let sq = 0;
+  box.addEventListener("scroll", () => { if (!V || sq) return; sq = requestAnimationFrame(() => { sq = 0; if (!V) return;
+    const Z = box.scrollHeight / Math.max(1, table.offsetHeight) || 1, y = box.scrollTop / Z, y2 = y + box.clientHeight / Z;
+    let lo = 0, hi = trs.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (V.tops[m] + V.hts[m] < y) lo = m + 1; else hi = m; }
+    let last = lo; while (last < trs.length - 1 && V.tops[last] < y2) last++;
+    if (lo < V.s + 5 && V.s > 0 || last > V.e - 5 && V.e < trs.length - 1) draw(lo - PAD, last + PAD); }); }, { passive: true });
+  // print: every line on paper, then back to the view
+  const onPrint = () => { if (!box.isConnected) { window.removeEventListener("beforeprint", onPrint); return; } full(); };
+  const afterPrint = () => { if (!box.isConnected) { window.removeEventListener("afterprint", afterPrint); return; } requestAnimationFrame(fit); };
+  if (trs.length > VMIN) { window.addEventListener("beforeprint", onPrint); window.addEventListener("afterprint", afterPrint); }
   requestAnimationFrame(fit);
   const onResize = () => { if (!box.isConnected) { window.removeEventListener("resize", onResize); return; } clearTimeout(st.rt); st.rt = setTimeout(fit, 150); };
   window.addEventListener("resize", onResize);
