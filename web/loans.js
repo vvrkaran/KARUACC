@@ -3,7 +3,8 @@ import { dateBox, keysButton } from "./datebox.js";
 import { effPM, pmText } from "./rate.js";   // effective interest per month (IRR)
 import { askLeave, footButtons, WORDS } from "./leave.js";
 import { grid } from "./grid.js";   // the standard table (Edit: choose the customer, then the loan)
-import { pickPop } from "./popup.js";   // ✎ Edit: the customer, then the loan, in the pick pop-up
+import { pickPop } from "./popup.js";
+import { pickCols } from "./pickcols.js";   // the search boxes' columns (owner's Developer settings)   // ✎ Edit: the customer, then the loan, in the pick pop-up
 // the "⌨ Keys" lists ([keys, what]; a row with one item is a heading)
 const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Loan type → Customer → Amount → Interest → Documents → Mediator → Number of dues → Narration → Dues → Save)"], ["↑", "Back to the previous field (not in a date)"],
   ["Tab / Shift+Tab", "Next / previous field"],
@@ -65,7 +66,7 @@ export function makeLoansPage(env) {
     ui.staticStarted = true;
     const co = state.company;
     const [p, l, hd, md] = await Promise.all([
-      sb.from("parties").select("id,name,name_ta,code,phone,area,line,old_id,old_code").eq("company_id", co.id).eq("active", true).order("name").order("id"),
+      sb.from("parties").select("id,name,name_ta,code,phone,address,area,line,old_id,old_code").eq("company_id", co.id).eq("active", true).order("name").order("id"),
       sb.from("ledger_accounts").select("id,name,code,kind").eq("active", true).order("name"),
       sb.from("account_heads").select("head_key,ledger_id"),
       sb.rpc("mediator_names"),
@@ -167,8 +168,7 @@ export function makeLoansPage(env) {
       .sort((a, b) => a.name.localeCompare(b.name));
     return pickPop(h, { title: "Edit a loan - " + state.company.code + ": choose the customer", what: ["customer", "customers"], rows: custRows,
       placeholder: "Search customers (a loan number too) · ↑ ↓ choose · Enter = the customer's loans",
-      cols: [{ t: "Customer", v: r => r.name }, { t: "Loans", n: true, v: r => String(r.n) }, { t: "Running", n: true, v: r => r.run ? String(r.run) : "–" },
-        { t: "Line", v: r => r.line }, { t: "Area", v: r => r.area }, { t: "Phone", v: r => r.phone }],
+      cols: pickCols("cust", state.layout, r => ({ ...r, loans: r.n, running: r.run })),
       find: r => [r.name, r.find, r.line, r.area, r.phone].join(" "), rowCls: r => (r.run ? "" : "done"),
       onPick: r => customerLoans(ui, r.id, r.name) });
     ui.pick = { cust: [...by.entries()].map(([pid, rs]) => { const p = rs[0].parties || {}, it = items.find(x => x.id === pid) || {};
@@ -218,13 +218,7 @@ export function makeLoansPage(env) {
       const typeOf = l => l.frequency === "MONTHLY" ? "Monthly" : repeatText({ mode: "days", every: l.every_days || (l.frequency === "WEEKLY" ? 7 : 1) });
       return pickPop(h, { title: "Loans of " + (name || "the customer") + " · " + loans.length, what: ["loan", "loans"], rows: loans,
         placeholder: "Search the loans · ↑ ↓ choose · Enter = open the loan", back: ["‹ Another customer", () => editFlow(ui)],
-        cols: [{ t: "Loan date", v: l => dayName(l.loan_date) + ", " + fmtD(l.loan_date) }, { t: "Type", v: l => typeOf(l) },
-          { t: "Loan amount", n: true, v: l => R(l.loan_amount) }, { t: "Interest + docs", n: true, v: l => R(Number(l.interest) + Number(l.documents)) },
-          { t: "Dues", n: true, v: l => String(l.n_dues) }, { t: "Collected", n: true, v: l => got[l.id] ? R(got[l.id]) : "–" },
-          { t: "Balance", n: true, v: l => l.status === "ACTIVE" ? R(Number(l.loan_amount) - (got[l.id] || 0)) : "–" },
-          { t: "Last receipt", v: l => last[l.id] ? fmtD(last[l.id]) : "–" },
-          { t: "Status", v: l => h("span", { class: "le-tag" + (l.status === "ACTIVE" ? " run" : "") }, l.status === "ACTIVE" ? "Running" : "Closed") },
-          { t: "Narration", v: l => l.narration || "" }],
+        cols: pickCols("loan", state.layout, l => ({ ...l, collected: got[l.id] || 0, balance: Number(l.loan_amount) - (got[l.id] || 0), last: last[l.id] || null, running: l.status === "ACTIVE" })),
         find: l => [fmtD(l.loan_date), l.loan_amount, l.loan_no, l.old_no, l.narration, l.status === "ACTIVE" ? "running" : "closed"].join(" "),
         rowCls: l => (l.status === "ACTIVE" ? "" : "done"), onPick: l => openForm(ui, l.id, l) });
     }
@@ -346,7 +340,7 @@ export function makeLoansPage(env) {
     const openParty = query => layout() === "phone" ? openPartyList(query) : pickPop(h, { title: "Choose the customer - " + co.code, what: ["customer", "customers"],
       rows: ui.parties || [], query, start: r => r.id === f.party,
       placeholder: "Search customers (name, line, area, phone) · ↑ ↓ choose · Enter = take it",
-      cols: [{ t: "Customer", v: r => r.name }, { t: "Line", v: r => r.line || "" }, { t: "Area", v: r => r.area || "" }, { t: "Phone", v: r => r.phone || "" }],
+      cols: pickCols("cust", state.layout),
       find: r => [r.name, r.name_ta, r.line, r.area, r.phone, r.code, r.old_id, r.old_code].filter(Boolean).join(" "),
       rowCls: r => (r.id === f.party ? "cur" : null),
       extra: close => { const a = env.picker.getAdder("party"); return a && h("button", { class: "btn pk-add", onclick: async () => {

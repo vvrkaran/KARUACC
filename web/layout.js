@@ -36,7 +36,7 @@ export function makeLayout(env) {
   const full = lay => ({ menu: Object.fromEntries(pages().map(p => [p.id, groupOf(p, lay)])),
     order: sorted(pages(), lay).map(p => p.id),
     dash: dashIds(lay).filter(id => tabOptions().some(o => o.id === id)),
-    rail: env.rail().arrange(lay) });
+    rail: env.rail().arrange(lay), pick: lay.pick || undefined });   // pick: the search box columns (Developer settings), kept as they are
 
   // ---------- the screen ----------
   function page() {
