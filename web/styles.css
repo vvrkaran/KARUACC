@@ -1672,7 +1672,7 @@ select.cpm option{color:var(--ink);background:var(--card);font-weight:400}
 .gd-bar .mini.on,.gd-more-btn.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .gd-where{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap}
 .gd-box{overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;outline:none;scrollbar-width:auto}
-.gd-box:focus{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.gd-box:focus{border-color:var(--tb,var(--accent));box-shadow:0 0 0 1px var(--tb,var(--accent))}
 .gd-t{border-collapse:separate;border-spacing:0;width:100%}
 .gd-t td,.gd-t th{background:var(--card)}
 .gd-t thead th{position:sticky;top:0;z-index:2;background:var(--head)}
@@ -1724,7 +1724,7 @@ select.cpm option{color:var(--ink);background:var(--card);font-weight:400}
 .pp-row{display:flex;gap:10px;align-items:flex-start;margin:8px 0 2px;cursor:pointer}.pp-row input{width:18px;height:18px;margin-top:2px;flex:none}
 /* REPORT TABLES LOOK (Settings > Screen & print > Report tables; html data-tblook / data-tbrow, migration 092): the
    standard grid (.gd-t) and every Loan reports table (.lr-t); the Settings sample uses tl-own + tl-<look> trh-<rows> */
-html[data-tblook="stripes"] :is(.gd-t,.lr-t):not(.tl-own) tbody tr:not(.grp):not(.tot):nth-child(even)>td,.tl-own.tl-stripes tbody tr:nth-child(even)>td{background:color-mix(in srgb,var(--accent) 6%,var(--card))}
+html[data-tblook="stripes"] :is(.gd-t,.lr-t):not(.tl-own) tbody tr:not(.grp):not(.tot):nth-child(even)>td,.tl-own.tl-stripes tbody tr:nth-child(even)>td{background:color-mix(in srgb,var(--tb) 6%,var(--card))}
 html[data-tblook="stripes"] :is(.gd-t,.lr-t):not(.tl-own) tbody tr:not(.tot)>td,.tl-own.tl-stripes tbody td{border-bottom-color:transparent}
 html[data-tblook="boxes"] :is(.gd-t,.lr-t):not(.tl-own) :is(td,th),.tl-own.tl-boxes :is(td,th){border-right:1px solid var(--line)}
 html[data-tblook="boxes"] :is(.gd-t,.lr-t):not(.tl-own) tr>:is(td,th):first-child,.tl-own.tl-boxes tr>:is(td,th):first-child{border-left:1px solid var(--line)}
@@ -1776,9 +1776,9 @@ html[data-tblook="cols"] :is(.gd-t,.lr-t):not(.tl-own) tbody tr:not(.tot)>td,.tl
 /* Full grid and Shaded grid: every cell boxed, a darker line under the headings */
 :is(html[data-tblook="grid"],html[data-tblook="shaded"]) :is(.gd-t,.lr-t):not(.tl-own) :is(td,th),.tl-own:is(.tl-grid,.tl-shaded) :is(td,th){border:1px solid var(--line-strong)}
 :is(html[data-tblook="grid"],html[data-tblook="shaded"]) :is(.gd-t,.lr-t):not(.tl-own) thead th,.tl-own:is(.tl-grid,.tl-shaded) thead th{border-bottom:2px solid var(--ink)}
-html[data-tblook="shaded"] :is(.gd-t,.lr-t):not(.tl-own) thead th,.tl-own.tl-shaded thead th{background:color-mix(in srgb,var(--accent) 16%,var(--card));color:var(--ink)}
-html[data-tblook="shaded"] :is(.gd-t,.lr-t):not(.tl-own) tbody tr:not(.grp):not(.tot):nth-child(even)>td,.tl-own.tl-shaded tbody tr:nth-child(even)>td{background:color-mix(in srgb,var(--accent) 6%,var(--card))}
-html[data-tblook="shaded"] :is(.gd-t,.lr-t):not(.tl-own) tfoot td,.tl-own.tl-shaded tfoot td{background:color-mix(in srgb,var(--accent) 12%,var(--card))}
+html[data-tblook="shaded"] :is(.gd-t,.lr-t):not(.tl-own) thead th,.tl-own.tl-shaded thead th{background:color-mix(in srgb,var(--tb) 16%,var(--card));color:var(--ink)}
+html[data-tblook="shaded"] :is(.gd-t,.lr-t):not(.tl-own) tbody tr:not(.grp):not(.tot):nth-child(even)>td,.tl-own.tl-shaded tbody tr:nth-child(even)>td{background:color-mix(in srgb,var(--tb) 6%,var(--card))}
+html[data-tblook="shaded"] :is(.gd-t,.lr-t):not(.tl-own) tfoot td,.tl-own.tl-shaded tfoot td{background:color-mix(in srgb,var(--tb) 12%,var(--card))}
 /* Ledger book: light lines across, coloured (red-ruled) lines between the columns, a double line over the totals */
 html[data-tblook="ledger"] :is(.gd-t,.lr-t):not(.tl-own) :is(td,th),.tl-own.tl-ledger :is(td,th){border-right:1px solid color-mix(in srgb,var(--bad) 45%,var(--card));border-bottom:1px solid color-mix(in srgb,var(--accent) 22%,var(--card))}
 html[data-tblook="ledger"] :is(.gd-t,.lr-t):not(.tl-own) tr>:is(td,th):first-child,.tl-own.tl-ledger tr>:is(td,th):first-child{border-left:1px solid color-mix(in srgb,var(--bad) 45%,var(--card))}
@@ -1973,3 +1973,49 @@ html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
 .ag-q.bad { background: color-mix(in srgb, crimson 8%, var(--card)); }
 .ag-st { white-space: nowrap; }
 .mp-t tr.cur td:first-child { font-weight: 700; }
+/* REPORT TABLE COLOURS (owner: "a nice look for reports combining TBrowse style and a modern look; the header looks light;
+   give me settings separately: colour, lines, header colour ..."; migration 102; Settings > Screen & print > Report tables):
+   html data-tbcolor / data-tbhead / data-tbcursor / data-tbtotal (the Settings sample: the same attributes on .tl-eg and
+   .tl-own on its table). Lines (data-tblook) and Rows (data-tbrow) stay as they were. --tb = the table colour: the app's
+   colour theme or a chosen one; the fixed colours below are the ONE exception to "no fixed hex" (lighter in dark themes). */
+:root{--tb:var(--accent)}
+[data-tbcolor="theme"]{--tb:var(--accent)}
+[data-tbcolor="green"]{--tb:var(--good)}
+[data-tbcolor="maroon"]{--tb:var(--bad)}
+[data-tbcolor="brown"]{--tb:var(--warn)}
+[data-tbcolor="slate"]{--tb:color-mix(in srgb,var(--ink) 78%,var(--accent))}
+[data-tbcolor="blue"]{--tb:#1F4FBF}
+[data-tbcolor="teal"]{--tb:#0F6E6A}
+[data-tbcolor="purple"]{--tb:#5B3B9A}
+:is([data-theme="dark"],[data-theme="night"])[data-tbcolor="blue"],:is([data-theme="dark"],[data-theme="night"]) [data-tbcolor="blue"]{--tb:#7FA6FF}
+:is([data-theme="dark"],[data-theme="night"])[data-tbcolor="teal"],:is([data-theme="dark"],[data-theme="night"]) [data-tbcolor="teal"]{--tb:#5FC9C2}
+:is([data-theme="dark"],[data-theme="night"])[data-tbcolor="purple"],:is([data-theme="dark"],[data-theme="night"]) [data-tbcolor="purple"]{--tb:#B9A2F0}
+/* derived on the same element: the colour as text, and the text on a solid fill */
+:root,[data-tbcolor]{--tb-ink:color-mix(in srgb,var(--tb) 82%,var(--ink));--tb-on:var(--card);--tb-soft:color-mix(in srgb,var(--tb) 14%,var(--card))}
+/* group heading rows and the sort mark follow the table colour */
+.gd-t tbody tr.grp>td,.lr-t tr.grp td{color:var(--tb-ink)}
+.gd-t tbody tr.grp>td{background:color-mix(in srgb,var(--tb) 9%,var(--card))}
+.gd-t th.gd-dr::after{color:inherit;opacity:.75}
+/* HEADINGS: light = as the Lines look draws it; tint = a tint of the colour, bold, a coloured line under;
+   solid = the colour with white text (TBrowse bar); dark = near-black (light in dark themes) */
+:is(html[data-tbhead="tint"] :is(.gd-t,.lr-t):not(.tl-own),.tl-eg[data-tbhead="tint"] .tl-own) thead tr:not(.gd-find)>th{background:color-mix(in srgb,var(--tb) 16%,var(--card))!important;color:var(--tb-ink)!important;font-weight:700!important;border-bottom:2px solid color-mix(in srgb,var(--tb) 55%,var(--card))!important}
+:is(html[data-tbhead="solid"] :is(.gd-t,.lr-t):not(.tl-own),.tl-eg[data-tbhead="solid"] .tl-own) thead tr:not(.gd-find)>th{background:var(--tb)!important;color:var(--tb-on)!important;font-weight:700!important;border-bottom:2px solid var(--tb)!important;border-right-color:color-mix(in srgb,var(--tb-on) 30%,var(--tb))!important}
+:is(html[data-tbhead="dark"] :is(.gd-t,.lr-t):not(.tl-own),.tl-eg[data-tbhead="dark"] .tl-own) thead tr:not(.gd-find)>th{background:color-mix(in srgb,var(--ink) 90%,var(--tb))!important;color:var(--card)!important;font-weight:700!important;border-bottom:2px solid var(--tb)!important;border-right-color:color-mix(in srgb,var(--card) 25%,var(--ink))!important}
+/* CURSOR (the standard grid): frame = the line tinted and its cell framed (as before); bar = the TBrowse bar, the whole
+   line in the colour with white text, the cell darker; cell = only the cell, the line stays plain */
+.gd-t tr.gd-cur td{background:color-mix(in srgb,var(--tb) 12%,var(--card))!important}
+.gd-t td.gd-cc{outline-color:var(--tb);background:color-mix(in srgb,var(--tb) 24%,var(--card))!important}
+:is(html[data-tbcursor="bar"] .gd-t:not(.tl-own),.tl-eg[data-tbcursor="bar"] .tl-own) tr.gd-cur>td{background:var(--tb)!important}
+:is(html[data-tbcursor="bar"] .gd-t:not(.tl-own),.tl-eg[data-tbcursor="bar"] .tl-own) tr.gd-cur>td,:is(html[data-tbcursor="bar"] .gd-t:not(.tl-own),.tl-eg[data-tbcursor="bar"] .tl-own) tr.gd-cur>td *{color:var(--tb-on)!important}
+:is(html[data-tbcursor="bar"] .gd-t:not(.tl-own),.tl-eg[data-tbcursor="bar"] .tl-own) tr.gd-cur>td.gd-cc{background:color-mix(in srgb,var(--tb) 72%,var(--ink))!important;outline:2px solid var(--tb-on);outline-offset:-3px}
+:is(html[data-tbcursor="cell"] .gd-t:not(.tl-own),.tl-eg[data-tbcursor="cell"] .tl-own) tr.gd-cur>td:not(.gd-cc){background:var(--card)!important}
+:is(html[data-tbcursor="cell"] .gd-t:not(.tl-own),.tl-eg[data-tbcursor="cell"] .tl-own) tr.gd-cur>td.gd-cc{background:color-mix(in srgb,var(--tb) 30%,var(--card))!important}
+/* TOTALS (the grand total at the bottom): plain = as the Lines look draws it; tint; solid = the colour, white text */
+:is(html[data-tbtotal="tint"] :is(.gd-t,.lr-t):not(.tl-own),.tl-eg[data-tbtotal="tint"] .tl-own) tfoot td{background:color-mix(in srgb,var(--tb) 16%,var(--card))!important;color:var(--tb-ink)}
+:is(html[data-tbtotal="solid"] :is(.gd-t,.lr-t):not(.tl-own),.tl-eg[data-tbtotal="solid"] .tl-own) tfoot td{background:var(--tb)!important}
+:is(html[data-tbtotal="solid"] :is(.gd-t,.lr-t):not(.tl-own),.tl-eg[data-tbtotal="solid"] .tl-own) tfoot td,:is(html[data-tbtotal="solid"] :is(.gd-t,.lr-t):not(.tl-own),.tl-eg[data-tbtotal="solid"] .tl-own) tfoot td *{color:var(--tb-on)!important}
+/* the Settings sample: a cursor line and a heading line like a report */
+.tl-eg .tl-own{border-collapse:separate;border-spacing:0}.tl-eg .tl-own td.gd-cc{outline:2px solid var(--tb);outline-offset:-2px}
+/* on paper: headings and totals black on light grey, no cursor */
+@media print{:is(.gd-t,.lr-t) thead tr>th,:is(.gd-t,.lr-t) tfoot td{background:#eee!important;color:#000!important}
+  :is(.gd-t,.lr-t) tfoot td *{color:#000!important}.gd-t tr.gd-cur>td,.gd-t tr.gd-cur>td *{background:none!important;color:inherit!important;outline:none!important}}
