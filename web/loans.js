@@ -358,7 +358,7 @@ export function makeLoansPage(env) {
         else if (v === "other") setRepeat({ mode: "days", every: f.mode === "days" ? f.every : 30, otherDays: true });
         else setRepeat({ mode: "days", every: Number(v.slice(1)), otherDays: false });
       } },
-      [["d7", "Weekly"], ["d10", "Every 10 days"], ["d15", "Every 15 days"], ["month", "Monthly"], ["other", "Every N days"]]
+      [["d7", "Weekly"], ["d10", "Every 10 days"], ["d15", "Every 15 days"], ["month", "Monthly"], ["other", "Custom"]]
         .map(([v, t]) => h("option", { value: v, selected: v === typeVal }, t)));
     const typeIn = () => h("div", { class: "row", style: "gap:6px;flex-wrap:nowrap;margin-top:4px" }, typeSel(),
       typeVal === "other" && everyIn(), typeVal === "other" && h("span", { class: "s" }, "days"));
@@ -558,7 +558,7 @@ export function makeLoansPage(env) {
     // the loan details: always these fields, in this order (laptop / tablet: one block on top; phone: step 1)
     const details = () => h("div", { class: "card ln2-det" + (f.tight ? " t" + f.tight : "") },
       lbl("Loan date", dateIn()),
-      h("div", { class: "ln2-lbl" + (typeVal === "other" ? " span2" : "") }, "Loan type", typeIn()),
+      h("div", { class: "ln2-lbl ln2-typec" }, "Loan type", typeIn()),   // always half width beside Loan date (owner: with "every N days" it took the whole row and Loan amount jumped up beside the date)
       h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Customer"), partyBtn()),
       lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()),
       showMed && medIn(), showMed && medAmtIn(),
