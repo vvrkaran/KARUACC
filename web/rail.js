@@ -173,9 +173,9 @@ export function makeRail(env) {
       { t: "Entry (new)", items: tr.items, mode: "new" }, { t: "Edit (find & change)", items: tr.items, mode: "edit" }] });
     const rp = by("rep"); if (rp && rp.subs && rp.subs.length) M.push({ k: "rep", icon: "\uD83D\uDCCA", t: "Reports", cols: rp.subs.map(s => ({ t: s.icon + " " + s.short, items: s.items, big: true })) });
     const st = by("set"); if (st && st.items) M.push({ k: "set", icon: "\u2699", t: "Settings", cols: cut(st.items) });
-    const ex = by("extra"), dv = by("dev"), rc = by("recent"), xc = [...cut(ex && ex.items)];
+    const ex = by("extra"), dv = by("dev"), xc = [...cut(ex && ex.items)];
     if (dv && dv.items) xc.push({ t: "Under Dev \u00B7 only you", items: dv.items });
-    if (rc && rc.items && rc.items.some(x => x.key)) xc.push({ t: "Recent", items: rc.items.slice(0, 8), rec: true });
+    // no "Recent" column (owner: "no need for Recent in the menu"); the Recent entries screen stays an item
     if (xc.length) M.push({ k: "extra", icon: "\u2728", t: "Extras", cols: xc });
     return M;
   }
