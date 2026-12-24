@@ -2346,3 +2346,10 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 .vb-r .c.no:has(.ln-marks) .vno{padding-left:20px}
 /* the Loans column of a pick pop-up keeps its width while the counts load ("…"), so the pop-up does not grow (owner: "a small flick, then enlarged") */
 .mp-t .lc-chips{min-width:150px}
+.ln2-led .ln2-log{font-size:11px;color:var(--muted);white-space:nowrap}
+/* the loan form's Status tab (owner: "the same as Loan detail"): the Loan ledger FIRST, the full width of the pane, the dues
+   under it; the ledger scrolls sideways only if the pane is very narrow */
+.ln2-stat2:has(.ln2-ledw){grid-template-columns:minmax(0,1fr)}   /* one under the other: the pane is too narrow for both */
+.ln2-stat2:has(.ln2-ledw)>:last-child{order:-1;min-width:0}
+.ln2-ledw{overflow-x:auto}
+.ln2-led td,.ln2-led th{white-space:nowrap}
