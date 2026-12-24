@@ -53,16 +53,19 @@ export function makeCommonReports(env) {
   }
   function cashRows(g, data, ui) {
     const bal = d => { const r = (d.rows || []).find(x => x.ledger_id === ui.cCash); return r ? r2(r.closing) : 0; };
-    const one = (c, id, tag) => { const d = data[id]; return { k: "co", name: (c && c.code ? c.code + " · " : "") + (c ? c.name : "?") + (tag || ""), v: { bal: !d || d.err ? "–" : bal(d) } }; };
+    // TWO COLUMNS LIKE THE DAY BOOK'S LAST ROW (owner: "make 2 columns பற்று / வரவு, place the balance accordingly (refer the
+    // Day book last row); red colour for பற்று"): cash in hand under வரவு, a balance below zero (more paid out) under பற்று, red
+    const side = n => n < 0 ? { out: r2(-n) } : { inn: r2(n) };
+    const one = (c, id, tag) => { const d = data[id]; return { k: "co", name: (c && c.code ? c.code + " · " : "") + (c ? c.name : "?") + (tag || ""), v: !d || d.err ? { inn: "–" } : side(bal(d)) }; };
     const out = [];
     if (g.common) out.push(one(g.common, g.cid, " (Common)"));
     for (const b of g.branches) out.push(one(b, b.id));
     const tot = r2(g.branches.reduce((a, b) => a + (data[b.id] && !data[b.id].err ? bal(data[b.id]) : 0), 0));
     out.forEach((r, i) => { const c = i === 0 && g.common ? g.common : g.branches[i - (g.common ? 1 : 0)]; if (c) r.go = () => { ui.cashCo = c.id; render(); }; });
-    out.push({ k: "tot", name: "Branches total", v: { bal: tot }, plain: true });
+    out.push({ k: "tot", name: "Branches total", v: side(tot), plain: true });
     // owner: "if Branches total <> the Common company's Cash A/C, show some text as the last line"
     const cd = g.common && data[g.cid] && !data[g.cid].err ? bal(data[g.cid]) : null;
-    if (cd !== null && r2(tot - cd) !== 0) out.push({ k: "line diff", name: "Difference: Branches total " + (tot > cd ? "more" : "less") + " than " + (g.common.code || "Common") + " Cash by", v: { bal: r2(Math.abs(tot - cd)) }, plain: true, nored: true });
+    if (cd !== null && r2(tot - cd) !== 0) out.push({ k: "line diff", name: "Difference: Branches total " + (tot > cd ? "more" : "less") + " than " + (g.common.code || "Common") + " Cash by", v: side(r2(tot - cd)), plain: true });
     return out;
   }
   const SUB = [["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["ln", "Loans & collections"],
@@ -171,7 +174,7 @@ export function makeCommonReports(env) {
     const cell = (c, r) => { const v = r.v[c.key]; return v === undefined || v === null ? "" : typeof v === "string" ? v : fmt(v, r); };
     const gcols = [{ t: first || "Account", v: r => r.name, cls: r => "nm" + (r.k === "acc" ? " cm-acc" : "") + (/line/.test(r.k) ? " cm-line" : "") },
       ...cols.map(c => ({ t: c.label, num: true, v: r => cell(c, r), txt: r => { const v = r.v[c.key]; return typeof v === "number" ? String(v) : v || ""; },
-        val: r => typeof r.v[c.key] === "number" ? r.v[c.key] : 0, cls: r => (c.cls || "") + (/diff/.test(r.k) || (c.neg && !r.nored && typeof r.v[c.key] === "number" && r.v[c.key] < 0) ? " bad" : "") }))];
+        val: r => typeof r.v[c.key] === "number" ? r.v[c.key] : 0, cls: r => (c.cls || "") + (/diff/.test(r.k) || (c.neg && !r.nored && typeof r.v[c.key] === "number" && r.v[c.key] < 0) || (c.red && typeof r.v[c.key] === "number") ? " bad" : "") }))];
     return grid(h, gst(key), { key: "cm-" + key, cols: gcols, rows: data, layout, total, freeze: 1, title, tcls: "cm-tbl cm-g" + (/^cash/.test(key) ? " cm-cash" : ""), rowKey: r => r.name, help: HELP,
       onRow: r => r.go && r.go(), natural: /^cash/.test(key) });
   }
@@ -183,7 +186,7 @@ export function makeCommonReports(env) {
         h("td", { class: "nm" }, r.name),
         r.k === "sec" ? cols.map(() => h("td", {})) : cols.map(c => {
           const v = r.v[c.key];
-          return h("td", { class: "am " + (c.cls || "") + (c.neg && !r.nored && typeof v === "number" && v < 0 ? " bad" : "") }, v === undefined || v === null ? "" : typeof v === "string" ? v : fmt(v, r));
+          return h("td", { class: "am " + (c.cls || "") + ((c.neg && !r.nored && typeof v === "number" && v < 0) || (c.red && typeof v === "number") ? " bad" : "") }, v === undefined || v === null ? "" : typeof v === "string" ? v : fmt(v, r));
         }))))));
     requestAnimationFrame(() => fitWrap(w));
     return w;
@@ -502,7 +505,7 @@ export function makeCommonReports(env) {
     if (ui.cErr) body = h("div", { class: "err" }, ui.cErr);
     else if (ui.cLoading || !ui.cData) body = h("div", { class: "card s" }, "Loading...");
     else {
-      const data = ui.cData, cash = ui.sub === "cash", cols = cash ? [{ key: "bal", label: "Cash இருப்பு", tip: "The Cash account's balance at the end of the day", neg: true }] : columns(g, data);
+      const data = ui.cData, cash = ui.sub === "cash", cols = cash ? [{ key: "out", label: "பற்று", tip: "Cash below zero: more paid out than held", red: true }, { key: "inn", label: "வரவு", tip: "Cash in hand at the end of the day (as the Day book's Closing Balance)" }] : columns(g, data);
       const U = !isLoan && !cash;   // Cash இருப்பு: in rupees, like the Day book
       const F = (n, o) => (U ? nfu : nf)(n, o);
       const fmt = (v, r) => {
@@ -524,7 +527,7 @@ export function makeCommonReports(env) {
       else if (cash && ui.cashCo && (body = cashDaysView(g, ui, fmt))) { /* the dates step */ }
       else if (cash) body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its line): " + bad.join(" · ")) : null,
         table(cols, rows, fmt, first, "cash", ui.gTitle),
-        h("div", { class: "s cm-note noprint" }, "Cash இருப்பு = the Cash account's balance at the end of " + fmtD(ui.cAsof) + " in each company's own books, the same as its Day book Closing Balance. (Brackets, red) = more paid out than held. Enter / a second click on a company = its last 3 months, date by date.")];
+        h("div", { class: "s cm-note noprint" }, "Cash இருப்பு = the Cash account's balance at the end of " + fmtD(ui.cAsof) + " in each company's own books, the same as its Day book Closing Balance. வரவு = cash in hand; பற்று (red) = below zero, more paid out than held. Enter / a second click on a company = its last 3 months, date by date.")];
       else if (dos) body = [bad.length ? h("div", { class: "note-bad" }, "Not included: " + bad.join(" · ")) : null, tbDos(g, data, ui, F),
         h("div", { class: "s cm-note noprint" }, "Each A/C head with a line for every company that has a balance in it: " + g.commonName + " (Common) first, its own books; then the branches. Totals per company at the end.")];
       else body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its column): " + bad.join(" · ")) : null,
