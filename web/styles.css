@@ -2303,8 +2303,22 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 /* narrower windows: the menu names stay, the brand name and the person go first */
 @media (min-width:761px) and (max-width:1500px){
   .top:has(.tm-bar) .brand-h{font-size:0;gap:0}
-  .top:has(.tm-bar) .who{display:none}
   .tm-b{padding:0 8px;font-size:14px}
 }
 .tm-b i{margin-right:5px}.tm-b small{margin-left:3px}
 @media (min-width:761px){.top:has(.tm-bar) .pend-btn,.top:has(.tm-bar) [class*="pend"]{flex:0 0 auto;white-space:nowrap}}
+/* BIGGER BAR, MORE SPACE (owner: "make buttons / banner bit bigger; keep more space between buttons") */
+@media (min-width:761px){
+  .top:has(.tm-bar){min-height:62px;gap:12px;padding-top:9px;padding-bottom:9px}
+  .top:has(.tm-bar) .disp-btn,.top:has(.tm-bar) .home-btn,.top:has(.tm-bar) .chip,.top:has(.tm-bar) .top-focus,
+  .top:has(.tm-bar) .calc-btn,.top:has(.tm-bar)>.btn.sec[style*="height:36px"]{height:42px!important;min-height:42px;border-radius:10px}
+  .top:has(.tm-bar) .disp-btn{min-width:44px;font-size:17px}
+  .tm-bar{gap:8px;padding-left:14px;margin-left:4px}
+  .tm-b{height:42px;padding:0 14px;font-size:16px;border-radius:10px}
+  .tm-b i{font-size:17px}
+}
+@media (min-width:761px) and (max-width:1500px){ .tm-b{padding:0 11px;font-size:15px} .tm-bar{gap:5px} .top:has(.tm-bar){gap:9px} }
+/* the bar keeps ONE size whatever the Aa text size (it was cut off at Large / Extra large) */
+@media (min-width:761px){ body:not(.focus-entry) .top:has(.tm-bar){zoom:calc(1 / var(--zoom,1))} }
+@media (min-width:761px) and (max-width:1340px){ .top:has(.tm-bar){gap:6px} .tm-b{padding:0 8px} .tm-bar{gap:2px;padding-left:8px} }
+@media (min-width:761px){ .top:has(.tm-bar) .who{flex:0 0 auto;max-width:140px;font-size:14px;font-weight:600;color:var(--ink)} }
