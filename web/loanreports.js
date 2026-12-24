@@ -97,6 +97,12 @@ export function makeLoanReportsPage(env) {
   // loan's activity (that day's last change)
   const logOf = (c, BY) => { const b = BY && c.coll_date ? BY.get(String(c.coll_date).slice(0, 10)) : null, w = byAt(c) || (b && b.first) || "";
     return w || (b && b.changed) ? h("span", { class: "lr-by" }, w + (b && b.changed ? (w ? " · " : "") + "changed by " + b.who : "")) : ""; };
+  // the LOAN line's log (owner, Loan ledger: "log missing" on the loan line): who entered / imported the loan and when,
+  // "changed by X" for the latest change (the loan's activity, newest first)
+  const loanLog = rows => { if (!rows) return "";
+    const L = rows.filter(r => r.area === "Loans"), first = L.filter(r => r.kind === "add" || r.kind === "import").pop(), ch = L.find(r => r.kind === "change");
+    const w = first ? byAt({ by: first.person, at: first.at }) + (first.kind === "import" ? " · imported" : "") : "";
+    return w || ch ? h("span", { class: "lr-by" }, w + (ch ? (w ? " · " : "") + "changed by " + ch.person : "")) : ""; };
   function historyCard(ui) {
     if (!canHist()) return null;
     const x = ui.data.lh; if (!x || x.loading) return h("div", { class: "card s sens" }, "Loading the activity...");
@@ -710,12 +716,12 @@ export function makeLoanReportsPage(env) {
         const lg = [{ k: "loan", coll_date: L.loan_date, desc: "Loan" + (L.narration ? " · " + L.narration : ""), loan: N(L.loan_amount), bal: run }]
           .concat(collRows.slice().sort((a, b) => a.coll_date < b.coll_date ? -1 : a.coll_date > b.coll_date ? 1 : N(a.line_no) - N(b.line_no))
             .map(c => Object.assign({}, c, { desc: [c.mode ? modeName(c.mode) : (c.book || ""), c.narration || ""].filter(Boolean).join(" · "), rec: N(c.amount), bal: (run -= N(c.amount)) })));
-        const hasLog = d.collections.some(r => r.by || r.at) || (BY && d.collections.some(r => BY.get(String(r.coll_date).slice(0, 10))));
+        const hasLog = !!BY || d.collections.some(r => r.by || r.at);
         return table([{ t: "Date", v: r => r._k ? r.coll_date : fDs(r.coll_date) }, { t: "Sl.No", v: r => r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" },
           { t: "Particulars", v: r => r.desc || "" },
           { t: "Loan", num: true, v: r => r.loan == null ? "" : M(r.loan) }, { t: "Receipt", num: true, v: r => r.rec == null ? "" : M(r.rec) },
           { t: "Balance", num: true, v: r => r.bal == null ? "" : r._k ? h("b", { class: r.bal < 0 ? "bad" : "" }, M(r.bal)) : M(r.bal) },
-          ...(hasLog ? [{ t: "Log", sens: true, v: r => r._k || r.k === "loan" ? "" : logOf(r, BY) }] : [])], lg,
+          ...(hasLog ? [{ t: "Log", sens: true, v: r => r._k ? "" : r.k === "loan" ? loanLog(ui.data.lh && ui.data.lh.rows) : logOf(r, BY) }] : [])], lg,
           [{ coll_date: d.collections.length + (d.collections.length === 1 ? " receipt" : " receipts"), loan: N(L.loan_amount), rec: collected, bal: bal, _k: "tot" }]); })()),
       h("div", {}, !G && h("h3", { class: "lr-h3" }, "Dues"), (G && (gridNext = { key: "detail-dues", title: "Dues", dt: "the receipts that paid it", freeze: 0, rowKey: r => r.k, natural: true }), null),
       table([{ t: "Due", v: r => r.due_no }, { t: "Date", v: r => fDs(r.due_date) }, { t: "Amount", num: true, v: r => M(r.amount) },
@@ -883,7 +889,7 @@ export function makeLoanReportsPage(env) {
       table([{ t: "Date", v: r => r._k ? "" : fD(r.date) }, { t: "Description", v: r => r._bal ? h("b", {}, r.desc) : r.desc },
         { t: "Loan", num: true, v: r => r.loan == null ? "" : M(r.loan) },
         { t: "Receipt", num: true, v: r => r.rec == null ? "" : r._bal ? h("b", { class: r.rec < 0 ? "bad" : "" }, M(r.rec)) : M(r.rec) },
-        ...(rows.some(r => r.by) || BYL ? [{ t: "Log", sens: true, v: r => r.c ? logOf(r.c, BYL) : "" }] : [])], rows, foot),
+        ...(rows.some(r => r.by) || BYL ? [{ t: "Log", sens: true, v: r => r.c ? logOf(r.c, BYL) : r._k || !r.loan ? "" : loanLog(ui.data.lh && ui.data.lh.rows) }] : [])], rows, foot),
       inFrame ? null : h("div", { class: "lr-lgl" }, tail));
   }
   function custLoansView(ls, pick) {
