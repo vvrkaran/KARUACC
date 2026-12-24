@@ -207,6 +207,12 @@ export function makeCollectionsPage(env) {
         cols: [{ t: "Line" }, { t: "What" }, { t: "Amount", n: true }, { t: "" }], rows, note: notes, onClose: close });
       document.body.append(el); const x = el.querySelector(".cp-hd button"); if (x) x.focus({ preventScroll: true });
     };
+    // put the marks on a line (also while the amount is typed: the line is updated in place, without a redraw)
+    const setMarks = (row, i) => { const dp = dupOf(i), ov = overOf(i), nc = row.querySelector(".c.no"); if (!nc) return;
+      row.classList.toggle("dup", dp.length > 0);
+      const old = nc.querySelector(".ln-marks"); if (old) old.remove();
+      if (dp.length || ov) nc.prepend(h("span", { class: "ln-marks" }, ...[dp.length && markIc("dup-ic", "⚠", "The same loan is also on line " + dp.join(", ") + " – click for details", i),
+        ov && markIc("ovr-ic" + (ov.overBal ? " bad" : ""), "₹↑", (ov.overBal ? "Over the loan balance" : "Paid more than is due") + " – click for details", i)].filter(Boolean))); };
     const markIc = (cls, txt, tip, i) => h("span", { class: "ln-mark " + cls, title: tip, role: "button", tabindex: "-1", "aria-label": tip,
       onmousedown: e => { e.preventDefault(); e.stopPropagation(); }, onclick: e => { e.preventDefault(); e.stopPropagation(); markPop(i); } }, txt);
     const dupNote = () => { for (let i = 0; i < ui.lines.length; i++) { const o = dupOf(i); if (o.length) return "Same loan on lines " + [i + 1, ...o].join(", ") + " – entered twice?"; } return ""; };
@@ -276,7 +282,7 @@ export function makeCollectionsPage(env) {
       if (refs.saveClose) refs.saveClose.disabled = !canSave();
       if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = real().length === 0 && ui.ctx && ui.ctx.version > 0 ? "Delete this day's collections" : "Save"; }
       ui.lines.forEach((l, i) => { const r = refs.rows && refs.rows[i]; if (!r) return; r.classList.toggle("bad", lineBad(l, i)); if (r.dueEl) r.dueEl.replaceChildren(...dueText(i));
-        if (r.balEl) { r.balEl.textContent = balText(i); r.balEl.classList.toggle("neg", balBad(i)); } });
+        if (r.balEl) { r.balEl.textContent = balText(i); r.balEl.classList.toggle("neg", balBad(i)); } setMarks(r, i); });
     };
     const touch = () => { ui.dirty = true; ui.error = ""; refresh(); };
     const guard = fn => { if (ui.dirty && !window.confirm("Discard the changes you have not saved?")) return; fn(); };
@@ -559,10 +565,7 @@ export function makeCollectionsPage(env) {
       // MARKS IN THE NO CELL (owner: "duplicate: a small warning icon in the Sl.No area; the (2×) went unnoticed"; "if the due
       // is overpaid, another symbol; clicking the symbol should give elaborate information"): ⚠ = the same loan on another
       // line (the line tinted red), ₹↑ = more than is due (paid in advance) or over the loan balance; a click opens the details
-      { const dp = dupOf(i), ov = overOf(i), nc = row.querySelector(".c.no");
-        if (dp.length) row.classList.add("dup");
-        if (nc && (dp.length || ov)) nc.prepend(h("span", { class: "ln-marks" }, ...[dp.length && markIc("dup-ic", "⚠", "The same loan is also on line " + dp.join(", ") + " – click for details", i),
-          ov && markIc("ovr-ic" + (ov.overBal ? " bad" : ""), "₹↑", (ov.overBal ? "Over the loan balance" : "Paid more than is due") + " – click for details", i)].filter(Boolean))); }
+      setMarks(row, i);
       row.classList.toggle("bad", lineBad(l, i));
       (refs.rows ||= [])[i] = row;
       return row;
