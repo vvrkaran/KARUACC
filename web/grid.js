@@ -142,6 +142,7 @@ export function grid(h, st, o) {
     const tr = rowEls[st.r], td0 = tr && tr.children[st.c];
     if (onTr !== tr) { if (onTr) onTr.classList.remove("gd-cur"); if (tr) tr.classList.add("gd-cur"); onTr = tr; }
     if (onTd !== td0) { if (onTd) onTd.classList.remove("gd-cc"); if (td0) td0.classList.add("gd-cc"); onTd = td0; }
+    box.dataset.cc = String(st.c);   // the cursor's column (the statements mark only that side: styles.css ONE SIDE AT A TIME)
     const x = dataItems[st.r]; if (x && o.rowKey) st.id = o.rowKey(x.r);
     const c = cols[st.c], d = x && c.drill && c.drill(x.r);
     findBox.placeholder = "🔍 Find in " + c.t;
@@ -161,7 +162,13 @@ export function grid(h, st, o) {
   }
   const page = () => { const tr = rowEls.find(t => t.isConnected); const Z = box.scrollHeight / Math.max(1, table.offsetHeight) || 1;
     return Math.max(1, Math.floor(box.clientHeight / Math.max(18, (tr ? tr.offsetHeight : 28) * Z)) - 3); };
-  const go = (r, c) => { if (!dataItems.length) return; st.r = Math.max(0, Math.min(r, dataItems.length - 1)); if (c != null) st.c = Math.max(0, Math.min(c, cols.length - 1)); paint(true); };
+  // o.cellOk(row, col) (the statements): a line with nothing in that column is skipped; the cursor stops at the side's last line
+  const go = (r, c) => { if (!dataItems.length) return; const was = st.r; st.r = Math.max(0, Math.min(r, dataItems.length - 1)); if (c != null) st.c = Math.max(0, Math.min(c, cols.length - 1));
+    if (o.cellOk && !o.cellOk(dataItems[st.r].r, st.c)) { let k = st.r; const d = st.r >= was ? -1 : 1;
+      while (k >= 0 && k < dataItems.length && !o.cellOk(dataItems[k].r, st.c)) k += d;
+      if (k < 0 || k >= dataItems.length) { k = st.r; while (k >= 0 && k < dataItems.length && !o.cellOk(dataItems[k].r, st.c)) k -= d; }
+      if (k >= 0 && k < dataItems.length) st.r = k; }
+    paint(true); };
   const drill = () => { const x = dataItems[st.r]; if (!x) return; const c = cols[st.c], d = c.drill && c.drill(x.r);
     if (d) d(); else if (o.onRow) o.onRow(x.r); };
   // a click marks the cell; a second click on the same cell (or Enter) opens it
