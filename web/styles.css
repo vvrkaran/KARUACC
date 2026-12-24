@@ -2231,3 +2231,6 @@ html[data-tbcursor="bar"] .gd-box:is([data-cc="2"],[data-cc="3"],#gd-cc-r) .gd-t
 html:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-box:is([data-cc="2"],[data-cc="3"],#gd-cc-r) .gd-t.rp-stm tr.gd-cur>td:nth-child(3){box-shadow:inset 4px 0 0 var(--tb)!important}
 /* OPENING BALANCES LIKE A REPORT (owner): its title in the controls bar */
 .op-title{white-space:nowrap;margin-right:6px}
+
+/* WHO ENTERED A COLLECTION (Loan ledger "Entered by", Loan detail "By"): small and quiet, one line, a real size whatever Aa */
+.lr-by { font-size: calc(11px / var(--zoom, 1)); color: var(--muted); white-space: nowrap; }

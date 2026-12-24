@@ -18,7 +18,11 @@ import { printAsk } from "./print.js";
 import { repSwitch } from "./repswitch.js";
 // a collection's MODE (collections.pay_mode) in words; CHEQUE is called "Bank" (owner)
 const MODE_TXT = { CASH: "Cash", RTGS: "RTGS", CHEQUE: "Bank", GPAY: "GPay" };
-const modeName = m => MODE_TXT[m] || m || "";   // the report title = the switcher to every report          // Print: leave out private details (rates, activity)
+const modeName = m => MODE_TXT[m] || m || "";
+// WHO ENTERED A COLLECTION (owner: "in each line of collection I need who entered it with user name / date time, small fonts"):
+// rpt_loan_detail gives by (user name) and at (collections.created_at); shown small: "kumar · 23/12/26 10:15"
+const byAt = c => { if (!c || (!c.by && !c.at)) return ""; const t = c.at ? new Date(c.at) : null, z = n => String(n).padStart(2, "0");
+  return [c.by || "?", t && !isNaN(t) ? z(t.getDate()) + "/" + z(t.getMonth() + 1) + "/" + String(t.getFullYear()).slice(2) + " " + z(t.getHours()) + ":" + z(t.getMinutes()) : ""].filter(Boolean).join(" · "); };   // the report title = the switcher to every report          // Print: leave out private details (rates, activity)
 export function makeLoanReportsPage(env) {
   const { h, sb, state, render, niceError, picker } = env;
   const TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["ledger", "Loan ledger"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
@@ -700,7 +704,9 @@ export function makeLoanReportsPage(env) {
       d.collections.length ? table([{ t: "Date", v: r => fDs(r.coll_date) }, { t: "Sl.No", v: r => r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" }, { t: "Amount", num: true, v: r => M(r.amount) }, { t: "Mode", v: r => r.mode ? modeName(r.mode) : (r.book || "") },
         // an EMPTY Narration / By column is left out (owner, Extra large text: "try to remove scroll bars")
         ...(d.collections.some(r => r.narration) ? [{ t: "Narration", v: r => r.narration || "", ph: false }] : []),
-        ...(BY && d.collections.some(r => BY.get(String(r.coll_date).slice(0, 10))) ? [{ t: "By", sens: true, v: r => { const b = BY.get(String(r.coll_date).slice(0, 10)); return b ? (b.first || "") + (b.changed ? (b.first ? " · " : "") + "changed by " + b.who : "") : ""; } }] : [])], collRows, [{ coll_date: "", amount: collected, book: d.collections.length + " receipts", narration: "" }])
+        // By = who entered the line and when (user name · date time, small); "changed by" from the loan's activity
+        ...(d.collections.some(r => r.by || r.at) || (BY && d.collections.some(r => BY.get(String(r.coll_date).slice(0, 10)))) ? [{ t: "By", sens: true, v: r => { const b = BY && r.coll_date ? BY.get(String(r.coll_date).slice(0, 10)) : null, w = byAt(r) || (b && b.first) || "";
+          return w || (b && b.changed) ? h("span", { class: "lr-by" }, w + (b && b.changed ? (w ? " · " : "") + "changed by " + b.who : "")) : ""; } }] : [])], collRows, [{ coll_date: "", amount: collected, book: d.collections.length + " receipts", narration: "" }])
         : empty("No collections up to " + fD(ason) + ".")),
       h("div", {}, !G && h("h3", { class: "lr-h3" }, "Dues"), (G && (gridNext = { key: "detail-dues", title: "Dues", dt: "the receipts that paid it", freeze: 0, rowKey: r => r.k, natural: true }), null),
       table([{ t: "Due", v: r => r.due_no }, { t: "Date", v: r => fDs(r.due_date) }, { t: "Amount", num: true, v: r => M(r.amount) },
@@ -851,7 +857,7 @@ export function makeLoanReportsPage(env) {
     // OVERDUE DAYS (owner): from the oldest due still not fully paid on the as-on date
     const od = bal > 0 ? ndue.find(q => N(q.amount) - N(q.paid) > 0) : null, odDays = od ? days(od.due_date, ui.ason) : 0;
     const rows = [{ date: L.loan_date, desc: L.narration || "Loan", loan: N(L.loan_amount) }]
-      .concat(cs.map(c => ({ date: c.coll_date, desc: ["Sl.No " + (c.line_no || "–"), c.mode && c.mode !== "CASH" ? modeName(c.mode) : "", c.narration || ""].filter(Boolean).join(" · "), rec: N(c.amount) })));
+      .concat(cs.map(c => ({ date: c.coll_date, desc: ["Sl.No " + (c.line_no || "–"), c.mode && c.mode !== "CASH" ? modeName(c.mode) : "", c.narration || ""].filter(Boolean).join(" · "), rec: N(c.amount), by: byAt(c) })));
     const foot = [{ date: "", desc: cs.length + (cs.length === 1 ? " receipt" : " receipts"), loan: N(L.loan_amount), rec: got, _k: "tot" },
       { date: "", desc: "Closing balance", rec: bal, _k: "tot", _bal: true }];
     const sp = (t, v, c) => h("span", {}, h("span", { class: "s" }, t + " "), h("b", { class: c || "" }, v));
@@ -866,7 +872,8 @@ export function makeLoanReportsPage(env) {
       inFrame ? null : h("div", { class: "lr-lgl" }, head),
       table([{ t: "Date", v: r => r._k ? "" : fD(r.date) }, { t: "Description", v: r => r._bal ? h("b", {}, r.desc) : r.desc },
         { t: "Loan", num: true, v: r => r.loan == null ? "" : M(r.loan) },
-        { t: "Receipt", num: true, v: r => r.rec == null ? "" : r._bal ? h("b", { class: r.rec < 0 ? "bad" : "" }, M(r.rec)) : M(r.rec) }], rows, foot),
+        { t: "Receipt", num: true, v: r => r.rec == null ? "" : r._bal ? h("b", { class: r.rec < 0 ? "bad" : "" }, M(r.rec)) : M(r.rec) },
+        ...(rows.some(r => r.by) ? [{ t: "Entered by", sens: true, v: r => r.by ? h("span", { class: "lr-by" }, r.by) : "" }] : [])], rows, foot),
       inFrame ? null : h("div", { class: "lr-lgl" }, tail));
   }
   function custLoansView(ls, pick) {
