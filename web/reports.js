@@ -18,17 +18,17 @@ export function makeReportsPage(env) {
   // CASH இருப்பு → DAY BOOK (owner: "drill down only activity dates -> datewise In / Out / Balance, then drill down to the Day
   // book"): a date in the Cash இருப்பு pop-up opens that company's Day book on that date (the working company changes when
   // it is another company of the group) with "‹ Back to Cash இருப்பு" (ui.cashBack: the company and the as-on date)
-  env.cashDay = (c, date, asof) => {
+  env.cashDay = (c, date, asof, cashCo) => {
     const was = state.company;
     if (was && c.id !== was.id && env.switchCompany) env.switchCompany(c);
     const ui = (state.ui.reports ||= {});
-    Object.assign(ui, { kind: "daybook", dbFrom: date, dbTo: date, key: "", data: null, back: null, cashBack: { coId: was && was.id, asof } });
+    Object.assign(ui, { kind: "daybook", dbFrom: date, dbTo: date, key: "", data: null, back: null, cashBack: { coId: was && was.id, asof, cashCo } });
     state.page = "reports"; render();
   };
   const cashBackBtn = ui => h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.cashBack; ui.cashBack = null;
     const c = (state.companies || []).find(x => x.id === b.coId);
     if (c && state.company && c.id !== state.company.id && env.switchCompany) env.switchCompany(c);
-    Object.assign(state.ui.reports ||= {}, { kind: "common", sub: "cash", cAsof: b.asof, cKey: "", cashBack: null }); render(); } }, "‹ Back to Cash இருப்பு");
+    Object.assign(state.ui.reports ||= {}, { kind: "common", sub: "cash", cAsof: b.asof, cKey: "", cashBack: null, cashCo: b.cashCo || null, cDays: null }); render(); } }, "‹ Back to Cash இருப்பு · dates");
   // U: this screen is a summary (TB, P&L, BS, WC): figures follow Settings > Figures > Show in (lakhs etc.)
   let U = false;
   const F = (n, o) => (U ? nfu : nf)(n, o);
