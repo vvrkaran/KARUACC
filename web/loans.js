@@ -5,7 +5,7 @@ import { askLeave, footButtons, WORDS, nav as leaveNav } from "./leave.js";
 import { grid } from "./grid.js";   // the standard table (Edit: choose the customer, then the loan)
 import { pickPop } from "./popup.js";
 import { pickCols } from "./pickcols.js";
-import { custCounts } from "./loancounts.js";   // Live / NPA / Total chips in the customer pop-ups   // the search boxes' columns (owner's Developer settings)   // ✎ Edit: the customer, then the loan, in the pick pop-up
+import { custCounts, staleCustCounts } from "./loancounts.js";   // Live / NPA / Total chips in the customer pop-ups   // the search boxes' columns (owner's Developer settings)   // ✎ Edit: the customer, then the loan, in the pick pop-up
 // the "⌨ Keys" lists ([keys, what]; a row with one item is a heading)
 const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Loan type → Customer → Amount → Interest → Documents → Mediator → Number of dues → Narration → Dues → Save)"], ["↑", "Back to the previous field (not in a date)"],
   ["Tab / Shift+Tab", "Next / previous field"],
@@ -544,6 +544,7 @@ export function makeLoansPage(env) {
       toast(data && data.posted === false ? "Loan saved · no accounts posting (old financial year)" : data && data.old_lines_removed > 0 ? "Loan saved · " + data.old_lines_removed + " old book lines replaced" : "Loan saved"); ui.focusNew = true;
       const mn = body.mediator_name; if (mn && !(ui.mediators || []).includes(mn)) ui.mediators = (ui.mediators || []).concat(mn).sort();
       ui.listStarted = false; ui.rows = null;
+      staleCustCounts(sb, state.company);   // the customer pop-ups' loan counts: read again in the background
       if (andClose === true) { done(); return; }
       // Save (stay): the saved loan stays open, as it is now in the database (new version, its id for a new loan)
       ui.focusNew = false;
