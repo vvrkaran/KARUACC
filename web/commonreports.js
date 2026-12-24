@@ -33,7 +33,7 @@ export function makeCommonReports(env) {
       sb.rpc("rpt_ledger", { p_company: c.id, p_ledger: ui.cCash, p_from: from, p_to: to, p_branches: false }).then(({ data, error }) => {
         if (!ui.cDays || ui.cDays.k !== k) return; ui.cDays = { k, d: data, err: error ? niceError(error) : "" }; render(); });
     }
-    const name = (c.code ? c.code + " · " : "") + c.name;
+    const name = c.name || c.code;   // owner: the name, no code
     ui.cCtx = coCtx(c, ["A/C", ui.cCashName || "Cash"]);   // owner: "Branch: ... A/C: ..." on top of the dates
     ui.gTitle = "Cash இருப்பு · " + name + " · " + fmtD(from) + " to " + fmtD(to);
     const backB = h("button", { class: "mini noprint back-btn", onclick: () => { ui.cashCo = null; render(); } }, "‹ Back to Cash இருப்பு");
@@ -167,7 +167,7 @@ export function makeCommonReports(env) {
   const HELP = "↑ ↓ ← → move · PgUp / PgDn · Ctrl+Home / Ctrl+End first / last line · type to find in the column (Enter = next) · Ctrl+F search under each heading";
   // the "Common: X and its branches" line on top of every Common report (or the one company and its A/C: ui.cCtx)
   const groupCtx = () => { const g = group(state.company); return state.ui.reports && state.ui.reports.cCtx ? state.ui.reports.cCtx
-    : g && g.common ? [["Common", (g.common.code ? g.common.code + " · " : "") + g.common.name + " and its " + g.branches.length + " branches"]] : null; };
+    : g && g.common ? [["Common", g.common.name + " and its " + g.branches.length + " branches"]] : null; };
   function tableGrid(cols, rows, fmt, first, key, title) {
     const head = r => r.k === "sec" || (r.k === "grp" && !Object.keys(r.v || {}).length);
     const isTot = r => /^(tot|gtot)/.test(r.k);

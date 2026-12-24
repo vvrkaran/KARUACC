@@ -2322,3 +2322,5 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 @media (min-width:761px){ body:not(.focus-entry) .top:has(.tm-bar){zoom:calc(1 / var(--zoom,1))} }
 @media (min-width:761px) and (max-width:1340px){ .top:has(.tm-bar){gap:6px} .tm-b{padding:0 8px} .tm-bar{gap:2px;padding-left:8px} }
 @media (min-width:761px){ .top:has(.tm-bar) .who{flex:0 0 auto;max-width:140px;font-size:14px;font-weight:600;color:var(--ink)} }
+/* the report title in the filter line (was the report switcher; owner: the top bar's Reports menu does that now) */
+.rs-title{display:inline-flex;align-items:center;font-weight:700;font-size:15px;color:var(--accent);white-space:nowrap;margin-right:4px}
