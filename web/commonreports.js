@@ -24,7 +24,7 @@ export function makeCommonReports(env) {
     const to = ui.cAsof, f = new Date(to + "T00:00:00"); f.setMonth(f.getMonth() - 3); f.setDate(f.getDate() + 1);
     const from = f.getFullYear() + "-" + String(f.getMonth() + 1).padStart(2, "0") + "-" + String(f.getDate()).padStart(2, "0");
     const back = document.activeElement;
-    const IN = "In", OUT = "Out";
+    const IN = "வரவு", OUT = "பற்று";   // like the Day book: பற்று (paid out), வரவு (received), இருப்பு
     const F2 = n => nf(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), B = n => r2(n) < 0 ? "(" + F2(-n) + ")" : F2(n);
     let el = null;
     const close = () => { if (el) el.remove(); el = null; if (back && back.isConnected) back.focus(); };
@@ -37,15 +37,15 @@ export function makeCommonReports(env) {
       const days = new Map();
       for (const r of (d && d.rows) || []) { const k = String(r.date).slice(0, 10), x = days.get(k) || { n: 0, i: 0, o: 0 }; x.n++; x.i += Number(r.dr) || 0; x.o += Number(r.cr) || 0; days.set(k, x); }
       let run = Number(d.opening) || 0, ti = 0, to2 = 0;
-      const rows = [{ cls: "done", cells: ["Opening", "", "", B(run)] }];
+      const rows = [];
       const go = k => () => { close(); env.cashDay && env.cashDay(c, k, ui.cAsof); };
-      for (const [k, x] of [...days.entries()].sort()) { run = r2(run + x.i - x.o); ti += x.i; to2 += x.o;
-        rows.push({ cls: "cp-go" + (run < 0 ? " late" : ""), cells: [h("button", { class: "cp-lnk", type: "button", title: "Open the Day book of " + fmtD(k), onclick: go(k) }, fmtD(k)), x.i ? F2(x.i) : "", x.o ? F2(x.o) : "", B(run)] }); }
+      for (const [k, x] of [...days.entries()].sort()) { const mun = run; run = r2(run + x.i - x.o); ti += x.i; to2 += x.o;
+        rows.push({ cls: "cp-go" + (run < 0 ? " late" : ""), cells: [h("button", { class: "cp-lnk", type: "button", title: "Open the Day book of " + fmtD(k), onclick: go(k) }, fmtD(k)), B(mun), x.o ? F2(x.o) : "", x.i ? F2(x.i) : "", B(run)] }); }
       const cl = Number(d.closing); 
-      show({ chips: [["Opening", B(d.opening), Number(d.opening) < 0 ? "neg" : ""], [IN, F2(ti)], [OUT, F2(to2)], ["Balance " + fmtD(to), B(cl), cl < 0 ? "neg" : ""]],
-        cols: [{ t: "Date" }, { t: IN, n: true }, { t: OUT, n: true }, { t: "Balance", n: true }], rows,
-        foot: [days.size + (days.size === 1 ? " day" : " days"), F2(ti), F2(to2), B(cl)], empty: "No Cash entries in these 3 months.",
-        note: "Only the dates with Cash entries; Balance = the இருப்பு at the end of the day (red = below zero). Tap a date (or Tab to it, Enter) for that day's Day book." });
+      show({ chips: [["முன் இருப்பு " + fmtD(from), B(d.opening), Number(d.opening) < 0 ? "neg" : ""], [OUT, F2(to2)], [IN, F2(ti)], ["இருப்பு " + fmtD(to), B(cl), cl < 0 ? "neg" : ""]],
+        cols: [{ t: "Date" }, { t: "முன் இருப்பு", n: true }, { t: OUT, n: true }, { t: IN, n: true }, { t: "இருப்பு", n: true }], rows,
+        foot: [days.size + (days.size === 1 ? " day" : " days"), B(d.opening), F2(to2), F2(ti), B(cl)], empty: "No Cash entries in these 3 months.",
+        note: "Only the dates with Cash entries; இருப்பு = the cash at the end of the day (red = below zero). Tap a date (or Tab to it, Enter) for that day's Day book." });
       const f1 = el && el.querySelector(".cp-lnk"); if (f1) f1.focus();
     });
   }
