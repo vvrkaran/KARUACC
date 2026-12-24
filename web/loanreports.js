@@ -203,10 +203,9 @@ export function makeLoanReportsPage(env) {
     if (ui.tab !== "coll" && ui.tab !== "sum") ctl.push(lab("As on", dateBox(h, { key: "lr-ason", value: ui.ason, onChange: v => set("ason", v) })));
     if (ui.tab === "status") {
       ctl.push(lineSel(), lab("Show", sel(ui.lv, [["live", "Live loans"], ["npa", "NPA loans"], ["all", "Live and NPA"]], v => set("lv", v))));
-      adv.push(lab("Loans", sel(ui.show, [["run", "Running"], ["all", "All"]], v => set("show", v))),
-        lab("Condition", sel(ui.cond, [["all", "All"], ["od", "Overdue days ≥"], ["dues", "Pending dues ≥"], ["amt", "Pending ₹ ≥"], ["over", "Days after last due ≥"], ["low", "Rate now below given"]], v => set("cond", v))),
-        ui.cond !== "all" && ui.cond !== "low" && lab("Value", h("input", { class: "lr-n", inputmode: "numeric", value: ui.condN, oninput: e => { ui.condN = e.target.value.replace(/[^0-9]/g, ""); clearTimeout(ui.t); ui.t = setTimeout(render, 350); } })),
-        lab("Format", sel(ui.fmt, [["full", "Full"], ["bal", "Balance only"]], v => set("fmt", v))));
+      // owner: "remove More and the other two (Loans, Condition), keep Format only, in the same line": running loans, no condition
+      ui.show = "run"; ui.cond = "all";
+      ctl.push(lab("Format", sel(ui.fmt, [["full", "Full"], ["bal", "Balance only"]], v => set("fmt", v))));
     }
     if (ui.tab === "forecast") ctl.push(lab("Up to", dateBox(h, { key: "lr-fto", value: ui.fto, onChange: v => set("fto", v) })),
       lab("By", sel(ui.step, [["week", "Week"], ["month", "Month"]], v => set("step", v))), lineSel(),
