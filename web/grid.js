@@ -34,13 +34,13 @@ import { textHas } from "./popup.js";   // search ignoring spaces / dots ("VM" f
 // scroll is rarely needed; the heads stay on top, the totals at the bottom, the frozen columns on the left.
 // the "Branch: X   A/C: Y" line: parts = [[label, value], ...] (empty values left out)
 export function ctxLine(h, parts) {
-  return h("span", { class: "gd-ctxl" }, parts.filter(p => p && p[1]).map(([l, v]) => h("span", { class: "gd-ctxp" }, h("span", { class: "gd-ctxk" }, l + ":"), " ", h("b", {}, v))));
+  return h("span", { class: "gd-ctxl" }, parts.filter(p => p && p[1]).map(([l, v]) => h("span", { class: "gd-ctxp" }, l ? [h("span", { class: "gd-ctxk" }, l + ":"), " "] : null, h("b", {}, v))));
 }
 // the company part: "Branch" / "Common" / "Company", then the code · name; more = further [label, value] parts (A/C ...)
 export function coCtx(co, ...more) {
   if (!co) return more;
-  const l = co.company_type === "BRANCH" ? "Branch" : co.company_type === "COMMON" ? "Common" : "Company";
-  return [[l, co.name || co.code || ""], ...more];   // owner: "Branch Name: (no need for the branch code)"
+  // just the company's name, no "Common:" / "Branch:" / "Company:" in front (owner: "why Common: XXX?")
+  return [["", co.name || co.code || ""], ...more];   // owner: "Branch Name: (no need for the branch code)"
 }
 export function grid(h, st, o) {
   const cols = o.cols;
@@ -112,7 +112,11 @@ export function grid(h, st, o) {
     // whole table, above the column headings and under the totals, inside the grid's frame
     // o.ctx (owner: "give the heading about the branch explicitly; in every report one line like Branch: ... A/C: ..."):
     // ONE line on top of every report grid saying whose figures these are: [[label, value], ...] (ctxLine / coCtx)
-    h("thead", {}, o.ctx ? h("tr", { class: "gd-cap gd-ctx" }, h("th", { colspan: cols.length }, ctxLine(h, o.ctx))) : null, (o.cap || []).map(x => h("tr", { class: "gd-cap" }, h("th", { colspan: cols.length }, x))), h("tr", {}, cols.map((c, i) => h("th", { class: [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.drill ? "gd-dr" : "", c.sens ? "sens" : ""].join(" ").trim() || null,
+    // NO SEPARATE LINE WHEN THERE IS A HEADING (owner: "heading lines: just add the company name; a separate heading is not
+    // required; if there is no heading, simply the company name"): with o.cap the company (o.ctx) goes at the start of its
+    // first line, "COMPANY · <heading>"; without, the o.ctx line stays on its own (just the name)
+    h("thead", {}, o.ctx && !(o.cap && o.cap.length) ? h("tr", { class: "gd-cap gd-ctx" }, h("th", { colspan: cols.length }, ctxLine(h, o.ctx))) : null,
+      (o.cap || []).map((x, k) => h("tr", { class: "gd-cap" }, h("th", { colspan: cols.length }, k === 0 && o.ctx ? h("div", { class: "gd-capco" }, ctxLine(h, o.ctx), h("span", { class: "s" }, "·"), x) : x))), h("tr", {}, cols.map((c, i) => h("th", { class: [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.drill ? "gd-dr" : "", c.sens ? "sens" : ""].join(" ").trim() || null,
       title: c.drill ? "Enter: " + (c.dt || "details") : null, style: c.w ? "min-width:" + c.w : null }, c.t))), fRow),
     tbody,
     (tot || o.capFoot) && h("tfoot", {}, (tot || []).map(t => h("tr", { class: "tot" }, cols.map((c, i) => h("td", { class: cellCls(c, i, t) }, c.v(t, ""))))),

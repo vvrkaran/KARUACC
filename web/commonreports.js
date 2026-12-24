@@ -167,7 +167,7 @@ export function makeCommonReports(env) {
   const HELP = "↑ ↓ ← → move · PgUp / PgDn · Ctrl+Home / Ctrl+End first / last line · type to find in the column (Enter = next) · Ctrl+F search under each heading";
   // the "Common: X and its branches" line on top of every Common report (or the one company and its A/C: ui.cCtx)
   const groupCtx = () => { const g = group(state.company); return state.ui.reports && state.ui.reports.cCtx ? state.ui.reports.cCtx
-    : g && g.common ? [["Common", g.common.name + " and its " + g.branches.length + " branches"]] : null; };
+    : g && g.common ? [["", g.common.name + " and its " + g.branches.length + " branches"]] : null; };   // no "Common:" (owner)
   function tableGrid(cols, rows, fmt, first, key, title) {
     const head = r => r.k === "sec" || (r.k === "grp" && !Object.keys(r.v || {}).length);
     const isTot = r => /^(tot|gtot)/.test(r.k);

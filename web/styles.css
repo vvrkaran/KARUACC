@@ -2365,3 +2365,8 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
    the headings, above a sticky total line) */
 .wr-on{scroll-snap-type:y mandatory;scroll-padding-top:var(--wr-hd,0px);scroll-padding-bottom:var(--wr-ft,0px)}
 .wr-on>table>tbody>tr{scroll-snap-align:start}
+/* the company name at the start of a report grid's first heading line (grid.js o.ctx + o.cap) */
+.gd-capco{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.gd-capco>.gd-ctxl{display:inline-flex}
+/* Loan ledger: interest / documents / mediator on the loan line, small */
+.lr-lnx{font-size:12px;color:var(--muted)}
