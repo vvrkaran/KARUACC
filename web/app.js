@@ -940,8 +940,8 @@ async function pickInWorkspace(wsId, c) {
   markCoUsed(c);
   await changeWorkspace(wsId);
 }
-function selectCompanyPage() {
-  const used = coUsed(), all = wsCompanies(), curWs = state.ws && state.ws.id;
+function coPickTree(all) {
+  const curWs = state.ws && state.ws.id;
   let tree = orderedTree().map(x => ({ ...x, ws: curWs }));
   if (all) {   // every package: a heading, then its companies (Common, its branches indented)
     const wsl = myWsList(), cur = wsl.find(w => w.current) || { id: curWs, name: state.ws.name, role: state.me.role };
@@ -955,6 +955,39 @@ function selectCompanyPage() {
     }
     tree = out;
   }
+  return tree;
+}
+const coType = c => c.company_type === "BRANCH" ? "Branch" : c.company_type === "COMMON" ? "Common" : "Individual";
+// CHANGE COMPANY = THE PICK POP-UP (owner: "make it like a pop-up window, the design we preferred earlier": popup.js pickPop,
+// the same look as the customer / ✎ Edit pick lists): Company | Type; with several packages each package's name is a heading
+// row (not choosable; ↑ ↓ skip it) and its companies under it, branches indented; search (a package's name finds all its
+// companies, a branch brings its Common company), ↑ ↓ Enter, Esc. The first choice after sign-in (no company yet) keeps the page.
+async function openCompanyPop() {
+  let all = null;
+  if (myWsList().length > 1) {
+    all = wsCompanies();
+    if (!all) { const { data, error } = await sb.rpc("my_ws_companies"); state.wsCosAt = Date.now(); all = state.wsCos = error ? [] : data || []; }
+  }
+  const curWs = state.ws && state.ws.id, tree = coPickTree(all);
+  const wsName = id => { const t = tree.find(x => x.hd && x.hd.id === id); return t ? t.hd.name : ""; };
+  const nameOf = x => x.c.name + " " + (x.c.code || "");
+  const kidsOf = x => tree.filter(y => y.c && y.ws === x.ws && y.c.parent_id === x.c.id).map(nameOf).join(" ");
+  const find = x => x.hd ? x.hd.name + " " + tree.filter(y => y.c && y.ws === x.hd.id).map(nameOf).join(" ")
+    : nameOf(x) + " " + (all ? wsName(x.ws) : "") + " " + kidsOf(x);
+  const pad = x => all ? (x.depth ? 30 : 14) : (x.depth ? 16 : 0);
+  pickPop(h, { title: "Select company", rows: tree, find, what: ["company", "companies"],
+    placeholder: "Search company · ↑ ↓ · Enter = open",
+    cols: [{ t: "Company", v: x => x.hd ? h("b", {}, x.hd.name) : h("span", { style: "padding-left:" + pad(x) + "px" }, (x.depth ? ">> " : "") + x.c.name) },
+           { t: "Type", v: x => x.hd ? "" : coType(x.c) }],
+    rowCls: x => x.hd ? "mp-grp" : state.company && x.c.id === state.company.id && x.ws === curWs ? "cur" : null,
+    skip: x => !!x.hd, best: (x, q) => !!x.c && nameOf(x).toLowerCase().includes(q),
+    start: x => !!(x.c && state.company && x.c.id === state.company.id && x.ws === curWs),
+    onPick: x => { if (x.hd) return; if (all && x.ws !== curWs) pickInWorkspace(x.ws, x.c); else chooseCompany(x.c); } });
+}
+const changeCompany = () => { if (state.company && !state.offline) openCompanyPop(); else { state.picking = true; render(); } };
+function selectCompanyPage() {
+  const used = coUsed(), all = wsCompanies(), curWs = state.ws && state.ws.id;
+  const tree = coPickTree(all);
   const ui = (state.ui.copick ||= { q: "" });
   const subOf = c => years.yearText(c) + (!loansAllowed(c) ? " · " + (c.company_type === "BRANCH" ? "Branch" : "Accounts only") + ": cash / bank books and reports" : "");
   const item = ({ c, depth, ws, wsName }) => { const other = all && ws !== curWs;
@@ -964,7 +997,6 @@ function selectCompanyPage() {
     h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name),
       h("span", { class: "s", style: "display:block" }, all ? coType(c) : subOf(c)))); };
   // owner: "no extra information, just the company and its type" (no role, year, "open now")
-  const coType = c => c.company_type === "BRANCH" ? "Branch" : c.company_type === "COMMON" ? "Common" : "Individual";
   const head = w => h("div", { class: "copick-ws" + (w.current || w.id === curWs ? " cur" : "") }, h("b", {}, w.name));
   // the list follows the search box WITHOUT a redraw (the cursor stays in the box)
   const list = h("div", { class: "copick-list" });
@@ -1625,7 +1657,7 @@ function focusBar() {
     h("button", { class: "btn sec fbar-menu", title: "Not focus: show the side menu and the top bar", "aria-label": "Show the menu", onclick: () => setFocus(false) }, "☰"),
     h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂"),
     calcBtn(), pendBtn("btn sec fbar-tool"), barTools("btn sec fbar-tool"), updateBtn(), wsBtn("fbar-ws"),
-    h("button", { class: "fbar-co", title: state.company.name + " · change company", onclick: () => { state.picking = true; render(); } }, state.company.name + (isBranch() ? " (branch)" : "")));
+    h("button", { class: "fbar-co", title: state.company.name + " · change company", onclick: changeCompany }, state.company.name + (isBranch() ? " (branch)" : "")));
   const t = main.querySelector("h2, .ln2-head > div:first-child");
   if (!t || t.closest(".modal")) { main.prepend(h("div", { class: "fbar-line" }, bar)); return; }
   const p = t.parentElement, flex = p && p !== main && /flex/.test(getComputedStyle(p).display);
@@ -1656,7 +1688,7 @@ function build() {
         : h("button", { class: "btn sec fbar-menu top-focus", title: "Focus: hide the menu, small top bar (more room for the screen)", "aria-label": "Focus: hide the menu", onclick: () => setFocus(true) }, "⤢")),
       h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard with fresh figures (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂", h("span", { class: "home-t" }, " Home")),
       h("h1", { class: "brand-h" }, h("img", { class: "brand-ic", src: "icon.svg", alt: "", "aria-hidden": "true" }), "FINyx Books"),   // the app's icon before the name (owner)
-      h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: () => { state.picking = true; render(); } }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
+      h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: changeCompany }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
       wsBtn(),
       h("span", { class: "who" }, (state.ws && !wsBtn() ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
       pendBtn("disp-btn"),
