@@ -5,7 +5,7 @@
 // rpt_balances / rpt_prior_pl per company) and Loans & collections (rpt_loan_status / rpt_collections / rpt_loan_npa
 // per company: a branch gets its share). Read only, no drill-down; a company the person may not open shows "No access".
 import { periodQuick, dateBox } from "./datebox.js";
-import { grid } from "./grid.js";
+import { grid, coCtx } from "./grid.js";
 // (Cash இருப்பு: no pop-up; the dates are a report step, then the Day book)
 import { getDisplay, dcWords, dcPair, rpWords, nfu, nf, unitNote } from "./display.js";
 
@@ -34,6 +34,7 @@ export function makeCommonReports(env) {
         if (!ui.cDays || ui.cDays.k !== k) return; ui.cDays = { k, d: data, err: error ? niceError(error) : "" }; render(); });
     }
     const name = (c.code ? c.code + " · " : "") + c.name;
+    ui.cCtx = coCtx(c, ["A/C", ui.cCashName || "Cash"]);   // owner: "Branch: ... A/C: ..." on top of the dates
     ui.gTitle = "Cash இருப்பு · " + name + " · " + fmtD(from) + " to " + fmtD(to);
     const backB = h("button", { class: "mini noprint back-btn", onclick: () => { ui.cashCo = null; render(); } }, "‹ Back to Cash இருப்பு");
     const x = ui.cDays;
@@ -134,8 +135,9 @@ export function makeCommonReports(env) {
       } catch (e) { return { err: niceError(e) }; }
     };
     // Cash இருப்பு: the Cash head (Posting Accounts Assignment, shared by the workspace) is the account to read
-    if (ui.sub === "cash") { const hd = await sb.from("account_heads").select("ledger_id").eq("head_key", "cash");
-      ui.cCash = hd.data && hd.data[0] ? hd.data[0].ledger_id : null; }
+    if (ui.sub === "cash") { const hd = await sb.from("account_heads").select("ledger_id, ledger_accounts(name)").eq("head_key", "cash");
+      ui.cCash = hd.data && hd.data[0] ? hd.data[0].ledger_id : null;
+      ui.cCashName = hd.data && hd.data[0] && hd.data[0].ledger_accounts ? hd.data[0].ledger_accounts.name : "Cash"; }
     const res = await Promise.all(ids.map(one));
     const out = {}; ids.forEach((id, i) => { out[id] = res[i]; });
     return out;
@@ -163,6 +165,9 @@ export function makeCommonReports(env) {
   // (not when money and counts share a column). The phone keeps the table below.
   const gst = k => ((state.ui.reports.gst ||= {})[k] ||= {});
   const HELP = "↑ ↓ ← → move · PgUp / PgDn · Ctrl+Home / Ctrl+End first / last line · type to find in the column (Enter = next) · Ctrl+F search under each heading";
+  // the "Common: X and its branches" line on top of every Common report (or the one company and its A/C: ui.cCtx)
+  const groupCtx = () => { const g = group(state.company); return state.ui.reports && state.ui.reports.cCtx ? state.ui.reports.cCtx
+    : g && g.common ? [["Common", (g.common.code ? g.common.code + " · " : "") + g.common.name + " and its " + g.branches.length + " branches"]] : null; };
   function tableGrid(cols, rows, fmt, first, key, title) {
     const head = r => r.k === "sec" || (r.k === "grp" && !Object.keys(r.v || {}).length);
     const isTot = r => /^(tot|gtot)/.test(r.k);
@@ -175,7 +180,7 @@ export function makeCommonReports(env) {
     const gcols = [{ t: first || "Account", v: r => r.name, cls: r => "nm" + (r.k === "acc" ? " cm-acc" : "") + (/line/.test(r.k) ? " cm-line" : "") },
       ...cols.map(c => ({ t: c.label, num: true, v: r => cell(c, r), txt: r => { const v = r.v[c.key]; return typeof v === "number" ? String(v) : v || ""; },
         val: r => typeof r.v[c.key] === "number" ? r.v[c.key] : 0, cls: r => (c.cls || "") + (/diff/.test(r.k) || (c.neg && !r.nored && typeof r.v[c.key] === "number" && r.v[c.key] < 0) || (c.red && typeof r.v[c.key] === "number") ? " bad" : "") }))];
-    return grid(h, gst(key), { key: "cm-" + key, cols: gcols, rows: data, layout, total, freeze: 1, title, tcls: "cm-tbl cm-g" + (/^cash/.test(key) ? " cm-cash" : ""), rowKey: r => r.name, help: HELP,
+    return grid(h, gst(key), { key: "cm-" + key, ctx: groupCtx(), cols: gcols, rows: data, layout, total, freeze: 1, title, tcls: "cm-tbl cm-g" + (/^cash/.test(key) ? " cm-cash" : ""), rowKey: r => r.name, help: HELP,
       onRow: r => r.go && r.go(), natural: /^cash/.test(key) });
   }
   function table(cols, rows, fmt, first, key, title) {
@@ -322,7 +327,7 @@ export function makeCommonReports(env) {
         ...dcPair({ t: W.dr, num: true, v: r => r.dr, txt: r => r.dr || "" }, { t: W.cr, num: true, v: r => r.cr, txt: r => r.cr || "" })];   // Settings > Dr / Cr columns: the order
       // the "Difference (opening balances)" note goes in the first amount column, whichever it is
       cols[3].v = (v => r => r.diff ? h("span", { class: "bad" }, r.diff) : v(r))(cols[3].v); cols[4].v = (v => r => r.diff ? "" : v(r))(cols[4].v);
-      return grid(h, gst("tbdos" + (ui.cMode || "")), { key: "cm-tbdos", cols, rows: data, layout, freeze: 2, title: ui.gTitle, tcls: "cm-tbl cm-dos cm-g", rowKey: r => r.key, help: HELP });
+      return grid(h, gst("tbdos" + (ui.cMode || "")), { key: "cm-tbdos", ctx: groupCtx(), cols, rows: data, layout, freeze: 2, title: ui.gTitle, tcls: "cm-tbl cm-dos cm-g", rowKey: r => r.key, help: HELP });
     }
     const w = h("div", { class: "card cm-wrap" }, h("table", { class: "cm-tbl cm-dos" },
       h("thead", {}, h("tr", {}, ph ? null : h("th", { class: "no" }, "No."), h("th", { class: "nm" }, ui.cMode === "groups" ? "A/C group" : "A/C head"),
@@ -523,6 +528,7 @@ export function makeCommonReports(env) {
         : ui.sub === "lc" ? { day: "Day", mon: "Month", cus: "Customer", line: "Line" }[ui.lcBy || "day"]
         : ui.sub === "lg" ? { loan: "Loan date · customer", day: "Day", mon: "Month", line: "Line" }[ui.lgBy || "loan"] : cash ? "Company" : "Account";
       const bad = Object.entries(data).filter(([, d]) => d && d.err).map(([id, d]) => { const c = (state.companies || []).find(x => x.id === id); return (c ? c.code || c.name : "?") + ": " + d.err; });
+      ui.cCtx = null;
       if (cash && !ui.cCash) body = h("div", { class: "err" }, "No Cash account is set (Settings > Posting Accounts Assignment).");
       else if (cash && ui.cashCo && (body = cashDaysView(g, ui, fmt))) { /* the dates step */ }
       else if (cash) body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its line): " + bad.join(" · ")) : null,

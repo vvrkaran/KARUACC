@@ -5,7 +5,7 @@ import { printAsk } from "./print.js";
 import { repSwitch } from "./repswitch.js";   // the report title = the switcher to every report   // Print: leave out private details when the screen has any
 import { periodQuick, dateBox } from "./datebox.js";
 import { makeCommonReports } from "./commonreports.js";
-import { grid } from "./grid.js";   // the standard report grid (Trial Balance, Ledger, Day book on laptop / tablet)
+import { grid, coCtx } from "./grid.js";   // the standard report grid (Trial Balance, Ledger, Day book on laptop / tablet)
 import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, dcPair, rpWords, nf, nfu, unitNote, paiseSwitch } from "./display.js";
 export function makeReportsPage(env) {
   const { h, sb, state, render, niceError, years, picker } = env;
@@ -93,7 +93,7 @@ export function makeReportsPage(env) {
       { t: "Amount", num: true, v: p => p.tot ? moneyZ(T) : amtT(p[k]), val: p => p[k] && p[k].amt, cls: p => p.tot ? "" : cl(p[k]).replace("nm", ""), drill: p => p.tot ? null : act(p[k]), dt: "the ledger / open the group" }];
     const ui = state.ui.reports;
     return h("div", { class: "stm-g" }, head && h("div", { class: "stm-title" }, head),
-      grid(h, ((ui.gst ||= {})["stm-" + kind + (head || "")] ||= {}), { key: "rp-stm-" + kind + (head ? "-" + head.length : ""), cols: [...side("l", titleL), ...side("r", titleR)],
+      grid(h, ((ui.gst ||= {})["stm-" + kind + (head || "")] ||= {}), { key: "rp-stm-" + kind + (head ? "-" + head.length : ""), ctx: coCtx(state.company), cols: [...side("l", titleL), ...side("r", titleR)],
         rows: pairs, total: () => ({ tot: true }), rowKey: p => p.i, tcls: "rp-gt rp-stm", title: head || null, cellOk: (p, c) => !!p[c < 2 ? "l" : "r"],
         help: "↑ ↓ ← → move · PgUp / PgDn · type to find in the column (Enter = next) · Ctrl+F search under each heading · Enter or a second click: an account = its ledger, a group = open / close" }));
   }
@@ -343,7 +343,7 @@ export function makeReportsPage(env) {
           { t: W.cr, num: true, v: r => r.cr == null ? "" : money(r.cr), val: r => r.cr, ...L })] : []),
       ...dcPair({ t: "Closing " + W.dr, num: true, v: cdr, val: r => r.cl > 0 ? r.cl : 0, ...L },
         { t: "Closing " + W.cr, num: true, v: ccr, val: r => r.cl < 0 ? -r.cl : 0, ...L })];   // Settings > Dr / Cr columns: the order
-    return [grid(h, gst(ui, "tb" + (byGroup ? "g" : "") + (full ? "f" : "")), { key: "rp-tb", cols, rows: all, layout, total, freeze: 1, title, tcls: "rp-gt",
+    return [grid(h, gst(ui, "tb" + (byGroup ? "g" : "") + (full ? "f" : "")), { key: "rp-tb", ctx: coCtx(state.company), cols, rows: all, layout, total, freeze: 1, title, tcls: "rp-gt",
         rowKey: r => r.id || r.name, help: HELP + " · Enter or a second click on an account = its ledger" }),
       h("div", { class: "card " + (r2(tdr - tcr) === 0 ? "ok" : "warn"), style: "font-weight:700;margin-top:6px" },
         r2(tdr - tcr) === 0 ? dcPair(W.dr, W.cr).join(" total = ") + " total: " + moneyZ(tdr) : dcPair(W.dr, W.cr).join(" and ") + " totals differ")];
@@ -367,7 +367,7 @@ export function makeReportsPage(env) {
       ...dcPair({ t: W.dr, num: true, v: am("dr"), val: r => r.dr }, { t: W.cr, num: true, v: am("cr"), val: r => r.cr }),   // Settings > Dr / Cr columns
       { t: "Balance", num: true, v: r => r.bal == null ? "" : drcr(r.bal), val: r => r.bal }];
     return [h("div", { class: "rp-lgh" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, " " + (d.ledger.group || ""))),
-      grid(h, gst(ui, "lg"), { key: "rp-lg", cols, rows, total, freeze: 2, title, tcls: "rp-gt", rowKey: r => r.k, help: HELP })];
+      grid(h, gst(ui, "lg"), { key: "rp-lg", ctx: coCtx(state.company, ["A/C", d.ledger && d.ledger.name]), cols, rows, total, freeze: 2, title, tcls: "rp-gt", rowKey: r => r.k, help: HELP })];
   }
   // the Day book (old DOS DAY BOOK): each day its Opening Balance, the entries as To / By with the narration under them,
   // the day total (opening included); the Closing Balance ONCE at the bottom, on the same side as an opening
@@ -394,7 +394,7 @@ export function makeReportsPage(env) {
       { t: "Particulars", v: r => r.op ? h("i", {}, r.name) : [r.name, r.nr ? h("div", { class: "s rp-nr" }, r.nr) : null], txt: r => [r.name, r.nr].filter(Boolean).join(" "), cls: "nm" },
       { t: HD.l, num: true, v: r => r.dr == null ? "" : moneyZ(r.dr), val: r => r.dr },
       { t: HD.r, num: true, v: r => r.cr == null ? "" : moneyZ(r.cr), val: r => r.cr }];
-    return [grid(h, gst(ui, "db"), { key: "rp-db", cols, rows: all, layout, total, freeze: 1, title, tcls: "rp-gt", rowKey: r => r.k, help: HELP }),
+    return [grid(h, gst(ui, "db"), { key: "rp-db", ctx: coCtx(state.company, ["A/C", data && data.cash]), cols, rows: all, layout, total, freeze: 1, title, tcls: "rp-gt", rowKey: r => r.k, help: HELP }),
       h("div", { class: "s dbk-note" }, "Opening Balance = " + (data.cash || "Cash") + " at the start of the day; Closing Balance = " + (data.cash || "Cash") + " at the end of the period.")];
   }
 

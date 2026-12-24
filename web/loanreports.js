@@ -12,7 +12,7 @@
 import { dateBox, periodQuick } from "./datebox.js";
 import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
 import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay, paiseSwitch } from "./display.js";   // figures: Settings > Figures
-import { grid, filterBar } from "./grid.js";     // the standard report grid (TBrowse) and filter bar
+import { grid, filterBar, coCtx } from "./grid.js";     // the standard report grid (TBrowse) and filter bar
 import { popup } from "./popup.js";              // the standard pop-up
 import { printAsk } from "./print.js";
 import { repSwitch } from "./repswitch.js";
@@ -143,7 +143,7 @@ export function makeLoanReportsPage(env) {
         if (typeof t[k] === "number") t[k] = d.some(r => r[k] != null) ? sum(d, k) : null;
         else if (!lab && typeof t[k] === "string" && /\d/.test(t[k])) { t[k] = d.length + " of " + data.length + " found"; lab = true; } }
       return t; };
-    return grid(h, st, { key: "lr-" + g.key, cols: cols.map(c => Object.assign({}, c, { cls: c.cls })), rows: data, layout, total,
+    return grid(h, st, { key: "lr-" + g.key, ctx: g.ctx === false ? null : coCtx(state.company, ...(g.ctx || [])), cols: cols.map(c => Object.assign({}, c, { cls: c.cls })), rows: data, layout, total,
       rowKey: g.rowKey || (r => r.loan_id || r.k || r.line || r.p || null), onRow: r => r._go && r._go(), rowDt: g.dt || "details", rowCls: r => r._cls || null,
       freeze: g.freeze == null ? 1 : g.freeze, title: g.title, cap: g.cap, capFoot: g.capFoot, tcls: "lr-t", wcls: cls || "", natural: !!g.natural,
       help: "↑ ↓ ← → move · PgUp / PgDn · Ctrl+Home / Ctrl+End first / last line · type to find in the column (Enter = next) · Ctrl+F search under each heading · Enter or a second click = " + (g.dt || "open the line") });
@@ -446,7 +446,7 @@ export function makeLoanReportsPage(env) {
         { t: "Balance", num: true, v: r => Mz(r.balance), val: r => N(r.balance), ...RC },
         { t: "Last due", v: r => r._k ? "" : fDs(r.last_due), txt: r => fDs(r.last_due), cls: r => over(r) ? "bad" : "", ...DU }];
     return h("div", {},
-      grid(h, st, { key: "status", cols, title: [h("b", {}, state.company.name), " · " + (state.company.company_type === "BRANCH" ? "Branch share · " : "") + "Loan status" + (ui.line ? " · " + ui.line : "") + " · as on " + fD(ui.ason) + (unitNote() ? " · " + unitNote() : "")], rows, tcls: "lr-t", freeze: 2, rowKey: r => r.loan_id, onRow: r => openLoan(r.loan_id), rowDt: "Loan detail",
+      grid(h, st, { key: "status", ctx: coCtx(state.company), cols, title: [h("b", {}, state.company.name), " · " + (state.company.company_type === "BRANCH" ? "Branch share · " : "") + "Loan status" + (ui.line ? " · " + ui.line : "") + " · as on " + fD(ui.ason) + (unitNote() ? " · " + unitNote() : "")], rows, tcls: "lr-t", freeze: 2, rowKey: r => r.loan_id, onRow: r => openLoan(r.loan_id), rowDt: "Loan detail",
         group: lineOf, groupText: (l, rs) => l + " · " + rs.length + (rs.length === 1 ? " loan" : " loans"),
         sub: rs => tot(rs, "Line total"),   // the grid leaves it out when only one line is shown
         total: rs => tot(rs, "Grand total · " + rs.length + (rs.length === 1 ? " loan" : " loans")), help: statusHelp(full) }),

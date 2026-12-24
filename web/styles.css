@@ -2243,3 +2243,13 @@ html:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-box:is([data-cc=
 /* Cash இருப்பு pop-up: each date opens its Day book */
 .cp-lnk { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
 .cp-t tr.late .cp-lnk { color: inherit; }
+
+/* WHOSE FIGURES (owner: "give the heading about the branch explicitly; in every report one line like Branch: ... A/C: ..."):
+   grid o.ctx, the first line inside every report grid's frame */
+.gd-t tr.gd-ctx th { text-align: left; font-weight: 400; color: var(--ink); background: var(--accent-soft); padding: 5px 10px; border-bottom: 1px solid var(--line); }
+.gd-ctxl { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.gd-ctxk { color: var(--muted); }
+.gd-ctxp b { font-weight: 700; }
+@media print { .gd-t tr.gd-ctx th { background: none !important; } }
+/* red figures in every report grid (a balance below zero, Cash இருப்பு பற்று ...): td.bad */
+.gd-t td.bad, .cm-tbl td.bad { color: var(--bad); }

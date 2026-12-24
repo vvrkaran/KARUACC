@@ -1,5 +1,5 @@
 import { dcWords, nf } from "./display.js";
-import { grid } from "./grid.js";
+import { grid, coCtx } from "./grid.js";
 import { acctFigs } from "./loancounts.js";   // Entries / Closing balance per account (migration 108)
 // Opening balances of any financial year of a company, whatever its status (admin / manager).
 // First year: the figures typed. Later years: previous year's closing, with any correction shown as an adjustment.
@@ -140,7 +140,7 @@ export function makeOpening(env) {
           !canEnter() && h("div", { class: "warn" }, "Only the administrator or a manager can change opening balances."),
           later && adjusted.length > 0 && h("div", { class: "warn" }, adjusted.length + " account" + (adjusted.length > 1 ? "s differ" : " differs") + " from the closing balance of " + info.prev_label + " (Changed by). The previous year itself is unchanged."),
           !rows.length ? h("div", { class: "card s" }, "No opening balances entered." + (can ? " Use + Add account." : ""))
-            : grid(h, (ui.gst ||= { c: 0 }), { key: "opening", title: "Opening balances · Year " + info.year.label, cols, rows: lines, rowKey: r => r.id, freeze: 1,
+            : grid(h, (ui.gst ||= { c: 0 }), { key: "opening", ctx: coCtx(state.company), title: "Opening balances · Year " + info.year.label, cols, rows: lines, rowKey: r => r.id, freeze: 1,
                 group: r => r.grp, groupText: (g, rs) => g + " · " + rs.length,
                 sub: (rs, g) => ({ tot: true, name: g + " total", dr: sum(rs, "dr"), cr: sum(rs, "cr"), adj: sum(rs, "adj"), en: sum(rs, "en") }),
                 total: rs => ({ tot: true, name: "Total · " + rs.length + " accounts", dr: sum(rs, "dr"), cr: sum(rs, "cr"), adj: sum(rs, "adj"), en: sum(rs, "en") }),
