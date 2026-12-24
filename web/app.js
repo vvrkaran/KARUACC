@@ -124,6 +124,7 @@ const voucherDosPage = makeVoucherDosPage({ h, sb, state, render, toast, niceErr
 const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, years, picker });
 const loansPage = makeLoansPage({ h, sb, state, render, toast, niceError, years, picker });
 import { makeAgentColl } from "./agentcoll.js";
+import "./rows.js";   // whole rows only in every list box (pick pop-ups, grids, report tables)
 const collectionsPage = makeCollectionsPage({ h, sb, state, render, toast, niceError, years, picker });
 const importPage = makeImportPage({ h, sb, state, render, niceError,
   reload: async () => { Object.keys(cache).forEach(k => delete cache[k]); const keep = state.ui.import; state.ui = { import: keep }; await loadCompanies(); } });
