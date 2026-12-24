@@ -118,12 +118,14 @@ export const payFirst = () => getDisplay().bookcols === "dos";
 // LEDGER / TRIAL BALANCE COLUMN ORDER (owner: "a setting: in Ledger / Trial Balance / Common trial balance பற்று / வரவு or
 // வரவு / பற்று"; App setting dcorder dr (default) / cr): only the ORDER of the two columns; the Dr column (வரவு) still holds Dr
 export const crFirst = () => getDisplay().dcorder === "cr";
-// LEDGER / TRIAL BALANCE / COMMON TRIAL BALANCE WORDS (owner, then showing the old DOS TRIAL BALANCE "Debit | Credit" with CASH
-// under Debit: "with பற்று | வரவு, Cash under பற்று"): with Tamil words and "பற்று | வரவு" these three reports use the accounts
-// book meaning, பற்று = Dr (debit, the first column), வரவு = Cr (credit); every other screen keeps வரவு = Dr (the cash book
-// way). With Dr / Cr or English words "Cr | Dr" still only puts the Cr column first.
-export const rpWords = () => { const w = dcWords(); return getDisplay().words === "ta" && crFirst() ? { dr: w.cr, cr: w.dr } : w; };
-export const dcPair = (dr, cr) => (crFirst() && getDisplay().words !== "ta" ? [cr, dr] : [dr, cr]);
+// TAMIL IN EVERY REPORT (owner, showing the Day book with Cash under வரவு and the Trial Balance with Cash under பற்று:
+// "1. Cash A/C should come in Varavu side. 2. Always headings should be Patru - Varavu"; this replaces the earlier
+// "பற்று | வரவு = பற்று Dr" choice): with Tamil words வரவு is ALWAYS Dr (Cash shows under வரவு) and பற்று Cr, and every
+// pair of Dr / Cr columns shows பற்று FIRST, then வரவு (dcPair). With Dr / Cr or English words the Settings
+// "Dr / Cr columns" choice (dcorder) still decides the order. The Cash / Bank book follows its own Columns setting.
+export const rpWords = () => dcWords();
+export const taWords = () => getDisplay().words === "ta";
+export const dcPair = (dr, cr) => (taWords() || crFirst() ? [cr, dr] : [dr, cr]);
 export const dcWords = () => getDisplay().words === "ta" ? { dr: "வரவு", cr: "பற்று" } : { dr: "Dr", cr: "Cr" };
 // how a ledger line is described: main text (the other account), a small mark (cv / bv / jv 12) and the narration
 export function ledgerLine(r) {
@@ -519,10 +521,8 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
     card("Ledger and statements", "Dashboard and Reports",
       row("Phone ledger balance", "runbal", [["show", "Show", "A small grey \u201cBal\u201d under each amount."], ["hide", "Hide", "Only the amounts; the opening and closing balance still show."]]),
       row("Group entries in a ledger", "grpdrill", [["off", "No drill down", "A line of a loan, journal or collection (\u201cHead + 3 more\u201d) does nothing when tapped."], ["on", "Drill down", "Tapping such a line shows the whole group of entries tied together."]]),
-      row("Dr / Cr columns", "dcorder", d.words === "ta"
-        ? [["dr", "வரவு | பற்று", "Ledger, Trial Balance and Common Trial Balance, the cash book way: வரவு = Dr (received, the first column), பற்று = Cr (paid out). Cash shows under வரவு."],
-           ["cr", "பற்று | வரவு", "Ledger, Trial Balance and Common Trial Balance, the accounts book way (like the old DOS Debit / Credit): பற்று = Dr (debit, the first column), வரவு = Cr (credit). Cash shows under பற்று. Other screens keep வரவு = Dr."]]
-        : [["dr", dcWords().dr + " | " + dcWords().cr, "Ledger, Trial Balance and Common Trial Balance: the " + dcWords().dr + " (Dr) column first, then " + dcWords().cr + " (the standard)."],
+      d.words === "ta" ? null   // Tamil: always பற்று | வரவு (dcPair), no choice
+        : row("Dr / Cr columns", "dcorder", [["dr", dcWords().dr + " | " + dcWords().cr, "Ledger, Trial Balance and Common Trial Balance: the " + dcWords().dr + " (Dr) column first, then " + dcWords().cr + " (the standard)."],
            ["cr", dcWords().cr + " | " + dcWords().dr, "Ledger, Trial Balance and Common Trial Balance: the " + dcWords().cr + " (Cr) column first, then " + dcWords().dr + ". Each figure stays in its own column; only the order changes."]]),
       row("Trial Balance", "tbcols", [["closing", "Closing Dr / Cr", "Only each account's closing balance, Dr or Cr."], ["full", "With movements", "Also Opening and the year's Dr and Cr movements (laptop and print)."]]),
       row("Other side", "neg", NEG.map(([id, label, desc]) => [id, id === "brackets" ? "Brackets" : id === "group" ? "Move group" : "Move A/c", desc])))));

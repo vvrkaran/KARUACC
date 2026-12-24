@@ -179,8 +179,8 @@ export function makeReportsPage(env) {
     const sd = v => r2(v) > 0 ? money(v) : "", sc = v => r2(v) < 0 ? money(v) : "";
     const opT = v => r2(v) === 0 ? "" : moneyZ(v) + (v > 0 ? " " + rpWords().dr : " " + rpWords().cr);
     const row = (cls, name, x, onclick) => h("div", { class: "tb-r " + cls + (onclick ? " click" : ""), onclick, role: onclick ? "button" : null },
-      h("span", { class: "nm" }, name), h("span", { class: "am w" }, x.op == null ? "" : opT(x.op)), h("span", { class: "am w" }, x.dr == null ? "" : money(x.dr)),
-      h("span", { class: "am w" }, x.cr == null ? "" : money(x.cr)), h("span", { class: "am" }, sd(x.cl)), h("span", { class: "am" }, sc(x.cl)));
+      h("span", { class: "nm" }, name), h("span", { class: "am w" }, x.op == null ? "" : opT(x.op)), ...dcPair(h("span", { class: "am w" }, x.dr == null ? "" : money(x.dr)),
+      h("span", { class: "am w" }, x.cr == null ? "" : money(x.cr))), ...dcPair(h("span", { class: "am" }, sd(x.cl)), h("span", { class: "am" }, sc(x.cl))));
     const body = [];
     for (const g of groups) {
       const gx = { op: sum(g.rows, "op"), dr: sum(g.rows, "dr"), cr: sum(g.rows, "cr"), cl: sum(g.rows, "cl") };
@@ -199,11 +199,11 @@ export function makeReportsPage(env) {
     const els = [];
     if (diff) els.push(h("div", { class: "note-bad" }, "Differs by " + moneyZ(diff) + " (opening balances; shown as a separate line)"));
     els.push(h("div", { class: "card tb" + (getDisplay().tbcols === "full" ? "" : " closing") },
-      h("div", { class: "tb-r head" }, h("span", { class: "nm" }, "Account"), h("span", { class: "am w" }, "Opening"), h("span", { class: "am w" }, rpWords().dr), h("span", { class: "am w" }, rpWords().cr),
-        h("span", { class: "am" }, "Closing " + rpWords().dr), h("span", { class: "am" }, "Closing " + rpWords().cr)),
+      h("div", { class: "tb-r head" }, h("span", { class: "nm" }, "Account"), h("span", { class: "am w" }, "Opening"), ...dcPair(h("span", { class: "am w" }, rpWords().dr), h("span", { class: "am w" }, rpWords().cr)),
+        ...dcPair(h("span", { class: "am" }, "Closing " + rpWords().dr), h("span", { class: "am" }, "Closing " + rpWords().cr))),
       body,
-      h("div", { class: "tb-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am w" }, ""), h("span", { class: "am w" }, moneyZ(sum(rows, "dr"))), h("span", { class: "am w" }, moneyZ(sum(rows, "cr"))),
-        h("span", { class: "am" }, moneyZ(tdr)), h("span", { class: "am" }, moneyZ(tcr)))));
+      h("div", { class: "tb-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am w" }, ""), ...dcPair(h("span", { class: "am w" }, moneyZ(sum(rows, "dr"))), h("span", { class: "am w" }, moneyZ(sum(rows, "cr")))),
+        ...dcPair(h("span", { class: "am" }, moneyZ(tdr)), h("span", { class: "am" }, moneyZ(tcr))))));
     els.push(h("div", { class: "card " + (r2(tdr - tcr) === 0 ? "ok" : "warn"), style: "font-weight:700" }, r2(tdr - tcr) === 0 ? rpWords().dr + " total = " + rpWords().cr + " total: " + moneyZ(tdr) : rpWords().dr + " and " + rpWords().cr + " totals differ"));
     return els;
   }
@@ -252,7 +252,7 @@ export function makeReportsPage(env) {
   // columns are hidden): the balance with its word in the amount spot, as before.
   const closeRow = (c, fmt) => { const v = Number(c) || 0, cr = v < 0;
     return h("div", { class: "lg-r tot lg-close" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Closing balance"),
-      h("span", { class: "am dr w" }, cr ? "" : fmt(v)), h("span", { class: "am cr w" }, cr ? fmt(-v) : ""),
+      ...dcPair(h("span", { class: "am dr w" }, cr ? "" : fmt(v)), h("span", { class: "am cr w" }, cr ? fmt(-v) : "")),
       h("span", { class: "am n" }, drcr(c)), h("span", { class: "am bl" }, "")); };
   function ledgerView(d) {
     let bal = Number(d.opening);
@@ -260,15 +260,15 @@ export function makeReportsPage(env) {
       return h("div", { class: "lg-r ent" }, h("span", { class: "dt" }, fmtD(r.date)),
         (() => { const L = ledgerLine(r); return h("span", { class: "ds" }, L.main, L.tag && h("span", { class: "vtag" }, L.tag),
           r.narration && h("span", { class: "s", style: "display:block" }, r.narration)); })(),
-        h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr)),
+        ...dcPair(h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr))),
         h("span", { class: "am n " + (Number(r.dr) ? "dr" : "cr") }, (Number(r.dr) ? rpWords().dr + " " + moneyZ(r.dr) : rpWords().cr + " " + moneyZ(r.cr))),
         h("span", { class: "am bl" }, drcr(bal))); });
     return h("div", { class: "card lg" },
       h("div", { class: "lg-h" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, (d.ledger.group || ""))),
-      h("div", { class: "lg-r head" }, h("span", { class: "dt" }, "Date"), h("span", { class: "ds" }, "Particulars"), h("span", { class: "am w" }, rpWords().dr), h("span", { class: "am w" }, rpWords().cr), h("span", { class: "am n" }, "Amount"), h("span", { class: "am bl" }, "Balance")),
+      h("div", { class: "lg-r head" }, h("span", { class: "dt" }, "Date"), h("span", { class: "ds" }, "Particulars"), ...dcPair(h("span", { class: "am w" }, rpWords().dr), h("span", { class: "am w" }, rpWords().cr)), h("span", { class: "am n" }, "Amount"), h("span", { class: "am bl" }, "Balance")),
       h("div", { class: "lg-r" }, h("span", { class: "dt" }), h("span", { class: "ds" }, h("b", {}, "Opening balance")), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.opening))),
       body.length ? body : h("div", { class: "s", style: "padding:10px 4px" }, "No entries in this period."),
-      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), h("span", { class: "am dr w" }, moneyZ(d.dr)), h("span", { class: "am cr w" }, moneyZ(d.cr)), h("span", { class: "am n" }, rpWords().dr + " " + moneyZ(d.dr) + " · " + rpWords().cr + " " + moneyZ(d.cr)), h("span", { class: "am bl" }, "")),
+      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), ...dcPair(h("span", { class: "am dr w" }, moneyZ(d.dr)), h("span", { class: "am cr w" }, moneyZ(d.cr))), h("span", { class: "am n" }, rpWords().dr + " " + moneyZ(d.dr) + " · " + rpWords().cr + " " + moneyZ(d.cr)), h("span", { class: "am bl" }, "")),
       closeRow(d.closing, moneyZ));
   }
 

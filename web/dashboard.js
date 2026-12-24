@@ -3,7 +3,7 @@
 // its ledger; tap a ledger line to see the whole voucher / journal behind it. A path at the top goes back.
 // The database adds up (rpt_balances, rpt_prior_pl, rpt_ledger, rpt_entry); this file only lays it out.
 import { printAsk } from "./print.js";   // Print: leave out private details when the screen has any
-import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, nf, nfu, unitNote } from "./display.js";
+import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, dcPair, nf, nfu, unitNote } from "./display.js";
 import { makeCalendar } from "./calendar.js";
 import { dateBox } from "./datebox.js";
 export function makeDashboardPage(env) {
@@ -134,7 +134,7 @@ export function makeDashboardPage(env) {
   // columns are hidden): the balance with its word in the amount spot, as before.
   const closeRow = (c, fmt) => { const v = Number(c) || 0, cr = v < 0;
     return h("div", { class: "lg-r tot lg-close" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Closing balance"),
-      h("span", { class: "am dr w" }, cr ? "" : fmt(v)), h("span", { class: "am cr w" }, cr ? fmt(-v) : ""),
+      ...dcPair(h("span", { class: "am dr w" }, cr ? "" : fmt(v)), h("span", { class: "am cr w" }, cr ? fmt(-v) : "")),
       h("span", { class: "am n" }, drcr(c)), h("span", { class: "am bl" }, "")); };
   function ledgerEl(ui, d) {
     let bal = Number(d.opening);
@@ -146,15 +146,15 @@ export function makeDashboardPage(env) {
       return h("div", { class: "lg-r ent" + (go ? " click" : ""), role: go ? "button" : null, onclick: go },
         h("span", { class: "dt" }, fmtD(r.date)),
         h("span", { class: "ds" }, L.main, L.tag && h("span", { class: "vtag" }, L.tag), r.narration && h("span", { class: "s", style: "display:block" }, r.narration)),
-        h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr)),
+        ...dcPair(h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr))),
         h("span", { class: "am n " + (Number(r.dr) ? "dr" : "cr") }, (Number(r.dr) ? dcWords().dr + " " + fig(r.dr) : dcWords().cr + " " + fig(r.cr))),
         h("span", { class: "am bl" }, drcr(bal))); });
     return h("div", { class: "card lg" },
       h("div", { class: "lg-h" }, h("b", {}, d.ledger.name), h("span", { class: "s" }, (d.ledger.group ? d.ledger.group + " · " : "") + fmtD(ui.from) + " to " + fmtD(ui.asof))),
-      h("div", { class: "lg-r head" }, h("span", { class: "dt" }, "Date"), h("span", { class: "ds" }, "Particulars"), h("span", { class: "am w" }, dcWords().dr), h("span", { class: "am w" }, dcWords().cr), h("span", { class: "am n" }, "Amount"), h("span", { class: "am bl" }, "Balance")),
+      h("div", { class: "lg-r head" }, h("span", { class: "dt" }, "Date"), h("span", { class: "ds" }, "Particulars"), ...dcPair(h("span", { class: "am w" }, dcWords().dr), h("span", { class: "am w" }, dcWords().cr)), h("span", { class: "am n" }, "Amount"), h("span", { class: "am bl" }, "Balance")),
       h("div", { class: "lg-r" }, h("span", { class: "dt" }), h("span", { class: "ds" }, h("b", {}, "Opening balance")), h("span", { class: "am w" }), h("span", { class: "am w" }), h("span", { class: "am n" }), h("span", { class: "am bl" }, drcr(d.opening))),
       body.length ? body : h("div", { class: "s", style: "padding:10px 4px" }, "No entries in this period."),
-      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), h("span", { class: "am dr w" }, fig(d.dr)), h("span", { class: "am cr w" }, fig(d.cr)), h("span", { class: "am n" }, dcWords().dr + " " + fig(d.dr) + " · " + dcWords().cr + " " + fig(d.cr)), h("span", { class: "am bl" }, "")),
+      h("div", { class: "lg-r tot" }, h("span", { class: "dt" }), h("span", { class: "ds" }, "Period total"), ...dcPair(h("span", { class: "am dr w" }, fig(d.dr)), h("span", { class: "am cr w" }, fig(d.cr))), h("span", { class: "am n" }, dcWords().dr + " " + fig(d.dr) + " · " + dcWords().cr + " " + fig(d.cr)), h("span", { class: "am bl" }, "")),
       closeRow(d.closing, fig),
       body.length ? h("div", { class: "s noprint", style: "margin-top:8px" }, getDisplay().grpdrill === "on" ? "Tap a line to see the whole entry." : "Tap a Cash / Bank book line to see that day's entry.") : null);
   }
@@ -193,10 +193,10 @@ export function makeDashboardPage(env) {
       return h("div", { class: "dsh-p" },
         h("span", { class: "nm click", role: "button", onclick: () => openLedger(ui, r.ledger_id, r.ledger_name) }, r.ledger_name + (ui.branches ? " · " + r.company : ""),
           r.narration && h("span", { class: "s nar" }, r.narration)),
-        h("span", { class: "am" }, money(r.dr)), h("span", { class: "am" }, money(r.cr))); });
+        ...dcPair(h("span", { class: "am" }, money(r.dr)), h("span", { class: "am" }, money(r.cr)))); });
     els.push(h("div", { class: "card" },
       h("div", { class: "lg-h" }, h("b", {}, e.ref), h("span", { class: "s" }, e.rows.length ? fmtD(e.rows[0].date) : "", e.narration ? " · " + e.narration : "")),
-      h("div", { class: "dsh-p head" }, h("span", { class: "nm" }, "Account"), h("span", { class: "am" }, dcWords().dr), h("span", { class: "am" }, dcWords().cr)),
+      h("div", { class: "dsh-p head" }, h("span", { class: "nm" }, "Account"), ...dcPair(h("span", { class: "am" }, dcWords().dr), h("span", { class: "am" }, dcWords().cr))),
       rows,
       h("div", { class: "dsh-p tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, fig(dr)), h("span", { class: "am" }, fig(cr))),
       h("div", { class: "s noprint", style: "margin-top:8px" }, "Tap an account to see its ledger.")));

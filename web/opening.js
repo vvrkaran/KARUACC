@@ -1,4 +1,4 @@
-import { dcWords, nf } from "./display.js";
+import { dcWords, dcPair, nf } from "./display.js";
 import { grid } from "./grid.js";
 import { acctFigs } from "./loancounts.js";   // Entries / Closing balance per account (migration 108)
 // Opening balances of any financial year of a company, whatever its status (admin / manager).
@@ -117,8 +117,8 @@ export function makeOpening(env) {
       const amt = k => r => (r[k] ? money(r[k]) : "");
       const cols = [
         { t: "A/C head", k: "nm", v: r => r.tot ? r.name : [r.name, r.adj ? h("span", { class: "tag warnt", style: "margin-left:8px" }, "Adjusted") : null], txt: r => r.name + " " + r.code, drill: r => !r.tot && can ? () => openLine(ui, r.id) : null, dt: "change the balance" },
-        { t: W.dr, k: "dr", num: true, v: amt("dr"), val: r => r.dr },
-        { t: W.cr, k: "cr", num: true, v: amt("cr"), val: r => r.cr },
+        ...dcPair({ t: W.dr, k: "dr", num: true, v: amt("dr"), val: r => r.dr },
+        { t: W.cr, k: "cr", num: true, v: amt("cr"), val: r => r.cr }),   // Tamil: பற்று first, then வரவு
         // LIKE THE OTHER REPORTS (owner: "add Entries / Closing balance"): entries of the year up to the date and the closing
         // balance on it (today, or the year's last day for an earlier year), the same figures as the A/C head pop-ups
         { t: "Entries", k: "en", num: true, v: r => r.tot ? (FM ? String(r.en || 0) : "") : !FM ? "…" : r.en ? String(r.en) : "–", val: r => r.en },
