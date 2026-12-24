@@ -203,7 +203,7 @@ export function makeCollectionsPage(env) {
       const notes = [dp.length && "The same loan is on " + (dp.length + 1) + " lines of this day (total " + fig([i + 1, ...dp].reduce((t, n) => t + num(ui.lines[n - 1].amt), 0)) + "). Two receipts can be right; check it was not entered twice.",
         ov && (ov.overBal ? "This line takes the loan " + fig(-d.after) + " over its balance. It is allowed (to be fixed later); the loan becomes closed."
           : "Due on " + fD(ui.date) + ": " + fig(ov.due) + (d.overdue ? " (overdue " + fig(d.overdue) + ")" : d.next ? " (due " + d.next.due_no + "/" + d.n + ")" : "") + ". This line pays " + fig(ov.extra) + " more: it goes to the next dues, oldest first.")].filter(Boolean).join(" ");
-      el = popup(h, { title: "Check line " + (i + 1) + " · " + (p.name || "?"), sub: "Loan of " + fD(lo.loan_date) + " · " + fig(lo.loan_amount) + " · balance before this line " + fig(d.bal),
+      el = popup(h, { title: "Check line " + (i + 1) + " · " + (p.name || "?"), sub: "Loan Date: " + fD(lo.loan_date) + " · " + fig(lo.loan_amount) + " · balance before this line " + fig(d.bal),
         chips: [["Amount", fig(num(l.amt))], ["Due now", fig(ov ? ov.due : Math.max(d.overdue || 0, d.next ? Number(d.next.pending) : 0))], ["Balance after", fig(d.after), d.after < 0 ? "neg" : null]],
         cols: [{ t: "Line" }, { t: "What" }, { t: "Amount", n: true }, { t: "" }], rows, note: notes, onClose: close });
       document.body.append(el); const x = el.querySelector(".cp-hd button"); if (x) x.focus({ preventScroll: true });
@@ -606,7 +606,7 @@ export function makeCollectionsPage(env) {
             : h("div", { class: "s" }, "No receipts yet.")];
       }
       return popup(h, { title, onClose: close, esc: false,   // Esc / F3 / F4: this screen's own keys
-        sub: "Loan of " + fmtD(lo.loan_date) + " · " + fig(+lo.loan_amount || 0) + " · " + freq(lo) + " · as on " + fmtD(pp.ason),
+        sub: "Loan Date: " + fmtD(lo.loan_date) + " · " + fig(+lo.loan_amount || 0) + " · " + freq(lo) + " · as on " + fmtD(pp.ason),
         body, note: ui.dirty && "This sheet's unsaved lines are not included." });
     };
     const narSheet = () => {
