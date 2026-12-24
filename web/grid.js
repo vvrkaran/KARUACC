@@ -39,7 +39,7 @@ export function ctxLine(h, parts) {
 export function coCtx(co, ...more) {
   if (!co) return more;
   const l = co.company_type === "BRANCH" ? "Branch" : co.company_type === "COMMON" ? "Common" : "Company";
-  return [[l, (co.code ? co.code + " · " : "") + (co.name || "")], ...more];
+  return [[l, co.name || co.code || ""], ...more];   // owner: "Branch Name: (no need for the branch code)"
 }
 export function grid(h, st, o) {
   const cols = o.cols;

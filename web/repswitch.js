@@ -8,7 +8,10 @@ let env = null;   // { lists: () => [{k, t, icon, items}], go: item => void }
 export function setRepSwitch(e) { env = e; }
 
 // key of the report on view: "r:tb", "l:status", "c:tb" (the menu's item keys)
-export function repSwitch(h, { label, code, cur }) {
+// NO SWITCH ANY MORE (owner: "remove the report link; there is redundancy now, no need for another reports link"): the
+// top bar's Reports menu opens every report, so this is only the report's TITLE (plain text, no code, no list, no Alt+R)
+export function repSwitch(h, { label }) { return h("span", { class: "rs-title" }, label); }
+export function repSwitchOld(h, { label, code, cur }) {
   const btn = h("button", { class: "rs-btn", type: "button", title: "Other reports (Alt+R)", "aria-haspopup": "menu",
     onclick: e => { e.stopPropagation(); open(h, btn, cur); } },
     h("b", {}, label), h("span", { class: "rs-car" }, "▾"), code ? h("span", { class: "rs-co" }, code) : null);
@@ -53,4 +56,5 @@ function open(h, btn, cur) {
   mark();
 }
 // Alt+R on a report screen (app.js)
-export function repSwitchKey() { const b = document.querySelector(".rs-btn"); if (!b || !b.offsetParent) return false; b.click(); return true; }
+export function repSwitchKey() { return false; }
+export function repSwitchKeyOld() { const b = document.querySelector(".rs-btn"); if (!b || !b.offsetParent) return false; b.click(); return true; }
