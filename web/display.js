@@ -78,7 +78,7 @@ function normDisplay(d) {
     tbtotal: ["plain", "tint", "solid"].includes(d.tbtotal) ? d.tbtotal : "plain",
     tbbar: ["full", "slim", "off"].includes(d.tbbar) ? d.tbbar : "full",
     tbframe: ["none", "slim", "bold"].includes(d.tbframe) ? d.tbframe : "slim",   // the grid's border while it has the cursor (migration 106)   // the grid's bar above the table (migration 103)           // report tables' row height   // the calendar view that opens (migration 091)   // the Dashboard tab that opens first                 // amount boxes: the letter for thousand after a number, 50K (default) / 50T
-    colltot: d.colltot === "mode" ? "mode" : "line",   // Collections totals at the bottom: per Line (default) / per Mode (Cash / RTGS / Cheque / GPay)   // Collections lines: overdue shown in red (default) / hidden
+    colltot: d.colltot === "mode" ? "mode" : "line",   // Collections totals at the bottom: per Line (default) / per Mode (Cash / RTGS / Bank / GPay)   // Collections lines: overdue shown in red (default) / hidden
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
     calstyle: CALSTYLE.some(c => c[0] === d.calstyle) ? d.calstyle : "boxes",   // the Dashboard calendar's look   // Dashboard Statements tab (Balance Sheet / Working Capital / P&L) shown or hidden
@@ -441,10 +441,10 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       row("Overdue in Collections", "collod", [["red", "Show", "Each collection line shows what is overdue (“Overdue 1,500”, in red) under the due."],
         ["hide", "Hide", "No overdue on the collection lines, only the due (“7/20 · 03/08”); it still shows in the dues list (F3) and Loan reports."]])),
     card("Collections", "Every collection sheet of the workspace",
-      row("Paid in", "collpay", [["cash", "Always Cash", "No Paid in column: every collection goes to Cash. Each line has a Mode (Cash / RTGS / Cheque / GPay) for the totals only."],
+      row("Paid in", "collpay", [["cash", "Always Cash", "No Paid in column: every collection goes to Cash. Each line has a Mode (Cash / RTGS / Bank / GPay) for the totals only."],
         ["multi", "Multiple selection", "A Paid in column: each line goes to Cash or a bank book (or a collector's account set up as a bank book). The Mode stays too."]]),
       row("Totals at the bottom", "colltot", [["line", "Line totals", "The total row shows the totals of each Line (collection route); tap or F6 for the full list."],
-        ["mode", "Mode totals", "The total row shows the totals of each Mode: Cash / RTGS / Cheque / GPay; tap or F6 for the full list."]])),
+        ["mode", "Mode totals", "The total row shows the totals of each Mode: Cash / RTGS / Bank / GPay; tap or F6 for the full list."]])),
     (FONTS.forEach(f => loadFont(f[0])), null),   // each choice shows in its own font
     card("Font", "Every screen and print, the whole workspace",
       row("Font style", "font", FONTS.map(([id, label, , , desc]) => [id, label, desc])),

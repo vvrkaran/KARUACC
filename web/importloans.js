@@ -14,7 +14,7 @@
 //   LRECP   DATE, SLNO, PMODE, LOANNO, AMOUNT, SITE, TAILNO (branch share receipts), DESC
 //   PMODE   PMODE (optional): the old program's list of receipt modes; LRECP.PMODE is the ROW NUMBER in it. In the owner's folders:
 //           1 RTGS, 2 a bank account, 3 CASH (checked against the old cash book: PMODE 3 days = the Cash book's
-//           collection totals). Each old mode gets an app Mode (Cash / RTGS / Cheque / GPay, collections.pay_mode, migration 082)
+//           collection totals). Each old mode gets an app Mode (Cash / RTGS / Bank / GPay, collections.pay_mode, migration 082)
 //           and is always paid into Cash (Mode Cash / Cheque from the old name).
 // Only the Common / own loans' receipts are imported; the branches' share receipts are compared, not imported (the app
 // works out each branch's share from its share loan).
@@ -38,7 +38,7 @@ export function makeLoansImport(env) {
   // OLD CASH MODE = Cash, ANY BANK MODE (RTGS, a bank account ...) = Cheque (owner: "in Old DOS if its mode cash -> collection
   // mode flag = Cash; if its mode Bank -> collection mode flag = Cheque")
   const guessPm = name => /CASH/.test(String(name || "").toUpperCase()) ? "CASH" : "CHEQUE";
-  const PM_NAMES = [["CASH", "Cash"], ["RTGS", "RTGS"], ["CHEQUE", "Cheque"], ["GPAY", "GPay"]];
+  const PM_NAMES = [["CASH", "Cash"], ["RTGS", "RTGS"], ["CHEQUE", "Bank"], ["GPAY", "GPay"]];
   // IMPORTED COLLECTIONS ARE ALWAYS PAID INTO CASH (owner: "in the import -> account postings always cash"), whatever the
   // old mode and the Paid in setting; only the Mode label follows the old mode (Cash / Cheque, changeable on screen)
   function pmOf(ui, m) {
@@ -298,7 +298,7 @@ export function makeLoansImport(env) {
         // RECEIPT MODES (owner: "this mode should be imported from old DOS"): each old mode -> the app Mode and Paid in
         a.modes.length > 0 && h("div", { class: "card" }, h("h3", {}, "Receipt modes"),
           h("div", { class: "s" }, (a.modes[0].guessed ? "Guessed (choose PMODE.DBF too for the old names). " : "From the old PMODE.DBF. ")
-            + "Every receipt is paid into Cash. Mode is the label each collection keeps: Cash for an old cash mode, Cheque for a bank mode."),
+            + "Every receipt is paid into Cash. Mode is the label each collection keeps: Cash for an old cash mode, Bank for a bank mode."),
           h("table", { class: "lr-t imp-sum" }, h("thead", {}, h("tr", {}, h("th", {}, "Old mode"), h("th", { class: "n" }, "Receipts"), h("th", { class: "n" }, "Amount"), h("th", {}, "Mode"), h("th", {}, "Paid in"))),
             h("tbody", {}, a.modes.map(m => { const c = pmOf(ui, m);
               const ms = h("select", { "aria-label": "Mode", onchange: e => { c.mode = e.target.value; render(); } }, PM_NAMES.map(([v, n]) => h("option", { value: v, selected: c.mode === v }, n)));
