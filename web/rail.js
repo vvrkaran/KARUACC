@@ -91,7 +91,7 @@ export function makeRail(env) {
   function go(it) {
     ui.open = null; ui.sub = null; remember(it);
     if (it.act) { render(); it.act(); return; }
-    if (it.rep) { const r = (state.ui.reports ||= {}); Object.assign(r, { kind: it.rep.kind, back: null, key: "", data: null }); if (it.rep.sub) r.sub = it.rep.sub; }
+    if (it.rep) { const r = (state.ui.reports ||= {}); Object.assign(r, { kind: it.rep.kind, back: null, key: "", data: null, cashCo: null, cashBack: null }); if (it.rep.sub) r.sub = it.rep.sub; }
     if (it.lr) { const l = (state.ui.loanrep ||= {}); Object.assign(l, { tab: it.lr, back: null, bucket: null, fcList: null, sumList: null }); }
     env.open(it.page);
   }

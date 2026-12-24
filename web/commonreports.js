@@ -6,7 +6,7 @@
 // per company: a branch gets its share). Read only, no drill-down; a company the person may not open shows "No access".
 import { periodQuick, dateBox } from "./datebox.js";
 import { grid } from "./grid.js";
-import { popup } from "./popup.js";      // the standard pop-up (Cash இருப்பு drill-down)   // the standard report grid (laptop / tablet)
+// (Cash இருப்பு: no pop-up; the dates are a report step, then the Day book)
 import { getDisplay, dcWords, dcPair, rpWords, nfu, nf, unitNote } from "./display.js";
 
 export function makeCommonReports(env) {
@@ -18,36 +18,38 @@ export function makeCommonReports(env) {
   // ---------- CASH இருப்பு (owner: "for each branch / Common company Cash A/C இருப்பு status, as on date"): one line per
   // company, the Common company first, then its branches: the Cash head's balance at the end of the as-on date (the same
   // figure as that company's Day book Closing Balance); below zero = more paid out than held, in (brackets) and red ----------
-  // DRILL-DOWN (owner: "give drill down for last 3 months"): a company's Cash day by day for the 3 months up to the as-on
-  // date (the standard pop-up): Opening, then each day with entries: received / paid / இருப்பு at the end of the day
-  function cashDays(c, ui) {
-    const to = ui.cAsof, f = new Date(to + "T00:00:00"); f.setMonth(f.getMonth() - 3); f.setDate(f.getDate() + 1);
-    const from = f.getFullYear() + "-" + String(f.getMonth() + 1).padStart(2, "0") + "-" + String(f.getDate()).padStart(2, "0");
-    const back = document.activeElement;
-    const IN = "வரவு", OUT = "பற்று";   // like the Day book: பற்று (paid out), வரவு (received), இருப்பு
-    const F2 = n => nf(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), B = n => r2(n) < 0 ? "(" + F2(-n) + ")" : F2(n);
-    let el = null;
-    const close = () => { if (el) el.remove(); el = null; if (back && back.isConnected) back.focus(); };
-    const base = { title: "Cash இருப்பு · " + (c.code ? c.code + " · " : "") + c.name, sub: fmtD(from) + " to " + fmtD(to) + " · last 3 months", onClose: close, wide: true };
-    const show = o => { const n = popup(h, Object.assign({}, base, o)); if (el) el.replaceWith(n); else document.body.append(n); el = n; };
-    show({ body: h("div", { class: "s" }, "Loading...") });
-    sb.rpc("rpt_ledger", { p_company: c.id, p_ledger: ui.cCash, p_from: from, p_to: to, p_branches: false }).then(({ data: d, error }) => {
-      if (!el) return;
-      if (error) { show({ body: h("div", { class: "err" }, niceError(error)) }); return; }
-      const days = new Map();
-      for (const r of (d && d.rows) || []) { const k = String(r.date).slice(0, 10), x = days.get(k) || { n: 0, i: 0, o: 0 }; x.n++; x.i += Number(r.dr) || 0; x.o += Number(r.cr) || 0; days.set(k, x); }
-      let run = Number(d.opening) || 0, ti = 0, to2 = 0;
-      const rows = [];
-      const go = k => () => { close(); env.cashDay && env.cashDay(c, k, ui.cAsof); };
-      for (const [k, x] of [...days.entries()].sort()) { const mun = run; run = r2(run + x.i - x.o); ti += x.i; to2 += x.o;
-        rows.push({ cls: "cp-go" + (run < 0 ? " late" : ""), cells: [h("button", { class: "cp-lnk", type: "button", title: "Open the Day book of " + fmtD(k), onclick: go(k) }, fmtD(k)), B(mun), x.o ? F2(x.o) : "", x.i ? F2(x.i) : "", B(run)] }); }
-      const cl = Number(d.closing); 
-      show({ chips: [["முன் இருப்பு " + fmtD(from), B(d.opening), Number(d.opening) < 0 ? "neg" : ""], [OUT, F2(to2)], [IN, F2(ti)], ["இருப்பு " + fmtD(to), B(cl), cl < 0 ? "neg" : ""]],
-        cols: [{ t: "Date" }, { t: "முன் இருப்பு", n: true }, { t: OUT, n: true }, { t: IN, n: true }, { t: "இருப்பு", n: true }], rows,
-        foot: [days.size + (days.size === 1 ? " day" : " days"), B(d.opening), F2(to2), F2(ti), B(cl)], empty: "No Cash entries in these 3 months.",
-        note: "Only the dates with Cash entries; இருப்பு = the cash at the end of the day (red = below zero). Tap a date (or Tab to it, Enter) for that day's Day book." });
-      const f1 = el && el.querySelector(".cp-lnk"); if (f1) f1.focus();
-    });
+  // DRILL-DOWN (owner: "give drill down for last 3 months", "only activity dates, datewise", then "no pop-up: the dates
+  // should come as a report, then the Day book"): a company's Cash for the 3 months up to the as-on date as the NEXT
+  // STEP OF THE REPORT (ui.cashCo), only the dates with Cash entries: Date / முன் இருப்பு (before the day) / பற்று (out) /
+  // வரவு (in) / இருப்பு (at the end of the day); Enter / a second click on a date = that company's Day book on that date
+  const back3 = to => { const f = new Date(to + "T00:00:00"); f.setMonth(f.getMonth() - 3); f.setDate(f.getDate() + 1);
+    return f.getFullYear() + "-" + String(f.getMonth() + 1).padStart(2, "0") + "-" + String(f.getDate()).padStart(2, "0"); };
+  function cashDaysView(g, ui, fmt) {
+    const c = [g.common].concat(g.branches).find(x => x && x.id === ui.cashCo);
+    if (!c) { ui.cashCo = null; return null; }
+    const to = ui.cAsof, from = back3(to), k = [c.id, from, to, ui.cCash].join("|");
+    if (!ui.cDays || ui.cDays.k !== k) {
+      ui.cDays = { k, loading: true };
+      sb.rpc("rpt_ledger", { p_company: c.id, p_ledger: ui.cCash, p_from: from, p_to: to, p_branches: false }).then(({ data, error }) => {
+        if (!ui.cDays || ui.cDays.k !== k) return; ui.cDays = { k, d: data, err: error ? niceError(error) : "" }; render(); });
+    }
+    const name = (c.code ? c.code + " · " : "") + c.name;
+    ui.gTitle = "Cash இருப்பு · " + name + " · " + fmtD(from) + " to " + fmtD(to);
+    const backB = h("button", { class: "mini noprint back-btn", onclick: () => { ui.cashCo = null; render(); } }, "‹ Back to Cash இருப்பு");
+    const x = ui.cDays;
+    if (x.loading) return [backB, h("div", { class: "card s" }, "Loading...")];
+    if (x.err) return [backB, h("div", { class: "err" }, x.err)];
+    const d = x.d || {}, days = new Map();
+    for (const r of d.rows || []) { const dk = String(r.date).slice(0, 10), y = days.get(dk) || { i: 0, o: 0 }; y.i += Number(r.dr) || 0; y.o += Number(r.cr) || 0; days.set(dk, y); }
+    let run = r2(Number(d.opening) || 0), ti = 0, tout = 0;
+    const rows = [];
+    for (const [dk, y] of [...days.entries()].sort()) { const mun = run; run = r2(run + y.i - y.o); ti += y.i; tout += y.o;
+      rows.push({ k: "day", name: fmtD(dk), v: { mun, out: y.o ? r2(y.o) : undefined, inn: y.i ? r2(y.i) : undefined, bal: run }, go: () => env.cashDay && env.cashDay(c, dk, ui.cAsof, c.id) }); }
+    rows.push({ k: "tot", name: days.size + (days.size === 1 ? " day" : " days"), v: { mun: r2(Number(d.opening) || 0), out: r2(tout), inn: r2(ti), bal: r2(Number(d.closing) || 0) }, plain: true });
+    const cols = [{ key: "mun", label: "முன் இருப்பு", tip: "The cash before the day", neg: true }, { key: "out", label: "பற்று", tip: "Paid out" },
+      { key: "inn", label: "வரவு", tip: "Received" }, { key: "bal", label: "இருப்பு", tip: "The cash at the end of the day", neg: true }];
+    return [backB, days.size ? table(cols, rows, fmt, "Date", "cashd", ui.gTitle) : h("div", { class: "card s" }, "No Cash entries in these 3 months."),
+      h("div", { class: "s cm-note noprint" }, name + ": only the dates with Cash entries, " + fmtD(from) + " to " + fmtD(to) + ". (Brackets, red) = below zero. Enter / a second click on a date = its Day book.")];
   }
   function cashRows(g, data, ui) {
     const bal = d => { const r = (d.rows || []).find(x => x.ledger_id === ui.cCash); return r ? r2(r.closing) : 0; };
@@ -56,7 +58,7 @@ export function makeCommonReports(env) {
     if (g.common) out.push(one(g.common, g.cid, " (Common)"));
     for (const b of g.branches) out.push(one(b, b.id));
     const tot = r2(g.branches.reduce((a, b) => a + (data[b.id] && !data[b.id].err ? bal(data[b.id]) : 0), 0));
-    out.forEach((r, i) => { const c = i === 0 && g.common ? g.common : g.branches[i - (g.common ? 1 : 0)]; if (c) r.go = () => cashDays(c, ui); });
+    out.forEach((r, i) => { const c = i === 0 && g.common ? g.common : g.branches[i - (g.common ? 1 : 0)]; if (c) r.go = () => { ui.cashCo = c.id; render(); }; });
     out.push({ k: "tot", name: "Branches total", v: { bal: tot }, plain: true });
     // owner: "if Branches total <> the Common company's Cash A/C, show some text as the last line"
     const cd = g.common && data[g.cid] && !data[g.cid].err ? bal(data[g.cid]) : null;
@@ -170,8 +172,8 @@ export function makeCommonReports(env) {
     const gcols = [{ t: first || "Account", v: r => r.name, cls: r => "nm" + (r.k === "acc" ? " cm-acc" : "") + (/line/.test(r.k) ? " cm-line" : "") },
       ...cols.map(c => ({ t: c.label, num: true, v: r => cell(c, r), txt: r => { const v = r.v[c.key]; return typeof v === "number" ? String(v) : v || ""; },
         val: r => typeof r.v[c.key] === "number" ? r.v[c.key] : 0, cls: r => (c.cls || "") + (/diff/.test(r.k) || (c.neg && !r.nored && typeof r.v[c.key] === "number" && r.v[c.key] < 0) ? " bad" : "") }))];
-    return grid(h, gst(key), { key: "cm-" + key, cols: gcols, rows: data, layout, total, freeze: 1, title, tcls: "cm-tbl cm-g" + (key === "cash" ? " cm-cash" : ""), rowKey: r => r.name, help: HELP,
-      onRow: r => r.go && r.go(), natural: key === "cash" });
+    return grid(h, gst(key), { key: "cm-" + key, cols: gcols, rows: data, layout, total, freeze: 1, title, tcls: "cm-tbl cm-g" + (/^cash/.test(key) ? " cm-cash" : ""), rowKey: r => r.name, help: HELP,
+      onRow: r => r.go && r.go(), natural: /^cash/.test(key) });
   }
   function table(cols, rows, fmt, first, key, title) {
     if (!phone() && key) return tableGrid(cols, rows, fmt, first, key, title);
@@ -519,9 +521,10 @@ export function makeCommonReports(env) {
         : ui.sub === "lg" ? { loan: "Loan date · customer", day: "Day", mon: "Month", line: "Line" }[ui.lgBy || "loan"] : cash ? "Company" : "Account";
       const bad = Object.entries(data).filter(([, d]) => d && d.err).map(([id, d]) => { const c = (state.companies || []).find(x => x.id === id); return (c ? c.code || c.name : "?") + ": " + d.err; });
       if (cash && !ui.cCash) body = h("div", { class: "err" }, "No Cash account is set (Settings > Posting Accounts Assignment).");
+      else if (cash && ui.cashCo && (body = cashDaysView(g, ui, fmt))) { /* the dates step */ }
       else if (cash) body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its line): " + bad.join(" · ")) : null,
         table(cols, rows, fmt, first, "cash", ui.gTitle),
-        h("div", { class: "s cm-note noprint" }, "Cash இருப்பு = the Cash account's balance at the end of " + fmtD(ui.cAsof) + " in each company's own books, the same as its Day book Closing Balance. (Brackets, red) = more paid out than held. Enter / a tap on a company = its last 3 months day by day.")];
+        h("div", { class: "s cm-note noprint" }, "Cash இருப்பு = the Cash account's balance at the end of " + fmtD(ui.cAsof) + " in each company's own books, the same as its Day book Closing Balance. (Brackets, red) = more paid out than held. Enter / a second click on a company = its last 3 months, date by date.")];
       else if (dos) body = [bad.length ? h("div", { class: "note-bad" }, "Not included: " + bad.join(" · ")) : null, tbDos(g, data, ui, F),
         h("div", { class: "s cm-note noprint" }, "Each A/C head with a line for every company that has a balance in it: " + g.commonName + " (Common) first, its own books; then the branches. Totals per company at the end.")];
       else body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its column): " + bad.join(" · ")) : null,
