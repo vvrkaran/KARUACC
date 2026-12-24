@@ -180,9 +180,13 @@ export function makeCollectionsPage(env) {
     const overNote = () => { const o = []; ui.lines.forEach((l, i) => { if (isBlank(l)) return; const d = dueInfo(i); if (d && !d.loading && d.after < 0) o.push(i + 1); });
       if (!o.length) return ""; const d = dueInfo(o[0] - 1);
       return o.length === 1 ? "Line " + o[0] + ": " + fig(-d.after) + " over the loan balance – allowed, check later" : "Lines " + o.join(", ") + ": over the loan balance – allowed, check later"; };
+    // THE SAME LOAN TWICE ON THE DAY (owner: "when I add loans twice (same loan) it is not showing any indicator"): allowed
+    // (two receipts can be real), but each such line gets a "2×" mark and an orange note names the lines
+    const dupOf = i => { const lo = ui.lines[i] && ui.lines[i].loan; if (!lo) return []; const o = []; ui.lines.forEach((x, j) => { if (j !== i && x.loan === lo) o.push(j + 1); }); return o; };
+    const dupNote = () => { for (let i = 0; i < ui.lines.length; i++) { const o = dupOf(i); if (o.length) return "Same loan on lines " + [i + 1, ...o].join(", ") + " – entered twice?"; } return ""; };
     const whyNot = () => { if (outsideYear) return ""; for (let i = 0; i < ui.lines.length; i++) { const w = lineWhy(ui.lines[i], i); if (w) return "Line " + (i + 1) + ": " + w; } return ""; };
     const bankNote = () => ui.wasBank ? ui.wasBank + (ui.wasBank === 1 ? " line was" : " lines were") + " saved in a bank book; shown as Cash (Settings: Paid in Always Cash), stored as Cash when this day is next saved" : "";
-    const setWhy = el => { const w = whyNot(), o = w ? "" : overNote() || bankNote(); el.textContent = w || o; el.className = "cwhy" + (o ? " over" : ""); return el; };
+    const setWhy = el => { const w = whyNot(), o = w ? "" : dupNote() || overNote() || bankNote(); el.textContent = w || o; el.className = "cwhy" + (o ? " over" : ""); return el; };
     const whyEl = () => (refs.why = setWhy(h("span", { class: "cwhy", role: "status" })));
     const canSave = () => post && ready && !ui.saving && valid() && (real().length > 0 || ui.ctx.version > 0) && ui.dirty;
     const totals = () => { let c = 0, b = 0, n = 0; for (const l of real()) { const a = num(l.amt); n++; if (l.mode === ui.cashId) c += a; else b += a; } return { c, b, t: c + b, n }; };
@@ -344,7 +348,9 @@ export function makeCollectionsPage(env) {
       const d = dueInfo(i); if (!d) return [];
       if (d.loading) return [h("span", { class: "s" }, "…")];
       const bal = d.after < 0 ? "Over the balance " + fig(d.bal) : "Bal " + fig(d.after);
-      const due = [ui.npa && ui.npa.has(ui.lines[i].loan) && h("span", { class: "ctag-npa", title: "NPA loan: collect whatever comes in" }, "NPA"),
+      const dup = dupOf(i);
+      const due = [dup.length > 0 && h("span", { class: "ctag-npa ctag-dup", title: "The same loan is also on line " + dup.join(", ") }, (dup.length + 1) + "×"),
+        ui.npa && ui.npa.has(ui.lines[i].loan) && h("span", { class: "ctag-npa", title: "NPA loan: collect whatever comes in" }, "NPA"),
         ui.lines[i].agent && h("span", { class: "ctag-ag", title: "Entered on the phone by " + ui.lines[i].agent + " and approved (My collections)" }, "\uD83D\uDCF1"),
         d.next ? d.next.due_no + "/" + d.n + " · " + shortD(d.next.due_date) : "All paid"];
       // laptop / tablet: "7/20 · 03/08", the overdue under it in red (the balance is in its own column)
@@ -490,7 +496,7 @@ export function makeCollectionsPage(env) {
       const after = Math.max((() => { const mn = card.closest(".main"), cb = card.getBoundingClientRect().bottom;   // what is under the card on the page (warnings, keys, Save, page padding)
         return mn && getComputedStyle(mn).overflowY === "auto" ? mn.scrollHeight - (cb - mn.getBoundingClientRect().top + mn.scrollTop)
           : document.documentElement.scrollHeight - (cb + window.scrollY); })(), 0);
-      box.style.maxHeight = Math.max(window.innerHeight - (r.top + window.scrollY) - below - after, 220) / z + "px";
+      box.style.maxHeight = ui.fitH = Math.max(window.innerHeight - (r.top + window.scrollY) - below - after, 220) / z + "px";
       gutter();
     };
 
@@ -644,7 +650,9 @@ export function makeCollectionsPage(env) {
           h("div", { class: "vbook cbook" + (compact ? " ccompact" : ""), onkeydown: onCellKey },
             h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Customer"), wasWide && [C("lnc", "Loan date"), ro(C("lam", "Loan amt")), ro(C("due", "Due")), ro(C("bal", "Balance"))], C("dr", "Amount"),
               wasWide && [showMd && C("md", "Paid in"), C("pm", "Mode"), C("na", "Narration")], C("mn", "")),
-            h("div", { class: "vb-lines" }, ui.lines.map(lineRow),
+            // NO FLICKER (owner: "flickering when I select customer / loan, then move to amount"): the redrawn box starts at the
+            // height last fitted (fitHook comes a moment later), so the screen does not jump for a frame
+            h("div", { class: "vb-lines", style: isWide() && ui.fitH ? "max-height:" + ui.fitH : null }, ui.lines.map(lineRow),
               post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", title: "Or press ↓ on the last line",
                 onclick: () => { const b = ui.lines.findIndex(isBlank); if (b >= 0) { ui.refocus = { i: b, c: "cu" }; render(); } else addBlankAt("cu"); } }, "+ Add line"))),
             h("div", { class: "vb-r fx tot " + lay }, C("no", ""), C("pt", (refs.split = ab(t0.n + (t0.n === 1 ? " receipt" : " receipts") + " · Cash " + fig(t0.c) + (t0.b ? " · Bank " + fig(t0.b) : ""))),

@@ -362,6 +362,22 @@ export function makeLoansPage(env) {
       h("span", { class: "grow" }, party ? [h("b", {}, party.name), partyMeta(party) ? h("span", { class: "s" }, " · " + partyMeta(party)) : null] : h("span", { class: "s" }, "Choose the customer")),
       h("span", { class: "ln2-link" }, party ? "Change" : "Search"));
 
+    // RUNNING LOAN WARNING (owner: "a loan to the same party with a running loan again – no indicator"): once the customer is
+    // chosen, their RUNNING loans (this loan left out) are read once per customer; an orange line under the Customer box
+    // names them ("Running loan: 07 Dec 2026 · 15,00,000"). Only a warning: a second loan is allowed.
+    const runNote = () => {
+      if (!f.party) return null;
+      const rk = f.party + "|" + (f.id || "");
+      if (!ui.runL || ui.runL.k !== rk) {
+        ui.runL = { k: rk, rows: null };
+        sb.from("loans").select("id,loan_date,loan_amount").eq("company_id", co.id).eq("party_id", f.party).is("parent_id", null).eq("status", "ACTIVE")
+          .order("loan_date", { ascending: false }).then(({ data }) => { if (ui.runL && ui.runL.k === rk) { ui.runL.rows = (data || []).filter(r => r.id !== f.id); if (ui.runL.rows.length) render(); } });
+      }
+      const L = ui.runL.rows || []; if (!L.length) return null;
+      return h("div", { class: "ln2-run", role: "status", title: "This customer already has " + L.length + " running loan" + (L.length > 1 ? "s" : "") + ". A new loan is allowed: check it is not entered twice." },
+        "⚠ Running loan" + (L.length > 1 ? "s (" + L.length + ")" : "") + ": " + L.slice(0, 2).map(r => fmtD(r.loan_date) + " · " + nfLoan(r.loan_amount)).join(", ") + (L.length > 2 ? " …" : ""));
+    };
+
     // repeat
     const setRepeat = patch => { const g = { ...f, ...patch }; set({ ...patch, edited: false, first: f.firstTouched ? f.first : (g.mode === "month" ? addMonths(f.date, 1) : addDays(f.date, g.every)) }); };
     // Loan type: Weekly / 10 days / 15 days / Monthly, or every N days (1-365)
@@ -582,7 +598,7 @@ export function makeLoansPage(env) {
     const details = () => h("div", { class: "card ln2-det" + (f.tight ? " t" + f.tight : "") },
       lbl("Loan date", dateIn()),
       h("div", { class: "ln2-lbl ln2-typec" }, "Loan type", typeIn()),   // always half width beside Loan date (owner: with "every N days" it took the whole row and Loan amount jumped up beside the date)
-      h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Customer"), partyBtn()),
+      h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Customer"), partyBtn(), runNote()),
       lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()),
       showMed && medIn(), showMed && medAmtIn(),
       lbl("Number of dues", nIn()),
