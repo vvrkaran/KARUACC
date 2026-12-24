@@ -1103,7 +1103,7 @@ button.cal-lnc{cursor:pointer}button.cal-lnc:hover{background:var(--accent-soft)
 .lr-t tr.od td{color:var(--bad);font-weight:600}
 .lr-t tr.sub td{color:var(--muted);font-size:13px}
 .lr-t tr.npl td:first-child{color:var(--bad)}
-.lr-t tr.on td{background:var(--hover);font-weight:700}
+.lr-t tr.on td{background:var(--hover)}
 .lr-sum{max-width:640px}
 .lr-npl{padding:6px 10px;margin-bottom:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:14px}
 .lr-npl.bad{border-color:var(--bad);background:var(--bad-soft)}.lr-npl.bad b{color:var(--bad)}
@@ -2080,7 +2080,7 @@ html:not([data-tbhead="light"]) .mp-t thead th{font-size:12.5px;padding-top:5px;
    - report grids, Cursor "Soft line" (the standard, value frame): NO frame round the cell any more: the line tinted with the
      same 4 px edge on its first cell, the cell a little darker with a 2 px line of the colour under it;
    - report grid rows a little taller with Rows Normal (5 px above and below; Compact / Roomy as set) */
-.mp-t tbody tr.on td{background:color-mix(in srgb,var(--tb,var(--accent)) 26%,var(--card))!important;font-weight:600}
+.mp-t tbody tr.on td{background:color-mix(in srgb,var(--tb,var(--accent)) 26%,var(--card))!important}
 .mp-t tbody tr.on td:first-child{box-shadow:inset 4px 0 0 var(--tb,var(--accent))}
 html:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own) tr.gd-cur>td:first-child,.tl-eg[data-tbcursor="frame"] .tl-own tr.gd-cur>td:first-child{box-shadow:inset 4px 0 0 var(--tb)}
 html:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own) tr.gd-cur>td{background:color-mix(in srgb,var(--tb) 16%,var(--card))!important}
@@ -2105,7 +2105,7 @@ html[data-tblook="popup"] .gd-t:not(.tl-own) thead th,.tl-own.tl-popup thead th{
 html[data-tblook="popup"] .gd-t:not(.tl-own) :is(tbody,tfoot) td,.tl-own.tl-popup :is(tbody,tfoot) td{padding-left:8px;padding-right:8px}
 html[data-tblook="popup"] .gd-t:not(.tl-own) :is(tbody,tfoot) td.n,html[data-tblook="popup"] .gd-t:not(.tl-own) thead th.n{padding-left:20px}
 html[data-tblook="popup"] .gd-t:not(.tl-own) .rp-nr{font-size:11.5px}
-html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own) tr.gd-cur>td{background:color-mix(in srgb,var(--tb) 26%,var(--card))!important;font-weight:600}
+html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own) tr.gd-cur>td{background:color-mix(in srgb,var(--tb) 26%,var(--card))!important}
 html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-t:not(.tl-own) td.gd-cc{background:color-mix(in srgb,var(--tb) 26%,var(--card))!important}
 @media print{html[data-tblook="popup"] .gd-t tr.gd-cur>td{font-weight:inherit}}
 /* MENU SPACING (owner: "remove Dashboard from the menu; Entries / Reports / Settings / Extra: keep the text, give vertical
@@ -2214,3 +2214,18 @@ html[data-rep="1"] .main .lr-assume{padding:3px 10px}
 html[data-rep="1"] .main :is(.dbk-note,.lr-note,.cm-note,.lr-assume,.card.ok,.card.warn):hover{white-space:normal;overflow:visible}
 html:is([data-theme="dark"],[data-theme="night"])[data-rep="1"] .main :is(.dbk-note,.lr-note,.cm-note){color:#a9c1ff}
 @media print{html[data-rep="1"] .main :is(.dbk-note,.lr-note,.cm-note,.lr-assume,.card.ok,.card.warn){white-space:normal;overflow:visible}}
+/* NO JUMPING WHILE MOVING (owner: "while scrolling it is flickering, width changing; keep the screen steady"): the cursor line no
+   longer turns bold (bold letters are wider, so every column re-sized as the cursor moved); owner: "the selection bar: any
+   light colour or grey, without impacting performance": just its light background (and the frame's left bar), nothing more
+   to draw (Sleek grids, pick pop-ups, phone lists) */
+/* ONE SIDE AT A TIME IN THE STATEMENTS (owner: "Balance Sheet, P&L, WC: a separate selection for assets / liabilities so that
+   drill down is possible"): the cursor marks only the side it is on (grid.js sets the box's data-cc = the column); ← → move
+   to the other side; Enter / a second click = that side's line (an account: its ledger, a group: open / close). The #gd-cc-l / #gd-cc-r in :is() only lifts these rules above
+   the cursor-look rules (no element has that id) */
+.gd-box:is([data-cc="0"],[data-cc="1"],#gd-cc-l) .gd-t.rp-stm tr.gd-cur>td:nth-child(n+3),
+.gd-box:is([data-cc="2"],[data-cc="3"],#gd-cc-r) .gd-t.rp-stm tr.gd-cur>td:nth-child(-n+2){background:var(--card)!important;box-shadow:none!important;text-shadow:none!important;outline:none!important}
+html[data-tbcursor="bar"] .gd-box:is([data-cc="0"],[data-cc="1"],#gd-cc-l) .gd-t.rp-stm tr.gd-cur>td:nth-child(n+3),
+html[data-tbcursor="bar"] .gd-box:is([data-cc="2"],[data-cc="3"],#gd-cc-r) .gd-t.rp-stm tr.gd-cur>td:nth-child(-n+2),
+html[data-tbcursor="bar"] .gd-box:is([data-cc="0"],[data-cc="1"],#gd-cc-l) .gd-t.rp-stm tr.gd-cur>td:nth-child(n+3) *,
+html[data-tbcursor="bar"] .gd-box:is([data-cc="2"],[data-cc="3"],#gd-cc-r) .gd-t.rp-stm tr.gd-cur>td:nth-child(-n+2) *{color:var(--ink)!important}
+html:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-box:is([data-cc="2"],[data-cc="3"],#gd-cc-r) .gd-t.rp-stm tr.gd-cur>td:nth-child(3){box-shadow:inset 4px 0 0 var(--tb)!important}

@@ -80,7 +80,7 @@ export function makeReportsPage(env) {
     const ui = state.ui.reports;
     return h("div", { class: "stm-g" }, head && h("div", { class: "stm-title" }, head),
       grid(h, ((ui.gst ||= {})["stm-" + kind + (head || "")] ||= {}), { key: "rp-stm-" + kind + (head ? "-" + head.length : ""), cols: [...side("l", titleL), ...side("r", titleR)],
-        rows: pairs, total: () => ({ tot: true }), rowKey: p => p.i, tcls: "rp-gt rp-stm", title: head || null,
+        rows: pairs, total: () => ({ tot: true }), rowKey: p => p.i, tcls: "rp-gt rp-stm", title: head || null, cellOk: (p, c) => !!p[c < 2 ? "l" : "r"],
         help: "↑ ↓ ← → move · PgUp / PgDn · type to find in the column (Enter = next) · Ctrl+F search under each heading · Enter or a second click: an account = its ledger, a group = open / close" }));
   }
   function block(titleL, titleR, L, R, onAcc, head, kind) {
