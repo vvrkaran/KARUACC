@@ -32,6 +32,7 @@ export function makeCollectionsPage(env) {
   const freq = lo => !lo.frequency ? "" : lo.frequency === "MONTHLY" ? "MLY" : (lo.every_days || 1) + "D";
   const loanD = lo => (d6(lo.loan_date) + " " + freq(lo)).trim();
   const shortD = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : "";
+  const fD = iso => iso ? String(iso).slice(8, 10) + "/" + String(iso).slice(5, 7) + "/" + String(iso).slice(0, 4) : "";   // 07/12/2026 (the marks pop-up)
   const num = v => { const x = Number(String(v || "").replace(/,/g, "")); return isFinite(x) && x > 0 ? x : 0; };
   const fig = n => nf(Number(n || 0), { maximumFractionDigits: 2 });
   const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
@@ -183,6 +184,31 @@ export function makeCollectionsPage(env) {
     // THE SAME LOAN TWICE ON THE DAY (owner: "when I add loans twice (same loan) it is not showing any indicator"): allowed
     // (two receipts can be real), but each such line gets a "2×" mark and an orange note names the lines
     const dupOf = i => { const lo = ui.lines[i] && ui.lines[i].loan; if (!lo) return []; const o = []; ui.lines.forEach((x, j) => { if (j !== i && x.loan === lo) o.push(j + 1); }); return o; };
+    // more than is due on the day (the overdue, at least the next due's pending part) or over the loan balance
+    const overOf = i => { const l = ui.lines[i], a = num(l.amt); if (!l.loan || !(a > 0)) return null; const d = dueInfo(i); if (!d || d.loading) return null;
+      const due = Math.max(d.overdue || 0, d.next ? Number(d.next.pending) : 0), extra = a - due;
+      if (d.after < 0) return { overBal: true, a, d, due, extra };
+      return extra > 0 ? { overBal: false, a, d, due, extra } : null; };
+    // the details pop-up of a line's marks (standard popup.js look)
+    const markPop = i => {
+      const l = ui.lines[i], lo = loanOf(l.loan) || {}, d = dueInfo(i) || {}, dp = dupOf(i), ov = overOf(i), back = document.activeElement;
+      const p = partyOf(l.party) || {}; let el = null;
+      const close = () => { if (el) el.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
+      const rows = [];
+      if (dp.length) [i + 1, ...dp].sort((x, y) => x - y).forEach(n => { const x = ui.lines[n - 1];
+        rows.push({ cls: n === i + 1 ? "today" : null, cells: ["Line " + n, "Same loan", fig(num(x.amt)), n === i + 1 ? "this line" : ""] }); });
+      if (ov) rows.push({ cls: "late", cells: ["Line " + (i + 1), ov.overBal ? "Over the balance" : "More than due", fig(ov.a),
+        ov.overBal ? "balance " + fig(d.bal) + " → " + fig(d.after) : "due now " + fig(ov.due) + " · " + fig(ov.extra) + " in advance"] });
+      const notes = [dp.length && "The same loan is on " + (dp.length + 1) + " lines of this day (total " + fig([i + 1, ...dp].reduce((t, n) => t + num(ui.lines[n - 1].amt), 0)) + "). Two receipts can be right; check it was not entered twice.",
+        ov && (ov.overBal ? "This line takes the loan " + fig(-d.after) + " over its balance. It is allowed (to be fixed later); the loan becomes closed."
+          : "Due on " + fD(ui.date) + ": " + fig(ov.due) + (d.overdue ? " (overdue " + fig(d.overdue) + ")" : d.next ? " (due " + d.next.due_no + "/" + d.n + ")" : "") + ". This line pays " + fig(ov.extra) + " more: it goes to the next dues, oldest first.")].filter(Boolean).join(" ");
+      el = popup(h, { title: "Check line " + (i + 1) + " · " + (p.name || "?"), sub: "Loan of " + fD(lo.loan_date) + " · " + fig(lo.loan_amount) + " · balance before this line " + fig(d.bal),
+        chips: [["Amount", fig(num(l.amt))], ["Due now", fig(ov ? ov.due : Math.max(d.overdue || 0, d.next ? Number(d.next.pending) : 0))], ["Balance after", fig(d.after), d.after < 0 ? "neg" : null]],
+        cols: [{ t: "Line" }, { t: "What" }, { t: "Amount", n: true }, { t: "" }], rows, note: notes, onClose: close });
+      document.body.append(el); const x = el.querySelector(".cp-hd button"); if (x) x.focus({ preventScroll: true });
+    };
+    const markIc = (cls, txt, tip, i) => h("span", { class: "ln-mark " + cls, title: tip, role: "button", tabindex: "-1", "aria-label": tip,
+      onmousedown: e => { e.preventDefault(); e.stopPropagation(); }, onclick: e => { e.preventDefault(); e.stopPropagation(); markPop(i); } }, txt);
     const dupNote = () => { for (let i = 0; i < ui.lines.length; i++) { const o = dupOf(i); if (o.length) return "Same loan on lines " + [i + 1, ...o].join(", ") + " – entered twice?"; } return ""; };
     const whyNot = () => { if (outsideYear) return ""; for (let i = 0; i < ui.lines.length; i++) { const w = lineWhy(ui.lines[i], i); if (w) return "Line " + (i + 1) + ": " + w; } return ""; };
     const bankNote = () => ui.wasBank ? ui.wasBank + (ui.wasBank === 1 ? " line was" : " lines were") + " saved in a bank book; shown as Cash (Settings: Paid in Always Cash), stored as Cash when this day is next saved" : "";
@@ -348,9 +374,7 @@ export function makeCollectionsPage(env) {
       const d = dueInfo(i); if (!d) return [];
       if (d.loading) return [h("span", { class: "s" }, "…")];
       const bal = d.after < 0 ? "Over the balance " + fig(d.bal) : "Bal " + fig(d.after);
-      const dup = dupOf(i);
-      const due = [dup.length > 0 && h("span", { class: "ctag-npa ctag-dup", title: "The same loan is also on line " + dup.join(", ") }, (dup.length + 1) + "×"),
-        ui.npa && ui.npa.has(ui.lines[i].loan) && h("span", { class: "ctag-npa", title: "NPA loan: collect whatever comes in" }, "NPA"),
+      const due = [ui.npa && ui.npa.has(ui.lines[i].loan) && h("span", { class: "ctag-npa", title: "NPA loan: collect whatever comes in" }, "NPA"),
         ui.lines[i].agent && h("span", { class: "ctag-ag", title: "Entered on the phone by " + ui.lines[i].agent + " and approved (My collections)" }, "\uD83D\uDCF1"),
         d.next ? d.next.due_no + "/" + d.n + " · " + shortD(d.next.due_date) : "All paid"];
       // laptop / tablet: "7/20 · 03/08", the overdue under it in red (the balance is in its own column)
@@ -532,6 +556,13 @@ export function makeCollectionsPage(env) {
           C("mn", rowMenu(i), (l.nar.trim() || bank || pmk) && h("span", { class: "vmarks", "aria-hidden": "true" }, bank && "B", pmk, l.nar.trim() && "✎")));
       }
       row.dueEl = dueEl; row.balEl = row_bal;
+      // MARKS IN THE NO CELL (owner: "duplicate: a small warning icon in the Sl.No area; the (2×) went unnoticed"; "if the due
+      // is overpaid, another symbol; clicking the symbol should give elaborate information"): ⚠ = the same loan on another
+      // line (the line tinted red), ₹↑ = more than is due (paid in advance) or over the loan balance; a click opens the details
+      { const dp = dupOf(i), ov = overOf(i), nc = row.querySelector(".c.no");
+        if (dp.length) row.classList.add("dup");
+        if (nc && (dp.length || ov)) nc.prepend(h("span", { class: "ln-marks" }, ...[dp.length && markIc("dup-ic", "⚠", "The same loan is also on line " + dp.join(", ") + " – click for details", i),
+          ov && markIc("ovr-ic" + (ov.overBal ? " bad" : ""), "₹↑", (ov.overBal ? "Over the loan balance" : "Paid more than is due") + " – click for details", i)].filter(Boolean))); }
       row.classList.toggle("bad", lineBad(l, i));
       (refs.rows ||= [])[i] = row;
       return row;
