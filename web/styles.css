@@ -2326,5 +2326,8 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 .rs-title{display:inline-flex;align-items:center;font-weight:700;font-size:15px;color:var(--accent);white-space:nowrap;margin-right:4px}
 /* the report's Back in the filter line, before the title (app.js backInline) */
 .back-btn.back-in{height:30px;min-height:0;padding:0 10px;margin:0 6px 0 0;font-size:13px;font-weight:600;white-space:nowrap;flex:0 0 auto;border-radius:15px}
+/* owner: "differentiate from the theme colour": the Back button in the filter line is a warm (orange) pill, filled lightly */
+.back-btn.back-in{background:color-mix(in srgb,var(--warn,var(--bad)) 14%,var(--card));border:1.5px solid var(--warn,var(--bad));color:var(--warn,var(--bad));font-weight:700}
+.back-btn.back-in:hover,.back-btn.back-in:focus-visible{background:var(--warn,var(--bad));color:var(--card)}
 .ctag-dup{background:color-mix(in srgb,var(--warn,var(--bad)) 15%,var(--card));color:var(--warn,var(--bad));border-color:var(--warn,var(--bad))}
 .ln2-run{margin-top:3px;font-size:12px;font-weight:600;color:var(--warn,var(--bad));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
