@@ -2253,3 +2253,13 @@ html:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-box:is([data-cc=
 @media print { .gd-t tr.gd-ctx th { background: none !important; } }
 /* red figures in every report grid (a balance below zero, Cash இருப்பு பற்று ...): td.bad */
 .gd-t td.bad, .cm-tbl td.bad { color: var(--bad); }
+
+/* SELECT COMPANY OVER ALL PACKAGES (migration 111): a package heading, its companies indented, branches further in */
+.copick-ws { padding: 8px 8px 4px; margin-top: 6px; border-bottom: 1px solid var(--line); color: var(--accent); }
+.copick-ws:first-child { margin-top: 0; }
+.copick-ws.cur { color: var(--ink); }
+.copick-none { padding: 4px 22px 8px; }
+/* Select company pop-up: a package's name is a heading row (not choosable) */
+.mp-t tbody tr.mp-grp{cursor:default}
+.mp-t tbody tr.mp-grp td{background:none !important;box-shadow:none !important;color:var(--accent);padding-top:8px;border-bottom:1px solid var(--line-strong,var(--line))}
+.mp-t tbody tr.cur td:first-child{font-weight:700}

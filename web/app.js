@@ -152,7 +152,7 @@ async function changeWorkspace(id) {
   document.querySelectorAll(".modal").forEach(m => m.remove());
   dropSettingsDrafts();
   state.ui = {}; state.company = null; state.companies = []; state.picking = false; state.dispLedgers = null; state.dispLedgersStarted = false;
-  state.bookBack = null; state.prevPage = null;
+  state.bookBack = null; state.prevPage = null; state.wsCos = null;
   Object.keys(cache).forEach(k => delete cache[k]);
   state.page = "dashboard";
   await loadMe(); render();
@@ -919,25 +919,105 @@ function orderedTree() {
   const sortUse = arr => arr.map((x, i) => ({ x, i })).sort((a, b) => t(b.x) - t(a.x) || a.i - b.i).map(o => o.x);
   return groups.map((g, i) => ({ g, i, n: last(g) })).sort((a, b) => b.n - a.n || a.i - b.i).flatMap(({ g }) => [g.top, ...sortUse(g.kids)]);
 }
+// ALL PACKAGES IN ONE LIST (owner: "Workspace indent Company name indent Branches; seamless workspace switching, like the
+// user is selecting one company"; migration 111 my_ws_companies): a login in several workspaces sees each package as a
+// heading with its companies under it (branches indented under their Common company): this package first (in the chosen
+// order), then the others; picking a company of another package switches the package (changeWorkspace, asks first about
+// unsaved work) and opens that company (its id is put as that package's working company first). The search also finds
+// a package by its name.
+const WS_COS_AGE = 60000;
+function wsCompanies() {
+  if (myWsList().length < 2) return null;
+  if ((!state.wsCos || Date.now() - (state.wsCosAt || 0) > WS_COS_AGE) && !state.wsCosBusy) {
+    state.wsCosBusy = true;
+    sb.rpc("my_ws_companies").then(({ data, error }) => { state.wsCosBusy = false; state.wsCosAt = Date.now(); state.wsCos = error ? [] : data || [];
+      if (state.picking || !state.company) render(); });
+  }
+  return state.wsCos;
+}
+async function pickInWorkspace(wsId, c) {
+  try { localStorage.setItem(WORK_KEY_BASE + ":" + wsId, c.id); } catch (e) {}
+  markCoUsed(c);
+  await changeWorkspace(wsId);
+}
+function coPickTree(all) {
+  const curWs = state.ws && state.ws.id;
+  let tree = orderedTree().map(x => ({ ...x, ws: curWs }));
+  if (all) {   // every package: a heading, then its companies (Common, its branches indented)
+    const wsl = myWsList(), cur = wsl.find(w => w.current) || { id: curWs, name: state.ws.name, role: state.me.role };
+    const out = [{ hd: cur, n: tree.length }, ...tree];
+    for (const w of wsl.filter(x => !x.current)) {
+      const cs = all.filter(r => r.ws_id === w.id), by = (a, b) => (a.order_no - b.order_no) || String(a.name).localeCompare(String(b.name));
+      const mains = cs.filter(r => r.company_type !== "BRANCH").sort(by), part = [];
+      for (const m of mains) { part.push({ c: m, depth: 0, ws: w.id, wsName: w.name }); cs.filter(b => b.parent_id === m.id).sort(by).forEach(b => part.push({ c: b, depth: 1, ws: w.id, wsName: w.name })); }
+      cs.filter(b => b.company_type === "BRANCH" && !mains.some(m => m.id === b.parent_id)).forEach(b => part.push({ c: b, depth: 1, ws: w.id, wsName: w.name }));
+      out.push({ hd: w, n: part.length }, ...part);
+    }
+    tree = out;
+  }
+  return tree;
+}
+const coType = c => c.company_type === "BRANCH" ? "Branch" : c.company_type === "COMMON" ? "Common" : "Individual";
+// CHANGE COMPANY = THE PICK POP-UP (owner: "make it like a pop-up window, the design we preferred earlier": popup.js pickPop,
+// the same look as the customer / ✎ Edit pick lists): Company | Type; with several packages each package's name is a heading
+// row (not choosable; ↑ ↓ skip it) and its companies under it, branches indented; search (a package's name finds all its
+// companies, a branch brings its Common company), ↑ ↓ Enter, Esc. The first choice after sign-in (no company yet) keeps the page.
+async function openCompanyPop() {
+  let all = null;
+  if (myWsList().length > 1) {
+    all = wsCompanies();
+    if (!all) { const { data, error } = await sb.rpc("my_ws_companies"); state.wsCosAt = Date.now(); all = state.wsCos = error ? [] : data || []; }
+  }
+  const curWs = state.ws && state.ws.id, tree = coPickTree(all);
+  const wsName = id => { const t = tree.find(x => x.hd && x.hd.id === id); return t ? t.hd.name : ""; };
+  const nameOf = x => x.c.name + " " + (x.c.code || "");
+  const kidsOf = x => tree.filter(y => y.c && y.ws === x.ws && y.c.parent_id === x.c.id).map(nameOf).join(" ");
+  const find = x => x.hd ? x.hd.name + " " + tree.filter(y => y.c && y.ws === x.hd.id).map(nameOf).join(" ")
+    : nameOf(x) + " " + (all ? wsName(x.ws) : "") + " " + kidsOf(x);
+  const pad = x => all ? (x.depth ? 30 : 14) : (x.depth ? 16 : 0);
+  pickPop(h, { title: "Select company", rows: tree, find, what: ["company", "companies"],
+    placeholder: "Search company · ↑ ↓ · Enter = open",
+    cols: [{ t: "Company", v: x => x.hd ? h("b", {}, x.hd.name) : h("span", { style: "padding-left:" + pad(x) + "px" }, (x.depth ? ">> " : "") + x.c.name) },
+           { t: "Type", v: x => x.hd ? "" : coType(x.c) }],
+    rowCls: x => x.hd ? "mp-grp" : state.company && x.c.id === state.company.id && x.ws === curWs ? "cur" : null,
+    skip: x => !!x.hd, best: (x, q) => !!x.c && nameOf(x).toLowerCase().includes(q),
+    start: x => !!(x.c && state.company && x.c.id === state.company.id && x.ws === curWs),
+    onPick: x => { if (x.hd) return; if (all && x.ws !== curWs) pickInWorkspace(x.ws, x.c); else chooseCompany(x.c); } });
+}
+const changeCompany = () => { if (state.company && !state.offline) openCompanyPop(); else { state.picking = true; render(); } };
 function selectCompanyPage() {
-  const tree = orderedTree(), used = coUsed();
+  const used = coUsed(), all = wsCompanies(), curWs = state.ws && state.ws.id;
+  const tree = coPickTree(all);
   const ui = (state.ui.copick ||= { q: "" });
   const subOf = c => years.yearText(c) + (!loansAllowed(c) ? " · " + (c.company_type === "BRANCH" ? "Branch" : "Accounts only") + ": cash / bank books and reports" : "");
-  const item = ({ c, depth }) => h("button", { class: "pick" + (state.company && state.company.id === c.id ? " cur" : "") + (used[c.id] ? "" : " unused"), style: depth ? "padding-left:26px" : "",
-      "data-co": c.id, onclick: () => chooseCompany(c) },
-    h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name), h("span", { class: "s", style: "display:block" }, subOf(c))));
+  const item = ({ c, depth, ws, wsName }) => { const other = all && ws !== curWs;
+    return h("button", { class: "pick" + (state.company && state.company.id === c.id ? " cur" : "") + (used[c.id] ? "" : " unused") + (all ? " wsco" : ""),
+      style: all ? "padding-left:" + (depth ? 46 : 22) + "px" : depth ? "padding-left:26px" : "",
+      "data-co": c.id, onclick: () => other ? pickInWorkspace(ws, c) : chooseCompany(c) },
+    h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name),
+      h("span", { class: "s", style: "display:block" }, all ? coType(c) : subOf(c)))); };
+  // owner: "no extra information, just the company and its type" (no role, year, "open now")
+  const head = w => h("div", { class: "copick-ws" + (w.current || w.id === curWs ? " cur" : "") }, h("b", {}, w.name));
   // the list follows the search box WITHOUT a redraw (the cursor stays in the box)
   const list = h("div", { class: "copick-list" });
   let shown = [], hi = 0;
   const match = (c, q) => (c.name + " " + (c.code || "")).toLowerCase().includes(q);
+  const cos = tree.filter(x => x.c);
   const fill = () => {
     const q = ui.q.trim().toLowerCase();
-    if (!q) shown = tree;
-    else { const hit = new Set(tree.filter(x => match(x.c, q)).map(x => x.c.id));
-      shown = tree.filter(x => hit.has(x.c.id) || (x.depth === 0 && tree.some(y => y.c.parent_id === x.c.id && hit.has(y.c.id)))); }
-    hi = q ? Math.max(0, shown.findIndex(x => match(x.c, q))) : -1;
-    list.replaceChildren(...(shown.length ? shown.map((x, i) => { const b = item(x); if (i === hi) b.classList.add("hi"); if (q && !match(x.c, q)) b.classList.add("ctx"); return b; })
-      : [h("div", { class: "s", style: "padding:10px 8px" }, "No company matches “" + ui.q.trim() + "”.")]));
+    // a package whose NAME matches brings all its companies
+    const wsHit = new Set(tree.filter(x => x.hd && q && String(x.hd.name).toLowerCase().includes(q)).map(x => x.hd.id));
+    const ok = x => !q || match(x.c, q) || wsHit.has(x.ws);
+    if (!q) shown = cos;
+    else { const hit = new Set(cos.filter(ok).map(x => x.c.id));
+      shown = cos.filter(x => hit.has(x.c.id) || (x.depth === 0 && cos.some(y => y.c.parent_id === x.c.id && hit.has(y.c.id)))); }
+    hi = q ? Math.max(0, shown.findIndex(ok)) : -1;
+    const els = [];
+    shown.forEach((x, i) => {
+      if (all && (i === 0 || shown[i - 1].ws !== x.ws)) { const w = (tree.find(t => t.hd && t.hd.id === x.ws) || {}).hd; if (w) els.push(head(w)); }
+      const b = item(x); if (i === hi) b.classList.add("hi"); if (q && !ok(x)) b.classList.add("ctx"); els.push(b); });
+    if (all) for (const t of tree) if (t.hd && !t.n && !q) els.push(head(t.hd), h("div", { class: "s copick-none" }, "No company given to you in this package."));
+    list.replaceChildren(...(els.length ? els : [h("div", { class: "s", style: "padding:10px 8px" }, "No company matches “" + ui.q.trim() + "”.")]));
   };
   const mark = k => { const bs = [...list.querySelectorAll("button.pick")]; if (!bs.length) return; hi = Math.max(0, Math.min(bs.length - 1, (hi < 0 ? -1 : hi) + k));
     bs.forEach((b, i) => b.classList.toggle("hi", i === hi)); bs[hi].scrollIntoView({ block: "nearest" }); };
@@ -946,21 +1026,21 @@ function selectCompanyPage() {
     onkeydown: e => {
       if (e.key === "ArrowDown") { e.preventDefault(); mark(1); }
       else if (e.key === "ArrowUp") { e.preventDefault(); mark(-1); }
-      else if (e.key === "Enter") { e.preventDefault(); const x = shown[hi < 0 ? 0 : hi]; if (x) chooseCompany(x.c); }
+      else if (e.key === "Enter") { e.preventDefault(); const x = shown[hi < 0 ? 0 : hi]; if (x) { if (all && x.ws !== curWs) pickInWorkspace(x.ws, x.c); else chooseCompany(x.c); } }
       else if (e.key === "Escape" && ui.q) { e.preventDefault(); ui.q = ""; e.target.value = ""; fill(); } } });
   fill();
-  if (tree.length > 1 && window.innerWidth > 760) setTimeout(() => { if (search.isConnected && !document.querySelector(".modal")) search.focus(); }, 0);
+  if (cos.length > 1 && window.innerWidth > 760) setTimeout(() => { if (search.isConnected && !document.querySelector(".modal")) search.focus(); }, 0);
   const setOrder = o => { try { localStorage.setItem("coOrder", o); } catch (e) {} render(); };
   return h("div", { class: "login", style: "max-width:520px;margin-top:6vh" },
     h("div", { class: "row", style: "align-items:center;gap:8px" }, h("h2", { class: "grow", style: "margin:0" }, "Select company"), wsBtn()),
-    myWsList().length > 1 && h("div", { class: "s", style: "margin:4px 0 8px" }, "Package: " + state.ws.name + " · " + state.me.role + " (Package button to change)"),
-    tree.length > 1 && h("div", { class: "copick-bar" }, search,
+    myWsList().length > 1 && !all && h("div", { class: "s", style: "margin:4px 0 8px" }, all ? "" : "Package: " + state.ws.name + " · " + state.me.role + " (Package button to change)"),
+    cos.length > 1 && h("div", { class: "copick-bar" }, search,
       h("div", { class: "copick-ord", role: "group", "aria-label": "Order" }, [["recent", "Recent first", "The companies you opened last come first; never opened ones last"], ["setup", "As set up", "The order of Settings > Companies"]].map(([k, t, tip]) =>
         h("button", { class: "seg" + (pickOrder() === k ? " on" : ""), title: tip, onclick: () => setOrder(k) }, t)))),
-    h("div", { class: "card copick-card" }, tree.length === 0 ? [h("div", { class: "s" }, canWrite(MASTERS.companies) ? "No companies have been created yet, or none is assigned to you." : "No company is assigned to you yet. Ask the administrator to give you companies (Users page)."),
+    h("div", { class: "card copick-card" }, cos.length === 0 && !all ? [h("div", { class: "s" }, canWrite(MASTERS.companies) ? "No companies have been created yet, or none is assigned to you." : "No company is assigned to you yet. Ask the administrator to give you companies (Users page)."),
         canWrite(MASTERS.companies) && h("button", { class: "btn", style: "margin-top:10px", onclick: () => { state.picking = false; state.page = "companies"; render(); } }, "Add companies")] : list),
     state.company && h("button", { class: "btn sec", onclick: () => { state.picking = false; render(); } }, "Back"),
-    h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin-top:10px" }, "Branch companies keep their own cash / bank books and see reports. Loans, collections and customers are entered in Individual and Common companies; a branch gets its share of the common company's loans automatically."));
+    !all && h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin-top:10px" }, "Branch companies keep their own cash / bank books and see reports. Loans, collections and customers are entered in Individual and Common companies; a branch gets its share of the common company's loans automatically."));
 }
 
 // ---------- account heads (which ledger account plays each fixed role) ----------
@@ -1577,7 +1657,7 @@ function focusBar() {
     h("button", { class: "btn sec fbar-menu", title: "Not focus: show the side menu and the top bar", "aria-label": "Show the menu", onclick: () => setFocus(false) }, "☰"),
     h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂"),
     calcBtn(), pendBtn("btn sec fbar-tool"), barTools("btn sec fbar-tool"), updateBtn(), wsBtn("fbar-ws"),
-    h("button", { class: "fbar-co", title: state.company.name + " · change company", onclick: () => { state.picking = true; render(); } }, state.company.name + (isBranch() ? " (branch)" : "")));
+    h("button", { class: "fbar-co", title: state.company.name + " · change company", onclick: changeCompany }, state.company.name + (isBranch() ? " (branch)" : "")));
   const t = main.querySelector("h2, .ln2-head > div:first-child");
   if (!t || t.closest(".modal")) { main.prepend(h("div", { class: "fbar-line" }, bar)); return; }
   const p = t.parentElement, flex = p && p !== main && /flex/.test(getComputedStyle(p).display);
@@ -1608,7 +1688,7 @@ function build() {
         : h("button", { class: "btn sec fbar-menu top-focus", title: "Focus: hide the menu, small top bar (more room for the screen)", "aria-label": "Focus: hide the menu", onclick: () => setFocus(true) }, "⤢")),
       h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard with fresh figures (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂", h("span", { class: "home-t" }, " Home")),
       h("h1", { class: "brand-h" }, h("img", { class: "brand-ic", src: "icon.svg", alt: "", "aria-hidden": "true" }), "FINyx Books"),   // the app's icon before the name (owner)
-      h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: () => { state.picking = true; render(); } }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
+      h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: changeCompany }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
       wsBtn(),
       h("span", { class: "who" }, (state.ws && !wsBtn() ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
       pendBtn("disp-btn"),

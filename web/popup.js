@@ -48,29 +48,38 @@ export function pickPop(h, o) {
   // the cursor starts on (the value chosen now); o.extra: an element, or a function (close) -> element for a header button
   let q = o.query || "", cur = 0, list = [], rows = o.rows || [];
   const tbody = h("tbody"), count = h("span", { class: "s" });
-  const search = h("input", { class: "mp-q", placeholder: o.placeholder || "Search · ↑ ↓ choose · Enter = open", value: q, oninput: () => { q = search.value; cur = 0; draw(); } });
+  const search = h("input", { class: "mp-q", placeholder: o.placeholder || "Search · ↑ ↓ choose · Enter = open", value: q, oninput: () => { q = search.value; cur = 0; draw();
+    // o.best(row, text): the row the cursor goes to while searching (e.g. the company itself, not the one shown with it)
+    if (o.best && q.trim()) { const k = list.findIndex(r => o.best(r, q.trim().toLowerCase())); if (k >= 0) { cur = k; mark(true); } } } });
   const wrap = h("div", { class: "mp-wrap" }, h("table", { class: "cp-t mp-t" },
     h("thead", {}, h("tr", {}, o.cols.map(c => h("th", { class: c.n ? "n" : null }, c.t)), o.act && h("th", {}, ""))), tbody));
   const mark = scroll => { [...tbody.children].forEach((tr, i) => tr.classList.toggle("on", i === cur));
     if (scroll) { const tr = tbody.children[cur]; if (tr) tr.scrollIntoView({ block: "nearest" }); } };
-  const choose = r => { close(true); o.onPick && o.onPick(r); };
+  // o.skip(row): a row shown but not chosen (a heading); ↑ ↓ step over it, a tap does nothing
+  const skip = r => !!(o.skip && r && o.skip(r));
+  const choose = r => { if (skip(r)) return; close(true); o.onPick && o.onPick(r); };
   function draw() {
     const ql = q.trim().toLowerCase();
     list = rows.filter(r => !ql || String(o.find ? o.find(r) : o.cols.map(c => c.v(r)).join(" ")).toLowerCase().includes(ql));
     if (cur >= list.length) cur = Math.max(0, list.length - 1);
+    if (skip(list[cur])) { const k = list.findIndex((r, i) => i > cur && !skip(r)); if (k >= 0) cur = k; }
     tbody.replaceChildren(...(list.length ? list.map((r, i) => h("tr", { class: (o.rowCls && o.rowCls(r)) || null, onclick: () => { cur = i; choose(r); } },
         o.cols.map(c => { const v = c.v(r); return h("td", { class: c.n ? "n" : null }, v == null ? "" : v); }),
         o.act && h("td", { class: "n", onclick: e => e.stopPropagation() }, o.act(r, draw))))
       : [h("tr", {}, h("td", { colspan: o.cols.length + 1, class: "s" }, q ? "Nothing matches the search." : "Nothing here yet."))]));
     const [one, many] = o.what || ["line", "lines"];
-    count.textContent = list.length + " " + (list.length === 1 ? one : many);
+    const nn = list.filter(r => !skip(r)).length;
+    count.textContent = nn + " " + (nn === 1 ? one : many);
     mark(true);
   }
   const keys = e => {
     if (!el.isConnected) { document.removeEventListener("keydown", keys, true); return; }
     if ([...document.querySelectorAll(".modal")].pop() !== el) return;   // something is open on top
     const page = Math.max(1, Math.floor(wrap.clientHeight / 34) - 1);
-    const mv = n => { e.preventDefault(); e.stopPropagation(); cur = Math.max(0, Math.min(list.length - 1, n)); mark(true); };
+    const mv = n => { e.preventDefault(); e.stopPropagation(); const d = n < cur ? -1 : 1; n = Math.max(0, Math.min(list.length - 1, n));
+      while (skip(list[n]) && n + d >= 0 && n + d < list.length) n += d;
+      if (skip(list[n])) { while (skip(list[n]) && n - d >= 0 && n - d < list.length) n -= d; }
+      cur = n; mark(true); };
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
     else if (e.key === "ArrowDown") mv(cur + 1); else if (e.key === "ArrowUp") mv(cur - 1);
     else if (e.key === "PageDown") mv(cur + page); else if (e.key === "PageUp") mv(cur - page);
