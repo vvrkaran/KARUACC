@@ -962,9 +962,10 @@ function selectCompanyPage() {
       style: all ? "padding-left:" + (depth ? 46 : 22) + "px" : depth ? "padding-left:26px" : "",
       "data-co": c.id, onclick: () => other ? pickInWorkspace(ws, c) : chooseCompany(c) },
     h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name),
-      h("span", { class: "s", style: "display:block" }, other ? (c.company_type === "BRANCH" ? "Branch" : c.company_type === "COMMON" ? "Common company" : "Company") + " · opens the package " + wsName : subOf(c)))); };
-  const head = w => h("div", { class: "copick-ws" + (w.current || w.id === curWs ? " cur" : "") }, "\uD83D\uDDC2 ", h("b", {}, w.name),
-    h("span", { class: "s" }, " · " + w.role + (w.home ? " · your own" : "") + (w.current || w.id === curWs ? " · open now" : "")));
+      h("span", { class: "s", style: "display:block" }, all ? coType(c) : subOf(c)))); };
+  // owner: "no extra information, just the company and its type" (no role, year, "open now")
+  const coType = c => c.company_type === "BRANCH" ? "Branch" : c.company_type === "COMMON" ? "Common" : "Individual";
+  const head = w => h("div", { class: "copick-ws" + (w.current || w.id === curWs ? " cur" : "") }, h("b", {}, w.name));
   // the list follows the search box WITHOUT a redraw (the cursor stays in the box)
   const list = h("div", { class: "copick-list" });
   let shown = [], hi = 0;
@@ -1000,14 +1001,14 @@ function selectCompanyPage() {
   const setOrder = o => { try { localStorage.setItem("coOrder", o); } catch (e) {} render(); };
   return h("div", { class: "login", style: "max-width:520px;margin-top:6vh" },
     h("div", { class: "row", style: "align-items:center;gap:8px" }, h("h2", { class: "grow", style: "margin:0" }, "Select company"), wsBtn()),
-    myWsList().length > 1 && h("div", { class: "s", style: "margin:4px 0 8px" }, all ? "Every package you work in, with its companies: picking a company of another package switches to that package." : "Package: " + state.ws.name + " · " + state.me.role + " (Package button to change)"),
+    myWsList().length > 1 && !all && h("div", { class: "s", style: "margin:4px 0 8px" }, all ? "" : "Package: " + state.ws.name + " · " + state.me.role + " (Package button to change)"),
     cos.length > 1 && h("div", { class: "copick-bar" }, search,
       h("div", { class: "copick-ord", role: "group", "aria-label": "Order" }, [["recent", "Recent first", "The companies you opened last come first; never opened ones last"], ["setup", "As set up", "The order of Settings > Companies"]].map(([k, t, tip]) =>
         h("button", { class: "seg" + (pickOrder() === k ? " on" : ""), title: tip, onclick: () => setOrder(k) }, t)))),
     h("div", { class: "card copick-card" }, cos.length === 0 && !all ? [h("div", { class: "s" }, canWrite(MASTERS.companies) ? "No companies have been created yet, or none is assigned to you." : "No company is assigned to you yet. Ask the administrator to give you companies (Users page)."),
         canWrite(MASTERS.companies) && h("button", { class: "btn", style: "margin-top:10px", onclick: () => { state.picking = false; state.page = "companies"; render(); } }, "Add companies")] : list),
     state.company && h("button", { class: "btn sec", onclick: () => { state.picking = false; render(); } }, "Back"),
-    h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin-top:10px" }, "Branch companies keep their own cash / bank books and see reports. Loans, collections and customers are entered in Individual and Common companies; a branch gets its share of the common company's loans automatically."));
+    !all && h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin-top:10px" }, "Branch companies keep their own cash / bank books and see reports. Loans, collections and customers are entered in Individual and Common companies; a branch gets its share of the common company's loans automatically."));
 }
 
 // ---------- account heads (which ledger account plays each fixed role) ----------
