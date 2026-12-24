@@ -27,7 +27,7 @@ export function makeRail(env) {
     racc: ["r:ledger", "r:daybook", "-", "r:tb", "r:pl", "r:bs", "r:wc"],
     rloan: ["l:status", "l:lines", "l:detail", "l:ledger", "l:closed", "-", "l:forecast", "l:npl", "-", "l:sum", "l:coll"],
     rext: [],
-    set: ["p:prefs", "p:layout", "p:devset", "-", "p:users", "p:workspaces", "-", "p:lock", "p:import", "p:activity"],
+    set: ["p:prefs", "p:layout", "p:devset", "-", "p:users", "p:workspaces", "-", "p:lock", "p:import", "p:backup", "p:activity"],
     extra: ["p:recent", "p:stmtan", "p:statements", "-", "a:calc", "a:upd"] };
   const META = [["trans", "\u270D", "Entry / Edit"], ["racc", "\uD83D\uDCD2", "Reports \u00B7 Accounts", "Accounts"],
     ["rloan", "\uD83D\uDCB0", "Reports \u00B7 Loans", "Loans"], ["rext", "\uD83D\uDCC8", "Reports \u00B7 Extra", "Extra"],
@@ -162,7 +162,7 @@ export function makeRail(env) {
   // change: masters, loans) or, on a dated screen, the cursor in its date box. One menu open at a time: a click opens it,
   // with one open the mouse over another switches; ↑ ↓ in a column, ← → the column / menu beside, Enter, Esc; Alt+M opens it.
   const HEADS = { "p:prefs": "App", "p:heads": "App", "p:coa": "App", "p:layout": "App", "p:users": "People", "p:workspaces": "People",
-    "p:activity": "People", "p:lock": "Year & data", "p:import": "Year & data", "p:devset": "Year & data", "p:journals": "Entries",
+    "p:activity": "People", "p:lock": "Year & data", "p:backup": "Year & data", "p:import": "Year & data", "p:devset": "Year & data", "p:journals": "Entries",
     "p:agentcoll": "Entries", "p:agentapprove": "Entries", "p:bankimport": "Entries", "p:ledgeredit": "Entries", "p:recent": "Entries",
     "p:groups": "Lists", "p:standing": "Lists", "p:companies": "Lists", "p:stmtan": "Tools", "p:statements": "Tools", "a:calc": "Tools", "a:upd": "Tools" };
   const cut = items => { const cols = [[]]; for (const x of items || []) { if (x.line) { if (cols[cols.length - 1].length) cols.push([]); } else cols[cols.length - 1].push(x); }

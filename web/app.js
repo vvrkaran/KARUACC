@@ -124,6 +124,7 @@ const voucherDosPage = makeVoucherDosPage({ h, sb, state, render, toast, niceErr
 const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, years, picker });
 const loansPage = makeLoansPage({ h, sb, state, render, toast, niceError, years, picker });
 import { makeAgentColl } from "./agentcoll.js";
+import { makeBackup } from "./backup.js";   // Settings > Backup: the workspace's data as one downloadable file (migration 112)
 const collectionsPage = makeCollectionsPage({ h, sb, state, render, toast, niceError, years, picker });
 const importPage = makeImportPage({ h, sb, state, render, niceError,
   reload: async () => { Object.keys(cache).forEach(k => delete cache[k]); const keep = state.ui.import; state.ui = { import: keep }; await loadCompanies(); } });
@@ -256,6 +257,7 @@ function pendBtn(cls) {
       state.page = "agentapprove"; render(); } }, "\uD83D\uDD14 " + n + (window.innerWidth >= 761 ? " to approve" : ""));
 }
 const agentColl = makeAgentColl({ h, sb, state, render, toast, niceError, picker, switchCompany: c => shellNav.switchCompany(c), refreshPending: () => refreshPending(true) });
+const backup = makeBackup({ h, sb, state, render, toast, niceError });   // Settings > Backup
 const recentPage = makeRecentPage(shellNav);
 
 // ---------- screens definition (master data) ----------
@@ -1352,6 +1354,7 @@ const PAGES = [
   { id: "lock", hide: true, label: "Period lock", group: "Settings", view: lockPage },
   { id: "users", label: "Users", group: "Settings", roles: ["admin"], view: usersPage },
   { id: "activity", label: "Activity log", group: "Settings", roles: ["admin", "manager"], view: () => activityPage() },
+  { id: "backup", label: "Backup", group: "Settings", roles: ["admin"], view: () => backup.page() },
   { id: "import", hide: true, label: "Import (old DOS)", group: "Settings", roles: ["admin"], view: importPage },
   { id: "workspaces", label: "Workspaces", group: "Settings", owner: true, view: () => workspaces.page() },
   { id: "layout", label: "Menu & Dashboard", group: "Settings", owner: true, view: () => layout.page() },

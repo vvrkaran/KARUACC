@@ -2353,3 +2353,10 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 .ln2-stat2:has(.ln2-ledw)>:last-child{order:-1;min-width:0}
 .ln2-ledw{overflow-x:auto}
 .ln2-led td,.ln2-led th{white-space:nowrap}
+/* Settings > Backup (web/backup.js) */
+.bk-card{max-width:760px;display:flex;flex-direction:column;gap:8px}
+.bk-notes{margin:2px 0 4px 18px;padding:0}
+.bk-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bk-bar{width:220px;height:10px}
+.bk-done{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.bk-t{max-width:360px}
