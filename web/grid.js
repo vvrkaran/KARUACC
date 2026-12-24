@@ -31,6 +31,16 @@
 // ⌨ Keys and where the cursor is.
 // The grid fills the page down to the window bottom; a wide grid is drawn smaller first (92% .. 75%) so the sideways
 // scroll is rarely needed; the heads stay on top, the totals at the bottom, the frozen columns on the left.
+// the "Branch: X   A/C: Y" line: parts = [[label, value], ...] (empty values left out)
+export function ctxLine(h, parts) {
+  return h("span", { class: "gd-ctxl" }, parts.filter(p => p && p[1]).map(([l, v]) => h("span", { class: "gd-ctxp" }, h("span", { class: "gd-ctxk" }, l + ":"), " ", h("b", {}, v))));
+}
+// the company part: "Branch" / "Common" / "Company", then the code · name; more = further [label, value] parts (A/C ...)
+export function coCtx(co, ...more) {
+  if (!co) return more;
+  const l = co.company_type === "BRANCH" ? "Branch" : co.company_type === "COMMON" ? "Common" : "Company";
+  return [[l, (co.code ? co.code + " · " : "") + (co.name || "")], ...more];
+}
 export function grid(h, st, o) {
   const cols = o.cols;
   st.flt ||= {}; st.clk = null;
@@ -94,10 +104,14 @@ export function grid(h, st, o) {
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (st.flt[i]) { st.flt[i] = ""; redraw(); } else box.focus(); } } }))));
   const tot0 = o.total && data.length ? o.total(data, data !== o.rows) : null;
   const tot = Array.isArray(tot0) ? (tot0.length ? tot0 : null) : tot0 ? [tot0] : null;   // one or more total rows
+  // the column-heading row (the lines o.ctx / o.cap above it span the whole table)
+  const headRow = () => [...table.tHead.rows].find(r => !r.classList.contains("gd-cap")) || table.tHead.rows[0];
   const table = h("table", { class: "gd-t" + (o.tcls ? " " + o.tcls : "") },
     // o.cap / o.capFoot (Loan ledger, owner: "heading 2 lines, footer also two lines within the frame"): lines across the
     // whole table, above the column headings and under the totals, inside the grid's frame
-    h("thead", {}, (o.cap || []).map(x => h("tr", { class: "gd-cap" }, h("th", { colspan: cols.length }, x))), h("tr", {}, cols.map((c, i) => h("th", { class: [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.drill ? "gd-dr" : "", c.sens ? "sens" : ""].join(" ").trim() || null,
+    // o.ctx (owner: "give the heading about the branch explicitly; in every report one line like Branch: ... A/C: ..."):
+    // ONE line on top of every report grid saying whose figures these are: [[label, value], ...] (ctxLine / coCtx)
+    h("thead", {}, o.ctx ? h("tr", { class: "gd-cap gd-ctx" }, h("th", { colspan: cols.length }, ctxLine(h, o.ctx))) : null, (o.cap || []).map(x => h("tr", { class: "gd-cap" }, h("th", { colspan: cols.length }, x))), h("tr", {}, cols.map((c, i) => h("th", { class: [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.drill ? "gd-dr" : "", c.sens ? "sens" : ""].join(" ").trim() || null,
       title: c.drill ? "Enter: " + (c.dt || "details") : null, style: c.w ? "min-width:" + c.w : null }, c.t))), fRow),
     tbody,
     (tot || o.capFoot) && h("tfoot", {}, (tot || []).map(t => h("tr", { class: "tot" }, cols.map((c, i) => h("td", { class: cellCls(c, i, t) }, c.v(t, ""))))),
@@ -218,7 +232,7 @@ export function grid(h, st, o) {
     box.classList.remove("rf1", "rf2", "rf3", "rf4");
     for (const c of ["rf1", "rf2", "rf3", "rf4"]) { if (box.scrollWidth <= box.clientWidth + 1) break; box.classList.remove("rf1", "rf2", "rf3", "rf4"); box.classList.add(c); }
     // frozen columns: each one's left edge = the widths of the frozen columns before it
-    const hr = table.tHead.rows[0]; let left = 0;
+    const hr = headRow(); let left = 0;
     for (let i = 0; i < fz; i++) { const w = hr.children[i].offsetWidth;
       table.querySelectorAll("tr > :nth-child(" + (i + 1) + ").gd-fz").forEach(td => { td.style.left = left + "px"; });
       left += w; }
@@ -258,7 +272,7 @@ export function grid(h, st, o) {
   function virt() {
     if (trs.length <= VMIN || !window.matchMedia || window.matchMedia("print").matches) return;
     const tops = trs.map(t => t.offsetTop), hts = trs.map(t => t.offsetHeight);
-    const ws = [...table.tHead.rows[0].children].map(th => th.getBoundingClientRect().width / ((table.getBoundingClientRect().width / Math.max(1, table.offsetWidth)) || 1));
+    const ws = [...headRow().children].map(th => th.getBoundingClientRect().width / ((table.getBoundingClientRect().width / Math.max(1, table.offsetWidth)) || 1));
     table.prepend(h("colgroup", {}, ws.map(w => h("col", { style: "width:" + w + "px" }))));
     table.style.width = table.offsetWidth + "px"; table.style.tableLayout = "fixed";
     V = { tops, hts, s: -1, e: -1 };
