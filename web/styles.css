@@ -2324,3 +2324,5 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 @media (min-width:761px){ .top:has(.tm-bar) .who{flex:0 0 auto;max-width:140px;font-size:14px;font-weight:600;color:var(--ink)} }
 /* the report title in the filter line (was the report switcher; owner: the top bar's Reports menu does that now) */
 .rs-title{display:inline-flex;align-items:center;font-weight:700;font-size:15px;color:var(--accent);white-space:nowrap;margin-right:4px}
+/* the report's Back in the filter line, before the title (app.js backInline) */
+.back-btn.back-in{height:30px;min-height:0;padding:0 10px;margin:0 6px 0 0;font-size:13px;font-weight:600;white-space:nowrap;flex:0 0 auto;border-radius:15px}

@@ -1586,7 +1586,7 @@ function render() {
   const nm = $app.querySelector(".main"), nn = $app.querySelector(".nav");
   if (nn) nn.scrollTop = st.nav;
   if (nm && st.page === state.page) nm.scrollTop = st.main;
-  placeMenus(); fitReports();
+  backInline(); placeMenus(); fitReports();
   if (keep !== null) { const s = $app.querySelector('input[placeholder="Search"]'); if (s) { s.focus(); s.setSelectionRange(keep, keep); } }
   else if (fk) restoreFocus(fk);
 }
@@ -1652,6 +1652,20 @@ window.addEventListener("keydown", e => {
   if (close) { e.preventDefault(); close.click(); return; }
   if (state.page !== "dashboard") { e.preventDefault(); state.page = "dashboard"; render(); }
 });
+// BACK IN THE FILTER LINE (owner, Loan detail's "‹ Back to Loan status" on its own line: "any other better placement or make
+// it a bit trimmed"): laptop / tablet, a report's "‹ Back to X" button (.back-btn) moves to the START of its filter line,
+// before the report title (.rs-title), trimmed to "‹ X"; drawn after every render, so any report gets it. The phone keeps it.
+function backInline() {
+  if (window.innerWidth < 761) return;
+  const t = document.querySelector(".main .rs-title"); if (!t) return;
+  const b = [...document.querySelectorAll(".main .back-btn")].find(x => !x.closest(".modal") && !t.parentElement.contains(x)); if (!b) return;
+  b.textContent = b.textContent.replace(/^\s*‹\s*Back to\s*/, "‹ ");
+  b.classList.add("back-in"); b.title = "Back (Alt+←)";
+  t.parentElement.insertBefore(b, t);
+}
+document.addEventListener("keydown", e => {   // Alt+← = that Back button
+  if (e.altKey && !e.ctrlKey && e.key === "ArrowLeft" && !document.querySelector(".modal")) {
+    const b = document.querySelector(".main .back-in"); if (b && b.offsetParent) { e.preventDefault(); e.stopPropagation(); b.click(); } } }, true);
 function focusBar() {
   const main = $app.querySelector(".main"); if (!main) return;
   const bar = h("span", { class: "fbar" },
