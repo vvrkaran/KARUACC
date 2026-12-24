@@ -30,7 +30,7 @@ import { focusDateBox, dateField } from "./datebox.js";
 import { pwBox } from "./pwbox.js";
 import { grid } from "./grid.js";
 import { setRepSwitch, repSwitchKey } from "./repswitch.js";   // the report title = the switcher to every report
-import { custCounts, dropCustCounts, acctFigs } from "./loancounts.js";   // Live / NPA / Total loans per customer (pick pop-ups)
+import { custCounts, dropCustCounts, staleCustCounts, acctFigs } from "./loancounts.js";   // Live / NPA / Total loans per customer (pick pop-ups)
 import { makeRail } from "./rail.js";   // the icon rail menu (laptop / tablet)   // the standard table: every master's Edit selection on laptop / tablet
 import { askLeave, nav as leaveNav } from "./leave.js";
 import { initAmountHelp } from "./amtwords.js";
@@ -1405,7 +1405,7 @@ function watchUpdates() {
 }
 async function goHome() {
   rail.closeTop();
-  dropCustCounts();   // fresh loan counts in the customer pop-ups
+  staleCustCounts();   // fresh loan counts in the customer pop-ups (read again in the background)
   const open = unsavedList();
   if (importBusy()) { toast("The import is still running. Go Home when it has finished."); return; }
   if (open.length) {
@@ -1493,7 +1493,7 @@ function closeSettings() {
   state.page = p && pageAllowed(p) ? p.id : "dashboard"; render();
 }
 function refreshOnEnter(id) {
-  dropCustCounts();   // a screen opened again: the customer pop-ups count the loans afresh
+  staleCustCounts();   // a screen opened again: the customer pop-ups count the loans afresh (the old counts show meanwhile, no flick)
   const u = state.ui;
   if (id === "dashboard" && u.dash) { Object.assign(u.dash, { key: "", lkey: "", ekey: "", calKey: "" });
     if (u.dash.tab && u.dash.tab !== "cal" && u.dash.tab !== "statements") refreshOnEnter(u.dash.tab); }   // a screen shown as a Dashboard tab
@@ -1596,6 +1596,9 @@ function render() {
         const a = document.activeElement; if (a && n.contains(a)) a.scrollIntoView({ block: "nearest" }); } });
     back(); setTimeout(back, 0);
   }
+  // LOAD THE LOAN COUNTS EARLY (owner chose "A"): on the screens with a customer pop-up they are read as the screen opens,
+  // so the pop-up has them at once (cheap when already in: custCounts returns the kept map)
+  if (state.company && ["loans", "collections", "loanrep", "agentcoll"].includes(state.view)) custCounts(sb, state.company);
   backInline(); placeMenus(); fitReports();
   if (keep !== null) { const s = $app.querySelector('input[placeholder="Search"]'); if (s) { s.focus(); s.setSelectionRange(keep, keep); } }
   else if (fk) restoreFocus(fk);

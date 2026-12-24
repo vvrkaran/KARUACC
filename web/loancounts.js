@@ -12,7 +12,9 @@ const today = () => { const d = new Date(); return d.getFullYear() + "-" + Strin
 // the counts now (null while loading); onReady is called once when they arrive
 export function custCounts(sb, co, onReady) {
   if (!co || co.company_type === "BRANCH") return null;   // a branch has no customers of its own
-  const fresh = C.co === co.id && Date.now() - C.at < 120000;
+  // KEPT 10 MINUTES (owner chose "A B D": no flick on the first pop-up): after that, or when marked stale (a screen opened,
+  // a loan / collection saved, Home), the OLD counts are still returned at once and fresh ones are read in the background
+  const fresh = C.co === co.id && Date.now() - C.at < 600000;
   if (fresh && C.map) return C.map;
   if (C.wait && C.co === co.id) { if (onReady) C.subs.add(onReady); return C.map; }
   C = { co: co.id, at: Date.now(), map: C.co === co.id ? C.map : null, wait: null, subs: C.co === co.id ? C.subs : new Set() };
@@ -35,6 +37,8 @@ export function custCounts(sb, co, onReady) {
   }).catch(() => { if (C === mine) { mine.wait = null; mine.at = Date.now(); mine.map = mine.map || new Map(); mine.subs = new Set(); } });
   return mine.map;
 }
+// counts out of date: keep showing them, read them again on the next ask (sb, co given: start reading now)
+export function staleCustCounts(sb, co) { C.at = 0; AF.clear(); if (sb && co) custCounts(sb, co); }
 export function dropCustCounts() { C = { co: null, at: 0, map: null, wait: null, subs: new Set() }; AF.clear(); }
 
 // the chips: "2 live" green · "1 NPA" red · "3" (all loans) grey · "1 closed" quiet; null counts = nothing yet

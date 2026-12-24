@@ -2344,3 +2344,5 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 .ln-marks{position:absolute;left:3px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;gap:0;pointer-events:none}
 .ln-marks .ln-mark{pointer-events:auto;font-size:11px;padding:0 1px;line-height:1.1}
 .vb-r .c.no:has(.ln-marks) .vno{padding-left:20px}
+/* the Loans column of a pick pop-up keeps its width while the counts load ("…"), so the pop-up does not grow (owner: "a small flick, then enlarged") */
+.mp-t .lc-chips{min-width:150px}

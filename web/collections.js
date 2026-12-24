@@ -8,7 +8,8 @@
 // financial year may be changed too; its old book lines are removed first): Cash / bank Dr and Collections Cr, the day's totals.
 import { dateBox, keysButton, dateTyping } from "./datebox.js";
 import { nf, getDisplay } from "./display.js";   // figures: Settings > Figures
-import { popup } from "./popup.js";              // the standard pop-up (Dues · customer is its model)
+import { popup } from "./popup.js";
+import { staleCustCounts } from "./loancounts.js";   // the customer pop-ups' loan counts              // the standard pop-up (Dues · customer is its model)
 import { askLeave, footButtons, WORDS, nav as leaveNav } from "./leave.js";
 // the "⌨ Keys" list of this screen ([keys, what]; a row with one item is a heading)
 const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab", "Next cell"],
@@ -644,6 +645,7 @@ export function makeCollectionsPage(env) {
       if (isWide() && ui.lines.length) { ui.lines.push(newLine(ui.cashId)); ui.refocus = { i: ui.lines.length - 1, c: "cu" }; }
       if (andClose === true) closeScreen(); else render();
       toast(lines.length ? "Collections saved" : "Collections of the day deleted");
+      staleCustCounts(sb, co);   // a loan may have closed: the customer pop-ups' counts are read again in the background
     };
 
     // ----- the page -----
