@@ -25,7 +25,7 @@ import { makeWorkspaces } from "./workspaces.js";
 import { makeLogins } from "./logins.js";
 import { makeLedgerEditPage } from "./ledgeredit.js";
 import { makeLayout, GROUPS } from "./layout.js";
-import { makeDevSettings } from "./pickcols.js";
+import { makeDevSettings, pickCols } from "./pickcols.js";
 import { focusDateBox, dateField } from "./datebox.js";
 import { pwBox } from "./pwbox.js";
 import { grid } from "./grid.js";
@@ -508,9 +508,21 @@ function masterPick(key) {
   const many = m.title.toLowerCase().replace("a/c master", "accounts");
   let showOff = false, pp = null;
   const rowsNow = () => (cache[key] || []).filter(r => showOff || r.active !== false);
+  // THE DEVELOPER SETTINGS COLUMNS (owner: "Customer edit NOT followed the column set in Developer settings"): Customers use
+  // the "Customer pick" columns (with the Live / NPA / Total chips), A/C Master the "Account pick" columns (entries and closing
+  // balance as on today); the figures are asked for ONCE at open and the pop-up redrawn when they come (no per-row requests)
+  const kind = key === "parties" ? "cust" : key === "ledgers" ? "acct" : null;
+  const redraw = () => { if (pp) pp.redraw(); };
+  if (kind === "cust") custCounts(sb, state.company, redraw); else if (kind === "acct") acctFigs(sb, state.company, null, redraw);
+  const getRow = kind === "cust" ? r => { const cm = custCounts(sb, state.company);
+      const c = cm ? (cm.get(r.id) || { total: 0, live: 0, npa: 0, closed: 0 }) : null;   // + Loans (number) / Running from the same counts
+      return { ...r, address: (r.address || "").replace(/\s*\n\s*/g, ", "), counts: c, loans: c ? c.total : null, running: c ? c.live + c.npa : null }; }
+    : r => { const fm = state.company ? acctFigs(sb, state.company) : undefined;
+      return { ...r, figs: fm === undefined ? undefined : fm ? (fm.get(r.id) || { entries: 0, closing: 0 }) : null }; };
   pp = pickPop(h, { title: m.title + (m.scoped ? " · " + state.company.code : ""), what: [m.one, many],
     placeholder: "Search " + many + " · ↑ ↓ choose · Enter = load it into the form",
-    cols: m.cols.map(c => ({ t: c.label, n: !!c.num, v: r => { const v = c.v(r); return v == null ? "" : String(v); } })),
+    cols: kind ? pickCols(kind, state.layout || {}, getRow)
+      : m.cols.map(c => ({ t: c.label, n: !!c.num, v: r => { const v = c.v(r); return v == null ? "" : String(v); } })),
     rows: rowsNow(), find: r => (m.searchText ? m.searchText(r) : m.title1(r)), rowCls: r => (r.active === false ? "done" : ""),
     extra: h("label", { class: "mp-off" }, h("input", { type: "checkbox", onchange: e => { showOff = e.target.checked; pp.setRows(rowsNow()); } }), "Show inactive"),
     act: r => [r.active === false && h("span", { class: "tag off" }, "Inactive"),
