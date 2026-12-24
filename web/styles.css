@@ -2331,3 +2331,16 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 .back-btn.back-in:hover,.back-btn.back-in:focus-visible{background:var(--warn,var(--bad));color:var(--card)}
 .ctag-dup{background:color-mix(in srgb,var(--warn,var(--bad)) 15%,var(--card));color:var(--warn,var(--bad));border-color:var(--warn,var(--bad))}
 .ln2-run{margin-top:3px;font-size:12px;font-weight:600;color:var(--warn,var(--bad));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the same loan twice in Collections: ⚠ in the No cell, the line tinted (collections.js) */
+.vb-r.dup{background:color-mix(in srgb,var(--bad) 10%,var(--card))}
+.vb-r.dup .c.no{box-shadow:inset 3px 0 0 var(--bad)}
+
+.ln-mark{display:inline-flex;align-items:center;justify-content:center;font-weight:800;line-height:1;cursor:pointer;border-radius:5px;padding:1px 2px;font-size:13px}
+.ln-mark:hover{background:color-mix(in srgb,currentColor 18%,transparent)}
+.dup-ic{color:var(--bad);font-size:14px}
+.ovr-ic{color:var(--warn,var(--bad));font-size:11px;letter-spacing:-1px}.ovr-ic.bad{color:var(--bad)}
+/* the marks sit OVER the left edge of the No cell, so the row never grows (no jump) */
+.vb-r .c.no{position:relative}
+.ln-marks{position:absolute;left:3px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;gap:0;pointer-events:none}
+.ln-marks .ln-mark{pointer-events:auto;font-size:11px;padding:0 1px;line-height:1.1}
+.vb-r .c.no:has(.ln-marks) .vno{padding-left:20px}
