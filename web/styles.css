@@ -2263,3 +2263,48 @@ html:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-box:is([data-cc=
 .mp-t tbody tr.mp-grp{cursor:default}
 .mp-t tbody tr.mp-grp td{background:none !important;box-shadow:none !important;color:var(--accent);padding-top:8px;border-bottom:1px solid var(--line-strong,var(--line))}
 .mp-t tbody tr.cur td:first-child{font-weight:700}
+
+/* TOP BAR MENUS (owner: "neatly organize buttons at the top banner, a medium bar; keep the existing icons"; rail.js topMenus):
+   Entries · Reports · Settings · Extras after the company, each opening a panel of columns under it; the left rail is gone */
+@media (min-width:761px){
+  .top:has(.tm-bar) h1{flex:0 0 auto}
+  .top{min-height:52px;padding-top:7px;padding-bottom:7px}
+}
+.tm-bar{display:flex;align-items:center;gap:2px;margin-right:auto;margin-left:6px;padding-left:10px;border-left:1px solid var(--line);position:relative}
+.tm-b{display:inline-flex;align-items:center;height:36px;padding:0 11px;border:0;border-radius:8px;background:none;font:inherit;font-weight:600;font-size:15px;color:var(--ink);cursor:pointer;white-space:nowrap;min-height:0}
+.tm-b i{font-style:normal}.tm-b small{font-size:10px;opacity:.65}
+.tm-b:hover,.tm-b.open{background:color-mix(in srgb,var(--accent) 10%,var(--card))}
+.tm-b.on{color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent)}
+.tm-b.open{color:var(--accent)}
+.tm-back{position:fixed;inset:0;z-index:44;background:transparent}
+.tm-fly{position:absolute;top:calc(100% + 8px);left:6px;z-index:46;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 10px 30px color-mix(in srgb,var(--ink) 18%,transparent);padding:10px 8px;max-height:calc(100vh / var(--zoom,1) - 80px);overflow:auto}
+.tm-cols{display:flex;align-items:flex-start}
+.tm-col{min-width:190px;padding:0 8px}.tm-col+.tm-col{border-left:1px solid var(--line)}
+.tm-h{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:2px 6px 6px;white-space:nowrap}
+.tm-col.big .tm-h{font-size:12px;color:var(--ink)}
+.tm-sec{font-size:11px;color:var(--muted);padding:6px 8px 2px}
+.tm-i{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-radius:7px;padding:7px 10px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer;white-space:nowrap;min-height:0}
+.tm-i:hover,.tm-i:focus{background:color-mix(in srgb,var(--accent) 12%,var(--card));color:var(--accent);outline:none}
+.tm-i.cur{font-weight:700}
+.tm-g{margin-left:auto;font-size:11px;color:var(--muted)}
+.tm-ln{height:1px;background:var(--line);margin:5px 8px}
+body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
+@media print{.tm-bar{display:none!important}}
+@media (min-width:761px){
+  .top:has(.tm-bar){gap:6px;flex-wrap:nowrap}
+  .top:has(.tm-bar) .chip{flex:0 1 auto;min-width:120px;max-width:260px}
+  .top:has(.tm-bar) .who{flex:0 1 auto;min-width:0;max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+  .top:has(.tm-bar) .brand-h{font-size:16px}
+  .top:has(.tm-bar) .disp-btn{min-width:38px;padding:0 8px}
+  .top:has(.tm-bar)>.btn.sec[style*="height:36px"]{flex:0 0 auto;padding:0 10px}
+  .tm-bar{flex:0 0 auto}
+}
+/* narrower windows: the menu names stay, the brand name and the person go first */
+@media (min-width:761px) and (max-width:1500px){
+  .top:has(.tm-bar) .brand-h{font-size:0;gap:0}
+  .top:has(.tm-bar) .who{display:none}
+  .tm-b{padding:0 8px;font-size:14px}
+}
+.tm-b i{margin-right:5px}.tm-b small{margin-left:3px}
+@media (min-width:761px){.top:has(.tm-bar) .pend-btn,.top:has(.tm-bar) [class*="pend"]{flex:0 0 auto;white-space:nowrap}}

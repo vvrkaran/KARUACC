@@ -1404,6 +1404,7 @@ function watchUpdates() {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
 }
 async function goHome() {
+  rail.closeTop();
   dropCustCounts();   // fresh loan counts in the customer pop-ups
   const open = unsavedList();
   if (importBusy()) { toast("The import is still running. Go Home when it has finished."); return; }
@@ -1690,6 +1691,7 @@ function build() {
       h("h1", { class: "brand-h" }, h("img", { class: "brand-ic", src: "icon.svg", alt: "", "aria-hidden": "true" }), "FINyx Books"),   // the app's icon before the name (owner)
       h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: changeCompany }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
       wsBtn(),
+      state.company && window.innerWidth >= 761 ? rail.topMenus() : null,   // owner: the menus in the top bar (rail.js topMenus)
       h("span", { class: "who" }, (state.ws && !wsBtn() ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
       pendBtn("disp-btn"),
       calcBtn("disp-btn"),
@@ -1697,7 +1699,7 @@ function build() {
       h("button", { class: "disp-btn upd-icon" + (updateReady ? " ready" : ""), title: updateReady ? "A new version is ready: tap to update (asks first if something is not saved)" : "Get the latest version: reload the app with the newest build (asks first if something is not saved)", "aria-label": "Get the latest version", onclick: updateApp }, "\u27F3"),
       barTools("disp-btn").slice(1),
       h("button", { class: "btn sec", style: "height:36px", onclick: signOut }, "Sign out")),
-    h("div", { class: "shell" }, window.innerWidth >= 761 ? rail.rail() : h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.offline && state.page !== "agentcoll" && h("div", { class: "warn" }, "📴 No signal: only My collections works now. Everything loads again when the signal is back."),
+    h("div", { class: "shell" }, window.innerWidth >= 761 ? null : h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.offline && state.page !== "agentcoll" && h("div", { class: "warn" }, "📴 No signal: only My collections works now. Everything loads again when the signal is back."),
       state.yearsMissing && h("div", { class: "err" }, "The database update 009 (financial years) has not been run yet. Run sql/1_FINAL_database_script.sql in Supabase."), cur.view())),
     state.display && displaySheet(h, () => { state.display = false; render(); }, render, () => { state.page = "prefs"; render(); }),
     state.toast && h("div", { class: "toast" }, state.toast.text, state.toast.undo && h("button", { onclick: state.toast.undo }, "Undo")),

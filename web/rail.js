@@ -153,5 +153,80 @@ export function makeRail(env) {
     const G = groups(), rep = G.find(g => g.k === "rep");
     return rep && rep.subs ? rep.subs.map(s => ({ k: s.k, t: s.short, icon: s.icon, items: s.items || [] })) : [];
   }
-  return { rail, reportLists, goItem: it => go(it), close: () => { ui.open = null; ui.sub = null; }, arrange: lay => arrange(lay), catalog: () => catalog(true), meta };
+  // TOP BAR MENUS (owner: "neatly organize buttons at the top banner (a medium bar), keep the existing icons in the same banner";
+  // chose sample 2: Entries (Entry | Edit, the SAME list twice), Reports (Accounts | Loans | Common), Settings, Extras
+  // (the rest); no Masters button): laptop / tablet, the left rail is gone. The lists are the owner's arrangement
+  // (Settings > Menu & Dashboard): Entries = the "Entry / Edit" list, Reports = the report sub menus, Settings and Extras =
+  // their lists, cut into columns at the dividing lines; Extras also holds Under Dev (owner) and Recent.
+  // Entry = the screen as it opens (a blank new entry / form); Edit = the same screen, then its "✎ Edit" (find and
+  // change: masters, loans) or, on a dated screen, the cursor in its date box. One menu open at a time: a click opens it,
+  // with one open the mouse over another switches; ↑ ↓ in a column, ← → the column / menu beside, Enter, Esc; Alt+M opens it.
+  const HEADS = { "p:prefs": "App", "p:heads": "App", "p:coa": "App", "p:layout": "App", "p:users": "People", "p:workspaces": "People",
+    "p:activity": "People", "p:lock": "Year & data", "p:import": "Year & data", "p:devset": "Year & data", "p:journals": "Entries",
+    "p:agentcoll": "Entries", "p:agentapprove": "Entries", "p:bankimport": "Entries", "p:ledgeredit": "Entries", "p:recent": "Entries",
+    "p:groups": "Lists", "p:standing": "Lists", "p:companies": "Lists", "p:stmtan": "Tools", "p:statements": "Tools", "a:calc": "Tools", "a:upd": "Tools" };
+  const cut = items => { const cols = [[]]; for (const x of items || []) { if (x.line) { if (cols[cols.length - 1].length) cols.push([]); } else cols[cols.length - 1].push(x); }
+    return cols.filter(c => c.length).map(c => { const k = c.find(x => HEADS[x.key]); return { t: k ? HEADS[k.key] : "", items: c }; }); };
+  function menus() {
+    const G = groups(), by = k => G.find(g => g.k === k), M = [];
+    const tr = by("trans"); if (tr && tr.items) M.push({ k: "trans", icon: "\u270D", t: "Entries", cols: [
+      { t: "Entry (new)", items: tr.items, mode: "new" }, { t: "Edit (find & change)", items: tr.items, mode: "edit" }] });
+    const rp = by("rep"); if (rp && rp.subs && rp.subs.length) M.push({ k: "rep", icon: "\uD83D\uDCCA", t: "Reports", cols: rp.subs.map(s => ({ t: s.icon + " " + s.short, items: s.items, big: true })) });
+    const st = by("set"); if (st && st.items) M.push({ k: "set", icon: "\u2699", t: "Settings", cols: cut(st.items) });
+    const ex = by("extra"), dv = by("dev"), rc = by("recent"), xc = [...cut(ex && ex.items)];
+    if (dv && dv.items) xc.push({ t: "Under Dev \u00B7 only you", items: dv.items });
+    if (rc && rc.items && rc.items.some(x => x.key)) xc.push({ t: "Recent", items: rc.items.slice(0, 8), rec: true });
+    if (xc.length) M.push({ k: "extra", icon: "\u2728", t: "Extras", cols: xc });
+    return M;
+  }
+  const tm = { open: null };
+  function goMode(it, mode) {
+    tm.open = null; go(it);
+    if (mode !== "edit") return;
+    let n = 0; const try1 = () => { const b = document.querySelector(".main .mf-edit, .main .ln-edit");
+      if (b) { b.click(); return; }
+      const d = document.querySelector(".main input.dtb-in, .main input[data-dk]");
+      if (d) { d.focus(); if (d.select) d.select(); return; }
+      if (++n < 20) setTimeout(try1, 100); };
+    setTimeout(try1, 60);
+  }
+  function topMenus() {
+    const M = menus(), G = groups(), cur = curGroup(G), curM = cur === "rep" ? "rep" : cur === "trans" ? "trans" : cur === "set" ? "set" : cur ? "extra" : null;
+    const btn = m => h("button", { class: "tm-b" + (tm.open === m.k ? " open" : "") + (curM === m.k ? " on" : ""), "data-tm": m.k, "aria-haspopup": "menu", "aria-expanded": tm.open === m.k ? "true" : "false",
+      title: m.t + " (Alt+M)", onclick: () => { tm.open = tm.open === m.k ? null : m.k; render(); },
+      onmouseenter: () => { if (tm.open && tm.open !== m.k) { tm.open = m.k; render(); } } },
+      h("i", {}, m.icon), h("span", { class: "tm-t" }, " " + m.t), h("small", {}, " \u25BE"));
+    const open = M.find(m => m.k === tm.open);
+    const item = (x, mode, ci, rec) => x.sec ? h("div", { class: "tm-sec" }, x.sec)
+      : h("button", { class: "tm-i" + (x.page === state.page && !x.rep && !x.lr && mode !== "edit" ? " cur" : ""), role: "menuitem", "data-col": ci,
+          onclick: () => goMode(x, mode) }, x.label, rec && x.grpT ? h("span", { class: "tm-g" }, x.grpT) : null);
+    const panel = open && h("div", { class: "tm-fly", role: "menu", "data-tmk": open.k },
+      h("div", { class: "tm-cols" }, open.cols.map((c, ci) => h("div", { class: "tm-col" + (c.big ? " big" : "") },
+        h("b", { class: "tm-h" }, c.t), (() => { const out = []; let prevLine = false;
+          // the Entries list keeps its dividing lines (the column lists of Settings / Extras were cut at them)
+          for (const x of open.k === "trans" ? (open.cols[ci].items || []) : c.items) {
+            if (x.line) { if (out.length && !prevLine) out.push(h("div", { class: "tm-ln" })); prevLine = true; continue; }
+            prevLine = false; out.push(item(x, c.mode, ci, c.rec)); }
+          return out; })()))));
+    if (open) setTimeout(() => { const f = document.querySelector(".tm-fly .tm-i"); if (f && !document.querySelector(".tm-fly :focus")) f.focus(); }, 0);
+    return h("span", { class: "tm-bar" }, M.map(btn), panel, open && h("div", { class: "tm-back", onclick: () => { tm.open = null; render(); } }));
+  }
+  document.addEventListener("keydown", e => {
+    if (!document.querySelector(".tm-bar")) return;
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyM" && !document.querySelector(".modal")) {
+      e.preventDefault(); e.stopImmediatePropagation(); const M = menus(); tm.open = tm.open ? null : (M[0] && M[0].k); render(); return; }
+    const fly = document.querySelector(".tm-fly"); if (!tm.open || !fly) return;
+    const act = document.activeElement, all = [...fly.querySelectorAll(".tm-i")];
+    const ci = act && act.dataset && act.dataset.col != null ? +act.dataset.col : 0;
+    const colItems = c => all.filter(b => +b.dataset.col === c), mine = colItems(ci), k = mine.indexOf(act);
+    const ncol = Math.max(0, ...all.map(b => +b.dataset.col)) + 1;
+    const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const toMenu = d => { const M = menus(), i = M.findIndex(m => m.k === tm.open); tm.open = M[(i + d + M.length) % M.length].k; render(); };
+    if (e.key === "Escape") { stop(); tm.open = null; render(); }
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") { stop(); if (mine.length) mine[(k + (e.key === "ArrowDown" ? 1 : mine.length - 1)) % mine.length].focus(); }
+    else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { stop(); const d = e.key === "ArrowRight" ? 1 : -1, nc = ci + d;
+      if (nc < 0 || nc >= ncol) { toMenu(d); return; }
+      const t = colItems(nc); if (t.length) t[Math.min(Math.max(0, k), t.length - 1)].focus(); }
+  }, true);
+  return { rail, topMenus, closeTop: () => { tm.open = null; }, reportLists, goItem: it => go(it), close: () => { ui.open = null; ui.sub = null; }, arrange: lay => arrange(lay), catalog: () => catalog(true), meta };
 }
