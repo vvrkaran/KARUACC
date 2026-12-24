@@ -1624,7 +1624,10 @@ window.addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = set
 // use the full screen"): ⤢ in the top bar hides the menu and the top bar, ☰ in the screen's own bar brings them back. With the
 // setting "Hide on every screen" (or the Collections Focus layout) focus is the start (state.showMenu = shown for now); with
 // "Always show" the start is the menu (state.zen = focus chosen for now)
-function focusWanted(forced) { return forced || getDisplay().screen === "full" ? !state.showMenu : !!state.zen; }
+// NO FOCUS ON LAPTOP / TABLET ANY MORE (owner, the ☰ at the left of the top bar: "this button is not required; make the
+// top banner bigger"): the menus live in the top bar (rail.js topMenus) and there is no side menu, so "focus" only made the
+// top bar small; on >= 761 px focus is never on (the bar keeps its full size) and the top bar has no ☰ / ⤢
+function focusWanted(forced) { if (window.innerWidth >= 761) return false; return forced || getDisplay().screen === "full" ? !state.showMenu : !!state.zen; }
 function setFocus(on) { state.showMenu = !on; state.zen = on; render(); }
 window.focusWanted = focusWanted; window.setFocus = setFocus;
 // the calculator: 🧮 on every screen (focus bar, top bar, the Collections bar) and F9 anywhere (web/calc.js)
@@ -1708,7 +1711,7 @@ function build() {
   }
   return [
     workspaces.banner(),
-    h("div", { class: "top" }, state.company && (focusWanted(state.view === "collections" && state.page === "collections" && state.collFocus)
+    h("div", { class: "top" }, state.company && window.innerWidth < 761 && (focusWanted(state.view === "collections" && state.page === "collections" && state.collFocus)
         ? h("button", { class: "btn sec fbar-menu top-focus", title: "Show the menu and the normal top bar", "aria-label": "Show the menu", onclick: () => setFocus(false) }, "☰")
         : h("button", { class: "btn sec fbar-menu top-focus", title: "Focus: hide the menu, small top bar (more room for the screen)", "aria-label": "Focus: hide the menu", onclick: () => setFocus(true) }, "⤢")),
       h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard with fresh figures (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂", h("span", { class: "home-t" }, " Home")),
