@@ -176,7 +176,7 @@ function pickWorkspace() {
   document.body.append(box); document.addEventListener("keydown", onKey, true);
   (btns.find(b => b.classList.contains("on")) || btns[0]).focus();
 }
-// the button (top bar, focus bar): only for a login that works in more than one workspace
+// NOT SHOWN ANY MORE (owner: "remove package button"): a package is changed by picking one of its companies (Select company)
 const wsBtn = cls => myWsList().length > 1 ? h("button", { class: "btn sec ws-btn " + (cls || ""), title: "Change package (now: " + state.ws.name + ")", onclick: pickWorkspace }, "\u21C4 ", h("span", { class: "ws-btn-t" }, "Package")) : null;   // owner: "I need the switch symbol like before"   // owner: "make this selection Package (no workspace name)"
 const logins = makeLogins({ h, sb, toast, niceError });
 const workspaces = makeWorkspaces({ h, sb, state, render, toast, niceError, switchTo: switchWorkspace, logins, hideable: () => PAGES.filter(p => p.hide).map(p => ({ id: p.id, label: p.label, group: p.group })),
@@ -1032,7 +1032,7 @@ function selectCompanyPage() {
   if (cos.length > 1 && window.innerWidth > 760) setTimeout(() => { if (search.isConnected && !document.querySelector(".modal")) search.focus(); }, 0);
   const setOrder = o => { try { localStorage.setItem("coOrder", o); } catch (e) {} render(); };
   return h("div", { class: "login", style: "max-width:520px;margin-top:6vh" },
-    h("div", { class: "row", style: "align-items:center;gap:8px" }, h("h2", { class: "grow", style: "margin:0" }, "Select company"), wsBtn()),
+    h("div", { class: "row", style: "align-items:center;gap:8px" }, h("h2", { class: "grow", style: "margin:0" }, "Select company")),
     myWsList().length > 1 && !all && h("div", { class: "s", style: "margin:4px 0 8px" }, all ? "" : "Package: " + state.ws.name + " · " + state.me.role + " (Package button to change)"),
     cos.length > 1 && h("div", { class: "copick-bar" }, search,
       h("div", { class: "copick-ord", role: "group", "aria-label": "Order" }, [["recent", "Recent first", "The companies you opened last come first; never opened ones last"], ["setup", "As set up", "The order of Settings > Companies"]].map(([k, t, tip]) =>
@@ -1657,7 +1657,7 @@ function focusBar() {
   const bar = h("span", { class: "fbar" },
     h("button", { class: "btn sec fbar-menu", title: "Not focus: show the side menu and the top bar", "aria-label": "Show the menu", onclick: () => setFocus(false) }, "☰"),
     h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂"),
-    calcBtn(), pendBtn("btn sec fbar-tool"), barTools("btn sec fbar-tool"), updateBtn(), wsBtn("fbar-ws"),
+    calcBtn(), pendBtn("btn sec fbar-tool"), barTools("btn sec fbar-tool"), updateBtn(),
     h("button", { class: "fbar-co", title: state.company.name + " · change company", onclick: changeCompany }, state.company.name + (isBranch() ? " (branch)" : "")));
   const t = main.querySelector("h2, .ln2-head > div:first-child");
   if (!t || t.closest(".modal")) { main.prepend(h("div", { class: "fbar-line" }, bar)); return; }
@@ -1690,7 +1690,6 @@ function build() {
       h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard with fresh figures (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂", h("span", { class: "home-t" }, " Home")),
       h("h1", { class: "brand-h" }, h("img", { class: "brand-ic", src: "icon.svg", alt: "", "aria-hidden": "true" }), "FINyx Books"),   // the app's icon before the name (owner)
       h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: changeCompany }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
-      wsBtn(),
       state.company && window.innerWidth >= 761 ? rail.topMenus() : null,   // owner: the menus in the top bar (rail.js topMenus)
       // owner: "keep the user name only (not the full name) in the top banner"; the name, workspace and role are in the tip
       h("span", { class: "who", title: [logins.person(state.me), state.ws && state.ws.name, state.ws && state.ws.acting ? "admin (setting up)" : state.me.role].filter(Boolean).join(" · ") },
