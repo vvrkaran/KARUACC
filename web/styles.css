@@ -2303,7 +2303,6 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 /* narrower windows: the menu names stay, the brand name and the person go first */
 @media (min-width:761px) and (max-width:1500px){
   .top:has(.tm-bar) .brand-h{font-size:0;gap:0}
-  .top:has(.tm-bar) .who{display:none}
   .tm-b{padding:0 8px;font-size:14px}
 }
 .tm-b i{margin-right:5px}.tm-b small{margin-left:3px}

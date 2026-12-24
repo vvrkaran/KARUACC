@@ -1692,7 +1692,9 @@ function build() {
       h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: changeCompany }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
       wsBtn(),
       state.company && window.innerWidth >= 761 ? rail.topMenus() : null,   // owner: the menus in the top bar (rail.js topMenus)
-      h("span", { class: "who" }, (state.ws && !wsBtn() ? state.ws.name + " · " : "") + logins.person(state.me) + " · " + (state.ws && state.ws.acting ? "admin (setting up)" : state.me.role)),
+      // owner: "keep the user name only (not the full name) in the top banner"; the name, workspace and role are in the tip
+      h("span", { class: "who", title: [logins.person(state.me), state.ws && state.ws.name, state.ws && state.ws.acting ? "admin (setting up)" : state.me.role].filter(Boolean).join(" · ") },
+        state.me.login_name || state.me.mobile || String(state.me.email || "").split("@")[0] || logins.person(state.me)),
       pendBtn("disp-btn"),
       calcBtn("disp-btn"),
       barTools("disp-btn")[0],
