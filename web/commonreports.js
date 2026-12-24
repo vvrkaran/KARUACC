@@ -14,10 +14,22 @@ export function makeCommonReports(env) {
   const fmtD = d => (d ? d.split("-").reverse().join("/") : "");
   const pad = n => String(n).padStart(2, "0");
   const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  // ---------- CASH இருப்பு (owner: "for each branch / Common company Cash A/C இருப்பு status, as on date"): one line per
+  // company, the Common company first, then its branches: the Cash head's balance at the end of the as-on date (the same
+  // figure as that company's Day book Closing Balance); below zero = more paid out than held, in (brackets) and red ----------
+  function cashRows(g, data, ui) {
+    const bal = d => { const r = (d.rows || []).find(x => x.ledger_id === ui.cCash); return r ? r2(r.closing) : 0; };
+    const one = (c, id, tag) => { const d = data[id]; return { k: "co", name: (c && c.code ? c.code + " · " : "") + (c ? c.name : "?") + (tag || ""), v: { bal: !d || d.err ? "–" : bal(d) } }; };
+    const out = [];
+    if (g.common) out.push(one(g.common, g.cid, " (Common)"));
+    for (const b of g.branches) out.push(one(b, b.id));
+    out.push({ k: "tot", name: "Branches total", v: { bal: r2(g.branches.reduce((a, b) => a + (data[b.id] && !data[b.id].err ? bal(data[b.id]) : 0), 0)) }, plain: true });
+    return out;
+  }
   const SUB = [["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["ln", "Loans & collections"],
-    ["ls", "Loan status"], ["lc", "Collections"], ["lg", "Loans given"]];
+    ["ls", "Loan status"], ["lc", "Collections"], ["lg", "Loans given"], ["cash", "Cash இருப்பு"]];
   const LOAN = ["ln", "ls", "lc", "lg"];   // the loan reports: whole rupees, never in lakhs
-  const AS_ON = ["tb", "bs", "wc", "ls"];
+  const AS_ON = ["tb", "bs", "wc", "ls", "cash"];
   const phone = () => window.innerWidth / (window.appZoom || 1) < 761;
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   // a loan as on the Collections entry screen: the loan date as 6 digits and its repeat (160226 14D, 050126 MLY)
@@ -79,6 +91,9 @@ export function makeCommonReports(env) {
         return { rows: a.data || [], prior: Number(b.data || 0) };
       } catch (e) { return { err: niceError(e) }; }
     };
+    // Cash இருப்பு: the Cash head (Posting Accounts Assignment, shared by the workspace) is the account to read
+    if (ui.sub === "cash") { const hd = await sb.from("account_heads").select("ledger_id").eq("head_key", "cash");
+      ui.cCash = hd.data && hd.data[0] ? hd.data[0].ledger_id : null; }
     const res = await Promise.all(ids.map(one));
     const out = {}; ids.forEach((id, i) => { out[id] = res[i]; });
     return out;
@@ -430,7 +445,7 @@ export function makeCommonReports(env) {
     const dos = ui.sub === "tb" && (ui.tbLay || "dos") === "dos";
     if (ui.sub === "tb") sel("tbLay", "Layout", [["dos", "Company lines (old DOS)"], ["cols", "Branch columns"]], "dos");
     if (dos && ui.cData && !ui.cLoading) sel("tbGrp", "A/C group", [["", "All groups"], ...tbGroups(ui.cData).map(x => [x.id, x.name])], "");
-    if (!isLoan) sel("cMode", "Show", [["accounts", dos ? "A/C heads" : "Accounts under their groups"], ["groups", "Groups only"]], "accounts");
+    if (!isLoan && ui.sub !== "cash") sel("cMode", "Show", [["accounts", dos ? "A/C heads" : "Accounts under their groups"], ["groups", "Groups only"]], "accounts");
     if (ui.sub === "ls") { sel("lsShow", "Show", [["bal", "Balance"], ["amt", "Loan amount"], ["col", "Collected"], ["od", "Overdue"]], "bal");
       sel("lsRun", "Loans", [["run", "Running"], ["all", "All (closed too)"]], "run");
       sel("lsList", "List", [["each", "Each loan under its Line"], ["grp", "Lines only"]], "each"); }
@@ -447,24 +462,29 @@ export function makeCommonReports(env) {
     if (ui.cErr) body = h("div", { class: "err" }, ui.cErr);
     else if (ui.cLoading || !ui.cData) body = h("div", { class: "card s" }, "Loading...");
     else {
-      const data = ui.cData, cols = columns(g, data);
-      const U = !isLoan;
+      const data = ui.cData, cash = ui.sub === "cash", cols = cash ? [{ key: "bal", label: "Cash இருப்பு", tip: "The Cash account's balance at the end of the day" }] : columns(g, data);
+      const U = !isLoan && !cash;   // Cash இருப்பு: in rupees, like the Day book
       const F = (n, o) => (U ? nfu : nf)(n, o);
       const fmt = (v, r) => {
         if (r.cnt) return nf(v, { count: true });
-        if (r2(v) === 0) return r.plain || r.k === "tot" ? (U ? "0.00" : "0") : "";
-        const s = F(Math.abs(v), { minimumFractionDigits: U ? 2 : 0, maximumFractionDigits: U ? 2 : 0 });
+        const P = U || cash;   // paise: accounts figures (Cash இருப்பு too, in rupees)
+        if (r2(v) === 0) return r.plain || r.k === "tot" || cash ? (P ? "0.00" : "0") : "";
+        const s = F(Math.abs(v), { minimumFractionDigits: P ? 2 : 0, maximumFractionDigits: P ? 2 : 0 });
         // the Dr / Cr word and the bracket sit in their own fixed-width place, so the figures line up
         if (ui.sub === "tb" && !r.plain) return h("span", {}, s, h("span", { class: "cm-dc" }, v > 0 ? rpWords().dr : rpWords().cr));
         return h("span", {}, v < 0 ? "(" + s : s, h("span", { class: "cm-rp" + (v < 0 ? "" : " off") }, ")"));
       };
-      const RB = { tb: tbRows, pl: plRows, bs: bsRows, wc: wcRows, ls: lsRows, lc: lcRows, lg: lgRows };
+      const RB = { cash: cashRows, tb: tbRows, pl: plRows, bs: bsRows, wc: wcRows, ls: lsRows, lc: lcRows, lg: lgRows };
       const rows = RB[ui.sub] ? RB[ui.sub](g, data, ui) : lnRows(g, data);
       const first = ui.sub === "ln" ? "Loans and collections" : ui.sub === "ls" ? (ui.lsList === "grp" ? "Line" : "Customer · loan")
         : ui.sub === "lc" ? { day: "Day", mon: "Month", cus: "Customer", line: "Line" }[ui.lcBy || "day"]
-        : ui.sub === "lg" ? { loan: "Loan date · customer", day: "Day", mon: "Month", line: "Line" }[ui.lgBy || "loan"] : "Account";
+        : ui.sub === "lg" ? { loan: "Loan date · customer", day: "Day", mon: "Month", line: "Line" }[ui.lgBy || "loan"] : cash ? "Company" : "Account";
       const bad = Object.entries(data).filter(([, d]) => d && d.err).map(([id, d]) => { const c = (state.companies || []).find(x => x.id === id); return (c ? c.code || c.name : "?") + ": " + d.err; });
-      if (dos) body = [bad.length ? h("div", { class: "note-bad" }, "Not included: " + bad.join(" · ")) : null, tbDos(g, data, ui, F),
+      if (cash && !ui.cCash) body = h("div", { class: "err" }, "No Cash account is set (Settings > Posting Accounts Assignment).");
+      else if (cash) body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its line): " + bad.join(" · ")) : null,
+        table(cols, rows, fmt, first, "cash", ui.gTitle),
+        h("div", { class: "s cm-note noprint" }, "Cash இருப்பு = the Cash account's balance at the end of " + fmtD(ui.cAsof) + " in each company's own books, the same as its Day book Closing Balance. (Brackets) = more paid out than held.")];
+      else if (dos) body = [bad.length ? h("div", { class: "note-bad" }, "Not included: " + bad.join(" · ")) : null, tbDos(g, data, ui, F),
         h("div", { class: "s cm-note noprint" }, "Each A/C head with a line for every company that has a balance in it: " + g.commonName + " (Common) first, its own books; then the branches. Totals per company at the end.")];
       else body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its column): " + bad.join(" · ")) : null,
         table(cols, rows, fmt, first, ui.sub + (ui.cMode || "") + (ui.lsList || "") + (ui.lcBy || "") + (ui.lgBy || ""), ui.gTitle),
