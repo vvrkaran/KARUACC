@@ -2,7 +2,7 @@
 // "+ Add new ..." always shown at the top right, next to the title (accounts, customers, groups): app.js registers an adder per kind with setAdder;
 // the list says which kind it is (items.add = { kind, src, toItem }). The new row goes into src (the screen's own list),
 // so the screen knows its name at once.
-import { pickPop } from "./popup.js";
+import { pickPop, textHas } from "./popup.js";
 import { pickCols, PICK_KINDS } from "./pickcols.js";
 export function makePicker({ h, layout, counts, figs }) {   // counts(onReady): customer id -> loan counts; figs(date, onReady): account id -> entries / closing (loancounts.js)
   const LIMIT = 60;
@@ -61,7 +61,7 @@ export function makePicker({ h, layout, counts, figs }) {   // counts(onReady): 
     const listAddNew = () => { close(); addNew(v => openPicker({ title, items, value: v, onPick, clearLabel, add, onClose })); };   // back to this list
     const draw = () => {
       const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
-      const m = items.filter(it => { const t = (it.name + " " + (it.code || "") + " " + (it.find || "") + " " + (it.sub || "")).toLowerCase(); return words.every(w => t.includes(w)); });
+      const m = items.filter(it => textHas(it.name + " " + (it.code || "") + " " + (it.find || "") + " " + (it.sub || ""), words.join(" ")));
       const first = words[0] || "";
       if (!items.keepOrder) m.sort((a, b) => (b.name.toLowerCase().startsWith(first) - a.name.toLowerCase().startsWith(first)) || a.name.localeCompare(b.name));   // keepOrder: the list's own order (e.g. running loans first)
       shown = m.slice(0, LIMIT);

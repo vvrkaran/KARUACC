@@ -36,7 +36,7 @@ import { askLeave, nav as leaveNav } from "./leave.js";
 import { initAmountHelp } from "./amtwords.js";
 import { toTamil, learnFrom, setLearnt } from "./tamil.js";
 import { startLang } from "./lang.js";
-import { pickPop } from "./popup.js";   // the pick pop-up of every ✎ Edit   // Language English / தமிழ் (Settings > Just for you)   // Tamil names of customers, automatic (migration 098)
+import { pickPop, textHas } from "./popup.js";   // the pick pop-up of every ✎ Edit   // Language English / தமிழ் (Settings > Just for you)   // Tamil names of customers, automatic (migration 098)
 // the workspace's learnt Tamil spellings (tamil_words), read once per sign-in / workspace
 let learntP = null;
 const loadLearnt = () => (learntP ||= sb.from("tamil_words").select("en,ta").then(({ data }) => setLearnt(data || []), () => {}));
@@ -559,7 +559,7 @@ function masterPage(key) {
     loadRows(key).then(() => { ui.loading = false; render(); }).catch(e => { ui.loading = false; ui.error = niceError(e); render(); });
   }
   const rows = (cache[key] || []).filter(r => (ui.showInactive || r.active) &&
-    (!ui.q || (m.searchText ? m.searchText(r) : m.title1(r)).toLowerCase().includes(ui.q.toLowerCase())));
+    (!ui.q || textHas(m.searchText ? m.searchText(r) : m.title1(r), ui.q)));
   // NEW FIRST (owner: "direct New launch with an Edit option: a clean grid with a search box and the important columns"):
   // the screen opens on a blank New form on the page; "✎ Edit" shows the grid (search, tap a row to change it); "+ New" comes back
   const can = canWrite(m);
@@ -980,7 +980,7 @@ async function openCompanyPop() {
     cols: [{ t: "Company", v: x => x.hd ? h("b", {}, x.hd.name) : h("span", { style: "padding-left:" + pad(x) + "px" }, (x.depth ? ">> " : "") + x.c.name) },
            { t: "Type", v: x => x.hd ? "" : coType(x.c) }],
     rowCls: x => x.hd ? "mp-grp" : state.company && x.c.id === state.company.id && x.ws === curWs ? "cur" : null,
-    skip: x => !!x.hd, best: (x, q) => !!x.c && nameOf(x).toLowerCase().includes(q),
+    skip: x => !!x.hd, best: (x, q) => !!x.c && textHas(nameOf(x), q),
     start: x => !!(x.c && state.company && x.c.id === state.company.id && x.ws === curWs),
     onPick: x => { if (x.hd) return; if (all && x.ws !== curWs) pickInWorkspace(x.ws, x.c); else chooseCompany(x.c); } });
 }
@@ -1001,7 +1001,7 @@ function selectCompanyPage() {
   // the list follows the search box WITHOUT a redraw (the cursor stays in the box)
   const list = h("div", { class: "copick-list" });
   let shown = [], hi = 0;
-  const match = (c, q) => (c.name + " " + (c.code || "")).toLowerCase().includes(q);
+  const match = (c, q) => textHas(c.name + " " + (c.code || ""), q);
   const cos = tree.filter(x => x.c);
   const fill = () => {
     const q = ui.q.trim().toLowerCase();
@@ -1566,6 +1566,10 @@ function render() {
   // laptop: the menu and the page scroll inside themselves; keep where they were when the same page is drawn again
   const oldMain = $app.querySelector(".main"), oldNav = $app.querySelector(".nav");
   const st = { main: oldMain ? oldMain.scrollTop : 0, nav: oldNav ? oldNav.scrollTop : 0, page: shownPage };
+  // INNER SCROLL BOXES KEEP THEIR PLACE (owner, Collections: "flickers, focus going to the top row when working on the last
+  // row"): a full redraw (the 🔔 check every minute, a toast, a list loaded) rebuilt the lines box at the top while the cursor
+  // stayed on the last line; the entry lines and grids now come back where they were (same page only)
+  const inner = [...$app.querySelectorAll(".main .vb-lines, .main .gd-box, .main .ln2-dues")].map(n => n.scrollTop);
   const fk = shownPage === state.page && !document.querySelector(".modal") ? focusKey() : null;
   $app.replaceChildren(...build());
   // FOCUS (owner: use the menu / top bar room for collection entry): on the Collections screen the laptop hides the side menu
@@ -1586,6 +1590,12 @@ function render() {
   const nm = $app.querySelector(".main"), nn = $app.querySelector(".nav");
   if (nn) nn.scrollTop = st.nav;
   if (nm && st.page === state.page) nm.scrollTop = st.main;
+  if (st.page === state.page && inner.some(Boolean)) {
+    const back = () => [...$app.querySelectorAll(".main .vb-lines, .main .gd-box, .main .ln2-dues")].forEach((n, k) => {
+      if (inner[k] && n.scrollTop === 0) { n.scrollTop = inner[k];   // the screen's own fit (max-height) may come a moment later
+        const a = document.activeElement; if (a && n.contains(a)) a.scrollIntoView({ block: "nearest" }); } });
+    back(); setTimeout(back, 0);
+  }
   backInline(); placeMenus(); fitReports();
   if (keep !== null) { const s = $app.querySelector('input[placeholder="Search"]'); if (s) { s.focus(); s.setSelectionRange(keep, keep); } }
   else if (fk) restoreFocus(fk);
