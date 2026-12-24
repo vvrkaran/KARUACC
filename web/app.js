@@ -184,7 +184,7 @@ const workspaces = makeWorkspaces({ h, sb, state, render, toast, niceError, swit
 const bankImportPage = makeBankImportPage({ h, sb, state, render, toast, niceError, picker });
 const stmtAnalyserPage = makeStmtAnalyserPage({ h, sb, state, render, toast, niceError, picker });
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
-const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker });
+const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker, switchCompany: c => shellNav.switchCompany(c) });   // Cash இருப்பு → a branch's Day book
 const loanReportsPage = makeLoanReportsPage({ h, sb, state, render, niceError, picker });
 const coaPage = makeCoaPage({ h, sb, state, render, toast, niceError, openForm: (...a) => openForm(...a) });
 const activityPage = makeActivityPage({ h, sb, state, render, niceError, toast });

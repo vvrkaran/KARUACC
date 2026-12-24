@@ -2234,3 +2234,12 @@ html:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-box:is([data-cc=
 
 /* WHO ENTERED A COLLECTION (Loan ledger "Entered by", Loan detail "By"): small and quiet, one line, a real size whatever Aa */
 .lr-by { font-size: calc(11px / var(--zoom, 1)); color: var(--muted); white-space: nowrap; }
+
+/* CASH இருப்பு (Reports > Common): more room between the company and the figure (owner: "give bit more spaces") */
+.gd-t.cm-cash td, .gd-t.cm-cash th { padding-top: 7px; padding-bottom: 7px; }
+.gd-t.cm-cash td.n, .gd-t.cm-cash th.n { padding-left: 48px; padding-right: 16px; min-width: 170px; }
+.gd-t.cm-cash td:first-child, .gd-t.cm-cash th:first-child { padding-right: 32px; }
+.gd-t.cm-cash tr.diff td { font-style: italic; }
+/* Cash இருப்பு pop-up: each date opens its Day book */
+.cp-lnk { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.cp-t tr.late .cp-lnk { color: inherit; }

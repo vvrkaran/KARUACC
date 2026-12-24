@@ -15,6 +15,20 @@ export function makeReportsPage(env) {
   const fmtD = d => (d ? d.split("-").reverse().join("/") : "");
   const r2 = n => Math.round(Number(n || 0) * 100) / 100;
   const common = makeCommonReports(env);
+  // CASH இருப்பு → DAY BOOK (owner: "drill down only activity dates -> datewise In / Out / Balance, then drill down to the Day
+  // book"): a date in the Cash இருப்பு pop-up opens that company's Day book on that date (the working company changes when
+  // it is another company of the group) with "‹ Back to Cash இருப்பு" (ui.cashBack: the company and the as-on date)
+  env.cashDay = (c, date, asof) => {
+    const was = state.company;
+    if (was && c.id !== was.id && env.switchCompany) env.switchCompany(c);
+    const ui = (state.ui.reports ||= {});
+    Object.assign(ui, { kind: "daybook", dbFrom: date, dbTo: date, key: "", data: null, back: null, cashBack: { coId: was && was.id, asof } });
+    state.page = "reports"; render();
+  };
+  const cashBackBtn = ui => h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.cashBack; ui.cashBack = null;
+    const c = (state.companies || []).find(x => x.id === b.coId);
+    if (c && state.company && c.id !== state.company.id && env.switchCompany) env.switchCompany(c);
+    Object.assign(state.ui.reports ||= {}, { kind: "common", sub: "cash", cAsof: b.asof, cKey: "", cashBack: null }); render(); } }, "‹ Back to Cash இருப்பு");
   // U: this screen is a summary (TB, P&L, BS, WC): figures follow Settings > Figures > Show in (lakhs etc.)
   let U = false;
   const F = (n, o) => (U ? nfu : nf)(n, o);
@@ -474,6 +488,7 @@ export function makeReportsPage(env) {
         h("div", { class: "rp-tabs" }, kinds.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.back = null; ui.key = ""; ui.data = null; render(); } }, t)))),
       h("div", { class: "card noprint rp-ctl" + (gridOn ? " gd-fb rp-slim" : "") }, h("div", { class: "row" + (gridOn ? " lr-ctl" : ""), style: gridOn ? null : "align-items:flex-end;flex-wrap:wrap" }, RS(titleOf, "r:" + ui.kind), ctr,
           h("span", { class: "grow" }), paiseSwitch(h, render, "acc"), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
+      ui.cashBack && ui.kind === "daybook" && cashBackBtn(ui),
       ui.back && ui.kind === "ledger" && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null;
         Object.assign(ui, { kind: b.kind, from: b.from, to: b.to, ledger: b.ledger, key: "", data: null, restoreY: b.y }); render(); } },
         "‹ Back to " + titleOf2(ui.back.kind)),
