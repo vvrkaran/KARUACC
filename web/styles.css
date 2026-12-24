@@ -2229,3 +2229,5 @@ html[data-tbcursor="bar"] .gd-box:is([data-cc="2"],[data-cc="3"],#gd-cc-r) .gd-t
 html[data-tbcursor="bar"] .gd-box:is([data-cc="0"],[data-cc="1"],#gd-cc-l) .gd-t.rp-stm tr.gd-cur>td:nth-child(n+3) *,
 html[data-tbcursor="bar"] .gd-box:is([data-cc="2"],[data-cc="3"],#gd-cc-r) .gd-t.rp-stm tr.gd-cur>td:nth-child(-n+2) *{color:var(--ink)!important}
 html:not([data-tbcursor="bar"]):not([data-tbcursor="cell"]) .gd-box:is([data-cc="2"],[data-cc="3"],#gd-cc-r) .gd-t.rp-stm tr.gd-cur>td:nth-child(3){box-shadow:inset 4px 0 0 var(--tb)!important}
+/* OPENING BALANCES LIKE A REPORT (owner): its title in the controls bar */
+.op-title{white-space:nowrap;margin-right:6px}
