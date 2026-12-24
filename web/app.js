@@ -1672,7 +1672,7 @@ function backInline() {
   if (window.innerWidth < 761) return;
   const t = document.querySelector(".main .rs-title"); if (!t) return;
   const b = [...document.querySelectorAll(".main .back-btn")].find(x => !x.closest(".modal") && !t.parentElement.contains(x)); if (!b) return;
-  b.textContent = b.textContent.replace(/^\s*‹\s*Back to\s*/, "‹ ");
+  // owner: "use a different style or colour (differ from the theme colour); add Back to": the words stay "‹ Back to X"
   b.classList.add("back-in"); b.title = "Back (Alt+←)";
   t.parentElement.insertBefore(b, t);
 }
