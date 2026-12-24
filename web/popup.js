@@ -9,6 +9,18 @@
 // popup(h, { title, sub, chips: [[label, value, "neg"?]], cols: [{ t, n?, cls? }], rows: [{ cls?, cells: [...] }],
 //            foot: [...cells] , empty, note, body, onClose, esc = true, wide })
 // `body` replaces chips / table when the content is something else (loading text, an error).
+// SEARCH THAT IGNORES SPACES AND DOTS (owner: "in every search: V M Builders - VM not searching"): every word typed must
+// be in the text, either as typed or with the spaces / dots / dashes of both left out ("vm" finds "V M Builders",
+// "v.m" and "vmb" too). Used by every search box: pick lists, pop-ups, the grid's find and column search, masters, companies.
+const squash = s => String(s == null ? "" : s).toLowerCase().replace(/[\s.\-_,/&'()]+/g, "");
+export function textHas(text, q) {
+  const t = String(text == null ? "" : text).toLowerCase(), ql = String(q == null ? "" : q).toLowerCase().trim();
+  if (!ql) return true;
+  if (t.includes(ql)) return true;
+  const ts = squash(t);
+  if (ts.includes(squash(ql))) return true;
+  return ql.split(/\s+/).every(w => t.includes(w) || ts.includes(squash(w)));
+}
 export function popup(h, o) {
   const close = () => o.onClose && o.onClose();
   const th = c => h("th", { class: [c.n ? "n" : "", c.cls || ""].join(" ").trim() || null }, c.t);
@@ -60,7 +72,7 @@ export function pickPop(h, o) {
   const choose = r => { if (skip(r)) return; close(true); o.onPick && o.onPick(r); };
   function draw() {
     const ql = q.trim().toLowerCase();
-    list = rows.filter(r => !ql || String(o.find ? o.find(r) : o.cols.map(c => c.v(r)).join(" ")).toLowerCase().includes(ql));
+    list = rows.filter(r => !ql || textHas(o.find ? o.find(r) : o.cols.map(c => c.v(r)).join(" "), ql));
     if (cur >= list.length) cur = Math.max(0, list.length - 1);
     if (skip(list[cur])) { const k = list.findIndex((r, i) => i > cur && !skip(r)); if (k >= 0) cur = k; }
     tbody.replaceChildren(...(list.length ? list.map((r, i) => h("tr", { class: (o.rowCls && o.rowCls(r)) || null, onclick: () => { cur = i; choose(r); } },
@@ -97,7 +109,7 @@ export function pickPop(h, o) {
   el._close = close;
   document.body.append(el);
   document.addEventListener("keydown", keys, true);
-  if (o.start) { const ql = q.trim().toLowerCase(), m = rows.filter(r => !ql || String(o.find ? o.find(r) : "").toLowerCase().includes(ql)); const k = m.findIndex(o.start); if (k > 0) cur = k; }
+  if (o.start) { const ql = q.trim().toLowerCase(), m = rows.filter(r => !ql || textHas(o.find ? o.find(r) : "", ql)); const k = m.findIndex(o.start); if (k > 0) cur = k; }
   // ONLY AS WIDE AS ITS COLUMNS (owner: "a sleek pop-up with no dragging columns, the needed width only"): the sheet is
   // measured once with every row in it, then keeps that width, so it does not jump while a search narrows the list
   const sheet = el.firstChild, q0 = q;

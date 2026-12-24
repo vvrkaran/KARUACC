@@ -1,3 +1,4 @@
+import { textHas } from "./popup.js";   // search ignoring spaces / dots
 import { dcWords, nf } from "./display.js";
 import { grid, coCtx } from "./grid.js";
 import { acctFigs } from "./loancounts.js";   // Entries / Closing balance per account (migration 108)
@@ -98,7 +99,7 @@ export function makeOpening(env) {
     const adjusted = rows.filter(r => Number(r.adj) !== 0 && later);
     const can = canEnter() && !!(info && info.year);
     ui.q ||= "";
-    const shown = rows.filter(r => { const l = nameOf(r.ledger_id) || {}; return (l.name + " " + (l.code || "")).toLowerCase().includes(ui.q.toLowerCase()); });
+    const shown = rows.filter(r => { const l = nameOf(r.ledger_id) || {}; return textHas(l.name + " " + (l.code || ""), ui.q); });
     const yearSel = ys.length === 0 ? null : (() => {
       const s = h("select", { onchange: e => { ui.year = e.target.value; ui.info = null; ui.q = ""; ui.reload(); render(); } },
         ys.map(y => h("option", { value: y.id }, "Year " + y.label + (y.status === "OPEN" ? "" : y.status === "CLOSING" ? " (closing)" : " (finalized)"))));

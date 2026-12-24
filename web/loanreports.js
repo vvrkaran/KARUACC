@@ -13,7 +13,7 @@ import { dateBox, periodQuick } from "./datebox.js";
 import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
 import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay, paiseSwitch } from "./display.js";   // figures: Settings > Figures
 import { grid, filterBar, coCtx } from "./grid.js";     // the standard report grid (TBrowse) and filter bar
-import { popup } from "./popup.js";              // the standard pop-up
+import { popup, textHas } from "./popup.js";              // the standard pop-up
 import { printAsk } from "./print.js";
 import { repSwitch } from "./repswitch.js";
 // a collection's MODE (collections.pay_mode) in words; CHEQUE is called "Bank" (owner)
@@ -255,7 +255,7 @@ export function makeLoanReportsPage(env) {
       h("input", { class: "lr-q", value: ui.q, placeholder: "Customer", "data-k": "lr-q", oninput: e => { ui.q = e.target.value; clearTimeout(ui.t); ui.t = setTimeout(render, 300); } })));
 
     const qOk = r => { const w = ui.q.trim().toLowerCase().split(/\s+/).filter(Boolean); if (!w.length) return true;
-      const t = (r.customer + " " + (r.party_code || "") + " " + r.loan_no + " " + (r.old_no || "") + " " + lineOf(r)).toLowerCase(); return w.every(x => t.includes(x)); };
+      return textHas(r.customer + " " + (r.party_code || "") + " " + r.loan_no + " " + (r.old_no || "") + " " + lineOf(r), w.join(" ")); };
     const lnOk = r => !ui.line || lineOf(r) === ui.line;
 
     let body;

@@ -1,3 +1,4 @@
+import { textHas } from "./popup.js";   // search ignoring spaces / dots ("VM" finds "V M Builders")
 // THE STANDARD REPORT GRID (owner: "standardize reports format: a) filters, normal ones on the main screen, some in an
 // advanced '…'; b) a grid with freezing columns, go to the last / first line, easy search in a column, PgDn / PgUp;
 // c) drill down or pop-up based on the selected cell, to mimic the old Clipper TBrowse"). First used by Loan reports >
@@ -55,7 +56,7 @@ export function grid(h, st, o) {
     const m = /^\s*(>=|<=|>|<|=)\s*([0-9.,]+)\s*$/.exec(q);
     if (m && (c.num || c.val)) { const a = numOf(c, r), b = Number(m[2].replace(/,/g, ""));
       return m[1] === ">" ? a > b : m[1] === "<" ? a < b : m[1] === ">=" ? a >= b : m[1] === "<=" ? a <= b : a === b; }
-    return q.trim().toLowerCase().split(/\s+/).every(w => lo(txtOf(c, r)).includes(w));
+    return textHas(txtOf(c, r), q);
   };
   const fl = Object.entries(st.flt).filter(([, q]) => q && q.trim());
   const data = fl.length ? o.rows.filter(r => fl.every(([i, q]) => passes(cols[i], r, q))) : o.rows;
@@ -202,7 +203,8 @@ export function grid(h, st, o) {
     if (!q || !n) return paint(false);
     const c = cols[st.c];
     const hit = test => { for (let j = step; j < n + step; j++) { const i = (st.r + j) % n; if (test(lo(txtOf(c, dataItems[i].r)))) return i; } return -1; };
-    let i = hit(t => t.startsWith(q)); if (i < 0) i = hit(t => t.includes(q));
+    const sq = x => x.replace(/[\s.\-_,/&'()]+/g, "");
+    let i = hit(t => t.startsWith(q)); if (i < 0) i = hit(t => sq(t).startsWith(sq(q))); if (i < 0) i = hit(t => textHas(t, q));
     if (i >= 0) go(i); else { st.miss = true; paint(false); }
   }
   box.addEventListener("keydown", e => {

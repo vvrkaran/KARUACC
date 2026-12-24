@@ -1,3 +1,4 @@
+import { textHas } from "./popup.js";   // search ignoring spaces / dots
 // RECONCILIATION (Work > Reconciliation; replaces "Ledger lines"; migrations 037 + 043).
 // Step 1, the summary: As on a date, or a Period From - To. The balance sheet split into Working Capital, the Rest of the
 // balance sheet and the Net Profit (income and expenses of the period); each opens to its groups and accounts.
@@ -404,7 +405,7 @@ export function makeLedgerEditPage(env) {
       const e = ui.edits[keyOf(r)] || {};
       const headName = r.kind === "voucher" && e.head ? ((ui.ledgers || []).find(l => l.id === e.head) || {}).name : r.head;
       const t = [r.narration, e.nar, headName, r.book, money(r.dr), money(r.cr), fmtD(r.date)].join(" ").toLowerCase();
-      if (words.length && !words.every(x => t.includes(x))) continue;
+      if (words.length && !textHas(t, ui.q)) continue;
       lines.push({ r, run });
     }
 
