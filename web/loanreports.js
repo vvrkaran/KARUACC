@@ -15,7 +15,10 @@ import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay, paiseSwitch } from "
 import { grid, filterBar } from "./grid.js";     // the standard report grid (TBrowse) and filter bar
 import { popup } from "./popup.js";              // the standard pop-up
 import { printAsk } from "./print.js";
-import { repSwitch } from "./repswitch.js";   // the report title = the switcher to every report          // Print: leave out private details (rates, activity)
+import { repSwitch } from "./repswitch.js";
+// a collection's MODE (collections.pay_mode) in words; CHEQUE is called "Bank" (owner)
+const MODE_TXT = { CASH: "Cash", RTGS: "RTGS", CHEQUE: "Bank", GPAY: "GPay" };
+const modeName = m => MODE_TXT[m] || m || "";   // the report title = the switcher to every report          // Print: leave out private details (rates, activity)
 export function makeLoanReportsPage(env) {
   const { h, sb, state, render, niceError, picker } = env;
   const TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["ledger", "Loan ledger"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
@@ -475,8 +478,8 @@ export function makeLoanReportsPage(env) {
       } else {
         const cs = d.collections || [], tt = sum(cs, "amount");
         show({ chips: [["Receipts", String(cs.length)], ["Collected", F(tt)], ["Balance", F(N(r.loan_amount) - tt)]],
-          cols: [{ t: "Date" }, { t: "Sl.No", cls: "cp-sl" }, { t: "Amount", n: true }, { t: "Paid in" }, { t: "Narration" }], wide: true,
-          rows: cs.map(x => ({ cells: [sd(x.coll_date), x.line_no == null ? "" : String(x.line_no), F(x.amount), x.book || "", x.narration || ""] })),
+          cols: [{ t: "Date" }, { t: "Sl.No", cls: "cp-sl" }, { t: "Amount", n: true }, { t: "Mode" }, { t: "Narration" }], wide: true,
+          rows: cs.map(x => ({ cells: [sd(x.coll_date), x.line_no == null ? "" : String(x.line_no), F(x.amount), modeName(x.mode) || x.book || "", x.narration || ""] })),
           foot: [cs.length + (cs.length === 1 ? " receipt" : " receipts"), "", F(tt), "", ""], empty: "No receipts yet." });
       }
     });
@@ -671,7 +674,7 @@ export function makeLoanReportsPage(env) {
       el = popup(h, Object.assign({ onClose: close, sub: "Loan of " + fD(L.loan_date) + " · " + M(L.loan_amount) + " · " + typeOf(L) + " · as on " + fD(ason) }, o));
       document.body.append(el); const x = el.querySelector(".cp-hd button"); if (x) x.focus({ preventScroll: true }); };
     const popColl = (c, i) => { const got = byColl.get(i) || [];
-      pop({ title: "Receipt of " + fD(c.coll_date) + (c.line_no != null ? " · Sl.No " + c.line_no : "") + " · " + cust(L), chips: [["Amount", M(c.amount)], ["Paid in", c.book || "Cash"]],
+      pop({ title: "Receipt of " + fD(c.coll_date) + (c.line_no != null ? " · Sl.No " + c.line_no : "") + " · " + cust(L), chips: [["Amount", M(c.amount)], ["Mode", modeName(c.mode) || "Cash"]],
         cols: [{ t: "Due" }, { t: "Due date" }, { t: "Due amount", n: true }, { t: "Paid into it", n: true }],
         rows: got.map(([x, a]) => x ? { cells: [x.due_no, fDs(x.due_date), M(x.amount), M(a)] } : { cls: "late", cells: ["–", "", "", M(a) + " over the loan balance"] }),
         foot: ["Total", "", "", M(got.reduce((s, g) => s + g[1], 0))], empty: "This receipt is not counted up to " + fD(ason) + "." }); };
@@ -694,7 +697,7 @@ export function makeLoanReportsPage(env) {
       h("div", { class: "lr-side" },
       h("div", {}, !G && h("h3", { class: "lr-h3" }, "Collections"), (G && (gridNext = { key: "detail-coll", title: "Collections", dt: "the dues it paid", freeze: 0, rowKey: r => r.k, natural: true }), null),
       // Sl.No = the line's No on that day's Collections sheet (owner: "the serial number tagged in the entry is important")
-      d.collections.length ? table([{ t: "Date", v: r => fDs(r.coll_date) }, { t: "Sl.No", v: r => r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" }, { t: "Amount", num: true, v: r => M(r.amount) }, { t: "Paid in", v: r => r.book || "" },
+      d.collections.length ? table([{ t: "Date", v: r => fDs(r.coll_date) }, { t: "Sl.No", v: r => r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" }, { t: "Amount", num: true, v: r => M(r.amount) }, { t: "Mode", v: r => r.mode ? modeName(r.mode) : (r.book || "") },
         // an EMPTY Narration / By column is left out (owner, Extra large text: "try to remove scroll bars")
         ...(d.collections.some(r => r.narration) ? [{ t: "Narration", v: r => r.narration || "", ph: false }] : []),
         ...(BY && d.collections.some(r => BY.get(String(r.coll_date).slice(0, 10))) ? [{ t: "By", sens: true, v: r => { const b = BY.get(String(r.coll_date).slice(0, 10)); return b ? (b.first || "") + (b.changed ? (b.first ? " · " : "") + "changed by " + b.who : "") : ""; } }] : [])], collRows, [{ coll_date: "", amount: collected, book: d.collections.length + " receipts", narration: "" }])
@@ -848,7 +851,7 @@ export function makeLoanReportsPage(env) {
     // OVERDUE DAYS (owner): from the oldest due still not fully paid on the as-on date
     const od = bal > 0 ? ndue.find(q => N(q.amount) - N(q.paid) > 0) : null, odDays = od ? days(od.due_date, ui.ason) : 0;
     const rows = [{ date: L.loan_date, desc: L.narration || "Loan", loan: N(L.loan_amount) }]
-      .concat(cs.map(c => ({ date: c.coll_date, desc: ["Sl.No " + (c.line_no || "–"), c.book && !/^cash/i.test(c.book) ? c.book : "", c.narration || ""].filter(Boolean).join(" · "), rec: N(c.amount) })));
+      .concat(cs.map(c => ({ date: c.coll_date, desc: ["Sl.No " + (c.line_no || "–"), c.mode && c.mode !== "CASH" ? modeName(c.mode) : "", c.narration || ""].filter(Boolean).join(" · "), rec: N(c.amount) })));
     const foot = [{ date: "", desc: cs.length + (cs.length === 1 ? " receipt" : " receipts"), loan: N(L.loan_amount), rec: got, _k: "tot" },
       { date: "", desc: "Closing balance", rec: bal, _k: "tot", _bal: true }];
     const sp = (t, v, c) => h("span", {}, h("span", { class: "s" }, t + " "), h("b", { class: c || "" }, v));

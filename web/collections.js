@@ -1,5 +1,5 @@
 // Collections: one day's receipts for the company you are working in, laid out like the cash book (same keys).
-// Each line: Customer -> Loan -> (Due, worked out) -> Amount -> Mode (Cash / RTGS / Cheque / GPay, a label for the totals) -> Narration.
+// Each line: Customer -> Loan -> (Due, worked out) -> Amount -> Mode (Cash / RTGS / Bank / GPay, a label for the totals) -> Narration.
 // Paid in (Cash, or a bank book) only with Settings > Collections > Paid in "Multiple selection" (migration 081); else every line goes to Cash.
 // Dues are paid oldest first; the Due column shows the due this money goes to, what is overdue and the balance left.
 // Laptop and tablet: No / Customer / Loan / Due / Amount / Paid in / Narration / …
@@ -15,7 +15,7 @@ const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab"
   ["Alt+D", "To the date: type 5 · 5/11 · 05112026 · t = today, then Enter (↑ ↓ a day, PgUp PgDn a month)"], ["Alt+← / Alt+→", "Day before / after"],
   ["Entering a line"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose (one open loan is taken at once, else Enter picks the loan)"],
   ["Enter", "Amount: keeps the amount due and goes to the line's Mode (or type another amount, then Enter); Enter on Mode goes to the next line's Customer"], ["F2", "Change the amount without clearing it"],
-  ["→", "From Amount to Mode and Narration (and Paid in with Multiple selection)"], ["C / R / Q / G or 1 / 2 / 3 / 4", "On Mode: Cash / RTGS / Cheque / GPay (Alt+↓ or a click opens the list; → goes on to Narration)"], ["Alt+1 / Alt+2 / Alt+3 / Alt+4", "From any cell of the line (also while typing the amount): Cash / RTGS / Cheque / GPay"], ["Esc", "Undo what was typed in the cell"],
+  ["→", "From Amount to Mode and Narration (and Paid in with Multiple selection)"], ["C / R / B / G or 1 / 2 / 3 / 4", "On Mode: Cash / RTGS / Bank / GPay (Alt+↓ or a click opens the list; → goes on to Narration)"], ["Alt+1 / Alt+2 / Alt+3 / Alt+4", "From any cell of the line (also while typing the amount): Cash / RTGS / Bank / GPay"], ["Esc", "Undo what was typed in the cell"],
   ["Look up"], ["F3", "Dues of the line's loan (or tap Due)"], ["F4", "All receipts of the line's loan (or tap Balance)"], ["F6", "Totals per Line or per Mode (or tap the totals at the bottom)"], ["Esc", "Close the list"],
   ["Lines"], ["Click the line No.", "Select the line; then Delete removes it (Undo shows)"], ["Alt+I", "A blank line below"], ["Alt+R", "Delete the line (Undo shows)"], ["↓", "On the last line: adds a blank line"],
   ["Save"], ["Ctrl+S or F10", "Save and go on (stay on the day)"], ["Shift+F10", "Save & close"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"], ["F9", "Calculator (from an amount: Enter twice puts the answer there)"]];
@@ -36,8 +36,8 @@ export function makeCollectionsPage(env) {
   const fig = n => nf(Number(n || 0), { maximumFractionDigits: 2 });
   const canPost = () => state.me && ["admin", "manager", "agent"].includes(state.me.role);
   const newLine = mode => ({ party: "", loan: "", amt: "", mode: mode || "", pm: "CHEQUE", nar: "" });
-  // the MODE of a line (owner: "a flag Cash / RTGS / Cheque / GPay, simple"): a label for the totals only, no posting change
-  const PMODES = [["CASH", "Cash", "c"], ["RTGS", "RTGS", "r"], ["CHEQUE", "Cheque", "q"], ["GPAY", "GPay", "g"]];
+  // the MODE of a line (owner: "a flag Cash / RTGS / Bank / GPay, simple"): a label for the totals only, no posting change
+  const PMODES = [["CASH", "Cash", "c"], ["RTGS", "RTGS", "r"], ["CHEQUE", "Bank", "b"], ["GPAY", "GPay", "g"]];
   const pmName = v => (PMODES.find(m => m[0] === v) || PMODES[0])[1];
   const isBlank = l => !l.party && !l.loan && !String(l.amt || "").trim() && !l.nar.trim();
   const WIDE = 740;
@@ -196,7 +196,7 @@ export function makeCollectionsPage(env) {
         r.n++; if (l.mode === ui.cashId) r.c += a; else r.b += a; }
       return [...m.values()].sort((x, y) => x.k - y.k || x.name.localeCompare(y.name));
     };
-    // totals per MODE (Settings > Collections > Totals at the bottom: Mode totals): Cash / RTGS / Cheque / GPay, those used
+    // totals per MODE (Settings > Collections > Totals at the bottom: Mode totals): Cash / RTGS / Bank / GPay, those used
     const modeTotals = () => {
       const m = new Map();
       for (const l of real()) { const k = l.pm || "CASH", a = num(l.amt);
@@ -326,12 +326,12 @@ export function makeCollectionsPage(env) {
     const setPm = (l, v, back) => { if (l.pm === v) return; l.pm = v; touch(); if (!back) render(); };
     const pmField = l => {
       const s = h("select", { class: "cpm pm-" + (l.pm || "CASH").toLowerCase(), "data-c": "pm", disabled: !post, "aria-label": "Mode",
-        title: "Mode (a label for the totals): C Cash · R RTGS · Q Cheque · G GPay, or open the list" },
+        title: "Mode (a label for the totals): C Cash · R RTGS · B Bank · G GPay, or open the list" },
         PMODES.map(([v, n]) => h("option", { value: v, selected: (l.pm || "CASH") === v }, n)));
       const put = v => { s.value = v; s.className = "cpm pm-" + v.toLowerCase(); setPm(l, v, true); };
       s.addEventListener("change", () => put(s.value));
       s.addEventListener("keydown", e => { if (e.ctrlKey || e.altKey || e.metaKey) return;
-        const m = PMODES.find(x => x[2] === (e.key || "").toLowerCase()) || PMODES[Number(e.key) - 1];
+        const kk = (e.key || "").toLowerCase(), m = PMODES.find(x => x[2] === (kk === "q" ? "b" : kk)) || PMODES[Number(e.key) - 1];   // Q (the old Cheque key) also = Bank
         if (m && e.key !== " ") { e.preventDefault(); e.stopPropagation(); put(m[0]); }
         // Enter (owner: "Enter from the amount goes to the mode, then the next line"): on to the next line's Customer
         else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); const i = ui.lines.indexOf(l);
@@ -415,7 +415,7 @@ export function makeCollectionsPage(env) {
       const next = () => { if (i + 1 < ui.lines.length) focusCell(i + 1, "cu"); else addBlankAt("cu"); };
       // Enter after the amount goes to the line's Mode first (laptop); Enter there goes to the next line
       const afterAmt = () => { if (c === "amt" && COLS.includes("pm") && cellEl(i, "pm")) focusCell(i, "pm"); else next(); };
-      // Alt+1..4 on any cell of a line (also while typing the amount): Cash / RTGS / Cheque / GPay
+      // Alt+1..4 on any cell of a line (also while typing the amount): Cash / RTGS / Bank / GPay
       const dg = e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-4]$/.test(e.code || "") ? Number(e.code.slice(5)) : 0;
       if (dg && ui.lines[i]) { e.preventDefault(); e.stopPropagation(); pickPm(i, PMODES[dg - 1][0]); return; }
       if (t.tagName === "INPUT" && t.dataset.edit) {
