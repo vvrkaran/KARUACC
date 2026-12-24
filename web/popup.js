@@ -119,5 +119,6 @@ export function pickPop(h, o) {
     sheet.style.width = Math.ceil(sheet.getBoundingClientRect().width / ((parseFloat(getComputedStyle(document.body).zoom) || 1))) + "px"; q = q1; };
   fitW();
   q = q0; draw(); search.focus();
+  // whole rows only: web/rows.js (every list box of the app)
   return { setRows: r => { rows = r || []; draw(); }, redraw: () => { if (sheet._rd) return; sheet._rd = requestAnimationFrame(() => { sheet._rd = 0; if (!sheet.isConnected) return; fitW(); draw(); }); }, close: () => close(true) };
 }

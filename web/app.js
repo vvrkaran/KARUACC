@@ -125,6 +125,7 @@ const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, ye
 const loansPage = makeLoansPage({ h, sb, state, render, toast, niceError, years, picker });
 import { makeAgentColl } from "./agentcoll.js";
 import { makeBackup } from "./backup.js";   // Settings > Backup: the workspace's data as one downloadable file (migration 112)
+import "./rows.js";   // whole rows only in every list box (pick pop-ups, grids, report tables)
 const collectionsPage = makeCollectionsPage({ h, sb, state, render, toast, niceError, years, picker });
 const importPage = makeImportPage({ h, sb, state, render, niceError,
   reload: async () => { Object.keys(cache).forEach(k => delete cache[k]); const keep = state.ui.import; state.ui = { import: keep }; await loadCompanies(); } });

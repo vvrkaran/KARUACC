@@ -2360,3 +2360,7 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 .bk-bar{width:220px;height:10px}
 .bk-done{display:flex;flex-direction:column;gap:6px;margin-top:6px}
 .bk-t{max-width:360px}
+/* WHOLE ROWS ONLY in every list box (web/rows.js cuts the box to whole rows; the scroll stops on a row's top edge, below
+   the headings, above a sticky total line) */
+.wr-on{scroll-snap-type:y mandatory;scroll-padding-top:var(--wr-hd,0px);scroll-padding-bottom:var(--wr-ft,0px)}
+.wr-on>table>tbody>tr{scroll-snap-align:start}
