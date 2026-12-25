@@ -181,10 +181,14 @@ export function makeCommonReports(env) {
         }
         const y = years.yearFor(id, ui.cAsof);
         if (!y) return { err: "No financial year on " + fmtD(ui.cAsof) };
-        const [a, b] = await Promise.all([rpc("rpt_balances", { p_company: id, p_from: y.start_date, p_to: ui.cAsof, p_branches: false }),
-          rpc("rpt_prior_pl", { p_company: id, p_asof: ui.cAsof, p_branches: false })]);
+        const [a, b, o] = await Promise.all([rpc("rpt_balances", { p_company: id, p_from: y.start_date, p_to: ui.cAsof, p_branches: false }),
+          rpc("rpt_prior_pl", { p_company: id, p_asof: ui.cAsof, p_branches: false }),
+          ui.sub === "tb" ? rpc("opening_info", { p_company: id, p_year: y.id }) : null]);
         const e = a.error || b.error; if (e) return { err: niceError(e) };
-        return { rows: a.data || [], prior: Number(b.data || 0) };
+        // Trial Balance: also each A/C head's opening balance of the year (the same as Entries > Opening balances), for the
+        // "Opening balances only" filter
+        const op = {}; if (o && !o.error) for (const r of (o.data && o.data.rows) || []) if (r2(r.opening)) op[r.ledger_id] = r2(r.opening);
+        return { rows: a.data || [], prior: Number(b.data || 0), op, opErr: o && o.error ? niceError(o.error) : "" };
       } catch (e) { return { err: niceError(e) }; }
     };
     // Cash இருப்பு: the Cash head (Posting Accounts Assignment, shared by the workspace) is the account to read
@@ -301,6 +305,20 @@ export function makeCommonReports(env) {
 
   const isPL = r => r.report_type !== "BS" || r.nature === "Income" || r.nature === "Expense";
 
+  // OPENING BALANCES ONLY (owner: "Reports > Common > Trial Balance: give me a filter - Opening Balances Only"): the same
+  // figures, each company's rows with the closing replaced by the year's opening balance of the A/C head (opening_info),
+  // only the heads that have one; no earlier years' profit line. The difference line then = the opening balances' difference.
+  function openOnly(data) {
+    const out = {};
+    for (const [id, d] of Object.entries(data)) {
+      if (!d || d.err) { out[id] = d; continue; }
+      if (d.opErr) { out[id] = { err: d.opErr }; continue; }
+      const op = d.op || {}, seen = new Set();
+      const rows = (d.rows || []).filter(r => op[r.ledger_id] && !seen.has(r.ledger_id) && seen.add(r.ledger_id)).map(r => ({ ...r, closing: op[r.ledger_id] }));
+      out[id] = { ...d, rows, prior: 0 };
+    }
+    return out;
+  }
   function tbRows(g, data, ui) {
     const W = rpWords();
     const rows = accountRows(g, data, r => r2(r.closing) !== 0, r => r2(r.closing), ui);
@@ -309,7 +327,7 @@ export function makeCommonReports(env) {
     const cr = d => r2(d.rows.reduce((a, r) => a + (r.closing < 0 ? -Number(r.closing) : 0), 0) + (d.prior < 0 ? -d.prior : 0));
     rows.push({ k: "tot", name: W.dr + " total", v: fill(g, data, dr), plain: true });
     rows.push({ k: "tot", name: W.cr + " total", v: fill(g, data, cr), plain: true });
-    rows.push({ k: "line diff", name: "Difference (opening balances)", v: fill(g, data, d => r2(dr(d) - cr(d))), plain: true });
+    rows.push({ k: "line diff", name: ui.tbOpen === "open" ? "Difference" : "Difference (opening balances)", v: fill(g, data, d => r2(dr(d) - cr(d))), plain: true });
     return rows;
   }
   // ---------- Trial Balance like the old DOS screen (owner: "Common Report => Trial Balance => Filter A/C Group or All.
@@ -556,7 +574,10 @@ export function makeCommonReports(env) {
       s.value = ui[k] || def; ctr.push(h("div", {}, h("label", {}, label), s)); };
     const dos = ui.sub === "tb" && (ui.tbLay || "dos") === "dos";
     if (ui.sub === "tb") sel("tbLay", "Layout", [["dos", "Company lines (old DOS)"], ["cols", "Branch columns"]], "dos");
-    if (dos && ui.cData && !ui.cLoading) sel("tbGrp", "A/C group", [["", "All groups"], ...tbGroups(ui.cData).map(x => [x.id, x.name])], "");
+    const opOnly = ui.sub === "tb" && ui.tbOpen === "open";
+    const cData = ui.cData && opOnly ? openOnly(ui.cData) : ui.cData;
+    if (ui.sub === "tb") sel("tbOpen", "Balances", [["all", "All (as on)"], ["open", "Opening balances only"]], "all");
+    if (dos && cData && !ui.cLoading) sel("tbGrp", "A/C group", [["", "All groups"], ...tbGroups(cData).map(x => [x.id, x.name])], "");
     if (!isLoan && ui.sub !== "cash") sel("cMode", "Show", [["accounts", dos ? "A/C heads" : "Accounts under their groups"], ["groups", "Groups only"]], "accounts");
     if (ui.sub === "ls") { sel("lsShow", "Show", [["bal", "Balance"], ["amt", "Loan amount"], ["col", "Collected"], ["od", "Overdue"]], "bal");
       sel("lsRun", "Loans", [["run", "Running"], ["all", "All (closed too)"]], "run");
@@ -568,13 +589,14 @@ export function makeCommonReports(env) {
     const title = ((SUB.find(x => x[0] === ui.sub) || [])[1] || "") + (ui.sub === "ls" ? " · " + { bal: "Balance", amt: "Loan amount", col: "Collected", od: "Overdue" }[ui.lsShow || "bal"] + (ui.lsRun === "all" ? " · all loans" : " · running loans")
       : ui.sub === "lc" ? " by " + { day: "day", mon: "month", cus: "customer", line: "line" }[ui.lcBy || "day"]
       : ui.sub === "lg" ? " · " + { amt: "Loan amount", int: "Interest", doc: "Documents", net: "Paid out" }[ui.lgShow || "amt"]
-      : dos && ui.tbGrp && ui.cData ? " [ " + ((tbGroups(ui.cData).find(x => x.id === ui.tbGrp) || {}).name || "All groups") + " ]" : "");
+      : dos && ui.tbGrp && cData ? " [ " + ((tbGroups(cData).find(x => x.id === ui.tbGrp) || {}).name || "All groups") + " ]" : "")
+      + (opOnly ? " · Opening balances only" : "");
     let body;
     ui.gTitle = "Common · " + title + " · " + period;   // the grid bar's title (the printed title stays above)
     if (ui.cErr) body = h("div", { class: "err" }, ui.cErr);
     else if (ui.cLoading || !ui.cData) body = h("div", { class: "card s" }, "Loading...");
     else {
-      const data = ui.cData, cash = ui.sub === "cash", cols = cash ? [{ key: "out", label: "பற்று", tip: "Cash below zero: more paid out than held", red: true }, { key: "inn", label: "வரவு", tip: "Cash in hand at the end of the day (as the Day book's Closing Balance)" }] : columns(g, data);
+      const data = cData, cash = ui.sub === "cash", cols = cash ? [{ key: "out", label: "பற்று", tip: "Cash below zero: more paid out than held", red: true }, { key: "inn", label: "வரவு", tip: "Cash in hand at the end of the day (as the Day book's Closing Balance)" }] : columns(g, data);
       const U = !isLoan && !cash;   // Cash இருப்பு: in rupees, like the Day book
       const F = (n, o) => (U ? nfu : nf)(n, o);
       const fmt = (v, r) => {
