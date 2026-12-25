@@ -2384,3 +2384,5 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 .coa-tbo{max-width:720px}
 .coa-tbo .coa-tbl{margin-top:8px}
 .coa-tbo .coa-ln{min-width:150px;text-align:right}
+/* Common > Loan A/C check: the old program's collection postings card */
+.cm-dos{border-left:4px solid var(--warn,#d97706);margin:6px 0;padding:10px 12px;display:flex;flex-direction:column;gap:4px}

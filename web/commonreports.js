@@ -130,6 +130,55 @@ export function makeCommonReports(env) {
   // (rpt_loan_status), and the Loan A/C on the as-on date (rpt_balances) vs the customers' balances that day; the
   // differences. The Loan A/C is compared as it stands on either side (a Cr balance is turned round, sg). A line opens
   // the day-by-day analysis (lacDiff).
+  // REPLACE THE OLD PROGRAM'S COLLECTION POSTINGS (owner: "imported from DOS, now the data to be cleaned" -> "replace the
+  // DOS collection postings"; migration 117): administrator only. Each company of the group (the Common company and its
+  // branches) with imported collection days from its first financial year: the old 'C:<date>' lines are removed (in the
+  // company and its branches) and the day is posted from its collections with this app's split (clean_imported_collections,
+  // 15 days a call, until none is left). Shown above the Loan A/C check while there are such days.
+  function dosClean(g, ui) {
+    if (!state.me || state.me.role !== "admin") return null;
+    const cos = [g.common, ...g.branches].filter(Boolean);
+    const key = cos.map(c => c.id).join(",");
+    if (ui.dosKey !== key) { ui.dosKey = key; ui.dos = null;
+      Promise.all(cos.map(c => sb.rpc("imported_collection_days", { p_company: c.id }))).then(rs => {
+        if (ui.dosKey !== key) return; ui.dos = cos.map((c, i) => ({ c, d: rs[i].data || {}, err: rs[i].error })); render(); }); }
+    if (!ui.dos) return null;
+    const left = ui.dos.filter(x => !x.err && Number(x.d.days) > 0);
+    if (!left.length && !ui.dosMsg) return null;
+    const days = left.reduce((a, x) => a + Number(x.d.days), 0);
+    // the old lines credit another account than the Loan head (collections are the reverse of the loan): replacing would move the
+    // collections out of it, so the button waits until the head is set (the database refuses it too)
+    const other = [...new Set(left.flatMap(x => x.d.old_accounts || []))], head = (left[0] && left[0].d.head) || "Loan";
+    const run = async () => {
+      if (!confirm("Post the collections of " + days + " day(s) again in " + left.map(x => x.c.code || x.c.name).join(", ")
+        + "?\n\nAn old DOS day loses its old lines (Cash / Loan A/C, in the company and its branches); every day is posted again from its collections: Cash / bank Dr, Loan A/C Cr, split between the branches the way this app does. The collections themselves do not change.\n\nTake a backup first (Settings > Backup).")) return;
+      ui.dosBusy = true; let done = 0;
+      try {
+        for (const x of left) {
+          for (;;) {
+            ui.dosMsg = "Posting again… " + (x.c.code || x.c.name) + ": " + done + " of " + days + " day(s) done"; render();
+            const { data, error } = await sb.rpc("clean_imported_collections", { p_company: x.c.id, p_limit: 15 });
+            if (error) throw error;
+            done += data.done;
+            if (!data.left || !data.done) break;
+          }
+        }
+        ui.dosMsg = "Done: " + done + " day(s) posted again (Loan A/C, this app's split). The Loan A/C check below is read again.";
+      } catch (e) { ui.dosMsg = "Stopped after " + done + " day(s): " + niceError(e); }
+      ui.dosBusy = false; ui.dosKey = ""; ui.cKey = ""; render();
+    };
+    return h("div", { class: "card cm-dos noprint" },
+      left.length ? h("div", {}, h("b", {}, "Collection days to post again: "), days + " day(s) · ",
+        left.map(x => (x.c.code || x.c.name) + " " + x.d.days + " (" + fmtD(x.d.first) + " – " + fmtD(x.d.last) + ")").join(" · ")) : null,
+      left.length ? h("div", { class: "s" }, (() => { const imp = left.reduce((a, x) => a + Number(x.d.imported || 0), 0), app = days - imp;
+        return [imp ? imp + " day(s) still carry the old DOS program's postings (its branch shares were rounded, so they do not match the customers' balances)" : "",
+          app ? app + " day(s) were posted by this app to another account than the Loan A/C" : ""].filter(Boolean).join("; ")
+          + ". Post them again: each collection is credited to the Loan A/C (the reverse of the loan), split between the branches the way this app does. The collections themselves do not change."; })()) : null,
+      ui.dosMsg && h("div", { class: /Stopped/.test(ui.dosMsg) ? "err" : "s" }, ui.dosMsg),
+      left.length && other.length ? h("div", { class: "err" }, "The old program credited the collections to " + other.map(x => "\"" + x + "\"").join(", ") + ", but this app credits collections to the Loan account \"" + head
+        + "\" (Settings > Posting Accounts Assignment > Loan). Set the Loan account to " + other.map(x => "\"" + x + "\"").join(" / ") + " first; then replace.") : null,
+      left.length ? h("div", { class: "row", style: "margin-top:6px" }, h("button", { class: "btn", disabled: ui.dosBusy || other.length ? true : null, onclick: run }, ui.dosBusy ? "Working…" : "Post these collections again")) : null);
+  }
   const lacSign = x => (x.acNow || x.acOpen) < 0 ? -1 : 1;
   function lacRows(g, data, ui) {
     const out = [], T = { ao: 0, co: 0, an: 0, cn: 0 };
@@ -160,34 +209,38 @@ export function makeCommonReports(env) {
       sb.rpc("rpt_coll_lines", { p_company: c.id, p_from: from, p_to: asof })]);
     if (!el) return;
     const e = lg.error || co.error; if (e) { show({ body: h("div", { class: "err" }, niceError(e)) }); return; }
-    const A = new Map(), L = new Map(), C = new Map(), add = (m, k, n) => m.set(k, r2((m.get(k) || 0) + n));
-    for (const r of (lg.data && lg.data.rows) || []) add(A, String(r.date).slice(0, 10), sg * ((Number(r.dr) || 0) - (Number(r.cr) || 0)));
+    // the owner's steps: each day the loans given = the Loan A/C's debits; the day's collections = the Loan A/C's credits
+    // (a collection is the reverse of the loan). A Cr Loan A/C is turned round (sg).
+    const D = new Map(), K = new Map(), L = new Map(), C = new Map(), add = (m, k, n) => m.set(k, r2((m.get(k) || 0) + n));
+    for (const r of (lg.data && lg.data.rows) || []) { const k = String(r.date).slice(0, 10), dr = Number(r.dr) || 0, cr = Number(r.cr) || 0;
+      add(sg > 0 ? D : K, k, dr); add(sg > 0 ? K : D, k, cr); }
     for (const r of x.st) { const k = String(r.loan_date || "").slice(0, 10); if (k >= from && k <= asof) add(L, k, Number(r.loan_amount) || 0); }
     for (const r of co.data || []) add(C, String(r.coll_date).slice(0, 10), Number(r.amount) || 0);
-    // the Loan A/C's opening in the ledger (it holds the opening entry on the first day): from the opening balance figure
     const openD = r2(sg * x.acOpen - x.custOpen);
-    const dates = [...new Set([...A.keys(), ...L.keys(), ...C.keys()])].sort();
-    const rows = []; let run = openD;
-    if (openD) rows.push({ cls: "late", cells: ["Opening " + fmtD(from), F(r2(sg * x.acOpen)), F(x.custOpen), F(openD), F(openD), "Customers' balances on " + fmtD(dayBefore(from)) + " vs the Loan A/C's opening balance"] });
     // the opening balance is either carried into the ledger's opening (a later year) or posted as entries on the first day
-    // (the first year): only the part that is in the first day's entries is taken out of that day's movement
+    // (the first year): only the part that is in the first day's entries is taken out of that day
     const inDay1 = r2(sg * (x.acOpen - Number((lg.data && lg.data.opening) || 0)));
+    if (inDay1 > 0) add(D, from, -inDay1); else if (inDay1 < 0) add(K, from, inDay1);
+    const dates = [...new Set([...D.keys(), ...K.keys(), ...L.keys(), ...C.keys()])].sort();
+    const rows = []; let run = openD, nL = 0, nC = 0;
+    const cell = (v, bad) => h("span", { class: bad ? "neg" : null }, F(v));
+    if (openD) rows.push({ cls: "late", cells: ["Opening " + fmtD(from), "", "", "", "", "", "", F(openD), F(openD)] });
     for (const k of dates) {
-      let a = A.get(k) || 0; if (k === from && inDay1) a = r2(a - inDay1);   // the opening entry is not a day's movement
-      const cu = r2((L.get(k) || 0) - (C.get(k) || 0)), d = r2(a - cu);
-      if (!d) continue;
-      run = r2(run + d);
+      const lo = L.get(k) || 0, dr = D.get(k) || 0, cl = C.get(k) || 0, cr = K.get(k) || 0, d1 = r2(dr - lo), d2 = r2(cl - cr);
+      if (!d1 && !d2) continue;
+      if (d1) nL++; if (d2) nC++;
+      run = r2(run + d1 + d2);
       rows.push({ cls: rows.length === (openD ? 1 : 0) ? "late" : null, cells: [
-        h("button", { class: "mini", title: c.code + "'s Day book on this date", onclick: () => { close(); env.cashDay && env.cashDay(c, k, asof, c.id); } }, fmtD(k)),
-        F(a), F(cu), F(d), F(run), h("span", { class: "s" }, [L.get(k) ? "loans " + F(L.get(k)) : "", C.get(k) ? "collected " + F(C.get(k)) : "", !L.get(k) && !C.get(k) ? "no loan / collection this day" : ""].filter(Boolean).join(" · "))] });
+        h("button", { class: "mini", title: (c.code || c.name) + "'s Day book on this date", onclick: () => { close(); env.cashDay && env.cashDay(c, k, asof, c.id); } }, fmtD(k)),
+        lo ? F(lo) : "", dr ? F(dr) : "", d1 ? cell(d1, true) : "", cl ? F(cl) : "", cr ? F(cr) : "", d2 ? cell(d2, true) : "", F(r2(d1 + d2)), F(run)] });
     }
     const nowD = r2(sg * x.acNow - x.custNow);
     show({
-      chips: [["Difference on " + fmtD(asof), F(nowD), nowD ? "neg" : ""], ["Opening difference", F(openD), openD ? "neg" : ""], ["Days that do not agree", String(rows.length - (openD ? 1 : 0))]],
-      cols: [{ t: "Date" }, { t: (ui.cLoanName || "Loan A/C") + " in − out", n: true }, { t: "Customers: loans − collections", n: true }, { t: "Difference", n: true, cls: "neg" }, { t: "Running", n: true }, { t: "Customers that day" }],
+      chips: [["Difference on " + fmtD(asof), F(nowD), nowD ? "neg" : ""], ["Opening difference", F(openD), openD ? "neg" : ""], ["Loan days that differ", String(nL), nL ? "neg" : ""], ["Collection days that differ", String(nC), nC ? "neg" : ""]],
+      cols: [{ t: "Date" }, { t: "Loans given", n: true }, { t: "Loan A/C Dr", n: true }, { t: "Loans diff.", n: true }, { t: "Collections", n: true }, { t: "Loan A/C Cr", n: true }, { t: "Coll. diff.", n: true }, { t: "Day's difference", n: true }, { t: "Running", n: true }],
       rows, empty: "The Loan A/C and the customers' balances agree every day in this period.",
       note: (rows.length ? "It starts " + (openD ? "in the opening balance (" + fmtD(from) + ")" : "on " + (rows[0].cells[0].textContent || "")) + ". " : "")
-        + "Difference = the Loan A/C − the customers' loan balances. A listed date has a Loan A/C entry that is not a loan / collection (a journal, a Cash / Bank book entry), or a loan / collection whose posting is different. Tap a date for the Day book."
+        + "Step 1: each day's loans given should equal the Loan A/C's debits. Step 2: each day's collections should equal the Loan A/C's credits (a collection is the reverse of the loan). Only the days that differ are listed; Running = the Loan A/C − the customers' balances so far. Tap a date for that day's Day book."
         + (r2(run) !== nowD ? " (The running figure " + F(run) + " differs from the report's " + F(nowD) + ": a loan or collection was changed after its date, or a loan dated before the year was entered in this year.)" : "") });
   }
   const SUB = [["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["ln", "Loans & collections"],
@@ -716,6 +769,7 @@ export function makeCommonReports(env) {
         const lcols = [{ key: "ao", label: W("opening") }, { key: "co", label: Cu(fmtD(dayBefore((years.yearFor(g.cid, ui.cAsof) || { start_date: ui.cAsof }).start_date))) }, { key: "dO", label: "Difference", neg: true },
           { key: "an", label: W(fmtD(ui.cAsof)) }, { key: "cn", label: Cu(fmtD(ui.cAsof)) }, { key: "dN", label: "Difference", neg: true }];
         body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its line): " + bad.join(" · ")) : null,
+          dosClean(g, ui),
           table(lcols, lacRows(g, data, ui), fmt, "Company", "lac", ui.gTitle),
           h("div", { class: "s cm-note noprint" }, "Each company's " + (ui.cLoanName || "Loan A/C") + " in its own books vs the loan balances of its customers (a branch: its share). At the year's opening: the Loan A/C's opening balance (Entries > Opening balances) vs the customers' balances the day before the year starts. On the as-on date: the Loan A/C's balance vs the customers' balances. They should be equal. Open a line (Enter / a second click) for the dates where they part.")]; }
       else if (cash) body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its line): " + bad.join(" · ")) : null,
