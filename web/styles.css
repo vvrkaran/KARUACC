@@ -2479,3 +2479,17 @@ html[data-tbhead="dark"] :is(.ln2-dh,.ln2-shh){background:color-mix(in srgb,var(
 .ln2-mfoot{display:flex;flex-direction:column;gap:8px;margin-top:22px}
 .ln2-mfoot .row{gap:8px;flex-wrap:wrap;align-items:center}
 .ln2-mleft{font-size:13px;font-weight:600}
+/* SPLIT SHARES WINDOW v2 (owner: change interest / documents / mediator per branch, no %, codes, tick the branches for Equal):
+   compact rows so 8+ branches fit, faded = follows the loan amounts */
+.sheet.ln2-msheet.ln2-mshw{max-width:min(680px,96vw)}
+.ln2-msh td,.ln2-msh th{padding:2px 6px}
+.ln2-msh td.ck,.ln2-msh th.ck{width:22px;padding-right:0}
+.ln2-msh td.ck input{width:16px;height:16px;margin:0;accent-color:var(--accent);cursor:pointer}
+.ln2-msh td.cd{font-weight:700;cursor:pointer;white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.ln2-msh input.ln2-shamt,.ln2-msh input.ln2-shpart{height:30px;width:104px;padding:0 8px;text-align:right;font-variant-numeric:tabular-nums}
+.ln2-msh input.ln2-shpart{width:88px}
+.ln2-msh input.auto{color:var(--muted);background:color-mix(in srgb,var(--muted) 7%,var(--card))}
+.ln2-msh tr.off td.cd{color:var(--muted);font-weight:500}
+.ln2-msh tr.off input.ln2-shamt,.ln2-msh tr.off input.ln2-shpart{opacity:.45}
+.ln2-msh tfoot td{padding-top:6px}
+@media (max-width:760px){.ln2-msh input.ln2-shamt{width:84px}.ln2-msh input.ln2-shpart{width:64px}.ln2-msh td,.ln2-msh th{padding:2px 3px}}

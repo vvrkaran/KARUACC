@@ -11,8 +11,8 @@ const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Loan type �
   ["Tab / Shift+Tab", "Next / previous field"],
   ["Dates"], ["5 · 5/11 · 05112026", "Type the date (dd/mm/yyyy); t = today"], ["↑ / ↓", "In a date: one day later / earlier"], ["PgUp / PgDn", "In a date: one month later / earlier"],
   ["Choosing"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose"], ["↓ or Alt+↓", "On Loan type: the next type / open the list"],
-  ["Right side"], ["F2", "Change dues (dates, amounts, add / delete) · F2 again = back to the list"], ["Alt+1", "Dues"], ["Alt+2 …", "Payout / Accounting (company: Choose each time) · Status of a saved loan"],
-  ["Split shares window"], ["Enter", "Next branch; on the last: OK"], ["Alt+Q", "Equal shares"], ["Alt+P", "The split of the last loan"], ["Esc", "Cancel"],
+  ["Right side"], ["F2", "Change dues (dates, amounts, add / delete) · F2 again = back to the list"], ["Alt+1", "Dues"], ["Alt+2 …", "Payout (company: Choose each time) · Shares · Accounting · Status of a saved loan"],
+  ["Split shares window"], ["Enter", "The box below; on the last row: OK"], ["Tab", "Loan → Interest → Docs → Mediator"], ["Space", "Tick / untick the branch"], ["Alt+Q", "Equal between the ticked branches"], ["Alt+P", "The split of the last loan"], ["Esc", "Cancel"],
   ["Other loans"], ["Alt+E", "Edit: choose the customer, then the loan"], ["Save"], ["Ctrl+S or F10", "Save and stay on the loan"], ["Shift+F10", "Save & close (back to the list)"], ["Esc", "Close a list / close the form (asks if not saved)"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"], ["F9", "Calculator (from an amount: Enter twice puts the answer there)"]];
 const LIST_KEYS = [["N", "New loan"], ["Alt+E", "Edit: customer, then the loan"], ["Alt+L", "Loans from any screen"], ["Enter", "On a loan: open it"]];
 // Loans: the company's loan list, and the loan entry form laid out as in the owner's design
@@ -60,6 +60,28 @@ export function makeLoansPage(env) {
     const exact = pcts.map(p => total * p / sumP), out = exact.map(Math.floor);
     let left = total - out.reduce((s, x) => s + x, 0);
     exact.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0 && pcts[i] > 0) { out[i]++; left--; } });
+    return out;
+  }
+  // A PART of the loan (interest, documents, mediator) between the branches (owner: "the user wants to change the Interest /
+  // Document amount / Mediator splits (on any component)"): a typed figure stays as typed; what is left goes to the other
+  // branches that have a loan, in proportion to their loan amounts (whole rupees)
+  function partSplit(total, loans, typed) {
+    const out = loans.map((a, i) => a > 0 && typed[i] != null ? typed[i] : 0);
+    const free = loans.map((a, i) => a > 0 && typed[i] == null ? a : 0);
+    const left = total - out.reduce((x, y) => x + y, 0);
+    if (left >= 0 && free.some(x => x > 0)) split(left, free).forEach((v, i) => { if (free[i]) out[i] = v; });
+    return out;
+  }
+  // a saved loan: the parts that are not what the loan amounts give (kept as typed); old loans without them follow the amounts
+  function savedParts(l) {
+    const loans = l.shares.map(x => Math.round(x.loan_amount)), out = {};
+    [["i", "interest", l.interest], ["d", "documents", l.documents], ["m", "mediator", l.mediator_amount]].forEach(([k, n, tot]) => {
+      const got = l.shares.map(x => x[n] == null ? null : Math.round(x[n]));
+      if (got.some(v => v == null)) return;
+      const auto = split(Math.round(tot || 0), loans);
+      if (got.every((v, i) => v === auto[i])) return;
+      l.shares.forEach((x, i) => { (out[x.company_id] = out[x.company_id] || {})[k] = got[i]; });
+    });
     return out;
   }
   // ---------- loading ----------
@@ -262,7 +284,7 @@ export function makeLoansPage(env) {
   function blankForm() {
     const date = todayISO();
     return { id: null, version: 0, loanNo: null, party: "", date, first: addDays(date, 7), firstTouched: false, mode: "days", every: 7,
-      amount: 0, interest: 0, documents: 0, n: 0, edited: false, rowsE: [], payEdited: false, pays: [], pcts: {}, shMode: "amt", shAmts: {}, narration: "", medName: "", medAmt: 0,
+      amount: 0, interest: 0, documents: 0, n: 0, edited: false, rowsE: [], payEdited: false, pays: [], pcts: {}, shMode: "amt", shAmts: {}, shParts: {}, narration: "", medName: "", medAmt: 0,
       step: 0, tab: "dues", pg: 0, menu: "", sched: false, saving: false, err: "", dirty: false };
   }
   const fromSaved = l => ({ ...blankForm(), id: l.id, version: l.version, loanNo: l.loan_no, party: l.party_id, date: l.loan_date,
@@ -277,7 +299,7 @@ export function makeLoansPage(env) {
     shAmts: Object.fromEntries(l.shares.map(s => [s.company_id, Math.round(s.loan_amount)])),
     // SPLIT BY AMOUNT ONLY (owner: "no need % split, just the loan amount is enough"): every loan, old ones too, opens with
     // each branch's loan amount; the % is worked out from them for the database
-    shMode: "amt",
+    shMode: "amt", shParts: savedParts(l),
     medName: l.mediator_name || "", medAmt: Math.round(l.mediator_amount || 0) });
 
   // re-draw after a change; the field the user moved to keeps the focus
@@ -314,8 +336,17 @@ export function makeLoansPage(env) {
         const p = Math.max(0.01, Math.round(a / sumA * 10000) / 100); used += p; return p; }); })();
     const sumP = Math.round(pctList.reduce((a, b) => a + b, 0) * 100) / 100;
     const wts = byAmt ? amtList : pctList;
-    const shA = byAmt ? amtList : split(f.amount, pctList), shI = split(f.interest, wts), shD = split(f.documents, wts);
-    const okShare = !branches.length || (byAmt ? sumA === f.amount && sumA > 0 : sumP === 100);
+    const shP = f.shParts || {}, tOf = k => branches.map(b => shP[b.id] && shP[b.id][k] != null ? shP[b.id][k] : null);
+    const shA = byAmt ? amtList : split(f.amount, pctList);
+    const shI = partSplit(f.interest, shA, tOf("i")), shD = partSplit(f.documents, shA, tOf("d")), shM = partSplit(f.medAmt, shA, tOf("m"));
+    const sumOf = xs => xs.reduce((a, b) => a + b, 0);
+    // the parts must add up too, and each branch's interest + documents stay below its loan amount (as the database checks)
+    const partBad = !branches.length || !(byAmt ? sumA === f.amount && sumA > 0 : sumP === 100) ? "" :
+      sumOf(shI) !== f.interest ? "Interest split " + (sumOf(shI) < f.interest ? R(f.interest - sumOf(shI)) + " left" : R(sumOf(shI) - f.interest) + " too much") :
+      sumOf(shD) !== f.documents ? "Documents split " + (sumOf(shD) < f.documents ? R(f.documents - sumOf(shD)) + " left" : R(sumOf(shD) - f.documents) + " too much") :
+      sumOf(shM) !== f.medAmt ? "Mediator split " + (sumOf(shM) < f.medAmt ? R(f.medAmt - sumOf(shM)) + " left" : R(sumOf(shM) - f.medAmt) + " too much") :
+      (k => k >= 0 ? branches[k].code + ": interest + documents must be below its loan" : "")(shA.findIndex((a, i) => a > 0 && a - shI[i] - shD[i] <= 0));
+    const okShare = !branches.length || (byAmt ? sumA === f.amount && sumA > 0 : sumP === 100) && !partBad;
     const effText = pmText(effPM(net, f.date, rows0));
     const yc = years.check(co, f.date);
     // an EDIT dated before the current financial year is saved with no accounts posting (owner; save_loan_edit, migration 052)
@@ -478,15 +509,11 @@ export function makeLoansPage(env) {
     const equal = () => { const n = branches.length, b = Math.floor(100 / n), extra = 100 - b * n;
       if (f.shMode === "amt") { const a = split(f.amount, branches.map(() => 1)); set({ shAmts: Object.fromEntries(branches.map((x, i) => [x.id, a[i]])) }); return; }
       set({ pcts: Object.fromEntries(branches.map((x, i) => [x.id, b + (i < extra ? 1 : 0)])) }); };
-    const remText = okShare ? "Fully allocated" : byAmt ? (sumA < f.amount ? R(f.amount - sumA) + " left to allocate" : R(sumA - f.amount) + " over-allocated")
+    const remText = okShare ? "Fully allocated" : partBad ? partBad : byAmt ? (sumA < f.amount ? R(f.amount - sumA) + " left to allocate" : R(sumA - f.amount) + " over-allocated")
       : sumP < 100 ? (100 - sumP) + "% left to allocate" : (sumP - 100) + "% over-allocated";
     const setAmt = (id, v) => set({ shAmts: { ...f.shAmts, [id]: Math.max(0, Math.round(v)) } });
     // each branch's part: loan, interest, documents, mediator (when shown), and what one due is for it
     const medShow = () => showMed && f.medAmt > 0;   // showMed is set further down: read it when drawing
-    const shM = (() => {   // like the database: by % rounded, the last branch with a share takes the rest
-      const last = pctList.reduce((k, p, i) => p > 0 ? i : k, -1); let used = 0;
-      return pctList.map((p, i) => { if (p <= 0) return 0; const v = i === last ? f.medAmt - used : Math.round(f.medAmt * p / 100); used += v; return v; });
-    })();
     const sameDues = cnt > 0 && rows0.every(r => r.amt === rows0[0].amt);
     const shDue = cnt > 0 ? split(rows0[0].amt, wts) : pctList.map(() => 0);
     const dueCap = !cnt ? "Per due" : sameDues ? "Per due" : "First due";
@@ -497,24 +524,26 @@ export function makeLoansPage(env) {
       h("div", { class: "ln2-sh ln2-shh" }, h("span", { class: "grow" }, "Branch"),
         ...shCols(["Loan", "Interest", "Documents", "Mediator", dueCap])),
       branches.map((b, i) => h("div", { class: "ln2-sh" },
-        h("span", { class: "grow", style: "font-weight:600", title: b.name }, b.name),
+        h("span", { class: "grow", style: "font-weight:600", title: b.name }, wideL ? b.code : b.name),
         byAmt ? null : h("span", { class: "c-pct" },
           h("button", { class: "ln2-pm", "aria-label": "Decrease share", disabled: !post, onclick: () => setPct(b.id, pctList[i] - 5) }, "−"),
           h("input", { "data-k": "pct" + b.id, inputmode: "numeric", "aria-label": "Share % of " + b.name, value: String(pctList[i]), disabled: !post, onchange: e => setPct(b.id, num(e.target.value)) }),
           h("button", { class: "ln2-pm", "aria-label": "Increase share", disabled: !post, onclick: () => setPct(b.id, pctList[i] + 5) }, "+")),
-        ...shCols([byAmt ? h("input", { class: "ln2-shamt", "data-k": "sha" + b.id, inputmode: "numeric", "aria-label": "Loan amount of " + b.name, value: amtList[i] ? String(amtList[i]) : "", placeholder: "0", disabled: !post,
+        ...shCols([byAmt && !wideL ? h("input", { class: "ln2-shamt", "data-k": "sha" + b.id, inputmode: "numeric", "aria-label": "Loan amount of " + b.name, value: amtList[i] ? String(amtList[i]) : "", placeholder: "0", disabled: !post,
             onchange: e => setAmt(b.id, num(e.target.value)),
             onkeydown: e => { if (e.key !== "Enter") return; e.preventDefault(); e.target.dispatchEvent(new Event("change"));   // Enter: the next branch's amount
               setTimeout(() => { const n2 = branches[i + 1] && document.querySelector('[data-k="sha' + branches[i + 1].id + '"]'); if (n2) { n2.focus(); n2.select(); } }, 30); } })
-          : R(shA[i]), R(shI[i]), R(shD[i]), R(shM[i]), R(shDue[i])]))),
+          : h("b", {}, R(shA[i])), R(shI[i]), R(shD[i]), R(shM[i]), R(shDue[i])]))),
       h("div", { class: "ln2-sh ln2-sht" }, h("span", { class: "grow" }, "Total"), byAmt ? null : h("span", { class: "c-pct" }, sumP + "%"),
         ...shCols([R(f.amount), R(f.interest), R(f.documents), R(f.medAmt), cnt ? R(rows0[0].amt) : R(0)])))),
-      h("div", { class: "s ln2-shnote", style: "padding:8px 12px;font-size:12px" }, (byAmt ? "Type each branch's loan amount (Enter = the next branch; Equal shares it equally). Interest, documents, every due and the collections are split in the same proportion."
+      h("div", { class: "s ln2-shnote", style: "padding:8px 12px;font-size:12px" }, (wideL ? "✎ Split shares changes each branch's loan, interest, documents and mediator (Enter on Narration opens it too). Every due and the collections follow the branch loan amounts."
+          : byAmt ? "Type each branch's loan amount (Enter = the next branch; Equal shares it equally). Interest, documents, every due and the collections are split in the same proportion."
           : "Every due is split between the branches by these shares.") + " Amounts are whole rupees."
         + (cnt && !sameDues ? " The dues are not all equal: the column shows the first due." : "")
         + (medShow() && !(state.ws && state.ws.mediator_post) ? " Mediator: a note only, not posted." : "")));
     const sharesTools = () => post && h("div", { class: "ln2-tools" },
-      h("button", { class: "ln2-btn", onclick: equal, title: "Share the loan amount equally between the branches" }, "Equal"));
+      h("button", { class: "ln2-btn blue", tabIndex: -1, title: "Change the split: loan, interest, documents, mediator per branch", onclick: () => openShares(() => {}) }, "✎ Split shares"),
+      !wideL && h("button", { class: "ln2-btn", onclick: equal, title: "Share the loan amount equally between the branches" }, "Equal"));
 
     // payout
     const setPays = rows => set({ payEdited: true, pays: rows });
@@ -536,11 +565,6 @@ export function makeLoansPage(env) {
       h("button", { class: "ln2-btn", onclick: () => set({ payEdited: false, pays: [] }) }, "Full cash"));
     const payHead = pays0.map(p => (ledgerName(p.ledger) || "?") + " " + R(p.amt)).join(" · ");
 
-    // ---- SPLIT SHARES WINDOW (owner: "think design afresh: keep Split Shares as a modal window after Narration") ----
-    // laptop / tablet: Enter on Narration opens it (a Common company; a saved loan only when the shares do not match).
-    // One box per branch for its LOAN AMOUNT; Enter = the next branch; the LAST branch takes what is left until it is
-    // typed in; Equal; "Last time" = the split of this customer's previous loan (else the company's latest), fitted to
-    // this amount; OK (Enter on the last branch) only when the total is the loan amount. Esc / Cancel = nothing changes.
     const modalSheet = (title, sub, body, foot, onEsc) => {
       const prev = document.activeElement;
       const close = () => { el.remove(); setTimeout(() => { if (prev && prev.isConnected) prev.focus(); }, 0); };
@@ -552,47 +576,98 @@ export function makeLoansPage(env) {
       document.body.append(el);
       return { el, close };
     };
+    // SPLIT SHARES WINDOW, v2 (owner: "the user wants to change the Interest / Doc amount / Mediator splits (on any component);
+    // % not required; use sleek company names or codes; Equal: out of 6 companies the user may select only 2"):
+    // a TICK per branch (Space ticks / unticks the row; unticked = nothing for it), the branch CODE (full name as a tip),
+    // Loan, Interest, Docs and Mediator (when shown) boxes; the LAST TICKED branch takes what is left of the loan until typed;
+    // interest / docs / mediator follow the loan amounts (shown faded) until a figure is typed (an empty box = follow again);
+    // Equal (Alt+Q) = the loan equally between the TICKED branches (none ticked = all); "Last time" (Alt+P) = the ticks and
+    // split of this customer's previous loan (else the company's latest); Enter = the box below, on the last row OK;
+    // OK only when every column adds up. Esc / Cancel = nothing changes.
     const openShares = then => {
       if (!branches.length || !post) { then && then(); return; }
       const amt = f.amount, n = branches.length, last = n - 1;
+      const PK = [["i", "Interest", f.interest], ["d", "Docs", f.documents]].concat(medShow() ? [["m", "Mediator", f.medAmt]] : []);
       const vals = amtList.slice(), typed = amtList.map(a => a > 0);
-      const ins = [], pcs = [];
-      const totEl = h("b", {}), leftEl = h("span", {}), okBtn = h("button", { class: "btn", onclick: () => ok() }, "OK");
-      const fill = () => {   // the last branch: what is left, until typed in
-        if (!typed[last]) vals[last] = Math.max(0, amt - vals.slice(0, last).reduce((a, b) => a + b, 0));
-        ins.forEach((x, i) => { if (document.activeElement !== x || i === last && !typed[last]) x.value = vals[i] ? String(vals[i]) : ""; });
-        const t = vals.reduce((a, b) => a + b, 0);
-        pcs.forEach((x, i) => { x.textContent = amt && vals[i] ? (Math.round(vals[i] / amt * 10000) / 100) + "%" : ""; });
-        totEl.textContent = R(t);
-        leftEl.className = t === amt && t > 0 ? "cp-ok" : "neg";
-        leftEl.textContent = t === amt && t > 0 ? " ✓ matches the loan" : t < amt ? " · " + R(amt - t) + " left to split" : " · " + R(t - amt) + " too much";
-        okBtn.disabled = !(t === amt && t > 0);
+      const tick = amtList.some(a => a > 0) ? amtList.map(a => a > 0) : branches.map(() => n <= 3);
+      const pt = Object.fromEntries(PK.map(([k]) => [k, tOf(k).slice()]));
+      const ins = { l: [] }, tots = { l: h("b", {}) }, cks = [], trs = [];
+      PK.forEach(([k]) => { ins[k] = []; tots[k] = h("b", {}); });
+      let parts = {};
+      const leftEl = h("span", {}), okBtn = h("button", { class: "btn", onclick: () => ok() }, "OK");
+      const eqBtn = h("button", { class: "btn sec", title: "The loan equally between the ticked branches (Alt+Q)", onclick: () => equalT() }, "Equal");
+      const fill = () => {
+        const lt = tick.reduce((k, t, i) => t ? i : k, -1);
+        branches.forEach((b, i) => { if (!tick[i] || !typed[i] && i !== lt) vals[i] = 0; });
+        if (lt >= 0 && !typed[lt]) vals[lt] = Math.max(0, amt - vals.reduce((a, v, i) => i === lt ? a : a + v, 0));
+        PK.forEach(([k, , tot]) => { parts[k] = partSplit(tot, vals, pt[k].map((v, i) => tick[i] ? v : null)); });
+        const act = document.activeElement;
+        branches.forEach((b, i) => {
+          trs[i].classList.toggle("off", !tick[i]); cks[i].checked = tick[i];
+          const li = ins.l[i]; li.classList.toggle("auto", !typed[i] && vals[i] > 0);
+          if (act !== li || !typed[i]) li.value = vals[i] ? String(vals[i]) : "";
+          PK.forEach(([k]) => { const x = ins[k][i], own = tick[i] && pt[k][i] != null; x.classList.toggle("auto", !own);
+            if (act !== x || !own) x.value = own ? String(pt[k][i]) : parts[k][i] ? String(parts[k][i]) : ""; });
+        });
+        const sum = xs => xs.reduce((a, b) => a + b, 0), t = sum(vals);
+        tots.l.textContent = R(t); PK.forEach(([k]) => { tots[k].textContent = R(sum(parts[k])); });
+        const gap = (name, got, want) => got === want ? "" : name + ": " + (got < want ? R(want - got) + " left to split" : R(got - want) + " too much");
+        const tight = vals.findIndex((v, i) => v > 0 && v - (parts.i[i] || 0) - (parts.d[i] || 0) <= 0);
+        const msg = !t ? "Tick the branches and type their loan amounts" : gap("Loan", t, amt)
+          || PK.map(([k, nm, tot]) => gap(nm, sum(parts[k]), tot)).find(Boolean)
+          || (tight >= 0 ? branches[tight].code + ": interest + docs must be below its loan" : "");
+        leftEl.className = msg ? "neg" : "cp-ok"; leftEl.textContent = msg || "✓ Every column matches the loan";
+        okBtn.disabled = !!msg;
+        const nt = tick.filter(Boolean).length; eqBtn.textContent = "Equal" + (nt && nt < n ? " · " + nt + " ticked" : "");
       };
-      const setAll = list => { list.forEach((v, i) => { vals[i] = v; typed[i] = true; }); fill(); };
+      const freshParts = () => PK.forEach(([k]) => pt[k].fill(null));
+      const setAll = list => { list.forEach((v, i) => { vals[i] = v; typed[i] = v > 0; tick[i] = v > 0; }); freshParts(); fill(); };
+      const equalT = () => { if (!tick.some(Boolean)) tick.fill(true); setAll(split(amt, tick.map(t => t ? 1 : 0))); };
+      const setTick = (i, on) => { tick[i] = on; if (!on) { typed[i] = false; vals[i] = 0; PK.forEach(([k]) => { pt[k][i] = null; }); } fill(); };
       const fit = ws => { const sw = ws.reduce((a, b) => a + b, 0); if (!sw) return null; let used = 0;
-        return ws.map((w, i) => { const v = i === ws.length - 1 ? amt - used : Math.round(amt * w / sw); used += v; return Math.max(0, v); }); };
+        const lastW = ws.reduce((k, w, i) => w > 0 ? i : k, -1);
+        return ws.map((w, i) => { if (!w) return 0; const v = i === lastW ? amt - used : Math.round(amt * w / sw); used += v; return Math.max(0, v); }); };
       const lastBtn = h("button", { class: "btn sec", disabled: true, title: "Loading the last split…" }, "↺ Last time");
+      const cols = ["l"].concat(PK.map(x => x[0]));
+      const keyOf = (c, i) => e => {
+        const go = j => { if (j >= 0 && j < n) { ins[c][j].focus(); } };
+        // a faded figure (follows the loan) is replaced by what is typed, wherever the cursor is in it
+        if (/^[0-9]$/.test(e.key) && !e.altKey && !e.ctrlKey && e.target.classList.contains("auto")) { e.target.value = ""; e.target.classList.remove("auto"); }
+        if (e.key === "Enter") { e.preventDefault(); if (i < last) go(i + 1); else ok(); }
+        else if (e.key === "ArrowUp") { e.preventDefault(); go(i - 1); } else if (e.key === "ArrowDown") { e.preventDefault(); go(i + 1); }
+        else if (e.key === " ") { e.preventDefault(); setTick(i, !tick[i]); }
+        else if (e.altKey && (e.key === "q" || e.key === "Q")) { e.preventDefault(); equalT(); }
+        else if (e.altKey && (e.key === "p" || e.key === "P") && !lastBtn.disabled) { e.preventDefault(); lastBtn.click(); }
+      };
       const rows = branches.map((b, i) => {
-        const inp = h("input", { class: "ln2-shamt", inputmode: "numeric", "data-money": "1", "aria-label": "Loan amount of " + b.name, value: vals[i] ? String(vals[i]) : "", placeholder: "0",
-          oninput: e => { vals[i] = Math.max(0, Math.round(num(e.target.value))); typed[i] = e.target.value.trim() !== ""; fill(); },
-          onfocus: e => e.target.select(),
-          onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); if (i < last) { ins[i + 1].focus(); } else ok(); }
-            else if (e.key === "ArrowUp" && i > 0) { e.preventDefault(); ins[i - 1].focus(); } else if (e.key === "ArrowDown" && i < last) { e.preventDefault(); ins[i + 1].focus(); }
-            else if (e.altKey && (e.key === "q" || e.key === "Q")) { e.preventDefault(); setAll(split(amt, branches.map(() => 1))); }
-            else if (e.altKey && (e.key === "p" || e.key === "P") && !lastBtn.disabled) { e.preventDefault(); lastBtn.click(); } } });
-        ins.push(inp); const pc = h("span", { class: "s ln2-mpct" }); pcs.push(pc);
-        return h("tr", {}, h("td", { title: b.name }, b.name), h("td", { class: "n" }, inp), h("td", { class: "n" }, pc));
+        const ck = h("input", { type: "checkbox", tabIndex: -1, "aria-label": "Share in this loan: " + b.name, onchange: e => setTick(i, e.target.checked) });
+        cks.push(ck);
+        const li = h("input", { class: "ln2-shamt", inputmode: "numeric", "data-money": "1", "aria-label": "Loan amount of " + b.name, placeholder: "0",
+          oninput: e => { vals[i] = Math.max(0, Math.round(num(e.target.value))); typed[i] = e.target.value.trim() !== ""; if (vals[i] > 0) tick[i] = true; fill(); },
+          onfocus: e => e.target.select(), onkeydown: keyOf("l", i) });
+        ins.l.push(li);
+        const pcells = PK.map(([k, nm]) => { const x = h("input", { class: "ln2-shpart", inputmode: "numeric", "data-money": "1", "aria-label": nm + " of " + b.name, placeholder: "0",
+          oninput: e => { const v = e.target.value.trim(); pt[k][i] = v === "" ? null : Math.max(0, Math.round(num(v))); if (pt[k][i] != null) tick[i] = true; fill(); },
+          onfocus: e => e.target.select(), onkeydown: keyOf(k, i) }); ins[k].push(x); return h("td", { class: "n" }, x); });
+        const tr = h("tr", {}, h("td", { class: "ck" }, ck), h("td", { class: "cd", title: b.name, onclick: () => setTick(i, !tick[i]) }, b.code), h("td", { class: "n" }, li), ...pcells);
+        trs.push(tr); return tr;
       });
-      const ok = () => { fill(); if (okBtn.disabled) { const k = ins.findIndex((x, i) => !vals[i]); (ins[k >= 0 ? k : 0]).focus(); return; }
-        m.close(); set({ shMode: "amt", shAmts: Object.fromEntries(branches.map((b, i) => [b.id, vals[i]])) });
+      const ok = () => { fill(); if (okBtn.disabled) { const k = vals.findIndex((v, i) => tick[i] && !v); (ins.l[k >= 0 ? k : 0]).focus(); return; }
+        m.close();
+        const keep = {}; branches.forEach((b, i) => { PK.forEach(([k]) => { if (tick[i] && vals[i] > 0 && pt[k][i] != null) (keep[b.id] = keep[b.id] || {})[k] = pt[k][i]; }); });
+        set({ shMode: "amt", shAmts: Object.fromEntries(branches.map((b, i) => [b.id, vals[i]])), shParts: keep });
         setTimeout(() => then && then(), 40); };
-      const m = modalSheet("Split shares · " + (pName || "loan"), "Loan " + R(amt) + " · type each branch's loan amount; the last branch takes the rest",
-        h("table", { class: "cp-t ln2-mt" }, h("thead", {}, h("tr", {}, h("th", {}, "Branch"), h("th", { class: "n" }, "Loan amount"), h("th", { class: "n" }, "Share"))),
-          h("tbody", {}, rows), h("tfoot", {}, h("tr", {}, h("td", {}, "Total"), h("td", { class: "n" }, totEl), h("td", {})))),
+      const sub = "Loan " + R(amt) + PK.map(([, nm, tot]) => " · " + nm + " " + R(tot)).join("") + ". Tick the branches (Space), type the loan; the last ticked takes the rest. Faded figures follow the loan: type to change.";
+      const m = modalSheet("Split shares · " + (pName || "loan"), sub,
+        h("table", { class: "cp-t ln2-mt ln2-msh" },
+          h("thead", {}, h("tr", {}, h("th", { class: "ck" }, ""), h("th", {}, "Branch"), h("th", { class: "n" }, "Loan"), ...PK.map(([, nm]) => h("th", { class: "n" }, nm)))),
+          h("tbody", {}, rows),
+          h("tfoot", {}, h("tr", {}, h("td", {}), h("td", {}, "Total"), ...cols.map(c => h("td", { class: "n" }, tots[c]))))),
         h("div", { class: "ln2-mfoot" }, h("div", { class: "ln2-mleft" }, leftEl),
-          h("div", { class: "row" }, h("button", { class: "btn sec", title: "Share the loan equally (Alt+Q)", onclick: () => setAll(split(amt, branches.map(() => 1))) }, "Equal"), lastBtn,
+          h("div", { class: "row" }, eqBtn, lastBtn,
             h("span", { class: "grow" }), h("button", { class: "btn sec", onclick: () => m.close() }, "Cancel"), okBtn)));
-      fill(); setTimeout(() => { const k = typed.slice(0, last).every(Boolean) && n > 1 ? 0 : 0; ins[k].focus(); ins[k].select(); }, 0);
+      m.el.querySelector(".ln2-msheet").classList.add("ln2-mshw");
+      fill(); setTimeout(() => { const k = Math.max(0, tick.indexOf(true)); ins.l[k].focus(); ins.l[k].select(); }, 0);
       // the last split: this customer's previous loan, else the company's latest loan (its branch share loans)
       (async () => {
         const base = () => sb.from("loans").select("id,loan_amount").eq("company_id", co.id).is("parent_id", null).order("loan_date", { ascending: false }).order("created_at", { ascending: false }).limit(2);
@@ -604,9 +679,9 @@ export function makeLoansPage(env) {
         const by = new Map((ch || []).map(c => [c.company_id, Number(c.loan_amount) || 0]));
         const ws = branches.map(b => by.get(b.id) || 0), got = fit(ws);
         if (!got) { lastBtn.title = "No earlier split to copy"; return; }
-        const sw = ws.reduce((a, b) => a + b, 0);
-        lastBtn.disabled = false; lastBtn.title = "Use the split of " + who + ": " + branches.map((b, i) => ws[i] ? b.code + " " + Math.round(ws[i] / sw * 100) + "%" : "").filter(Boolean).join(" · ") + " (Alt+P)";
-        lastBtn.textContent = "↺ Last time " + ws.map(w => Math.round(w / sw * 100)).join(" / ");
+        const sw = ws.reduce((a, b) => a + b, 0), txt = branches.map((b, i) => ws[i] ? b.code + " " + Math.round(ws[i] / sw * 100) + "%" : "").filter(Boolean).join(" · ");
+        lastBtn.disabled = false; lastBtn.title = "Use the split of " + who + ": " + txt + " (Alt+P)";
+        lastBtn.textContent = "↺ Last time · " + branches.map((b, i) => ws[i] ? b.code : "").filter(Boolean).join(" / ");
         lastBtn.onclick = () => setAll(fit(ws));
       })().catch(() => {});
     };
@@ -676,7 +751,7 @@ export function makeLoansPage(env) {
         mediator_name: showMed ? f.medName.trim() : "", mediator_amount: showMed ? f.medAmt : 0,
         dues: rows0.map(r => ({ due_date: r.date, amount: r.amt })),
         payouts: pays0.map(p => ({ ledger_id: p.ledger, amount: p.amt, ref: p.ref })),
-        shares: branches.map((b, i) => ({ company_id: b.id, pct: pctList[i], loan_amount: shA[i], interest: shI[i], documents: shD[i] })).filter(s => s.pct > 0) };
+        shares: branches.map((b, i) => ({ company_id: b.id, pct: pctList[i], loan_amount: shA[i], interest: shI[i], documents: shD[i], mediator: showMed ? shM[i] : 0 })).filter(s => s.pct > 0) };
       const { data, error } = await sb.rpc(f.id ? "save_loan_edit" : "save_loan", { p_company: co.id, p_id: f.id, p_loan: body, p_version: f.version });
       f.saving = false;
       if (error) { f.err = niceError(error); render(); return; }
@@ -820,7 +895,8 @@ export function makeLoansPage(env) {
     const tabsCard = () => {
       // laptop / tablet: Dues and Status; Payout / Accounting only when the company chooses the payout each time (the
       // shares are the Split shares window)
-      const tabs = [["dues", "Dues (" + cnt + ")"], payChoose && ["pay", "Payout"], payChoose && ["acc", "Accounting"], f.id && ["stat", "Status"]].filter(Boolean);
+      // (owner: "keep the tabs - Accounting, Shares - so the user can go and check"; the Split shares window still opens after Narration)
+      const tabs = [["dues", "Dues (" + cnt + ")"], payChoose && ["pay", "Payout"], branches.length > 0 && ["shares", "Shares"], ["acc", "Accounting"], f.id && ["stat", "Status"]].filter(Boolean);
       const tab = tabs.some(t => t[0] === f.tab) ? f.tab : "dues";
       ui.tabKeys = tabs.map(t => t[0]);   // Alt+1 .. Alt+4
       const mark = k => k === "dues" ? diff === 0 && cnt > 0 : k === "pay" ? payDiff === 0 && !badPay : k === "shares" ? okShare : true;
