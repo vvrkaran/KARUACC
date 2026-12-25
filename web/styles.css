@@ -2431,3 +2431,15 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 .gd-t tr.gd-cur>td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
 .gd-t tr.gd-cur>td.gd-cc{background:color-mix(in srgb,var(--accent) 26%,var(--card))!important;outline:2px solid var(--accent);outline-offset:-2px}
 :is(.sheet,.modal) :is(.fw-head h2,.mp-hd h2,.mp-hd b,.cp-hd b,.sheet>h2){font-size:16px;font-weight:700;color:var(--ink)}
+/* LOAN DUES / SHARES / PAYOUT IN THE Aa STYLE (owner, after the One look change: "dues / shares showing without any colour"):
+   the column headings take the report-table heading look (tint of the Aa colour, bold), the rows a soft line, the boxes
+   inside a row a lighter edge (a firm edge on the one with the cursor), the Shares total like a report total */
+.ln2-dh,.ln2-shh{background:var(--tb-soft);color:var(--tb-ink);font-weight:600;border-bottom:1px solid color-mix(in srgb,var(--tb) 35%,var(--card))}
+html[data-tbhead="solid"] :is(.ln2-dh,.ln2-shh){background:var(--tb);color:var(--tb-on)}
+html[data-tbhead="dark"] :is(.ln2-dh,.ln2-shh){background:color-mix(in srgb,var(--ink) 90%,var(--tb));color:var(--card)}
+.ln2-dcol{border:1px solid var(--line-soft);border-radius:8px;overflow:hidden;background:var(--card)}
+.ln2-dcol .ln2-dr+.ln2-dr{border-top:1px solid var(--line-soft)}
+:is(.ln2-dr,.ln2-sh:not(.ln2-shh):not(.ln2-sht),.ln2-pay) :is(input,.dtb,.mini,button.pickfld){border-color:color-mix(in srgb,var(--field) 55%,var(--card))}
+:is(.ln2-dr,.ln2-sh,.ln2-pay) :is(input,.dtb,.mini,button.pickfld):hover{border-color:var(--field)}
+.ln2-dr.bad :is(input,.dtb){border-color:var(--bad)}
+.ln2-sht{background:var(--tb-soft);color:var(--tb-ink);border-top:2px solid color-mix(in srgb,var(--tb) 45%,var(--card))}
