@@ -180,6 +180,62 @@ export function makeCommonReports(env) {
       left.length ? h("div", { class: "row", style: "margin-top:6px" }, h("button", { class: "btn", disabled: ui.dosBusy || other.length ? true : null, onclick: run }, ui.dosBusy ? "Working…" : "Post these collections again")) : null);
   }
   const lacSign = x => (x.acNow || x.acOpen) < 0 ? -1 : 1;
+  // MAKE THE LOAN A/C OPENING EQUAL TO THE CUSTOMERS' BALANCES (owner: "Reliable source is Customers loan balances", then
+  // "Build opening fix"; migration 119 fix_loan_opening): administrator only, under the Loan A/C check. The pop-up lists each
+  // company whose Loan A/C opening differs from its customers' balances the day before the year (Loan A/C opening /
+  // Customers / Change), an optional BALANCING ACCOUNT (the same change goes the other way into its opening, so the year's
+  // opening stays in balance; none = it shows as "Difference in opening balances") and the button. Loans and collections
+  // are not touched; one company per call (each in one transaction), then the check is read again.
+  function lacFix(g, data, ui) {
+    if (!state.me || state.me.role !== "admin") return null;
+    const cos = [g.common, ...g.branches].filter(Boolean);
+    const list = cos.map(c => { const x = data[c.id] && data[c.id].lac, y = years.yearFor(c.id, ui.cAsof);
+      if (!x || !y) return null;
+      const tgt = r2(x.acOpen < 0 ? -x.custOpen : x.custOpen), chg = r2(tgt - x.acOpen);
+      return chg ? { c, y, x, tgt, chg } : null; }).filter(Boolean);
+    if (!list.length) return ui.fixMsg ? h("div", { class: "s cm-note" }, ui.fixMsg) : null;
+    let el = null, bal = ui.fixBal || "", busy = false, msg = "";
+    const close = () => { if (el) el.remove(); el = null; };
+    const ledgers = () => ui.fixLedgers || [];
+    const show = () => {
+      const F = n => nf(n), tot = r2(list.reduce((a, r) => a + r.chg, 0));
+      const nx = popup(h, { title: "Loan A/C opening · " + g.commonName, wide: true, onClose: close,
+        sub: "Set each company's " + (ui.cLoanName || "Loan A/C") + " opening to its customers' loan balances the day before the year starts",
+        chips: [["Companies", String(list.length)], ["Total change", F(tot), tot < 0 ? "neg" : ""]],
+        cols: [{ t: "Company" }, { t: "Year" }, { t: "Loan A/C opening", n: true }, { t: "Customers", n: true }, { t: "Change", n: true }, { t: "New opening", n: true }],
+        rows: list.map(r => ({ cells: [(r.c.code ? r.c.code + " · " : "") + r.c.name, r.y.label, F(r.x.acOpen), F(r.x.custOpen), F(r.chg), F(r.tgt)] })),
+        note: "Loans and collections do not change. Take a backup first (Settings > Backup)." });
+      const balName = (ledgers().find(l => l.id === bal) || {}).name;
+      nx.querySelector(".sheet").append(h("div", { class: "lof-act" },
+        h("label", {}, "Balance the change in"),
+        env.picker.pickerField({ items: env.picker.ledgerItems(ledgers().filter(l => l.id !== ui.cLoan)), value: bal, placeholder: ui.fixLedgers ? "None (shows as Difference in opening balances)" : "Loading...",
+          title: "Balancing account for the opening change", clearLabel: "None", onPick: id => { bal = id || ""; ui.fixBal = bal; show(); } }),
+        h("div", { class: "s" }, bal ? "Each change goes the other way into " + balName + "'s opening, so the opening stays in balance."
+          : "No balancing account: each change shows in that company's Balance Sheet as \"Difference in opening balances\"."),
+        msg && h("div", { class: /Stopped/.test(msg) ? "err" : "s" }, msg),
+        h("div", { class: "row", style: "justify-content:flex-end;gap:8px;margin-top:6px" },
+          h("button", { class: "btn sec", onclick: close }, "Cancel"),
+          h("button", { class: "btn", disabled: busy ? true : null, onclick: run }, busy ? "Working…" : "Set " + list.length + " opening balance" + (list.length === 1 ? "" : "s")))));
+      if (el) el.replaceWith(nx); else document.body.append(nx); el = nx; };
+    const run = async () => {
+      busy = true; let done = 0; show();
+      try {
+        for (const r of list) {
+          msg = "Setting… " + (r.c.code || r.c.name) + " (" + done + " of " + list.length + " done)"; show();
+          const { error } = await sb.rpc("fix_loan_opening", { p_company: r.c.id, p_year: r.y.id, p_balance: bal || null });
+          if (error) throw Object.assign(error, { co: r.c.code || r.c.name });
+          done++;
+        }
+        ui.fixMsg = "Done: the Loan A/C opening of " + done + " compan" + (done === 1 ? "y" : "ies") + " now equals the customers' balances.";
+        close(); ui.cKey = ""; render();
+      } catch (e) { busy = false; msg = "Stopped at " + (e.co || "?") + " after " + done + ": " + niceError(e); show(); if (done) { ui.cKey = ""; render(); } }
+    };
+    const open = () => { show();
+      if (!ui.fixLedgers) sb.from("ledger_accounts").select("id,name,code,nature,kind,account_groups(name)").eq("active", true).order("name").then(({ data: d }) => { ui.fixLedgers = d || []; if (el) show(); }); };
+    return h("div", { class: "card cm-dos noprint" },
+      h("div", {}, h("b", {}, "Opening differences: "), list.length + " compan" + (list.length === 1 ? "y" : "ies") + " · the Loan A/C opening is not the customers' balance on " + fmtD(dayBefore(list[0].y.start_date))),
+      h("div", { class: "row", style: "margin-top:6px" }, h("button", { class: "btn", onclick: open }, "Make the Loan A/C opening equal to the customers' balances")));
+  }
   function lacRows(g, data, ui) {
     const out = [], T = { ao: 0, co: 0, an: 0, cn: 0 };
     const one = (c, br) => { const d = data[c.id];
@@ -771,6 +827,7 @@ export function makeCommonReports(env) {
         body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its line): " + bad.join(" · ")) : null,
           dosClean(g, ui),
           table(lcols, lacRows(g, data, ui), fmt, "Company", "lac", ui.gTitle),
+          lacFix(g, data, ui),
           h("div", { class: "s cm-note noprint" }, "Each company's " + (ui.cLoanName || "Loan A/C") + " in its own books vs the loan balances of its customers (a branch: its share). At the year's opening: the Loan A/C's opening balance (Entries > Opening balances) vs the customers' balances the day before the year starts. On the as-on date: the Loan A/C's balance vs the customers' balances. They should be equal. Open a line (Enter / a second click) for the dates where they part.")]; }
       else if (cash) body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its line): " + bad.join(" · ")) : null,
         table(cols, rows, fmt, first, "cash", ui.gTitle),
