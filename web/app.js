@@ -34,7 +34,7 @@ import { custCounts, dropCustCounts, staleCustCounts, acctFigs } from "./loancou
 import { makeRail } from "./rail.js";   // the icon rail menu (laptop / tablet)   // the standard table: every master's Edit selection on laptop / tablet
 import { askLeave, nav as leaveNav } from "./leave.js";
 import { initAmountHelp } from "./amtwords.js";
-import { toTamil, learnFrom, setLearnt } from "./tamil.js";
+import { toTamil, learnFrom, setLearnt, aiReady, tamilChoices, setAiStatus } from "./tamil.js";
 import { startLang } from "./lang.js";
 import { pickPop, textHas } from "./popup.js";   // the pick pop-up of every ✎ Edit   // Language English / தமிழ் (Settings > Just for you)   // Tamil names of customers, automatic (migration 098)
 // the workspace's learnt Tamil spellings (tamil_words), read once per sign-in / workspace
@@ -536,13 +536,18 @@ function masterPick(key) {
   if (!cache[key]) loadRows(key).then(() => pp.setRows(rowsNow())).catch(() => {});
 }
 
-// "Fill Tamil names": every customer of the company without a Tamil name gets one from the rules (and the learnt words)
+// "Fill Tamil names": every customer of the company without a Tamil name gets one (learnt words, the offline AI model, the rules)
 async function fillTamil(btn) {
   await loadLearnt();
   const todo = (cache.parties || []).filter(r => !String(r.name_ta || "").trim() && r.name);
   if (!todo.length) { toast("Every customer already has a Tamil name."); return; }
   if (!confirm("Fill the Tamil name of " + todo.length + " customer(s) from their English names? You can correct any of them afterwards.")) return;
   btn.disabled = true;
+  // the offline AI model spells the words first (one-time download on a new device); without it, the rules
+  for (let i = 0; i < todo.length; i += 50) {
+    toast("Working out Tamil names… " + Math.min(i + 50, todo.length) + " of " + todo.length);
+    if (!(await aiReady(todo.slice(i, i + 50).map(r => r.name)))) break;
+  }
   let n = 0;
   for (let i = 0; i < todo.length; i += 500) {
     const { data, error } = await sb.rpc("set_tamil_names", { p_rows: todo.slice(i, i + 500).map(r => ({ id: r.id, ta: toTamil(r.name) })) });
@@ -753,10 +758,29 @@ async function openForm(key, row, defaults, hooks) {
   // customer: the Tamil name follows the English name until the person types in it
   if (key === "parties" && inputs.name_ta) {
     loadLearnt();
-    let touched = !!(row && row.name_ta && row.name_ta !== toTamil(row.name));
-    inputs.name.addEventListener("input", () => { if (!touched) inputs.name_ta.value = toTamil(inputs.name.value); });
-    inputs.name_ta.addEventListener("input", () => { touched = inputs.name_ta.value.trim() !== ""; });
-    if (!row && defaults.name && !vals.name_ta) inputs.name_ta.value = toTamil(defaults.name);
+    let touched = !!(row && row.name_ta && row.name_ta !== toTamil(row.name)), tk = 0;
+    // the offline AI model (tamil.js aiReady) spells the words; until it answers, the rules fill the box. Up to 3 choices
+    // show as chips under the box (tap = use it); the first time on a device a short "getting ready" line shows.
+    const chips = h("div", { class: "ta-chips" }), note = h("div", { class: "ta-note" });
+    wraps.name_ta.append(chips, note);
+    setAiStatus(t => { note.textContent = t ? "Tamil helper " + t + "…" : ""; });
+    const drawChips = () => {
+      const c = inputs.name.value.trim() ? tamilChoices(inputs.name.value) : [];
+      chips.replaceChildren(...(c.length > 1 ? c.map(t => h("button", { type: "button", tabIndex: -1, class: "ta-chip" + (t === inputs.name_ta.value ? " on" : ""),
+        onmousedown: e => e.preventDefault(),
+        onclick: () => { inputs.name_ta.value = t; touched = true; drawChips(); } }, t)) : []));
+    };
+    let wait = 0;
+    const follow = () => {
+      const v = inputs.name.value, my = ++tk;
+      if (!touched) inputs.name_ta.value = toTamil(v);
+      clearTimeout(wait);   // the model is asked once typing pauses (not for every half-typed word)
+      wait = setTimeout(() => aiReady(v).then(() => { if (my !== tk) return; if (!touched) inputs.name_ta.value = toTamil(v); drawChips(); }), 350);
+    };
+    inputs.name.addEventListener("input", follow);
+    inputs.name_ta.addEventListener("input", () => { touched = inputs.name_ta.value.trim() !== ""; drawChips(); });
+    if (!row && defaults.name && !vals.name_ta) { inputs.name_ta.value = toTamil(defaults.name); follow(); }
+    else if (row && row.name && !touched) follow();
   }
   // Ledger accounts: opening balance of this account in the company being worked in (first financial year)
   let opInfo = null, opCtl = null, saved = null;
@@ -1399,7 +1423,7 @@ async function updateApp() {
   try {
     const r = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : null;
     if (r) await r.update().catch(() => {});
-    if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
+    if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter(k => !k.startsWith("xlit-")).map(k => caches.delete(k))); }
   } catch (e) { /* reload anyway */ }
   location.reload();
 }

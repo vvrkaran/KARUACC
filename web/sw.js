@@ -1,8 +1,8 @@
 // Offline shell: the app files (and the database library from the CDN) load without network; My collections works offline (agentcoll.js).
-const V = "shell-v327";
-const FILES = ["./", "index.html", "app.js", "voucher.js", "voucher-dos.js", "years.js", "journal.js", "picker.js", "rail.js", "tamil.js", "lang.js", "reports.js", "commonreports.js", "loanreports.js", "opening.js", "loans.js", "rate.js", "collections.js", "agentcoll.js", "display.js", "import.js", "importloans.js", "dashboard.js", "calendar.js", "bankimport.js", "bankbooks.js", "pdfstatement.js", "workspaces.js", "logins.js", "ledgeredit.js", "layout.js", "datebox.js", "leave.js", "calc.js", "coa.js", "activity.js", "recent.js", "pwbox.js", "bills.js", "stmtread.js", "stmtanalyse.js", "stmtanalyser.js", "styles.css", "config.js", "amtwords.js", "popup.js", "grid.js", "print.js", "pickcols.js", "repswitch.js", "loancounts.js", "rows.js", "backup.js", "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "manifest.webmanifest"];
+const V = "shell-v329";
+const FILES = ["./", "index.html", "app.js", "voucher.js", "voucher-dos.js", "years.js", "journal.js", "picker.js", "rail.js", "tamil.js", "xlit-worker.js", "lang.js", "reports.js", "commonreports.js", "loanreports.js", "opening.js", "loans.js", "rate.js", "collections.js", "agentcoll.js", "display.js", "import.js", "importloans.js", "dashboard.js", "calendar.js", "bankimport.js", "bankbooks.js", "pdfstatement.js", "workspaces.js", "logins.js", "ledgeredit.js", "layout.js", "datebox.js", "leave.js", "calc.js", "coa.js", "activity.js", "recent.js", "pwbox.js", "bills.js", "stmtread.js", "stmtanalyse.js", "stmtanalyser.js", "styles.css", "config.js", "amtwords.js", "popup.js", "grid.js", "print.js", "pickcols.js", "repswitch.js", "loancounts.js", "rows.js", "backup.js", "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "manifest.webmanifest"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
-self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && !k.startsWith("xlit-")).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 // SAFE FETCH (owner saw "This site can't be reached / ERR_FAILED" on app.finyxbooks.com): a page request must never end in an
 // empty answer. A redirected answer is re-made as a plain one (a browser refuses a redirected answer to a page request),
 // only good same-site answers are saved, and with no network the saved copy of the page, else index.html, else a short
@@ -20,6 +20,7 @@ self.addEventListener("fetch", e => {
     return;
   }
   if (e.request.method !== "GET" || u.origin !== location.origin) return;   // never cache API calls
+  if (u.pathname.includes("/xlit/")) return;   // the Tamil model keeps its own cache "xlit-1" (xlit-worker.js), kept across updates
   const nav = e.request.mode === "navigate";
   // the network first, asking the server again each time (no-cache: never an old copy from the browser's own store); offline: the saved copy
   const req = nav ? new Request(e.request.url, { cache: "no-cache", credentials: "same-origin" }) : new Request(e.request, { cache: "no-cache" });
