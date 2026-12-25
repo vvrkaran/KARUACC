@@ -2370,3 +2370,6 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 .gd-capco>.gd-ctxl{display:inline-flex}
 /* Loan ledger: interest / documents / mediator on the loan line, small */
 .lr-lnx{font-size:12px;color:var(--muted)}
+/* Common > Cash இருப்பு: the branches indented under the Common company (» in the name); the Difference line can be tapped */
+.cm-tbl td.cm-br,.cm-tbl tr.br td.nm{padding-left:26px!important}
+.cm-tbl td.cm-golink{text-decoration:underline dotted;cursor:pointer}

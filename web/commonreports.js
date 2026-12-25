@@ -6,6 +6,7 @@
 // per company: a branch gets its share). Read only, no drill-down; a company the person may not open shows "No access".
 import { periodQuick, dateBox } from "./datebox.js";
 import { grid, coCtx } from "./grid.js";
+import { popup } from "./popup.js";   // the Cash difference analysis
 // (Cash இருப்பு: no pop-up; the dates are a report step, then the Day book)
 import { getDisplay, dcWords, dcPair, rpWords, nfu, nf, unitNote } from "./display.js";
 
@@ -57,17 +58,69 @@ export function makeCommonReports(env) {
     // TWO COLUMNS LIKE THE DAY BOOK'S LAST ROW (owner: "make 2 columns பற்று / வரவு, place the balance accordingly (refer the
     // Day book last row); red colour for பற்று"): cash in hand under வரவு, a balance below zero (more paid out) under பற்று, red
     const side = n => n < 0 ? { out: r2(-n) } : { inn: r2(n) };
-    const one = (c, id, tag) => { const d = data[id]; return { k: "co", name: (c && c.code ? c.code + " · " : "") + (c ? c.name : "?") + (tag || ""), v: !d || d.err ? { inn: "–" } : side(bal(d)) }; };
+    // the branches INDENTED under the Common company, with » (owner: "indent + >> for branches")
+    const one = (c, id, tag, br) => { const d = data[id]; return { k: "co" + (br ? " br" : ""), name: (br ? "» " : "") + (c && c.code ? c.code + " · " : "") + (c ? c.name : "?") + (tag || ""), v: !d || d.err ? { inn: "–" } : side(bal(d)) }; };
     const out = [];
     if (g.common) out.push(one(g.common, g.cid, " (Common)"));
-    for (const b of g.branches) out.push(one(b, b.id));
+    for (const b of g.branches) out.push(one(b, b.id, "", !!g.common));
     const tot = r2(g.branches.reduce((a, b) => a + (data[b.id] && !data[b.id].err ? bal(data[b.id]) : 0), 0));
     out.forEach((r, i) => { const c = i === 0 && g.common ? g.common : g.branches[i - (g.common ? 1 : 0)]; if (c) r.go = () => { ui.cashCo = c.id; render(); }; });
     out.push({ k: "tot", name: "Branches total", v: side(tot), plain: true });
     // owner: "if Branches total <> the Common company's Cash A/C, show some text as the last line"
     const cd = g.common && data[g.cid] && !data[g.cid].err ? bal(data[g.cid]) : null;
-    if (cd !== null && r2(tot - cd) !== 0) out.push({ k: "line diff", name: "Difference: Branches total " + (tot > cd ? "more" : "less") + " than " + (g.common.code || "Common") + " Cash by", v: side(r2(tot - cd)), plain: true });
+    if (cd !== null && r2(tot - cd) !== 0) out.push({ k: "line diff", name: "Difference: Branches total " + (tot > cd ? "more" : "less") + " than " + (g.common.code || "Common") + " Cash by", v: side(r2(tot - cd)), plain: true,
+      go: () => cashDiff(g, ui, r2(tot - cd)) });
     return out;
+  }
+  // WHERE DOES THE CASH DIFFERENCE COME FROM (owner: "why is there a 10 difference? I need an analysis pinpointing a date for
+  // this difference, by clicking the difference"): the Cash A/C of the Common company and of each branch, day by day in the
+  // financial year up to the as-on date (rpt_ledger per company, its own books). The difference = the branches added up
+  // minus the Common company: at the year's opening, then each day's movement (in - out). Only the days where they do not
+  // agree are listed, with the running difference; the first is where it starts. A date's button = the Common company's Day
+  // book that day. If the opening already differs, "Check the year before" runs the same for the earlier year.
+  async function cashDiff(g, ui, want, yearOf) {
+    const F = n => nf(n), asof = ui.cAsof, y0 = years.yearFor(g.cid, yearOf || asof);
+    const from = y0 ? y0.start_date : String(asof).slice(0, 4) + "-04-01";
+    const to = yearOf ? (y0 ? y0.end_date : yearOf) : asof;
+    let el = null; const close = () => { if (el) el.remove(); el = null; };
+    const show = o => { const nx = popup(h, Object.assign({ title: "Cash difference · " + (g.common.name || g.common.code), wide: true, onClose: close,
+      sub: (g.common.code || "Common") + " Cash vs its " + g.branches.length + " branches added up · " + fmtD(from) + " to " + fmtD(to) }, o));
+      if (el) el.replaceWith(nx); else document.body.append(nx); el = nx; };
+    show({ body: h("div", { class: "s", style: "padding:10px 0" }, "Reading the Cash of " + (g.branches.length + 1) + " companies, " + fmtD(from) + " to " + fmtD(to) + "…") });
+    const cos = [g.common, ...g.branches];
+    const res = await Promise.all(cos.map(c => sb.rpc("rpt_ledger", { p_company: c.id, p_ledger: ui.cCash, p_from: from, p_to: to, p_branches: false })));
+    if (!el) return;
+    const bad = res.map((r, i) => r.error ? (cos[i].code || cos[i].name) + ": " + niceError(r.error) : null).filter(Boolean);
+    if (bad.length) { show({ body: h("div", { class: "err" }, bad.join(" · ")) }); return; }
+    const day = cos.map(() => new Map()), open = res.map(r => r2((r.data && r.data.opening) || 0));
+    res.forEach((r, i) => { for (const x of (r.data && r.data.rows) || []) { const k = String(x.date).slice(0, 10); day[i].set(k, r2((day[i].get(k) || 0) + (Number(x.dr) || 0) - (Number(x.cr) || 0))); } });
+    const openDiff = r2(open.slice(1).reduce((a, n) => a + n, 0) - open[0]);
+    const dates = [...new Set(day.flatMap(m => [...m.keys()]))].sort();
+    let run = openDiff; const rows = [];
+    const who = (k, list) => list.map(i => (cos[i].code || cos[i].name) + " " + F(day[i].get(k) || 0)).join(" · ");
+    if (openDiff) rows.push({ cls: "late", cells: ["Opening " + fmtD(from), F(open[0]), F(r2(open[0] + openDiff)), F(openDiff), F(openDiff), "Already in the opening balance"] });
+    for (const k of dates) {
+      const c = day[0].get(k) || 0, bsum = r2(cos.slice(1).reduce((a, _, j) => a + (day[j + 1].get(k) || 0), 0)), d = r2(bsum - c);
+      if (!d) continue;
+      run = r2(run + d);
+      const moved = cos.map((_, i) => i).filter(i => i > 0 && day[i].has(k));
+      rows.push({ cls: rows.length === (openDiff ? 1 : 0) ? "late" : null, cells: [
+        h("button", { class: "mini", title: "The Common company's Day book on this date", onclick: () => { close(); env.cashDay && env.cashDay(g.common, k, asof, g.common.id); } }, fmtD(k)),
+        F(c), F(bsum), F(d), F(run), h("span", { class: "s" }, moved.length ? who(k, moved) : "no branch entry this day")] });
+    }
+    const first = rows[0];
+    show({
+      chips: [["Difference now", F(run), run ? "neg" : ""], ["Opening difference", F(openDiff), openDiff ? "neg" : ""], ["Days that do not agree", String(rows.length - (openDiff ? 1 : 0))]],
+      cols: [{ t: "Date" }, { t: (g.common.code || "Common") + " in − out", n: true }, { t: "Branches in − out", n: true }, { t: "Difference", n: true, cls: "neg" }, { t: "Running", n: true }, { t: "Branch entries that day" }],
+      rows, empty: "Every day agrees in this period.",
+      note: (first ? "It starts " + (openDiff ? "in the opening balance of " + fmtD(from) : "on " + (first.cells[0].textContent || "")) + ". " : "")
+        + "Difference = the branches added up − " + (g.common.code || "Common") + ". On each listed date the Common company's Cash and its branches' Cash moved by different amounts: an entry in only one of them, or different amounts. Tap a date for " + (g.common.code || "Common") + "'s Day book; compare it with the branches' Day books."
+        + (r2(run) !== r2(want) && !yearOf ? " (Up to " + fmtD(asof) + ".)" : ""),
+      body: null });
+    if (openDiff && el) {   // already in the opening: the year before
+      const py = years.yearFor(g.cid, (() => { const d = new Date(from + "T00:00:00"); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); })());
+      if (py) el.querySelector(".cpop").append(h("div", { class: "row", style: "margin-top:8px" }, h("button", { class: "btn sec", onclick: () => cashDiff(g, ui, openDiff, py.start_date) }, "Check the year before (" + fmtD(py.start_date) + " to " + fmtD(py.end_date) + ")")));
+    }
   }
   const SUB = [["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["ln", "Loans & collections"],
     ["ls", "Loan status"], ["lc", "Collections"], ["lg", "Loans given"], ["cash", "Cash இருப்பு"]];
@@ -177,7 +230,7 @@ export function makeCommonReports(env) {
       const v = {}; for (const c of cols) { const ns = d.map(r => r.v[c.key]).filter(n => typeof n === "number"); v[c.key] = ns.length ? r2(ns.reduce((a, n) => a + n, 0)) : ""; }
       return { k: "tot", name: d.length + " of " + data.length + " found", v, plain: true }; };
     const cell = (c, r) => { const v = r.v[c.key]; return v === undefined || v === null ? "" : typeof v === "string" ? v : fmt(v, r); };
-    const gcols = [{ t: first || "Account", v: r => r.name, cls: r => "nm" + (r.k === "acc" ? " cm-acc" : "") + (/line/.test(r.k) ? " cm-line" : "") },
+    const gcols = [{ t: first || "Account", v: r => r.name, cls: r => "nm" + (r.k === "acc" ? " cm-acc" : "") + (/line/.test(r.k) ? " cm-line" : "") + (/\bbr\b/.test(r.k) ? " cm-br" : "") + (r.go && /diff/.test(r.k) ? " cm-golink" : "") },
       ...cols.map(c => ({ t: c.label, num: true, v: r => cell(c, r), txt: r => { const v = r.v[c.key]; return typeof v === "number" ? String(v) : v || ""; },
         val: r => typeof r.v[c.key] === "number" ? r.v[c.key] : 0, cls: r => (c.cls || "") + (/diff/.test(r.k) || (c.neg && !r.nored && typeof r.v[c.key] === "number" && r.v[c.key] < 0) || (c.red && typeof r.v[c.key] === "number") ? " bad" : "") }))];
     return grid(h, gst(key), { key: "cm-" + key, ctx: groupCtx(), cols: gcols, rows: data, layout, total, freeze: 1, title, tcls: "cm-tbl cm-g" + (/^cash/.test(key) ? " cm-cash" : ""), rowKey: r => r.name, help: HELP,
