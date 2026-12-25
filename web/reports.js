@@ -250,7 +250,7 @@ export function makeReportsPage(env) {
       body,
       h("div", { class: "tb-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am w" }, ""), h("span", { class: "am w" }, moneyZ(sum(rows, "dr"))), h("span", { class: "am w" }, moneyZ(sum(rows, "cr"))),
         h("span", { class: "am" }, moneyZ(tdr)), h("span", { class: "am" }, moneyZ(tcr)))));
-    els.push(h("div", { class: "card " + (r2(tdr - tcr) === 0 ? "ok" : "warn"), style: "font-weight:700" }, r2(tdr - tcr) === 0 ? rpWords().dr + " total = " + rpWords().cr + " total: " + moneyZ(tdr) : rpWords().dr + " and " + rpWords().cr + " totals differ"));
+    els.push(h("div", { class: "card " + (r2(tdr - tcr) === 0 ? "ok" : "warn rp-bad"), style: "font-weight:700" }, r2(tdr - tcr) === 0 ? rpWords().dr + " total = " + rpWords().cr + " total: " + moneyZ(tdr) : rpWords().dr + " and " + rpWords().cr + " totals differ"));
     return els;
   }
 
@@ -394,7 +394,7 @@ export function makeReportsPage(env) {
         { t: "Closing " + W.cr, num: true, v: ccr, val: r => r.cl < 0 ? -r.cl : 0, ...L })];   // Settings > Dr / Cr columns: the order
     return [grid(h, gst(ui, "tb" + (byGroup ? "g" : "") + (full ? "f" : "")), { key: "rp-tb", ctx: coCtx(state.company), cols, rows: all, layout, total, freeze: 1, title, tcls: "rp-gt",
         rowKey: r => r.id || r.name, help: HELP + " · Enter or a second click on an account = its ledger" }),
-      h("div", { class: "card " + (r2(tdr - tcr) === 0 ? "ok" : "warn"), style: "font-weight:700;margin-top:6px" },
+      h("div", { class: "card " + (r2(tdr - tcr) === 0 ? "ok" : "warn rp-bad"), style: "font-weight:700;margin-top:6px" },
         r2(tdr - tcr) === 0 ? dcPair(W.dr, W.cr).join(" total = ") + " total: " + moneyZ(tdr) : dcPair(W.dr, W.cr).join(" and ") + " totals differ")];
   }
   // the Ledger: the Opening balance first, each line with its running balance; Period total and the Closing balance (on its

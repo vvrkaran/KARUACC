@@ -14,10 +14,12 @@ export const THEMES = [
     c: { bg: "#F5F6F8", card: "#FFFFFF", head: "#F1F3F6", ink: "#1B2430", line: "#C5CBD6", accent: "#2358D6", on: "#fff" } },
   { id: "mint", name: "Soft green", desc: "Pale green pages, teal buttons. Calm and easy on the eyes for long hours.",
     c: { bg: "#EAF3EE", card: "#FAFDFB", head: "#DDEDE3", ink: "#12261C", line: "#9CB9A7", accent: "#0F766E", on: "#fff" } },
-  { id: "dark", name: "Dark", desc: "Light text on dark grey, for night use. Some people with weak eyesight find it harder.",
-    c: { bg: "#121418", card: "#1C2026", head: "#262B33", ink: "#EEF1F5", line: "#56606E", accent: "#7FA6FF", on: "#0D1220" } },
-  { id: "night", name: "Warm night", desc: "Cream text on dark brown, amber buttons. Gentler than Dark late in the evening.",
-    c: { bg: "#1A1612", card: "#241E18", head: "#2F271F", ink: "#F3E9DA", line: "#6B5A47", accent: "#E3A857", on: "#1A1612" } },
+  // the owner: "remove the black last 2 styles; research and place other good looking designs": two light themes instead
+  // of Dark / Warm night (a device that had one of them falls back to Standard)
+  { id: "lavender", name: "Lavender", desc: "Soft violet pages, deep purple buttons. Fresh and modern, still calm to read.",
+    c: { bg: "#F3F1FA", card: "#FFFFFF", head: "#E9E5F6", ink: "#1E1A2E", line: "#BFB6DC", accent: "#5B3FC4", on: "#fff" } },
+  { id: "sunrise", name: "Sunrise", desc: "Warm peach pages, terracotta buttons. Cheerful and warm without glare.",
+    c: { bg: "#FBF1E9", card: "#FFFCF9", head: "#F6E3D5", ink: "#2A1B12", line: "#DDB99F", accent: "#B4441A", on: "#fff" } },
 ];
 
 // the Dashboard calendar's look (CSS .cal-s-<id> in styles.css; calendar.js adds it to the month grid)
@@ -27,7 +29,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder"];
+export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside", "lang"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -254,12 +256,15 @@ export const viewWidth = () => window.innerWidth / (window.appZoom || 1);
 let sideUser = "";
 export function setSideUser(uid) { sideUser = uid || ""; }
 const sideKey = () => "sides:" + sideUser;
-export function getSides() { let s = {}; try { s = JSON.parse(localStorage.getItem(sideKey()) || "{}") || {}; } catch (e) {}
-  return { bsside: s.bsside === "al" ? "al" : "la", plside: s.plside === "ie" ? "ie" : "ei", lang: s.lang === "ta" ? "ta" : "en" }; }   // lang: lang.js
+// NOW FOR THE WHOLE WORKSPACE (owner: "move current user level setting to Workspace Level"; migration 118): the workspace's
+// value wins; the old per-user value on this device is used only until the workspace has one (an administrator's start it).
+export const localSides = () => { try { return JSON.parse(localStorage.getItem(sideKey()) || "{}") || {}; } catch (e) { return {}; } };
+export const sidesOf = s => ({ bsside: s.bsside === "al" ? "al" : "la", plside: s.plside === "ie" ? "ie" : "ei", lang: s.lang === "ta" ? "ta" : "en" });
+export function getSides() { const s = { ...localSides() }; if (wsSet) SIDE_KEYS.forEach(k => { if (k in wsSet) s[k] = wsSet[k]; }); return sidesOf(s); }   // lang: lang.js
 export function setSides(p) { try { localStorage.setItem(sideKey(), JSON.stringify({ ...getSides(), ...p })); } catch (e) {} }
 // kind "bs" (Balance Sheet, Working Capital) or "pl" (Trading, P&L): true = draw the right-hand side on the left
 export const sideSwap = kind => kind === "pl" ? getSides().plside === "ie" : getSides().bsside === "al";
-export const SIDE_KEYS = ["bsside", "plside", "lang"];
+export const SIDE_KEYS = ["bsside", "plside", "lang"];   // workspace keys too (WS_KEYS)
 
 // The Aa box: only text size, colours and full screen. Everything else is on the Settings screen (settingsPage).
 export function displaySheet(h, close, render, openSettings) {
@@ -304,12 +309,12 @@ function calPreview(h, st) {
 // other = { name, settings, save(patch) -> Promise }: the owner sets ANOTHER workspace's settings (Settings > Workspaces)
 // APPLY (owner: "a proper slim screen to do the settings and apply; till Apply it should not change"): a tap only
 // changes the DRAFT (marked on screen); "Apply" saves every change at once, "Undo changes" drops them; leaving with
-// changes asks first. Your own statement sides (SIDE_KEYS) are saved for you only (setSides), the rest for the workspace.
+// changes asks first. Everything, the language and statement sides (SIDE_KEYS) too, is saved for the workspace.
 const drafts = {};
 // SETTINGS IN TABS (owner: "make this screen sleek and slim like tabs instead of scroll bars"): each card belongs to a tab;
 // a tab with a change not applied shows a dot. The tab is remembered while the app is open.
 const SET_TABS = [["general", "General"], ["dash", "Dashboard & reports"], ["entries", "Entries & loans"], ["screen", "Screen & print"]];
-const TAB_OF = { "Just for you": "general", "Words on screen": "general", "Figures": "general", "Font": "general",
+const TAB_OF = { "Language and statement sides": "general", "Words on screen": "general", "Figures": "general", "Font": "general",
   "Dashboard": "dash", "Calendar": "dash", "Ledger and statements": "dash",
   "Cash / Bank book": "entries", "Collections": "entries", "Loans": "entries", "Screen": "screen", "Report tables": "screen", "Menu": "screen", "Print": "screen" };
 let setTab = "general";
@@ -326,25 +331,24 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
   const dk = other ? "ws:" + other.id : "own";
   const draft = (drafts[dk] ||= {});
   const base = other ? normDisplay(other.settings || {}) : getDisplay();
-  Object.assign(base, getSides());
+  Object.assign(base, other ? sidesOf(other.settings || {}) : getSides());
   // one row for two settings: Statements tab Hide, or Show opening on a statement ("dashv" -> dashstmts + start)
   base.dashv = base.dashstmts === "hide" ? "hide" : base.start;
   const d = { ...base, ...draft };
   const can = other ? true : canChangeSettings();
   const changed = Object.keys(draft).filter(k => draft[k] !== base[k]);
   const pick = patch => {   // one choice, or several at once (Report tables > Ready-made)
-    for (const k of Object.keys(patch)) { if (!can && !SIDE_KEYS.includes(k)) continue;
+    for (const k of Object.keys(patch)) { if (!can) continue;
       if (patch[k] === base[k]) delete draft[k]; else draft[k] = patch[k]; }
     render(); };
   const undo = () => { for (const k of Object.keys(draft)) delete draft[k]; copied = null; render(); };
   const apply = () => {
-    const mine = {}, ws = {};
-    for (const k of changed) (SIDE_KEYS.includes(k) ? mine : ws)[k] = draft[k];
+    const ws = {};
+    for (const k of changed) ws[k] = draft[k];
     if ("dashv" in ws) { const v = ws.dashv; delete ws.dashv; Object.assign(ws, v === "hide" ? { dashstmts: "hide" } : { dashstmts: "show", start: v }); }
     const jobs = [];
-    if (Object.keys(mine).length) setSides(mine);
-    if ("lang" in mine) { setTimeout(() => location.reload(), 50); return; }   // the language: every screen is drawn afresh
-    const fin = () => { for (const k of Object.keys(draft)) delete draft[k]; render(); };
+    const relang = !other && "lang" in ws;   // the language: every screen is drawn afresh after the save
+    const fin = () => { for (const k of Object.keys(draft)) delete draft[k]; if (relang) setTimeout(() => location.reload(), 50); else render(); };
     if (Object.keys(ws).length) jobs.push(other ? (other.settings = { ...other.settings, ...ws }, other.save(ws)) : setDisplay(ws));
     if (!jobs.length) return fin();
     Promise.all(jobs).then(fin, e => { alert("Could not save the settings: " + (e && e.message || e)); render(); });
@@ -352,13 +356,13 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
   const leave = () => { if (changed.length && !confirm(changed.length + (changed.length === 1 ? " change is" : " changes are") + " not applied. Leave without applying them?")) return; undo(); done(); };
   // laptop: the explanation of the row under the mouse (or keyboard) shows in the bottom bar
   const footText = other ? "Settings of the workspace " + other.name + ": every user of it sees the same. Changes take effect when you tap Apply."
-    : can ? "For the whole workspace: every user and every laptop or phone sees the same (except “Just for you”). Changes take effect when you tap Apply."
-    : "Set by your administrator for the whole workspace. “Just for you” and text size / colours (Aa) are yours to choose.";
+    : can ? "For the whole workspace: every user and every laptop or phone sees the same. Changes take effect when you tap Apply."
+    : "Set by your administrator for the whole workspace. Only text size and colours (Aa) are yours to choose.";
   const foot = h("div", { class: "s pg-desc" }, footText);
   const tell = t => () => { foot.textContent = t || footText; };
   // one setting: label, the chosen option's explanation, and the options as a segmented control
   const row = (label, key, opts, extra, rcls) => { const cur = opts.find(o => o[0] === d[key]) || opts[0];
-    const mine = SIDE_KEYS.includes(key), lock = !can && !mine;
+    const lock = !can;
     return h("div", { class: "set-row" + (key in draft ? " chg" : "") + (rcls ? " " + rcls : ""), onmouseenter: tell(label + ": " + (cur[2] || "")), onmouseleave: tell(), onfocusin: tell(label + ": " + (cur[2] || "")) },
       h("div", { class: "set-l" }, h("b", {}, label), cur[2] && h("span", { class: "s" }, cur[2])),
       h("div", { class: "set-r" }, h("div", { class: "seg-g", role: "radiogroup", "aria-label": label }, opts.map(([id, text]) =>
@@ -399,7 +403,7 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
     copied && changed.length ? h("div", { class: "s set-copied" }, "Copied from " + copied.from + ": " + copied.n + (copied.n === 1 ? " setting differs" : " settings differ") + ". Check each tab, then Apply.") : null,
     foot,
     h("div", { class: "set-cards" },
-    !other && card("Just for you", "Your own view on this device; others keep theirs",
+    card("Language and statement sides", "The whole workspace",
       // LANGUAGE (owner: "Tamil / English: if Tamil selected, all the words in Tamil"; lang.js; stage 1: menu, titles, buttons, headings, customer names)
       row("Language", "lang", [["en", "English", "The screens in English."], ["ta", "தமிழ்", "The menu, screen titles, buttons, tabs and column headings in Tamil, and customers by their Tamil name (where one is saved). More screens follow."]]),
       row("Balance Sheet", "bsside", [["la", "Liabilities | Assets", "Liabilities on the left, Assets on the right (also Working Capital)."], ["al", "Assets | Liabilities", "Assets on the left, Liabilities on the right (also Working Capital)."]]),
