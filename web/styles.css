@@ -1,36 +1,36 @@
 /* ---------- colour themes (chosen per device under "Display") ---------- */
 :root,[data-theme="standard"]{--bg:#F5F6F8;--card:#fff;--head:#F1F3F6;--head-soft:#FAFBFC;--ink:#1B2430;--muted:#4A5566;
-  --line:#E3E6EB;--line-soft:#EEF0F3;--line-strong:#C5CBD6;--accent:#2358D6;--accent-ink:#1D3F9A;--accent-soft:#E8EEFC;--accent-line:#9DB8FF;
+  --line:#E3E6EB;--line-soft:#EEF0F3;--line-strong:#C5CBD6;--field:#868D99;--accent:#2358D6;--accent-ink:#1D3F9A;--accent-soft:#E8EEFC;--accent-line:#9DB8FF;
   --hover:#F3F6FD;--on-accent:#fff;--disabled:#AEB7C6;--bad:#B42318;--bad-soft:#FDECEA;--good:#0B6B3A;--good-soft:#E4F4EC;--warn:#92400E;--warn-soft:#FFF4E0}
 /* High contrast: black text on white, dark rules, strong blue. Best for weak eyesight. */
 [data-theme="contrast"]{--bg:#FFFFFF;--card:#FFFFFF;--head:#E6E9EF;--head-soft:#F2F4F8;--ink:#000000;--muted:#1F2733;
-  --line:#8A93A3;--line-soft:#B8BFCB;--line-strong:#3D4552;--accent:#0033A0;--accent-ink:#00226E;--accent-soft:#DCE6FF;--accent-line:#0033A0;
+  --line:#8A93A3;--line-soft:#B8BFCB;--line-strong:#3D4552;--field:#3D4552;--accent:#0033A0;--accent-ink:#00226E;--accent-soft:#DCE6FF;--accent-line:#0033A0;
   --hover:#EEF3FF;--on-accent:#fff;--disabled:#7A8291;--bad:#A10000;--bad-soft:#FFE1E1;--good:#005A1E;--good-soft:#D9F2E1;--warn:#7A3500;--warn-soft:#FFE9C7}
 /* Ledger paper: cream pages, brown ink, green accent. Less glare, feels like a cash book. */
 [data-theme="ledger"]{--bg:#EFE7D6;--card:#FFFBF0;--head:#F3EAD3;--head-soft:#FBF5E6;--ink:#2B2118;--muted:#5C4B3A;
-  --line:#DCCDA9;--line-soft:#E9DEC3;--line-strong:#B9A47A;--accent:#1F6B45;--accent-ink:#164F33;--accent-soft:#DDEEDF;--accent-line:#1F6B45;
+  --line:#DCCDA9;--line-soft:#E9DEC3;--line-strong:#B9A47A;--field:#968362;--accent:#1F6B45;--accent-ink:#164F33;--accent-soft:#DDEEDF;--accent-line:#1F6B45;
   --hover:#F6EFDC;--on-accent:#fff;--disabled:#B5A98F;--bad:#A3261B;--bad-soft:#F7DED6;--good:#1F6B45;--good-soft:#DDEEDF;--warn:#8A4B00;--warn-soft:#FBE9C8}
 /* Dark: light text on dark grey. For night use; some people with weak eyesight find it harder. */
 [data-theme="dark"]{--bg:#121418;--card:#1C2026;--head:#262B33;--head-soft:#20252C;--ink:#EEF1F5;--muted:#B4BCC8;
-  --line:#353C47;--line-soft:#2B313A;--line-strong:#56606E;--accent:#7FA6FF;--accent-ink:#B3CBFF;--accent-soft:#25324D;--accent-line:#7FA6FF;
+  --line:#353C47;--line-soft:#2B313A;--line-strong:#56606E;--field:#6B7481;--accent:#7FA6FF;--accent-ink:#B3CBFF;--accent-soft:#25324D;--accent-line:#7FA6FF;
   --hover:#232A36;--on-accent:#0D1220;--disabled:#4A5260;--bad:#FF8A80;--bad-soft:#3A1F1F;--good:#7BD69B;--good-soft:#1C3326;--warn:#F2B866;--warn-soft:#3A2D18;
   color-scheme:dark}
 /* Soft green: pale green pages, teal accent. Calm for long hours. */
 [data-theme="mint"]{--bg:#EAF3EE;--card:#FAFDFB;--head:#DDEDE3;--head-soft:#F1F8F4;--ink:#12261C;--muted:#41594B;
-  --line:#CBDDD2;--line-soft:#DFEBE3;--line-strong:#9CB9A7;--accent:#0F766E;--accent-ink:#0B5A54;--accent-soft:#D6EFEC;--accent-line:#0F766E;
+  --line:#CBDDD2;--line-soft:#DFEBE3;--line-strong:#9CB9A7;--field:#718B7C;--accent:#0F766E;--accent-ink:#0B5A54;--accent-soft:#D6EFEC;--accent-line:#0F766E;
   --hover:#E6F2EC;--on-accent:#fff;--disabled:#A8BCB1;--bad:#B42318;--bad-soft:#FBE7E4;--good:#166534;--good-soft:#DCF0E2;--warn:#8A4B00;--warn-soft:#FCEFD6}
 /* Warm night: cream text on dark brown, amber accent. Gentler than Dark in the evening. */
 [data-theme="night"]{--bg:#1A1612;--card:#241E18;--head:#2F271F;--head-soft:#29221B;--ink:#F3E9DA;--muted:#C9B9A2;
-  --line:#3D3329;--line-soft:#322A22;--line-strong:#6B5A47;--accent:#E3A857;--accent-ink:#F2C98D;--accent-soft:#3D2F1D;--accent-line:#E3A857;
+  --line:#3D3329;--line-soft:#322A22;--line-strong:#6B5A47;--field:#7F6F5D;--accent:#E3A857;--accent-ink:#F2C98D;--accent-soft:#3D2F1D;--accent-line:#E3A857;
   --hover:#2E261E;--on-accent:#1A1612;--disabled:#5A4D3F;--bad:#FF8F7A;--bad-soft:#3D221C;--good:#8FD19E;--good-soft:#1F3324;--warn:#F2B866;--warn-soft:#3A2D18;
   color-scheme:dark}
 /* Lavender: soft violet pages, deep purple accent. Fresh and modern, calm to read. */
 [data-theme="lavender"]{--bg:#F3F1FA;--card:#FFFFFF;--head:#E9E5F6;--head-soft:#F7F5FC;--ink:#1E1A2E;--muted:#4D4566;
-  --line:#DDD7EE;--line-soft:#ECE8F6;--line-strong:#BFB6DC;--accent:#5B3FC4;--accent-ink:#432C9A;--accent-soft:#ECE7FB;--accent-line:#A895EC;
+  --line:#DDD7EE;--line-soft:#ECE8F6;--line-strong:#BFB6DC;--field:#877F9F;--accent:#5B3FC4;--accent-ink:#432C9A;--accent-soft:#ECE7FB;--accent-line:#A895EC;
   --hover:#F1EDFC;--on-accent:#fff;--disabled:#B3ACC8;--bad:#B42318;--bad-soft:#FDECEA;--good:#0B6B3A;--good-soft:#E4F4EC;--warn:#92400E;--warn-soft:#FFF4E0}
 /* Sunrise: warm peach pages, terracotta accent. Cheerful and warm without glare. */
 [data-theme="sunrise"]{--bg:#FBF1E9;--card:#FFFCF9;--head:#F6E3D5;--head-soft:#FDF6F0;--ink:#2A1B12;--muted:#5E4637;
-  --line:#EBD5C5;--line-soft:#F4E6DB;--line-strong:#DDB99F;--accent:#B4441A;--accent-ink:#8A3212;--accent-soft:#FBE4D8;--accent-line:#E39A78;
+  --line:#EBD5C5;--line-soft:#F4E6DB;--line-strong:#DDB99F;--field:#997D69;--accent:#B4441A;--accent-ink:#8A3212;--accent-soft:#FBE4D8;--accent-line:#E39A78;
   --hover:#F9EADF;--on-accent:#fff;--disabled:#C7B3A5;--bad:#A3261B;--bad-soft:#F9E0DA;--good:#1F6B45;--good-soft:#DDEEDF;--warn:#8A4B00;--warn-soft:#FBE9C8}
 /* text size: the whole page is scaled (Normal 100%, Large 115%, Extra large 130%) */
 body{zoom:var(--zoom,1)}
@@ -57,11 +57,11 @@ button,input,select,textarea{font:inherit;color:inherit}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .grow{flex:1}
-input,select,textarea{width:100%;height:44px;border:1px solid var(--line-strong);border-radius:10px;padding:0 12px;background:var(--card)}
+input,select,textarea{width:100%;height:44px;border:1px solid var(--field);border-radius:10px;padding:0 12px;background:var(--card)}
 textarea{height:80px;padding:10px 12px}
 label{display:block;font-size:12px;color:var(--muted);margin:4px 0 2px}
 .btn{height:44px;padding:0 18px;border:none;border-radius:10px;background:var(--accent);color:var(--on-accent);font-weight:600;cursor:pointer}
-.btn.sec{background:var(--card);color:var(--ink);border:1px solid var(--line-strong);height:34px;padding:0 12px;font-size:13px}
+.btn.sec{background:var(--card);color:var(--ink);border:1px solid var(--field);height:34px;padding:0 12px;font-size:13px}
 .btn:disabled{background:var(--disabled);cursor:default}
 .err{background:var(--bad-soft);color:var(--bad);border-radius:8px;padding:5px 10px;margin:6px 0;font-size:13px}
 .ok{background:var(--good-soft);color:var(--good);border-radius:8px;padding:5px 10px;margin:6px 0;font-size:13px}
@@ -121,13 +121,13 @@ h2{margin:0 0 8px;font-size:18px}
 /* vouchers */
 .sq{width:44px;padding:0;font-size:22px}
 .dateinp{width:170px}
-.seg{height:32px;padding:0 12px;font-size:13px;border-radius:999px;border:1px solid var(--line-strong);background:var(--card);font-weight:600;cursor:pointer}
+.seg{height:32px;padding:0 12px;font-size:13px;border-radius:999px;border:1px solid var(--field);background:var(--card);font-weight:600;cursor:pointer}
 .seg.on{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
 .seg.on.in{border-color:var(--good);background:var(--good)}.seg.on.out{border-color:var(--bad);background:var(--bad)}
 .wide-seg{min-width:96px}
 .ctr{text-align:center}
 
-.pickfld{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:44px;border:1px solid var(--line-strong);border-radius:10px;padding:0 12px;background:var(--card);text-align:left;cursor:pointer;overflow:hidden}
+.pickfld{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:44px;border:1px solid var(--field);border-radius:10px;padding:0 12px;background:var(--card);text-align:left;cursor:pointer;overflow:hidden}
 .pickfld span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pickfld .ph{color:var(--muted)}.pickfld .chev{color:var(--muted);flex:none}
 .pickfld:disabled{background:var(--head);cursor:default}.vl.bad .pickfld{border-color:var(--bad)}
 .pk-list{margin-top:4px}.pick.hi{background:var(--accent-soft)}
@@ -440,7 +440,7 @@ h2{margin:0 0 8px;font-size:18px}
 .dsh-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:2px 0 8px}
 .dsh-bar .crumbs{flex:1;min-width:200px}.dsh-bar .when{font-size:13px}
 .dsh-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.mini{height:30px;padding:0 10px;font-size:13px;border:1px solid var(--line-strong);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer;font-family:inherit}
+.mini{height:30px;padding:0 10px;font-size:13px;border:1px solid var(--field);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer;font-family:inherit}
 select.mini{width:auto;max-width:230px;padding:0 6px}
 @media print{.dsh-bar .crumbs .lnk{color:var(--ink);text-decoration:none}}
 .dsh-top{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-bottom:10px}
@@ -1068,7 +1068,7 @@ button.cal-lnc{cursor:pointer}button.cal-lnc:hover{background:var(--accent-soft)
 .rc-sec .rc-r.click:hover{background:var(--card)}
 
 /* ===== the app's date box (web/datebox.js): dd/mm/yyyy typed, used on Enter / Tab ===== */
-.dtb{position:relative;display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;background:var(--card);height:40px;min-width:0}
+.dtb{position:relative;display:inline-flex;align-items:center;border:1px solid var(--field);border-radius:10px;background:var(--card);height:40px;min-width:0}
 .dtb:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .dtb.bad{border-color:var(--bad);box-shadow:0 0 0 3px var(--bad-soft)}
 .dtb .dtb-in{border:0!important;outline:0!important;box-shadow:none!important;background:transparent;font:inherit;font-size:15px;width:108px;min-width:0;padding:0 0 0 10px;height:100%;font-variant-numeric:tabular-nums;color:var(--ink)}
@@ -1987,17 +1987,8 @@ html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
    .tl-own on its table). Lines (data-tblook) and Rows (data-tbrow) stay as they were. --tb = the table colour: the app's
    colour theme or a chosen one; the fixed colours below are the ONE exception to "no fixed hex" (lighter in dark themes). */
 :root{--tb:var(--accent)}
-[data-tbcolor="theme"]{--tb:var(--accent)}
-[data-tbcolor="green"]{--tb:var(--good)}
-[data-tbcolor="maroon"]{--tb:var(--bad)}
-[data-tbcolor="brown"]{--tb:var(--warn)}
-[data-tbcolor="slate"]{--tb:color-mix(in srgb,var(--ink) 78%,var(--accent))}
-[data-tbcolor="blue"]{--tb:#1F4FBF}
-[data-tbcolor="teal"]{--tb:#0F6E6A}
-[data-tbcolor="purple"]{--tb:#5B3B9A}
-:is([data-theme="dark"],[data-theme="night"])[data-tbcolor="blue"],:is([data-theme="dark"],[data-theme="night"]) [data-tbcolor="blue"]{--tb:#7FA6FF}
-:is([data-theme="dark"],[data-theme="night"])[data-tbcolor="teal"],:is([data-theme="dark"],[data-theme="night"]) [data-tbcolor="teal"]{--tb:#5FC9C2}
-:is([data-theme="dark"],[data-theme="night"])[data-tbcolor="purple"],:is([data-theme="dark"],[data-theme="night"]) [data-tbcolor="purple"]{--tb:#B9A2F0}
+/* ONE LOOK (owner: "follow the style set in Aa ... check in all the places"; style guide decision 1): the table colour is
+   ALWAYS the Aa style's accent; the old colour choices (data-tbcolor) are ignored */
 /* derived on the same element: the colour as text, and the text on a solid fill */
 :root,[data-tbcolor]{--tb-ink:color-mix(in srgb,var(--tb) 82%,var(--ink));--tb-on:var(--card);--tb-soft:color-mix(in srgb,var(--tb) 14%,var(--card))}
 /* group heading rows and the sort mark follow the table colour */
@@ -2027,12 +2018,7 @@ html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
 /* on paper: headings and totals black on light grey, no cursor */
 @media print{:is(.gd-t,.lr-t) thead tr>th,:is(.gd-t,.lr-t) tfoot td{background:#eee!important;color:#000!important}
   :is(.gd-t,.lr-t) tfoot td *{color:#000!important}.gd-t tr.gd-cur>td,.gd-t tr.gd-cur>td *{background:none!important;color:inherit!important;outline:none!important}}
-/* PAPER (Settings > Report tables > Lines "Paper"; owner, showing Loan detail's Dues table in the Ledger paper colours:
-   "make like this design / colours, but like TBrowse"): the Ledger paper colours on report tables whatever the colour theme
-   (the dark themes keep their own); the colours are set on the table, so the cursor, headings and lines all follow */
-html[data-tblook="paper"]:not([data-theme="dark"]):not([data-theme="night"]) :is(.gd-box,.lr-wrap,.gd-t,.lr-t):not(.tl-own),.tl-own.tl-paper{
-  --card:#FFFBF0;--head:#F3EAD3;--line:#DCCDA9;--line-soft:#E9DEC3;--line-strong:#B9A47A;--ink:#2B2118;--muted:#5C4B3A;color:var(--ink)}
-html[data-tblook="paper"]:not([data-theme="dark"]):not([data-theme="night"]) .gd-box{border-color:#DCCDA9}
+/* PAPER: only its lines and spacing now (owner: "follow the style set in Aa"); the cream colours it forced are gone */
 .tl-pre{display:inline-flex;gap:4px;vertical-align:middle}.tl-pre .mini{height:24px;min-height:0;padding:0 8px;font-size:12px}
 /* LOAN DETAIL GRIDS (Collections | Dues side by side, each the standard grid): the grid bar stays on one line in the half
    width: a narrower Find box, "where" cut with … */
@@ -2422,3 +2408,26 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 }
 /* CLEAN MASTER PAGE (owner: "I don't want the existing list in the background; make it clean / crisp"): only a quiet line */
 .mf-clean{margin:18vh auto 0;max-width:520px;text-align:center;color:var(--muted);font-size:14px}
+/* ONE LOOK ACROSS THE APP (owner: "follow the style set in Aa; list all the parts; prepare styles to match each
+   component"; chose "Build all five" from the style guide). Every part takes a colour ROLE of the Aa style, never a colour:
+   (1) tables / pick lists follow Aa (above); (2) three button kinds: Main .btn (filled accent), Plain .btn.sec / .mini /
+   .seg / top-bar buttons (card, ink, the firm edge), Link .back-btn / .ln2-crumb (accent text and outline); laptop 36 px,
+   phone 44 px, .mini the compact 30 px Plain; (3) the firm edge --field (3:1 against the panel, WCAG 1.4.11) on every box
+   and Plain button, and ONE focus ring: 2 px accent on whatever has the cursor; (4) one selection: a light accent row,
+   bold, a 3 px accent bar at the left (lists, pick pop-ups, report grids); (5) one heading scale: screen title 18 px,
+   pop-up / card title 15-16 px bold, table headings follow Report tables in the accent, footnote 12.5 px accent-ink. */
+:where(input:not([type=checkbox]):not([type=radio]),select,textarea,.pickfld,.dtb-in):focus-visible{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+.dtb:focus-within{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.dtb .dtb-in:focus-visible{outline:none}
+:where(button,.btn,a,[tabindex]):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (min-width:761px){.btn{height:36px;padding:0 16px;border-radius:8px}.btn.sec{height:36px;border-radius:8px}}
+.btn.sec:hover,.mini:hover{border-color:var(--accent);color:var(--accent)}
+.ln2-crumb{border:1px solid var(--accent);border-radius:8px;padding:2px 8px;line-height:1.4;background:none}
+.ln2-crumb:hover,.back-btn:hover{background:var(--accent-soft)}
+.mp-t tbody tr.on td{background:color-mix(in srgb,var(--accent) 14%,var(--card))!important;font-weight:700}
+.mp-t tbody tr.on td:first-child{box-shadow:inset 3px 0 0 var(--accent)!important}
+.gd-t tr.gd-cur>td{background:color-mix(in srgb,var(--accent) 14%,var(--card))!important;color:var(--ink)!important}
+.gd-t tr.gd-cur>td *{color:inherit}
+.gd-t tr.gd-cur>td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.gd-t tr.gd-cur>td.gd-cc{background:color-mix(in srgb,var(--accent) 26%,var(--card))!important;outline:2px solid var(--accent);outline-offset:-2px}
+:is(.sheet,.modal) :is(.fw-head h2,.mp-hd h2,.mp-hd b,.cp-hd b,.sheet>h2){font-size:16px;font-weight:700;color:var(--ink)}

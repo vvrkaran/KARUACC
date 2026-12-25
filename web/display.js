@@ -78,9 +78,9 @@ function normDisplay(d) {
     tblook: ["lines", "stripes", "boxes", "clean", "popup", "cols", "grid", "ledger", "shaded", "paper"].includes(d.tblook) ? d.tblook : "popup",   // report tables' look (migration 092)
     tbrow: ["compact", "normal", "roomy"].includes(d.tbrow) ? d.tbrow : "normal",
     // REPORT TABLE COLOURS (migration 102): the table colour, headings, cursor and grand total, each on its own
-    tbcolor: ["theme", "blue", "teal", "green", "maroon", "purple", "brown", "slate"].includes(d.tbcolor) ? d.tbcolor : "theme",
+    tbcolor: "theme",   // ONE LOOK (owner: "follow the style set in Aa"): the table colour is always the Aa style's
     tbhead: ["light", "tint", "solid", "dark"].includes(d.tbhead) ? d.tbhead : "tint",
-    tbcursor: ["frame", "bar", "cell"].includes(d.tbcursor) ? d.tbcursor : "frame",
+    tbcursor: "frame",   // one selection look everywhere (style guide)
     tbtotal: ["plain", "tint", "solid"].includes(d.tbtotal) ? d.tbtotal : "plain",
     tbbar: ["full", "slim", "off"].includes(d.tbbar) ? d.tbbar : "full",
     tbframe: ["none", "slim", "bold"].includes(d.tbframe) ? d.tbframe : "slim",   // the grid's border while it has the cursor (migration 106)   // the grid's bar above the table (migration 103)           // report tables' row height   // the calendar view that opens (migration 091)   // the Dashboard tab that opens first                 // amount boxes: the letter for thousand after a number, 50K (default) / 50T
@@ -473,7 +473,7 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         .map(([i, t], k) => h("span", { class: "rail-b" + (k === 1 ? " on" : "") }, h("i", {}, i), h("span", { class: "rail-t" }, t))))),
     // READY-MADE (owner: "like this design, but like TBrowse"): one tap sets all the rows of the card (still a draft until Apply)
     card("Report tables", ["Reports, the whole workspace · Ready-made: ", h("span", { class: "tl-pre" }, [["Sleek", { tblook: "popup", tbrow: "normal", tbcolor: "theme", tbhead: "tint", tbcursor: "frame", tbtotal: "plain", tbframe: "slim" }], ["Paper", { tblook: "paper", tbrow: "normal", tbcolor: "brown", tbhead: "tint", tbcursor: "frame", tbtotal: "plain" }],
-          ["TBrowse", { tblook: "grid", tbrow: "compact", tbcolor: "blue", tbhead: "solid", tbcursor: "bar", tbtotal: "tint" }],
+          ["TBrowse", { tblook: "grid", tbrow: "compact", tbcolor: "theme", tbhead: "solid", tbcursor: "frame", tbtotal: "tint" }],
           ["Modern", { tblook: "stripes", tbrow: "normal", tbcolor: "theme", tbhead: "tint", tbcursor: "frame", tbtotal: "tint" }]]
           .map(([t, v]) => h("button", { class: "mini", disabled: can ? null : true, title: "Set all the rows below to the " + t + " look (Apply saves it)", onclick: () => pick(v) }, t)))],
       row("Lines", "tblook", [["lines", "Lines", "A thin line under each row (as before)."], ["stripes", "Stripes", "Every other row lightly shaded, no lines: easy to follow a row across."],
@@ -485,17 +485,13 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         ["ledger", "Ledger book", "Like a paper account book: light lines across, coloured lines between the columns, a double line over the totals."],
         ["shaded", "Shaded grid", "Full grid with shaded headings and every other row lightly shaded."],
         // PAPER (owner, showing Loan detail's Dues table in the Ledger paper colours: "make like this design / colours, but like TBrowse")
-        ["paper", "Paper", "Cream paper with brown lines and quiet headings, like the Loan detail Dues table in the Ledger paper colours (whatever the colour theme; dark themes keep their own)."]], null, "set-wrap"),
+        ["paper", "Paper", "Quiet headings and lines like a printed page, in the colours of the Aa style."]], null, "set-wrap"),
       row("Rows", "tbrow", [["compact", "Compact", "Low rows: the most lines on the screen."], ["normal", "Normal", "As before."], ["roomy", "Roomy", "Taller rows: easier to read."]]),
       // REPORT TABLE COLOURS (owner: "a nice look combining TBrowse style and a modern look; the header looks light; give
       // me settings separately"; migration 102): the colour, the headings, the cursor and the grand total, each on its own
-      row("Colour", "tbcolor", [["theme", "App colour", "The colour of the app's colour theme (Aa)."], ["blue", "Blue", "Deep blue headings, cursor and group lines."],
-        ["teal", "Teal", "Teal."], ["green", "Green", "Green."], ["maroon", "Maroon", "Dark red."], ["purple", "Purple", "Purple."], ["brown", "Brown", "Brown / amber."],
-        ["slate", "Slate", "Near-black grey: the quietest colour."]], null, "set-wrap"),
+      // no Colour row any more: tables take the Aa style's colour (owner: "follow the style set in Aa")
       row("Headings", "tbhead", [["light", "Light", "Small grey headings (as the Lines look draws them)."], ["tint", "Tinted", "Format B: a light band of the colour, bold coloured headings, a line of the colour under them (the standard)."],
         ["solid", "Solid", "The colour with white text: the TBrowse look."], ["dark", "Dark", "Near-black with white text: the strongest."]]),
-      row("Cursor", "tbcursor", [["frame", "Soft line", "The line tinted with a coloured edge on the left, the cell a little darker with a line under it (like the search pop-ups)."], ["bar", "Bar", "The whole line in the colour with white text, like the old DOS TBrowse bar."],
-        ["cell", "Cell only", "Only the cell is shaded; the line stays plain."]]),
       row("Grid bar", "tbbar", [["full", "Full", "The line above each report grid: title, ⤒ ⇞ ⇟ ⤓, Find box, ⌨ Keys and \u201cLine n of N\u201d."],
         ["slim", "Slim", "Only the title and the Find box: the keys still work."], ["off", "Off", "No line at all: the keys still work, and typing shows the Find box in the grid's corner."]]),
       row("Border in use", "tbframe", [["none", "None", "No border round a report table, also while you scroll or move in it."],
