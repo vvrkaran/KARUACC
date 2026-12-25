@@ -66,9 +66,7 @@ Saved in the database for the workspace (`workspaces.app_settings`). Changes tak
 | Menu | Show | Icon and name · Icons only | Icon and name |
 | Report tables | Lines | Pop-up look and 9 others | Pop-up look |
 | Report tables | Rows | Compact · Normal · Roomy | Normal |
-| Report tables | Colour | App colour · Blue · Teal · Green · Maroon · Purple · Brown · Slate | App colour |
 | Report tables | Headings | Light · Tinted · Solid · Dark | Tinted |
-| Report tables | Cursor | Soft line · Bar · Cell | Soft line |
 | Report tables | Grid bar | Full · Slim · Off | Full |
 | Report tables | Border in use | None · Slim · Bold | Slim |
 | Report tables | Grand total | Plain · Tinted · Solid | Plain |
@@ -121,7 +119,7 @@ These look **no longer needed or overlapping**. Decide once the app is final, th
 |---|---|
 | Posting Accounts Assignment > **Collections account** | Not used for loan collections any more (they credit the Loan account). |
 | Screen > **Menu and top bar** + **Top bar in focus** + **Collections layout** | Three settings for one idea (how much room the screen gets). One "Screen room: Normal / Focus" could replace them. |
-| Report tables (**8 rows**) | Lines, Headings, Cursor, Grid bar, Border, Grand total, Colour, Rows: once one look is chosen, keep only Rows and Colour, or one "Table style" with 3 presets. |
+| Report tables (**6 rows**) | Colour and Cursor were removed (Dec 2026): tables follow the Aa style and the selection looks the same everywhere. Lines, Headings, Grid bar, Border, Grand total, Rows remain. |
 | Calendar > **Look** (5 styles) | Keep the one the office uses. |
 | Dashboard > **Opens on** + **Statements** | Fold into one setting if the Dashboard always opens the same way. |
 | Words > **Payments / Receipts** choice | If the office always uses பற்று / வரவு or Dr / Cr. |
