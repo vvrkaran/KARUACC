@@ -10,10 +10,20 @@
 [data-theme="ledger"]{--bg:#EFE7D6;--card:#FFFBF0;--head:#F3EAD3;--head-soft:#FBF5E6;--ink:#2B2118;--muted:#5C4B3A;
   --line:#DCCDA9;--line-soft:#E9DEC3;--line-strong:#B9A47A;--accent:#1F6B45;--accent-ink:#164F33;--accent-soft:#DDEEDF;--accent-line:#1F6B45;
   --hover:#F6EFDC;--on-accent:#fff;--disabled:#B5A98F;--bad:#A3261B;--bad-soft:#F7DED6;--good:#1F6B45;--good-soft:#DDEEDF;--warn:#8A4B00;--warn-soft:#FBE9C8}
+/* Dark: light text on dark grey. For night use; some people with weak eyesight find it harder. */
+[data-theme="dark"]{--bg:#121418;--card:#1C2026;--head:#262B33;--head-soft:#20252C;--ink:#EEF1F5;--muted:#B4BCC8;
+  --line:#353C47;--line-soft:#2B313A;--line-strong:#56606E;--accent:#7FA6FF;--accent-ink:#B3CBFF;--accent-soft:#25324D;--accent-line:#7FA6FF;
+  --hover:#232A36;--on-accent:#0D1220;--disabled:#4A5260;--bad:#FF8A80;--bad-soft:#3A1F1F;--good:#7BD69B;--good-soft:#1C3326;--warn:#F2B866;--warn-soft:#3A2D18;
+  color-scheme:dark}
 /* Soft green: pale green pages, teal accent. Calm for long hours. */
 [data-theme="mint"]{--bg:#EAF3EE;--card:#FAFDFB;--head:#DDEDE3;--head-soft:#F1F8F4;--ink:#12261C;--muted:#41594B;
   --line:#CBDDD2;--line-soft:#DFEBE3;--line-strong:#9CB9A7;--accent:#0F766E;--accent-ink:#0B5A54;--accent-soft:#D6EFEC;--accent-line:#0F766E;
   --hover:#E6F2EC;--on-accent:#fff;--disabled:#A8BCB1;--bad:#B42318;--bad-soft:#FBE7E4;--good:#166534;--good-soft:#DCF0E2;--warn:#8A4B00;--warn-soft:#FCEFD6}
+/* Warm night: cream text on dark brown, amber accent. Gentler than Dark in the evening. */
+[data-theme="night"]{--bg:#1A1612;--card:#241E18;--head:#2F271F;--head-soft:#29221B;--ink:#F3E9DA;--muted:#C9B9A2;
+  --line:#3D3329;--line-soft:#322A22;--line-strong:#6B5A47;--accent:#E3A857;--accent-ink:#F2C98D;--accent-soft:#3D2F1D;--accent-line:#E3A857;
+  --hover:#2E261E;--on-accent:#1A1612;--disabled:#5A4D3F;--bad:#FF8F7A;--bad-soft:#3D221C;--good:#8FD19E;--good-soft:#1F3324;--warn:#F2B866;--warn-soft:#3A2D18;
+  color-scheme:dark}
 /* Lavender: soft violet pages, deep purple accent. Fresh and modern, calm to read. */
 [data-theme="lavender"]{--bg:#F3F1FA;--card:#FFFFFF;--head:#E9E5F6;--head-soft:#F7F5FC;--ink:#1E1A2E;--muted:#4D4566;
   --line:#DDD7EE;--line-soft:#ECE8F6;--line-strong:#BFB6DC;--accent:#5B3FC4;--accent-ink:#432C9A;--accent-soft:#ECE7FB;--accent-line:#A895EC;
@@ -371,6 +381,7 @@ h2{margin:0 0 8px;font-size:18px}
 .disp-rec{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--good-soft);color:var(--good);margin-left:6px}
 [data-theme="contrast"] .vbill{opacity:.7}
 [data-theme="contrast"] ::placeholder{color:#4A5260;opacity:1}
+[data-theme="dark"] input[type=date],[data-theme="night"] input[type=date]{color-scheme:dark}
 
 /* import from the old DOS program */
 .imp h3{font-size:16px;margin:0 0 8px}
@@ -1984,6 +1995,9 @@ html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
 [data-tbcolor="blue"]{--tb:#1F4FBF}
 [data-tbcolor="teal"]{--tb:#0F6E6A}
 [data-tbcolor="purple"]{--tb:#5B3B9A}
+:is([data-theme="dark"],[data-theme="night"])[data-tbcolor="blue"],:is([data-theme="dark"],[data-theme="night"]) [data-tbcolor="blue"]{--tb:#7FA6FF}
+:is([data-theme="dark"],[data-theme="night"])[data-tbcolor="teal"],:is([data-theme="dark"],[data-theme="night"]) [data-tbcolor="teal"]{--tb:#5FC9C2}
+:is([data-theme="dark"],[data-theme="night"])[data-tbcolor="purple"],:is([data-theme="dark"],[data-theme="night"]) [data-tbcolor="purple"]{--tb:#B9A2F0}
 /* derived on the same element: the colour as text, and the text on a solid fill */
 :root,[data-tbcolor]{--tb-ink:color-mix(in srgb,var(--tb) 82%,var(--ink));--tb-on:var(--card);--tb-soft:color-mix(in srgb,var(--tb) 14%,var(--card))}
 /* group heading rows and the sort mark follow the table colour */
@@ -2016,9 +2030,9 @@ html[data-raillbl="icons"] .rail-grp-t{font-size:8px;letter-spacing:.3px}
 /* PAPER (Settings > Report tables > Lines "Paper"; owner, showing Loan detail's Dues table in the Ledger paper colours:
    "make like this design / colours, but like TBrowse"): the Ledger paper colours on report tables whatever the colour theme
    (the dark themes keep their own); the colours are set on the table, so the cursor, headings and lines all follow */
-html[data-tblook="paper"] :is(.gd-box,.lr-wrap,.gd-t,.lr-t):not(.tl-own),.tl-own.tl-paper{
+html[data-tblook="paper"]:not([data-theme="dark"]):not([data-theme="night"]) :is(.gd-box,.lr-wrap,.gd-t,.lr-t):not(.tl-own),.tl-own.tl-paper{
   --card:#FFFBF0;--head:#F3EAD3;--line:#DCCDA9;--line-soft:#E9DEC3;--line-strong:#B9A47A;--ink:#2B2118;--muted:#5C4B3A;color:var(--ink)}
-html[data-tblook="paper"] .gd-box{border-color:#DCCDA9}
+html[data-tblook="paper"]:not([data-theme="dark"]):not([data-theme="night"]) .gd-box{border-color:#DCCDA9}
 .tl-pre{display:inline-flex;gap:4px;vertical-align:middle}.tl-pre .mini{height:24px;min-height:0;padding:0 8px;font-size:12px}
 /* LOAN DETAIL GRIDS (Collections | Dues side by side, each the standard grid): the grid bar stays on one line in the half
    width: a narrower Find box, "where" cut with … */

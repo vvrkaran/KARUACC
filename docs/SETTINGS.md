@@ -91,14 +91,14 @@ Saved in the browser of the laptop or phone, for whoever uses it.
 | Setting | Where | Choices | Recommended |
 |---|---|---|---|
 | Text size | Aa | Auto (Large on laptop) · Normal · Large · Extra large | Auto |
-| Colours | Aa | High contrast · Ledger paper · Standard · Soft green · Lavender · Sunrise | **one colour for every device**, e.g. Standard (or High contrast for weak eyesight) |
+| Colours | Aa | High contrast · Ledger paper · Standard · Soft green · Lavender · Sunrise · Dark · Warm night | **one colour for every device**, e.g. Standard (or High contrast for weak eyesight) |
 | Full screen | Aa | on / off | as the user likes |
 | .00 switch on reports | the ".00" button on a report | on / off | leave as the workspace "Paise" setting |
 | Leave out private details when printing | Print | on / off | on |
 | Company list order | company picker | Recent · Setup order | Recent |
 | Calendar view, Forecast tap, Calculator tape | their screens | remembered as last used | (no need to set) |
 
-> The two dark colours (Dark, Warm night) were removed. A device that used one of them now shows Standard.
+> Dark and Warm night (light text on a dark page) are there for users who prefer them.
 
 ---
 
