@@ -432,7 +432,7 @@ export function makeCommonReports(env) {
     out.push({ k: "tot", name: keys.length ? "Total · " + o.count(keys.length) : "Nothing in this period", v: keys.length ? sumOf(keys) : {} });
     return out;
   }
-  const loanName = r => h("span", {}, r.customer || "", h("span", { class: "cm-ld", title: "Loan of " + fmtD(r.loan_date) }, " " + loanD(r)),
+  const loanName = r => h("span", {}, r.customer || "", h("span", { class: "cm-ld", title: "Loan Date: " + fmtD(r.loan_date) }, " " + loanD(r)),
     Number(r.balance) > 0 ? null : h("span", { class: "cm-ld" }, " · closed"));
   const nLoans = n => n + (n === 1 ? " loan" : " loans");
   const monName = m => MON[Number(m.slice(5, 7)) - 1] + " " + m.slice(0, 4);

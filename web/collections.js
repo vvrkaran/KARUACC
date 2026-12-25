@@ -347,7 +347,7 @@ export function makeCollectionsPage(env) {
         disabled: !post, onPick: id => pickLoan(l, id) });
       b.dataset.c = "ln";
       // the LOAN DATE as 6 digits and its repeat, like the old DOS screen (160226 14D); NO loan number anywhere (owner)
-      if (lo) b.title = "Loan of " + fmtD(lo.loan_date);
+      if (lo) b.title = "Loan Date: " + fmtD(lo.loan_date);
       if (lo) b.replaceChildren(h("span", {}, loanD(lo)), h("span", { class: "chev", "aria-hidden": "true" }, "▾"));
       return b;
     };
