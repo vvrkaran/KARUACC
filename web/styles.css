@@ -2451,3 +2451,31 @@ html[data-tbhead="dark"] :is(.ln2-dh,.ln2-shh){background:color-mix(in srgb,var(
 .ta-chip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
 .ta-note{font-size:11px;color:var(--muted);margin-top:3px}
 @media (min-width:761px){.fw-vert .fw-body>div>:is(.ta-chips,.ta-note){grid-column:2}}
+/* LOAN FORM, FRESH FLOW (owner: "Split shares as a modal window after Narration"; "Dues locked view"; company "Loan payout"):
+   dues as plain text with the Closing date, the Shares / Paid from lines in the left block, the Split shares and Payout windows */
+.ln2-dr.ro{min-height:26px;font-size:14px}
+.ln2-dr.ro .c-amt{flex:none;box-sizing:border-box}
+.ln2-dr.ro .c-dt{width:112px;flex:none;padding-left:6px;font-variant-numeric:tabular-nums}
+.ln2-dr.ro .c-amt{text-align:right;font-variant-numeric:tabular-nums;padding-right:4px}
+.ln2-dcols.d2 .ln2-dr.ro .c-dt{width:84px}
+.ln2-close{font-size:13px;color:var(--muted);margin-right:6px;white-space:nowrap}.ln2-close b{color:var(--ink)}
+.ln2-shline{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line-soft);border-radius:8px;background:var(--tb-soft);font-size:13px;min-width:0}
+.ln2-shline .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--ink)}
+.ln2-shline.bad{background:color-mix(in srgb,var(--bad) 8%,var(--card));border-color:color-mix(in srgb,var(--bad) 40%,var(--card))}
+.ln2-shline.bad .grow{color:var(--bad)}
+.ln2-shline .ln2-cap{margin:0}
+.ln2-elink{background:none;border:none;color:var(--accent);font-weight:600;cursor:pointer;padding:0 2px;font:inherit;font-size:13px}
+.ln2-elink:hover{text-decoration:underline}
+.ln2-paidby{margin-top:2px}
+.sheet.ln2-msheet{max-width:min(560px,94vw);width:100%}
+.ln2-mt{width:100%}
+.ln2-mt td{vertical-align:middle;padding-top:4px;padding-bottom:4px}
+.ln2-mt tbody td:first-child{font-weight:600;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ln2-mt input{height:34px;width:150px;text-align:right;font-variant-numeric:tabular-nums}
+.ln2-mt input.ln2-ref{text-align:left;width:100%}
+.ln2-mt select{height:34px;width:100%;min-width:150px}
+.ln2-mt tfoot td{font-weight:700;border-top:1px solid var(--line)}
+.ln2-mpct{display:inline-block;min-width:54px}
+.ln2-mfoot{display:flex;flex-direction:column;gap:8px;margin-top:22px}
+.ln2-mfoot .row{gap:8px;flex-wrap:wrap;align-items:center}
+.ln2-mleft{font-size:13px;font-weight:600}

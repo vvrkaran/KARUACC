@@ -7,11 +7,12 @@ import { pickPop } from "./popup.js";
 import { pickCols } from "./pickcols.js";
 import { custCounts, staleCustCounts } from "./loancounts.js";   // Live / NPA / Total chips in the customer pop-ups   // the search boxes' columns (owner's Developer settings)   // ✎ Edit: the customer, then the loan, in the pick pop-up
 // the "⌨ Keys" lists ([keys, what]; a row with one item is a heading)
-const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Loan type → Customer → Amount → Interest → Documents → Mediator → Number of dues → Narration → Dues → Save)"], ["↑", "Back to the previous field (not in a date)"],
+const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Loan type → Customer → Amount → Interest → Documents → Mediator → Number of dues → Narration → Split shares (Common company) → Payout (when the company chooses it) → Save)"], ["↑", "Back to the previous field (not in a date)"],
   ["Tab / Shift+Tab", "Next / previous field"],
   ["Dates"], ["5 · 5/11 · 05112026", "Type the date (dd/mm/yyyy); t = today"], ["↑ / ↓", "In a date: one day later / earlier"], ["PgUp / PgDn", "In a date: one month later / earlier"],
   ["Choosing"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose"], ["↓ or Alt+↓", "On Loan type: the next type / open the list"],
-  ["Right side"], ["Alt+1", "Dues"], ["Alt+2", "Payout (split into Cash + Bank)"], ["Alt+3", "Shares (Common company) or Accounting"], ["Alt+4", "Accounting"], ["Alt+5", "Status of a saved loan: dues paid / late and its collections"],
+  ["Right side"], ["F2", "Change dues (dates, amounts, add / delete) · F2 again = back to the list"], ["Alt+1", "Dues"], ["Alt+2 …", "Payout / Accounting (company: Choose each time) · Status of a saved loan"],
+  ["Split shares window"], ["Enter", "Next branch; on the last: OK"], ["Alt+Q", "Equal shares"], ["Alt+P", "The split of the last loan"], ["Esc", "Cancel"],
   ["Other loans"], ["Alt+E", "Edit: choose the customer, then the loan"], ["Save"], ["Ctrl+S or F10", "Save and stay on the loan"], ["Shift+F10", "Save & close (back to the list)"], ["Esc", "Close a list / close the form (asks if not saved)"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"], ["F9", "Calculator (from an amount: Enter twice puts the answer there)"]];
 const LIST_KEYS = [["N", "New loan"], ["Alt+E", "Edit: customer, then the loan"], ["Alt+L", "Loans from any screen"], ["Enter", "On a loan: open it"]];
 // Loans: the company's loan list, and the loan entry form laid out as in the owner's design
@@ -326,6 +327,12 @@ export function makeLoansPage(env) {
       !okShare ? "Shares not matching" : badPay ? "Choose the payout account" : payDiff !== 0 ? "Payout does not match net" : yc.msg && !oldYear ? "Date outside the year" : "";
     const bad = !!problem;
     const dueHead = cnt + " dues · total " + R(total);
+    // LOAN PAYOUT (owner; company setting `loan_payout`, migration 120): Full Cash = no Payout / Accounting step; a loan
+    // already paid otherwise (a bank line) still shows them
+    const fullCash = pays0.length === 1 && pays0[0].ledger === cashId;
+    const payChoose = co.loan_payout === "choose" || (f.payEdited && !fullCash);
+    const wideL = L !== "phone";
+    const dmy = d => d ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4) : "";
 
     // ----- small builders -----
     const lbl = (text, input, cls) => h("label", { class: "ln2-lbl " + (cls || "") }, text, input);
@@ -421,6 +428,11 @@ export function makeLoansPage(env) {
         const head = () => h("div", { class: "ln2-dh" }, h("span", { class: "c-no" }, "No"), h("span", { class: "c-day" }, "Day"), h("span", { class: L === "phone" ? "grow" : "c-dt" }, "Due date"), h("span", { class: "c-amt" }, "Amount"), h("span", { class: "c-act" }));
         const rowsOf = k => page.slice(k * per, k * per + per).map((r, j) => {
         const i = pg * PS + k * per + j;
+        // DUES LOCKED (owner: "dues usually 90% the user won't edit, so those boxes need no focus"; chose "Dues locked view"):
+        // laptop / tablet show the dues as plain text until "✎ Change dues" (F2)
+        if (wideL && !f.duesEdit) return h("div", { class: "ln2-dr ro" + ((!r.date || !r.amt || r.date < f.date || (i && r.date <= rows0[i - 1].date)) ? " bad" : "") },
+          h("span", { class: "c-no" }, String(i + 1)), h("span", { class: "c-day" }, r.date ? dayName(r.date) : ""),
+          h("span", { class: "c-dt" }, dmy(r.date)), h("span", { class: "c-amt" }, nfLoan(r.amt)), h("span", { class: "c-act" }));
         return h("div", { class: "ln2-dr" + ((!r.date || !r.amt || r.date < f.date || (i && r.date <= rows0[i - 1].date)) ? " bad" : "") },
           h("span", { class: "c-no" }, String(i + 1)), h("span", { class: "c-day" }, r.date ? dayName(r.date) : ""),
           dateBox(h, { key: "dd" + i, cls: L === "phone" ? "grow" : "", value: r.date, disabled: !post, label: "Due date " + (i + 1), onEnter: () => goNext("dd" + i),
@@ -442,13 +454,20 @@ export function makeLoansPage(env) {
         h("button", { class: "btn sec", disabled: pg === 0, onclick: () => set({ pg: pg - 1 }) }, "Prev"),
         h("span", { class: "s" }, (pg * PS + 1) + " to " + Math.min(cnt, pg * PS + PS) + " of " + cnt),
         h("button", { class: "btn sec", disabled: pg >= pages - 1, onclick: () => set({ pg: pg + 1 }) }, "Next")));
-    const duesTools = () => h("div", { class: "ln2-tools" },
+    const changeDues = on => { f.duesEdit = on; f.tab = "dues"; render();
+      if (on) setTimeout(() => { const d = document.querySelector('.ln2 .ln2-body .dtb-in[data-dk="dd0"]'); if (d) { d.focus(); d.select && d.select(); } }, 0); };
+    ui.changeDues = () => wideL && post && changeDues(!f.duesEdit);
+    const closeEl = () => cnt > 0 && h("div", { class: "ln2-close" }, "Closing date ", h("b", {}, dmy(rows0[cnt - 1].date)));
+    const duesTools = () => wideL && !f.duesEdit ? h("div", { class: "ln2-tools" }, closeEl(),
+        post && h("button", { class: "ln2-btn", tabIndex: -1, title: "Change the dues: dates, amounts, add / delete, regenerate (F2)", onclick: () => changeDues(true) }, "✎ Change dues"))
+      : h("div", { class: "ln2-tools" }, wideL && closeEl(),
       post && h("button", { class: "ln2-btn blue", onclick: addRow }, "Add due"),
       // REGENERATE (owner: "not working for an existing loan"): a figure typed just before the click is taken first
       // (mousedown: the box's change would redraw the screen and the click got lost); nothing to make = a message
       post && h("button", { class: "ln2-btn", title: "Make the dues again from the loan amount, number of dues, loan type and DUE 1's date",
         onmousedown: e => { e.preventDefault(); const a = document.activeElement; if (a && a.tagName === "INPUT") a.dispatchEvent(new Event("change", { bubbles: true })); regen(); },
-        onclick: e => { if (e.detail === 0) regen(); } }, "Regenerate"));
+        onclick: e => { if (e.detail === 0) regen(); } }, "Regenerate"),
+      wideL && h("button", { class: "ln2-btn", title: "Show the dues as a list again (F2)", onclick: () => changeDues(false) }, "✓ Done"));
     function regen() {
       const g = gen({ ...f, edited: false });
       if (!g.length) { f.err = !f.amount ? "Type the loan amount first." : !f.n ? "Type the number of dues first." : "Type the date of DUE 1 first."; redraw(); return; }
@@ -516,6 +535,123 @@ export function makeLoansPage(env) {
       h("button", { class: "ln2-btn blue", onclick: () => setPays(pays0.concat([{ ledger: nextAcc(), amt: Math.max(0, payDiff), ref: "" }])) }, "Add line"),
       h("button", { class: "ln2-btn", onclick: () => set({ payEdited: false, pays: [] }) }, "Full cash"));
     const payHead = pays0.map(p => (ledgerName(p.ledger) || "?") + " " + R(p.amt)).join(" · ");
+
+    // ---- SPLIT SHARES WINDOW (owner: "think design afresh: keep Split Shares as a modal window after Narration") ----
+    // laptop / tablet: Enter on Narration opens it (a Common company; a saved loan only when the shares do not match).
+    // One box per branch for its LOAN AMOUNT; Enter = the next branch; the LAST branch takes what is left until it is
+    // typed in; Equal; "Last time" = the split of this customer's previous loan (else the company's latest), fitted to
+    // this amount; OK (Enter on the last branch) only when the total is the loan amount. Esc / Cancel = nothing changes.
+    const modalSheet = (title, sub, body, foot, onEsc) => {
+      const prev = document.activeElement;
+      const close = () => { el.remove(); setTimeout(() => { if (prev && prev.isConnected) prev.focus(); }, 0); };
+      const el = h("div", { class: "modal ln2-modal", onclick: e => { if (e.target === e.currentTarget) { close(); onEsc && onEsc(); } } },
+        h("div", { class: "sheet cpop ln2-msheet", role: "dialog", "aria-label": title,
+          onkeydown: e => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); close(); onEsc && onEsc(); } } },
+          h("div", { class: "cp-hd" }, h("b", {}, title), h("span", { class: "grow" }), h("button", { class: "mini", tabIndex: -1, title: "Close (Esc)", onclick: () => { close(); onEsc && onEsc(); } }, "✕")),
+          sub && h("div", { class: "s cp-sub" }, sub), body, foot));
+      document.body.append(el);
+      return { el, close };
+    };
+    const openShares = then => {
+      if (!branches.length || !post) { then && then(); return; }
+      const amt = f.amount, n = branches.length, last = n - 1;
+      const vals = amtList.slice(), typed = amtList.map(a => a > 0);
+      const ins = [], pcs = [];
+      const totEl = h("b", {}), leftEl = h("span", {}), okBtn = h("button", { class: "btn", onclick: () => ok() }, "OK");
+      const fill = () => {   // the last branch: what is left, until typed in
+        if (!typed[last]) vals[last] = Math.max(0, amt - vals.slice(0, last).reduce((a, b) => a + b, 0));
+        ins.forEach((x, i) => { if (document.activeElement !== x || i === last && !typed[last]) x.value = vals[i] ? String(vals[i]) : ""; });
+        const t = vals.reduce((a, b) => a + b, 0);
+        pcs.forEach((x, i) => { x.textContent = amt && vals[i] ? (Math.round(vals[i] / amt * 10000) / 100) + "%" : ""; });
+        totEl.textContent = R(t);
+        leftEl.className = t === amt && t > 0 ? "cp-ok" : "neg";
+        leftEl.textContent = t === amt && t > 0 ? " ✓ matches the loan" : t < amt ? " · " + R(amt - t) + " left to split" : " · " + R(t - amt) + " too much";
+        okBtn.disabled = !(t === amt && t > 0);
+      };
+      const setAll = list => { list.forEach((v, i) => { vals[i] = v; typed[i] = true; }); fill(); };
+      const fit = ws => { const sw = ws.reduce((a, b) => a + b, 0); if (!sw) return null; let used = 0;
+        return ws.map((w, i) => { const v = i === ws.length - 1 ? amt - used : Math.round(amt * w / sw); used += v; return Math.max(0, v); }); };
+      const lastBtn = h("button", { class: "btn sec", disabled: true, title: "Loading the last split…" }, "↺ Last time");
+      const rows = branches.map((b, i) => {
+        const inp = h("input", { class: "ln2-shamt", inputmode: "numeric", "data-money": "1", "aria-label": "Loan amount of " + b.name, value: vals[i] ? String(vals[i]) : "", placeholder: "0",
+          oninput: e => { vals[i] = Math.max(0, Math.round(num(e.target.value))); typed[i] = e.target.value.trim() !== ""; fill(); },
+          onfocus: e => e.target.select(),
+          onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); if (i < last) { ins[i + 1].focus(); } else ok(); }
+            else if (e.key === "ArrowUp" && i > 0) { e.preventDefault(); ins[i - 1].focus(); } else if (e.key === "ArrowDown" && i < last) { e.preventDefault(); ins[i + 1].focus(); }
+            else if (e.altKey && (e.key === "q" || e.key === "Q")) { e.preventDefault(); setAll(split(amt, branches.map(() => 1))); }
+            else if (e.altKey && (e.key === "p" || e.key === "P") && !lastBtn.disabled) { e.preventDefault(); lastBtn.click(); } } });
+        ins.push(inp); const pc = h("span", { class: "s ln2-mpct" }); pcs.push(pc);
+        return h("tr", {}, h("td", { title: b.name }, b.name), h("td", { class: "n" }, inp), h("td", { class: "n" }, pc));
+      });
+      const ok = () => { fill(); if (okBtn.disabled) { const k = ins.findIndex((x, i) => !vals[i]); (ins[k >= 0 ? k : 0]).focus(); return; }
+        m.close(); set({ shMode: "amt", shAmts: Object.fromEntries(branches.map((b, i) => [b.id, vals[i]])) });
+        setTimeout(() => then && then(), 40); };
+      const m = modalSheet("Split shares · " + (pName || "loan"), "Loan " + R(amt) + " · type each branch's loan amount; the last branch takes the rest",
+        h("table", { class: "cp-t ln2-mt" }, h("thead", {}, h("tr", {}, h("th", {}, "Branch"), h("th", { class: "n" }, "Loan amount"), h("th", { class: "n" }, "Share"))),
+          h("tbody", {}, rows), h("tfoot", {}, h("tr", {}, h("td", {}, "Total"), h("td", { class: "n" }, totEl), h("td", {})))),
+        h("div", { class: "ln2-mfoot" }, h("div", { class: "ln2-mleft" }, leftEl),
+          h("div", { class: "row" }, h("button", { class: "btn sec", title: "Share the loan equally (Alt+Q)", onclick: () => setAll(split(amt, branches.map(() => 1))) }, "Equal"), lastBtn,
+            h("span", { class: "grow" }), h("button", { class: "btn sec", onclick: () => m.close() }, "Cancel"), okBtn)));
+      fill(); setTimeout(() => { const k = typed.slice(0, last).every(Boolean) && n > 1 ? 0 : 0; ins[k].focus(); ins[k].select(); }, 0);
+      // the last split: this customer's previous loan, else the company's latest loan (its branch share loans)
+      (async () => {
+        const base = () => sb.from("loans").select("id,loan_amount").eq("company_id", co.id).is("parent_id", null).order("loan_date", { ascending: false }).order("created_at", { ascending: false }).limit(2);
+        let who = "this customer's last loan", { data } = f.party ? await base().eq("party_id", f.party) : { data: [] };
+        data = (data || []).filter(r => r.id !== f.id);
+        if (!data.length) { who = "the company's last loan"; data = ((await base()).data || []).filter(r => r.id !== f.id); }
+        const hd = data[0]; if (!hd || !m.el.isConnected) { lastBtn.title = "No earlier loan to copy"; return; }
+        const { data: ch } = await sb.from("loans").select("company_id,loan_amount").eq("parent_id", hd.id);
+        const by = new Map((ch || []).map(c => [c.company_id, Number(c.loan_amount) || 0]));
+        const ws = branches.map(b => by.get(b.id) || 0), got = fit(ws);
+        if (!got) { lastBtn.title = "No earlier split to copy"; return; }
+        const sw = ws.reduce((a, b) => a + b, 0);
+        lastBtn.disabled = false; lastBtn.title = "Use the split of " + who + ": " + branches.map((b, i) => ws[i] ? b.code + " " + Math.round(ws[i] / sw * 100) + "%" : "").filter(Boolean).join(" · ") + " (Alt+P)";
+        lastBtn.textContent = "↺ Last time " + ws.map(w => Math.round(w / sw * 100)).join(" / ");
+        lastBtn.onclick = () => setAll(fit(ws));
+      })().catch(() => {});
+    };
+
+    // ---- PAYOUT WINDOW (company setting "Choose each time"): Cash / bank lines with the cheque no.; Enter = next box,
+    // the last box = OK (only when the lines add up to the net payout) ----
+    const openPayout = then => {
+      if (!post) { then && then(); return; }
+      let rows = pays0.map(p => ({ ...p }));
+      const body = h("div", {}), totEl = h("span", {}), okBtn = h("button", { class: "btn", onclick: () => ok() }, "OK");
+      const accSel = (p, i) => h("select", { class: "ln2-macc", "aria-label": "Paid from", onchange: e => { rows[i].ledger = e.target.value; check(); } },
+        h("option", { value: "", selected: !p.ledger }, "Choose…"), payItems.map(it => h("option", { value: it.id, selected: it.id === p.ledger }, it.name + (it.sub === "Bank" ? " (bank)" : ""))));
+      const check = () => { const t = rows.reduce((a, r) => a + (r.amt || 0), 0), okk = t === net && rows.every(r => r.ledger && r.amt > 0);
+        totEl.className = okk ? "cp-ok" : "neg";
+        totEl.textContent = "Total " + R(t) + (t === net ? (okk ? " ✓ matches the net payout" : " · choose the account") : t < net ? " · " + R(net - t) + " still to pay" : " · " + R(t - net) + " too much");
+        okBtn.disabled = !okk; };
+      const draw = focusIdx => {
+        body.replaceChildren(h("table", { class: "cp-t ln2-mt" }, h("thead", {}, h("tr", {}, h("th", {}, "Paid from"), h("th", { class: "n" }, "Amount"), h("th", {}, "Cheque / Ref no."), h("th", {}))),
+          h("tbody", {}, rows.map((p, i) => h("tr", {}, h("td", {}, accSel(p, i)),
+            h("td", { class: "n" }, h("input", { class: "ln2-pamt", inputmode: "numeric", "data-money": "1", value: p.amt ? String(p.amt) : "", oninput: e => { rows[i].amt = Math.max(0, Math.round(num(e.target.value))); check(); }, onfocus: e => e.target.select() })),
+            h("td", {}, h("input", { class: "ln2-ref", maxlength: 80, value: p.ref || "", placeholder: "optional", oninput: e => { rows[i].ref = e.target.value; } })),
+            h("td", {}, rows.length > 1 && h("button", { class: "mini", tabIndex: -1, title: "Remove this line", onclick: () => { rows.splice(i, 1); draw(); check(); } }, "✕")))))));
+        if (focusIdx != null) setTimeout(() => { const x = body.querySelectorAll("tbody tr")[focusIdx]; const a = x && x.querySelector(".ln2-pamt"); if (a) a.focus(); }, 0);
+      };
+      const addLine = () => { const t = rows.reduce((a, r) => a + (r.amt || 0), 0), used = rows.map(r => r.ledger), nx = payItems.find(it => !used.includes(it.id));
+        rows.push({ ledger: nx ? nx.id : "", amt: Math.max(0, net - t), ref: "" }); draw(rows.length - 1); check(); };
+      const ok = () => { check(); if (okBtn.disabled) return; m.close();
+        const cashOnly = rows.length === 1 && rows[0].ledger === cashId;
+        set(cashOnly ? { payEdited: false, pays: [] } : { payEdited: true, pays: rows.map(r => ({ ledger: r.ledger, amt: r.amt, ref: r.ref || "" })) });
+        setTimeout(() => then && then(), 40); };
+      const m = modalSheet("Payout · " + (pName || "loan"), "Net paid to the customer " + R(net) + " · Cash, or split into bank lines",
+        body, h("div", { class: "ln2-mfoot" }, h("div", { class: "ln2-mleft" }, totEl),
+          h("div", { class: "row" }, h("button", { class: "btn sec", onclick: addLine }, "+ Add line"),
+            h("button", { class: "btn sec", onclick: () => { rows = [{ ledger: cashId || "", amt: Math.max(0, net), ref: "" }]; draw(0); check(); } }, "Full cash"),
+            h("span", { class: "grow" }), h("button", { class: "btn sec", onclick: () => m.close() }, "Cancel"), okBtn)));
+      // Enter = the next box of the window; on the last one OK
+      m.el.addEventListener("keydown", e => { if (e.key !== "Enter" || e.target.tagName === "BUTTON") return; e.preventDefault();
+        const xs = [...m.el.querySelectorAll("tbody select, tbody input")], k = xs.indexOf(e.target);
+        if (k >= 0 && k < xs.length - 1) xs[k + 1].focus(); else ok(); }, true);
+      draw(0); check();
+    };
+    // after Narration (laptop / tablet): the shares, then the payout when the company chooses each time, then Save
+    const toSaveBtn = () => { const s2 = document.querySelector(".ln2-save:not([disabled])"); if (s2) s2.focus(); };
+    ui.payNext = () => payChoose && (!f.id || payDiff !== 0 || badPay) ? openPayout(toSaveBtn) : toSaveBtn();
+    ui.afterNar = () => branches.length && post && (!f.id || !okShare) ? openShares(() => ui.payNext && ui.payNext()) : ui.payNext();
 
     // accounting
     const accBody = () => { const { dr: D, cr: C } = dcWords(); return h("div", { class: "ln2-acct" },
@@ -606,8 +742,15 @@ export function makeLoansPage(env) {
       lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()),
       showMed && medIn(), showMed && medAmtIn(),
       lbl("Number of dues", nIn()),
-      h("div", { class: "ln2-netbox sm" }, h("div", {}, "Net paid to the customer"), h("b", {}, R(net)), h("div", { class: "s" }, "Eff. interest " + effText)),
-      h("div", { class: "span2" }, narIn()));
+      h("div", { class: "ln2-netbox sm" }, h("div", {}, "Net paid to the customer"), h("b", {}, R(net)), h("div", { class: "s" }, "Eff. interest " + effText),
+        wideL && h("div", { class: "s ln2-paidby" + (payDiff !== 0 || badPay ? " neg" : "") }, "Paid from " + (fullCash ? "Cash" : pays0.map(p => ledgerName(p.ledger) || "?").join(" + ")),
+          payChoose && post && h("button", { class: "ln2-elink", tabIndex: -1, title: "Change the payout (Cash / bank lines)", onclick: () => openPayout() }, "✎"))),
+      h("div", { class: "span2" }, narIn()),
+      // the branch shares in one line (the Split shares window opens from ✎; red while they do not match)
+      wideL && branches.length > 0 && h("div", { class: "span2 ln2-shline" + (okShare ? "" : " bad") },
+        h("span", { class: "ln2-cap" }, "Shares"),
+        h("span", { class: "grow" }, okShare ? branches.map((b, i) => amtList[i] > 0 ? b.code + " " + nfLoan(amtList[i]) : "").filter(Boolean).join(" · ") : remText),
+        post && h("button", { class: "ln2-elink", tabIndex: -1, title: "Split the loan between the branches", onclick: () => openShares() }, "✎ Split")));
     // STATUS OF A SAVED LOAN (owner: "for existing loans when I want to edit, I want to see collections / due status
     // somewhere; add a tab"): rpt_loan_detail as on today, in the standard pop-up look (chips, compact tables):
     // each due paid / late / to pay, and every collection with its Sl.No; the saved loan, not the changes being typed
@@ -675,7 +818,9 @@ export function makeLoansPage(env) {
     };
     // the tabs under it: Dues, Payout, Shares (Common company with branches), Accounting, Status (a saved loan)
     const tabsCard = () => {
-      const tabs = [["dues", "Dues (" + cnt + ")"], ["pay", "Payout"], branches.length && ["shares", "Shares"], ["acc", "Accounting"], f.id && ["stat", "Status"]].filter(Boolean);
+      // laptop / tablet: Dues and Status; Payout / Accounting only when the company chooses the payout each time (the
+      // shares are the Split shares window)
+      const tabs = [["dues", "Dues (" + cnt + ")"], payChoose && ["pay", "Payout"], payChoose && ["acc", "Accounting"], f.id && ["stat", "Status"]].filter(Boolean);
       const tab = tabs.some(t => t[0] === f.tab) ? f.tab : "dues";
       ui.tabKeys = tabs.map(t => t[0]);   // Alt+1 .. Alt+4
       const mark = k => k === "dues" ? diff === 0 && cnt > 0 : k === "pay" ? payDiff === 0 && !badPay : k === "shares" ? okShare : true;
@@ -728,7 +873,7 @@ export function makeLoansPage(env) {
     }
 
     // ===== phone: wizard =====
-    const steps = [["party", "Loan details"], ["amounts", "Dues"], ["pay", "Payout"], branches.length && ["shares", "Shares"], ["review", "Review and save"]].filter(Boolean);
+    const steps = [["party", "Loan details"], ["amounts", "Dues"], payChoose && ["pay", "Payout"], branches.length && ["shares", "Shares"], ["review", "Review and save"]].filter(Boolean);
     const si = Math.min(f.step, steps.length - 1), sk = steps[si][0];
     if (f.sched) {
       return h("div", { class: "ln2 phone" },
@@ -776,6 +921,9 @@ export function makeLoansPage(env) {
     const toSave = () => { const s = document.querySelector(".ln2-save:not([disabled])"); if (s) s.focus(); };   // the end: Save (Enter saves)
     if (el.dataset.k === "nar") {   // on to the first due (the Dues tab opens); no dues: Save
       const ui = state.ui.loans, f = ui && ui.form;
+      // laptop / tablet (owner: "after Narration Enter → the Split shares window"): the shares window (Common), the payout
+      // window (company "Choose each time"), then Save; the dues are a list (✎ Change dues / F2 to change them)
+      if (layout() !== "phone" && ui && ui.afterNar && !(f && f.duesEdit)) { if (f && f.narration !== el.value) { f.narration = el.value; f.dirty = true; } ui.afterNar(); return; }
       const first = () => document.querySelector('.ln2 .ln2-body .dtb-in[data-dk="dd0"]:not([disabled])');
       if (f && f.tab && f.tab !== "dues") { if (f.narration !== el.value) f.narration = el.value; f.tab = "dues"; render(); }
       const d = first(); if (d) { d.focus(); d.select && d.select(); } else toSave();
@@ -802,7 +950,8 @@ export function makeLoansPage(env) {
       return;
     }
     if (ui.mode !== "form" || !ui.form) return;
-    if (e.key === "F10" && e.shiftKey) { e.preventDefault(); ui.save && ui.save(true); }
+    if (e.key === "F2" && !e.ctrlKey && !e.altKey && ui.changeDues) { e.preventDefault(); ui.changeDues(); }
+    else if (e.key === "F10" && e.shiftKey) { e.preventDefault(); ui.save && ui.save(true); }
     else if (e.key === "F10" || ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S"))) { e.preventDefault(); ui.save && ui.save(); }
     else if (e.key === "Escape") { if (ui.form.menu) { ui.form.menu = ""; render(); } else if (ui.keysOpen) { ui.keysOpen = false; render(); } else ui.cancel && ui.cancel(); }
     else if (e.altKey && /^[1-5]$/.test(e.key) && ui.tabKeys) { const k = ui.tabKeys[Number(e.key) - 1];
