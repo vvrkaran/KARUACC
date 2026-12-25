@@ -339,6 +339,14 @@ export function makeReportsPage(env) {
   // account opens its ledger (Enter / a second click), as a tap did.
   const gst = (ui, k) => ((ui.gst ||= {})[k] ||= {});
   const HELP = "↑ ↓ ← → move · PgUp / PgDn · Ctrl+Home / Ctrl+End first / last line · type to find in the column (Enter = next) · Ctrl+F search under each heading";
+  // OPENING BALANCES ONLY (owner: "the Balances: All / Opening balances only filter to Accounts > Trial Balance too"): only the
+  // A/C heads with an opening balance in the year, the opening as the balance (no period Dr / Cr, no earlier years' profit)
+  function openOnlyTb(data) {
+    const op = data.op || {}, seen = new Set();
+    const rows = (data.rows || []).filter(r => op[r.ledger_id] && !seen.has(r.ledger_id) && seen.add(r.ledger_id))
+      .map(r => ({ ...r, opening: 0, dr: 0, cr: 0, closing: op[r.ledger_id] }));
+    return { ...data, rows, prior: 0 };
+  }
   function tbGrid(data, ui, drill, title) {
     const rows = data.rows.map(r => ({ id: r.ledger_id, name: r.ledger_name, gid: r.group_id, gname: r.group_name,
       op: r2(r.opening), dr: r2(r.dr), cr: r2(r.cr), cl: r2(r.closing), kind: "acc" })).filter(r => r.op || r.dr || r.cr || r.cl);
@@ -473,7 +481,16 @@ export function makeReportsPage(env) {
     else if (ui.kind === "ledger") { if (ui.ledger) { params = { p_company: co.id, p_ledger: ui.ledger, p_from: ui.from, p_to: ui.to, p_branches: ui.branches }; run = () => sb.rpc("rpt_ledger", params); } }
     else if (ui.kind === "pl") { params = { p_company: co.id, p_from: ui.from, p_to: ui.to, p_branches: ui.branches }; run = () => sb.rpc("rpt_balances", params); }
     else { const f = bsFrom(); if (f) { params = { p_company: co.id, p_from: f, p_to: ui.asof, p_branches: ui.branches };
-      run = async () => { const a = await sb.rpc("rpt_balances", params); if (a.error) return a; const b = await sb.rpc("rpt_prior_pl", { p_company: co.id, p_asof: ui.asof, p_branches: ui.branches }); if (b.error) return b; return { data: { rows: a.data, prior: b.data } }; }; } }
+      run = async () => { const a = await sb.rpc("rpt_balances", params); if (a.error) return a; const b = await sb.rpc("rpt_prior_pl", { p_company: co.id, p_asof: ui.asof, p_branches: ui.branches }); if (b.error) return b;
+        // Trial Balance: also the year's opening balances (opening_info, the same as Entries > Opening balances; with branches,
+        // the company's and its branches' added up), for the "Opening balances only" filter
+        let op = null;
+        if (ui.kind === "tb") { op = {};
+          const ids = [co.id].concat(ui.branches ? (state.companies || []).filter(c => c.parent_id === co.id).map(c => c.id) : []);
+          const rs = await Promise.all(ids.map(id => { const y = years.yearFor(id, ui.asof); return y ? sb.rpc("opening_info", { p_company: id, p_year: y.id }) : { data: null }; }));
+          const e = rs.find(r => r.error); if (e) return e;
+          for (const r of rs) for (const x of (r.data && r.data.rows) || []) if (r2(x.opening)) op[x.ledger_id] = r2((op[x.ledger_id] || 0) + Number(x.opening)); }
+        return { data: { rows: a.data, prior: b.data, op } }; }; } }
     const key = params ? ui.kind + JSON.stringify(params) : "";
     if (!params) { ui.data = null; ui.error = ui.kind === "ledger" ? "" : ((isStm || ui.kind === "tb") && !bsFrom() ? "No financial year of " + co.name + " covers " + fmtD(ui.asof) + ". Add the year under Companies > Financial years." : ""); }
     else if (key !== ui.key) {
@@ -495,6 +512,8 @@ export function makeReportsPage(env) {
       picker.pickerField({ items: Object.assign(picker.ledgerItems(ui.ledgers), { asOn: ui.to }), value: ui.ledger || "", placeholder: ui.ledgers ? "Choose the account..." : "Loading...", title: "Choose the account", disabled: !ui.ledgers, onPick: id => { ui.ledger = id; set("ledger", id); } })));
     if (isStm) { const s = h("select", { onchange: e => { ui.openG = {}; set("mode", e.target.value); } }, h("option", { value: "set" }, "Groups " + (getDisplay().groups === "open" ? "open" : "closed") + " (Settings)"), h("option", { value: "detail" }, "All groups open"), h("option", { value: "groups" }, "All groups closed")); if (!["set", "detail", "groups"].includes(ui.mode)) ui.mode = "set"; s.value = ui.mode;
       ctr.push(h("div", {}, h("label", {}, "Show"), s)); }
+    if (ui.kind === "tb") { const s = h("select", { onchange: e => { ui.tbOpen = e.target.value; render(); } }, h("option", { value: "all" }, "All (as on)"), h("option", { value: "open" }, "Opening balances only")); s.value = ui.tbOpen || "all";
+      ctr.push(h("div", {}, h("label", {}, "Balances"), s)); }
     if (ui.kind === "tb") { const s = h("select", { onchange: e => { ui.tbMode = e.target.value; render(); } }, h("option", { value: "accounts" }, "Accounts under their groups"), h("option", { value: "groups" }, "Groups only")); s.value = ui.tbMode || "accounts";
       ctr.push(h("div", {}, h("label", {}, "Show"), s)); }
 
@@ -502,7 +521,7 @@ export function makeReportsPage(env) {
     U = ["tb", "pl", "bs", "wc"].includes(ui.kind);
     // laptop / tablet: Trial Balance, Ledger and Day book as the standard grid with the slim header (the title in the grid bar)
     const gTitle = ({ daybook: "Day book", ledger: "Ledger", tb: "Trial Balance" }[ui.kind] || "") + " · " +
-      ((ui.kind === "tb" || ui.kind === "bs" || ui.kind === "wc") ? "as on " + fmtD(ui.asof) : fmtD(ui[FK]) + (ui[TK] !== ui[FK] ? " to " + fmtD(ui[TK]) : "")) + (U && unitNote() ? " · " + unitNote() : "");
+      ((ui.kind === "tb" || ui.kind === "bs" || ui.kind === "wc") ? "as on " + fmtD(ui.asof) : fmtD(ui[FK]) + (ui[TK] !== ui[FK] ? " to " + fmtD(ui[TK]) : "")) + (U && unitNote() ? " · " + unitNote() : "") + (ui.kind === "tb" && ui.tbOpen === "open" ? " · Opening balances only" : "");
     if (ui.error) body = h("div", { class: "err" }, ui.error);
     else if (ui.kind === "ledger" && !ui.ledger) body = h("div", { class: "card s" }, "Choose an account to see its ledger.");
     else if (!ui.data || ui.dataKind !== ui.kind || ui.loading) body = h("div", { class: "card s" }, "Loading...");
@@ -510,7 +529,7 @@ export function makeReportsPage(env) {
     else if (ui.kind === "ledger") body = gridOn ? ledgerGrid(ui.data, ui, gTitle) : ledgerView(ui.data);
     else if (ui.kind === "pl") body = plView(ui.data, ui, drill);
     else if (ui.kind === "bs") body = bsView(ui.data, ui, drill).els;
-    else if (ui.kind === "tb") body = gridOn ? tbGrid(ui.data, ui, drill, gTitle) : tbView(ui.data, ui, drill);
+    else if (ui.kind === "tb") { const d = ui.tbOpen === "open" ? openOnlyTb(ui.data) : ui.data; body = gridOn ? tbGrid(d, ui, drill, gTitle) : tbView(d, ui, drill); }
     else body = wcView(ui.data, ui, drill);
 
     const titleOf2 = k => ({ daybook: "Day book", tb: "Trial Balance", pl: "Profit & Loss", bs: "Balance Sheet", wc: "Working Capital" }[k] || "the report");
