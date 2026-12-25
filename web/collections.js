@@ -71,9 +71,9 @@ export function makeCollectionsPage(env) {
     ui.loading = true; ui.error = "";
     // the NPA loans of the day (migration 059) come in at the same time: only a small "NPA" mark on their lines
     const [{ data, error }, np] = await Promise.all([sb.rpc("collection_context", { p_company: state.company.id, p_date: ui.date }),
-      sb.rpc("rpt_loan_npa", { p_company: state.company.id, p_ason: ui.date })]);
+      sb.rpc("loan_npa_ids", { p_company: state.company.id, p_ason: ui.date })]);   // only the ids (migration 122: light)
     if (ui.key !== key) return;
-    ui.npa = new Set(((np && np.data) || []).filter(x => x.npa).map(x => x.loan_id));
+    ui.npa = new Set(((np && np.data) || []).map(x => x.loan_id));
     if (error) { ui.loading = false; ui.error = niceError(error); ui.ctx = null; ui.lines = []; ui.shownKey = key; render(); return; }
     if (data.dues) addDues(ui, data.dues, (data.lines || []).map(l => l.loan_id));
     else await loadDues(ui, (data.lines || []).map(l => l.loan_id));   // an older database without dues in the answer
