@@ -122,10 +122,75 @@ export function makeCommonReports(env) {
       if (py) el.querySelector(".cpop").append(h("div", { class: "row", style: "margin-top:8px" }, h("button", { class: "btn sec", onclick: () => cashDiff(g, ui, openDiff, py.start_date) }, "Check the year before (" + fmtD(py.start_date) + " to " + fmtD(py.end_date) + ")")));
     }
   }
+  const dayBefore = d => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() - 1); return x.toISOString().slice(0, 10); };
+  // LOAN A/C CHECK (owner: "a report to analyse: Loan balances should match the Loan A/C; each company's Loan A/C = its
+  // customers' loan balances. The customers' loan balances as on 31/03 = the opening balance of the Loan A/C; the same for
+  // the as-on date"): one line per company (the Common company, then its branches »): the Loan A/C at the year's opening
+  // (opening_info, as in Entries > Opening balances) vs the customers' loan balances the day before the year starts
+  // (rpt_loan_status), and the Loan A/C on the as-on date (rpt_balances) vs the customers' balances that day; the
+  // differences. The Loan A/C is compared as it stands on either side (a Cr balance is turned round, sg). A line opens
+  // the day-by-day analysis (lacDiff).
+  const lacSign = x => (x.acNow || x.acOpen) < 0 ? -1 : 1;
+  function lacRows(g, data, ui) {
+    const out = [], T = { ao: 0, co: 0, an: 0, cn: 0 };
+    const one = (c, br) => { const d = data[c.id];
+      const nm = (br ? "» " : "") + (c.code ? c.code + " · " : "") + c.name + (br ? "" : " (Common)");
+      if (!d || d.err || !d.lac) return { k: "co" + (br ? " br" : ""), name: nm, v: { ao: "–", co: "–", dO: "–", an: "–", cn: "–", dN: "–" } };
+      const x = d.lac, sg = lacSign(x), ao = r2(sg * x.acOpen), an = r2(sg * x.acNow);
+      if (br) { T.ao += ao; T.co += x.custOpen; T.an += an; T.cn += x.custNow; }
+      return { k: "co" + (br ? " br" : "") + (r2(ao - x.custOpen) || r2(an - x.custNow) ? " cm-off" : ""), name: nm, go: () => lacDiff(c, x, ui),
+        v: { ao, co: x.custOpen, dO: r2(ao - x.custOpen), an, cn: x.custNow, dN: r2(an - x.custNow) } };
+    };
+    if (g.common) out.push(one(g.common, false));
+    for (const b of g.branches) out.push(one(b, !!g.common));
+    if (g.branches.length > 1) out.push({ k: "tot", name: "Branches total", plain: true, v: { ao: r2(T.ao), co: r2(T.co), dO: r2(T.ao - T.co), an: r2(T.an), cn: r2(T.cn), dN: r2(T.an - T.cn) } });
+    return out;
+  }
+  // WHERE A COMPANY'S LOAN A/C AND ITS CUSTOMERS PART: the year's opening difference, then each day from the year's start to
+  // the as-on date: the Loan A/C's movement (rpt_ledger, in − out) vs the customers' (loans given that day − collections that
+  // day: rpt_loan_status / rpt_coll_lines); only the days that differ, with the running difference (ends at the report's)
+  async function lacDiff(c, x, ui) {
+    const F = n => nf(n), asof = ui.cAsof, from = x.from, sg = lacSign(x);
+    let el = null; const close = () => { if (el) el.remove(); el = null; };
+    const show = o => { const nx = popup(h, Object.assign({ title: "Loan A/C check · " + (c.code || c.name), wide: true, onClose: close,
+      sub: (ui.cLoanName || "Loan A/C") + " vs the customers' loan balances · " + c.name + " · " + fmtD(from) + " to " + fmtD(asof) }, o));
+      if (el) el.replaceWith(nx); else document.body.append(nx); el = nx; };
+    show({ body: h("div", { class: "s", style: "padding:10px 0" }, "Reading the Loan A/C, loans and collections…") });
+    const [lg, co] = await Promise.all([sb.rpc("rpt_ledger", { p_company: c.id, p_ledger: ui.cLoan, p_from: from, p_to: asof, p_branches: false }),
+      sb.rpc("rpt_coll_lines", { p_company: c.id, p_from: from, p_to: asof })]);
+    if (!el) return;
+    const e = lg.error || co.error; if (e) { show({ body: h("div", { class: "err" }, niceError(e)) }); return; }
+    const A = new Map(), L = new Map(), C = new Map(), add = (m, k, n) => m.set(k, r2((m.get(k) || 0) + n));
+    for (const r of (lg.data && lg.data.rows) || []) add(A, String(r.date).slice(0, 10), sg * ((Number(r.dr) || 0) - (Number(r.cr) || 0)));
+    for (const r of x.st) { const k = String(r.loan_date || "").slice(0, 10); if (k >= from && k <= asof) add(L, k, Number(r.loan_amount) || 0); }
+    for (const r of co.data || []) add(C, String(r.coll_date).slice(0, 10), Number(r.amount) || 0);
+    // the Loan A/C's opening in the ledger (it holds the opening entry on the first day): from the opening balance figure
+    const openD = r2(sg * x.acOpen - x.custOpen);
+    const dates = [...new Set([...A.keys(), ...L.keys(), ...C.keys()])].sort();
+    const rows = []; let run = openD;
+    if (openD) rows.push({ cls: "late", cells: ["Opening " + fmtD(from), F(r2(sg * x.acOpen)), F(x.custOpen), F(openD), F(openD), "Customers' balances on " + fmtD(dayBefore(from)) + " vs the Loan A/C's opening balance"] });
+    for (const k of dates) {
+      let a = A.get(k) || 0; if (k === from) a = r2(a - sg * x.acOpen);   // the opening entry is not a day's movement
+      const cu = r2((L.get(k) || 0) - (C.get(k) || 0)), d = r2(a - cu);
+      if (!d) continue;
+      run = r2(run + d);
+      rows.push({ cls: rows.length === (openD ? 1 : 0) ? "late" : null, cells: [
+        h("button", { class: "mini", title: c.code + "'s Day book on this date", onclick: () => { close(); env.cashDay && env.cashDay(c, k, asof, c.id); } }, fmtD(k)),
+        F(a), F(cu), F(d), F(run), h("span", { class: "s" }, [L.get(k) ? "loans " + F(L.get(k)) : "", C.get(k) ? "collected " + F(C.get(k)) : "", !L.get(k) && !C.get(k) ? "no loan / collection this day" : ""].filter(Boolean).join(" · "))] });
+    }
+    const nowD = r2(sg * x.acNow - x.custNow);
+    show({
+      chips: [["Difference on " + fmtD(asof), F(nowD), nowD ? "neg" : ""], ["Opening difference", F(openD), openD ? "neg" : ""], ["Days that do not agree", String(rows.length - (openD ? 1 : 0))]],
+      cols: [{ t: "Date" }, { t: (ui.cLoanName || "Loan A/C") + " in − out", n: true }, { t: "Customers: loans − collections", n: true }, { t: "Difference", n: true, cls: "neg" }, { t: "Running", n: true }, { t: "Customers that day" }],
+      rows, empty: "The Loan A/C and the customers' balances agree every day in this period.",
+      note: (rows.length ? "It starts " + (openD ? "in the opening balance (" + fmtD(from) + ")" : "on " + (rows[0].cells[0].textContent || "")) + ". " : "")
+        + "Difference = the Loan A/C − the customers' loan balances. A listed date has a Loan A/C entry that is not a loan / collection (a journal, a Cash / Bank book entry), or a loan / collection whose posting is different. Tap a date for the Day book."
+        + (r2(run) !== nowD ? " (The running figure " + F(run) + " differs from the report's " + F(nowD) + ": a loan or collection was changed after its date, or a loan dated before the year was entered in this year.)" : "") });
+  }
   const SUB = [["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["ln", "Loans & collections"],
-    ["ls", "Loan status"], ["lc", "Collections"], ["lg", "Loans given"], ["cash", "Cash இருப்பு"]];
+    ["ls", "Loan status"], ["lc", "Collections"], ["lg", "Loans given"], ["cash", "Cash இருப்பு"], ["lac", "Loan A/C check"]];
   const LOAN = ["ln", "ls", "lc", "lg"];   // the loan reports: whole rupees, never in lakhs
-  const AS_ON = ["tb", "bs", "wc", "ls", "cash"];
+  const AS_ON = ["tb", "bs", "wc", "ls", "cash", "lac"];
   const phone = () => window.innerWidth / (window.appZoom || 1) < 761;
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   // a loan as on the Collections entry screen: the loan date as 6 digits and its repeat (160226 14D, 050126 MLY)
@@ -175,6 +240,18 @@ export function makeCommonReports(env) {
           const e = st.error || co.error || np.error; if (e) return { err: niceError(e) };
           return { st: st.data || [], co: co.data || [], np: np.data || [] };
         }
+        if (ui.sub === "lac") {   // the Loan A/C check: the Loan A/C and the customers' loan balances, at the year's opening and on the date
+          const y = years.yearFor(id, ui.cAsof);
+          if (!y) return { err: "No financial year on " + fmtD(ui.cAsof) };
+          if (!ui.cLoan) return { err: "No Loan account is set (Settings > Posting Accounts Assignment)" };
+          const [o, a, sO, sA] = await Promise.all([rpc("opening_info", { p_company: id, p_year: y.id }),
+            rpc("rpt_balances", { p_company: id, p_from: y.start_date, p_to: ui.cAsof, p_branches: false }),
+            rpc("rpt_loan_status", { p_company: id, p_ason: dayBefore(y.start_date) }), rpc("rpt_loan_status", { p_company: id, p_ason: ui.cAsof })]);
+          const e = o.error || a.error || sO.error || sA.error; if (e) return { err: niceError(e) };
+          const opRow = ((o.data && o.data.rows) || []).find(r => r.ledger_id === ui.cLoan), acRow = (a.data || []).find(r => r.ledger_id === ui.cLoan);
+          const sum = rs => r2((rs || []).reduce((t, r) => t + Number(r.balance || 0), 0));
+          return { lac: { from: y.start_date, acOpen: r2(opRow ? opRow.opening : 0), acNow: r2(acRow ? acRow.closing : 0), custOpen: sum(sO.data), custNow: sum(sA.data), st: sA.data || [] } };
+        }
         if (ui.sub === "pl") {
           const a = await rpc("rpt_balances", { p_company: id, p_from: ui.cFrom, p_to: ui.cTo, p_branches: false });
           return a.error ? { err: niceError(a.error) } : { rows: a.data || [] };
@@ -192,6 +269,9 @@ export function makeCommonReports(env) {
       } catch (e) { return { err: niceError(e) }; }
     };
     // Cash இருப்பு: the Cash head (Posting Accounts Assignment, shared by the workspace) is the account to read
+    if (ui.sub === "lac") { const hd = await sb.from("account_heads").select("ledger_id, ledger_accounts(name)").eq("head_key", "loan");
+      ui.cLoan = hd.data && hd.data[0] ? hd.data[0].ledger_id : null;
+      ui.cLoanName = hd.data && hd.data[0] && hd.data[0].ledger_accounts ? hd.data[0].ledger_accounts.name : "Loan A/C"; }
     if (ui.sub === "cash") { const hd = await sb.from("account_heads").select("ledger_id, ledger_accounts(name)").eq("head_key", "cash");
       ui.cCash = hd.data && hd.data[0] ? hd.data[0].ledger_id : null;
       ui.cCashName = hd.data && hd.data[0] && hd.data[0].ledger_accounts ? hd.data[0].ledger_accounts.name : "Cash"; }
@@ -578,7 +658,7 @@ export function makeCommonReports(env) {
     const cData = ui.cData && opOnly ? openOnly(ui.cData) : ui.cData;
     if (ui.sub === "tb") sel("tbOpen", "Balances", [["all", "All (as on)"], ["open", "Opening balances only"]], "all");
     if (dos && cData && !ui.cLoading) sel("tbGrp", "A/C group", [["", "All groups"], ...tbGroups(cData).map(x => [x.id, x.name])], "");
-    if (!isLoan && ui.sub !== "cash") sel("cMode", "Show", [["accounts", dos ? "A/C heads" : "Accounts under their groups"], ["groups", "Groups only"]], "accounts");
+    if (!isLoan && ui.sub !== "cash" && ui.sub !== "lac") sel("cMode", "Show", [["accounts", dos ? "A/C heads" : "Accounts under their groups"], ["groups", "Groups only"]], "accounts");
     if (ui.sub === "ls") { sel("lsShow", "Show", [["bal", "Balance"], ["amt", "Loan amount"], ["col", "Collected"], ["od", "Overdue"]], "bal");
       sel("lsRun", "Loans", [["run", "Running"], ["all", "All (closed too)"]], "run");
       sel("lsList", "List", [["each", "Each loan under its Line"], ["grp", "Lines only"]], "each"); }
@@ -608,7 +688,7 @@ export function makeCommonReports(env) {
         if (ui.sub === "tb" && !r.plain) return h("span", {}, s, h("span", { class: "cm-dc" }, v > 0 ? rpWords().dr : rpWords().cr));
         return h("span", {}, v < 0 ? "(" + s : s, h("span", { class: "cm-rp" + (v < 0 ? "" : " off") }, ")"));
       };
-      const RB = { cash: cashRows, tb: tbRows, pl: plRows, bs: bsRows, wc: wcRows, ls: lsRows, lc: lcRows, lg: lgRows };
+      const RB = { lac: lacRows, cash: cashRows, tb: tbRows, pl: plRows, bs: bsRows, wc: wcRows, ls: lsRows, lc: lcRows, lg: lgRows };
       const rows = RB[ui.sub] ? RB[ui.sub](g, data, ui) : lnRows(g, data);
       const first = ui.sub === "ln" ? "Loans and collections" : ui.sub === "ls" ? (ui.lsList === "grp" ? "Line" : "Customer · loan")
         : ui.sub === "lc" ? { day: "Day", mon: "Month", cus: "Customer", line: "Line" }[ui.lcBy || "day"]
@@ -617,6 +697,12 @@ export function makeCommonReports(env) {
       ui.cCtx = null;
       if (cash && !ui.cCash) body = h("div", { class: "err" }, "No Cash account is set (Settings > Posting Accounts Assignment).");
       else if (cash && ui.cashCo && (body = cashDaysView(g, ui, fmt))) { /* the dates step */ }
+      else if (ui.sub === "lac") { const W = d => "Loan A/C " + d, Cu = d => "Customers " + d;
+        const lcols = [{ key: "ao", label: W("opening") }, { key: "co", label: Cu(fmtD(dayBefore((years.yearFor(g.cid, ui.cAsof) || { start_date: ui.cAsof }).start_date))) }, { key: "dO", label: "Difference", neg: true },
+          { key: "an", label: W(fmtD(ui.cAsof)) }, { key: "cn", label: Cu(fmtD(ui.cAsof)) }, { key: "dN", label: "Difference", neg: true }];
+        body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its line): " + bad.join(" · ")) : null,
+          table(lcols, lacRows(g, data, ui), fmt, "Company", "lac", ui.gTitle),
+          h("div", { class: "s cm-note noprint" }, "Each company's " + (ui.cLoanName || "Loan A/C") + " in its own books vs the loan balances of its customers (a branch: its share). At the year's opening: the Loan A/C's opening balance (Entries > Opening balances) vs the customers' balances the day before the year starts. On the as-on date: the Loan A/C's balance vs the customers' balances. They should be equal. Open a line (Enter / a second click) for the dates where they part.")]; }
       else if (cash) body = [bad.length ? h("div", { class: "note-bad" }, "Not included (– in its line): " + bad.join(" · ")) : null,
         table(cols, rows, fmt, first, "cash", ui.gTitle),
         h("div", { class: "s cm-note noprint" }, "Cash இருப்பு = the Cash account's balance at the end of " + fmtD(ui.cAsof) + " in each company's own books, the same as its Day book Closing Balance. வரவு = cash in hand; பற்று (red) = below zero, more paid out than held. Enter / a second click on a company = its last 3 months, date by date.")];
