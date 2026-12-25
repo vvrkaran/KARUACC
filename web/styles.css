@@ -2373,3 +2373,10 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 /* Common > Cash இருப்பு: the branches indented under the Common company (» in the name); the Difference line can be tapped */
 .cm-tbl td.cm-br,.cm-tbl tr.br td.nm{padding-left:26px!important}
 .cm-tbl td.cm-golink{text-decoration:underline dotted;cursor:pointer}
+/* Chart of accounts: ordering the groups of a chart line (▲ ▼) */
+.coa-line.ordering{outline:2px solid var(--accent,#2563eb);outline-offset:2px;border-radius:8px}
+.coa-ord{display:flex;align-items:center;gap:6px;cursor:default}
+.coa-ord .nm{flex:1}
+.coa-ord .coa-no{min-width:22px;color:var(--muted);font-size:12px;text-align:right}
+.coa-ord .mini{padding:2px 8px}
+.coa-ordh{padding:2px 4px 6px}

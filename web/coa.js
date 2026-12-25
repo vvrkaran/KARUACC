@@ -19,7 +19,7 @@ export function makeCoaPage(env) {
     ui.loading = true;
     const [cl, gs, la, bb] = await Promise.all([
       sb.from("chart_lines").select("id,code,name,report_type,subtype,ord").eq("active", true).order("ord"),
-      sb.from("account_groups").select("id,name,chart_line_id,active").order("name").order("id"),
+      sb.from("account_groups").select("id,name,chart_line_id,active,sort_order").order("sort_order", { nullsFirst: false }).order("name").order("id"),
       sb.from("ledger_accounts").select("id,name,group_id,active,kind,phone,cell").order("name").order("id"),
       sb.from("bank_book_groups").select("group_id")]);
     ui.loading = false;
@@ -58,11 +58,21 @@ export function makeCoaPage(env) {
     const grpRow = g => h("button", { class: "coa-g" + (ui.sel === g.id ? " on" : "") + (g.active ? "" : " off"), onclick: () => { ui.sel = g.id; ui.edit = null; render(); } },
       h("span", { class: "nm" }, g.name), ui.bank.has(g.id) && h("span", { class: "coa-bank", title: "Bank book group: each account here has its own Bank book" }, "🏦"),
       h("span", { class: "n" }, String(accsOf(g.id).length)));
-    const lineBox = l => { const gs = groupsOf(l.id); if (q && !gs.length) return null;
-      return h("div", { class: "coa-line" },
+    // ORDER MODE of a chart line (owner: "how can the groups be ordered? Provide me a UI"): ▲ ▼ move a group, A–Z puts them
+    // back in name order; each move is saved at once (set_group_order) and every report lists the groups in this order
+    const ordRow = (g, i, n, l) => h("div", { class: "coa-g coa-ord" + (g.active ? "" : " off") },
+      h("span", { class: "coa-no" }, String(i + 1)), h("span", { class: "nm" }, g.name),
+      h("button", { class: "mini", title: "Move up", disabled: i === 0 ? true : null, onclick: () => moveGroup(ui, l, g, -1) }, "▲"),
+      h("button", { class: "mini", title: "Move down", disabled: i === n - 1 ? true : null, onclick: () => moveGroup(ui, l, g, 1) }, "▼"));
+    const lineBox = l => { const ord = ui.ordLine === l.id && !q, gs = ord ? ui.groups.filter(g => g.chart_line_id === l.id && live(g)) : groupsOf(l.id); if (q && !gs.length) return null;
+      return h("div", { class: "coa-line" + (ord ? " ordering" : "") },
         h("div", { class: "coa-lh" }, h("b", {}, l.name), tag(l), h("span", { class: "grow" }),
-          can && h("button", { class: "linkbtn", title: "A new group under " + l.name, onclick: () => newGroup(ui, l) }, "+ Group")),
-        gs.length ? gs.map(grpRow) : h("div", { class: "s coa-none" }, "No groups"),
+          can && !ord && gs.length > 1 && !q && h("button", { class: "linkbtn", title: "Change the order of the groups under " + l.name + " (the reports follow it)", onclick: () => { ui.ordLine = l.id; render(); } }, "⇅ Order"),
+          can && ord && h("button", { class: "linkbtn", title: "Back to name order (A–Z)", onclick: () => sortAZ(ui, l) }, "A–Z"),
+          can && ord && h("button", { class: "btn mini", onclick: () => { ui.ordLine = null; render(); } }, "Done"),
+          can && !ord && h("button", { class: "linkbtn", title: "A new group under " + l.name, onclick: () => newGroup(ui, l) }, "+ Group")),
+        ord && h("div", { class: "s coa-ordh" }, "▲ ▼ move a group. Saved at once; the Trial Balance, P&L and Balance Sheet list the groups in this order."),
+        gs.length ? (ord ? gs.map((g, i) => ordRow(g, i, gs.length, l)) : gs.map(grpRow)) : h("div", { class: "s coa-none" }, "No groups"),
         ui.edit && ui.edit.newIn === l.id ? groupEditor(ui, null, l) : null); };
     const left = h("div", { class: "coa-left" },
       SECTIONS.map(([title, codes]) => { const ls = ui.lines.filter(l => codes.includes(l.code)).map(lineBox).filter(Boolean);
@@ -131,6 +141,25 @@ export function makeCoaPage(env) {
       h("div", { class: "row", style: "justify-content:flex-end;gap:8px" }, h("button", { class: "btn sec", onclick: cancel }, "Cancel"), h("button", { class: "btn", onclick: save }, g ? "Save" : "Add group")));
   }
   function newGroup(ui, l) { ui.edit = { newIn: l.id }; render(); }
+  // save the order of one chart line's groups (all of them, switched off too: 1, 2, 3 ...)
+  async function saveOrder(ui, l, list) {
+    const ids = list.map(g => g.id);
+    list.forEach((g, i) => { g.sort_order = i + 1; });
+    const rest = ui.groups.filter(g => g.chart_line_id !== l.id);
+    ui.groups = rest.concat(list); render();
+    const { error } = await sb.rpc("set_group_order", { p_ids: ids });
+    if (error) { toast(niceError(error)); reload(ui); }
+  }
+  function moveGroup(ui, l, g, dir) {
+    const all = ui.groups.filter(x => x.chart_line_id === l.id), shown = all.filter(x => ui.showOff || x.active);
+    const i = shown.indexOf(g), other = shown[i + dir]; if (!other) return;
+    const a = all.indexOf(g), b = all.indexOf(other); all[a] = other; all[b] = g;
+    saveOrder(ui, l, all);
+  }
+  function sortAZ(ui, l) {
+    if (!confirm("Put the groups under " + l.name + " back in name order (A–Z)?")) return;
+    saveOrder(ui, l, ui.groups.filter(x => x.chart_line_id === l.id).sort((a, b) => a.name.localeCompare(b.name)));
+  }
 
   async function setActive(ui, g, on) {
     if (!on && !confirm("Switch off the group " + g.name + "? (Only a group with no active accounts can be switched off.)")) return;
