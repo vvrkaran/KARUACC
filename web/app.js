@@ -583,6 +583,7 @@ function masterPage(key) {
   if (ui.focusQ) { ui.focusQ = false; setTimeout(() => { const q = document.querySelector('[data-k="mq"]'); if (q) q.focus(); }, 0); }
 
   const W = wideScreen();   // laptop / tablet: slim header above the standard grid
+  // (the phone has no Entries > Edit menu: there the Edit button shows)
   // CLEAN PAGE (owner: "I don't want the existing list in the background; make it clean / crisp"): someone who may change
   // the master sees only the title, "+ New" and a short line; the list is in the Edit pick pop-up (phone: Edit shows it,
   // ui.listOn); a viewer still gets the list to read
@@ -590,7 +591,7 @@ function masterPage(key) {
   return h("div", { class: W ? "gd-page" : "" },
     h("div", { class: "row" + (W ? " gd-slim" : "") }, h("h2", {}, m.title + scopedT),
       can && h("button", { class: "btn sec mini", title: "Add a new " + m.one + " (Entries > Entry)", onclick: newForm }, "+ New " + m.one),
-      can && h("button", { class: "mf-edit", hidden: true, onclick: editNow }, "Edit"), h("span", { class: "grow" }), extra),
+      can && h("button", { class: "mf-edit" + (W ? "" : " btn sec mini"), hidden: W ? true : null, onclick: editNow }, "\u270E Edit"), h("span", { class: "grow" }), extra),
     m.note && h("div", { class: "s pg-desc" }, m.note),
     key === "parties" && h("div", { class: "s pg-desc" }, "Customers of " + state.company.name + " only (each company has its own customers)"),
     m.headTags && h("div", { class: "s pg-desc" }, "Common for all companies. The Posting head column shows the accounts chosen in Posting Accounts Assignment." + (W ? "" : " Tap a column title to sort.")),
@@ -873,7 +874,7 @@ function companiesPage() {
   const W = wideScreen();
   return h("div", { class: W ? "gd-page" : "" }, h("div", { class: "row" + (W ? " gd-slim" : "") }, h("h2", {}, "Companies"),
       can && h("button", { class: "btn sec mini", title: "Add a new company (Entries > Entry)", onclick: () => newForm() }, "+ New company"),
-      can && tree.length > 0 && h("button", { class: "mf-edit", hidden: true, onclick: editNow }, "Edit")),
+      can && tree.length > 0 && h("button", { class: "mf-edit" + (W ? "" : " btn sec mini"), hidden: W ? true : null, onclick: editNow }, "\u270E Edit")),
     !showList && h("div", { class: "mf-clean" }, h("p", {}, "Entries › Entry adds a new company; Entries › Edit (Alt+E) finds one to change, with its years, users and branches.")),
     showList && h("div", { class: "card" + (W ? " gd-fb" : "") }, h("div", { class: "row" },
       h("label", { class: "grow", style: "display:flex;gap:8px;align-items:center;margin:0" },
