@@ -158,7 +158,7 @@ export function makeRail(env) {
   // (the rest); no Masters button): laptop / tablet, the left rail is gone. The lists are the owner's arrangement
   // (Settings > Menu & Dashboard): Entries = the "Entry / Edit" list, Reports = the report sub menus, Settings and Extras =
   // their lists, cut into columns at the dividing lines; Extras also holds Under Dev (owner) and Recent.
-  // Entry = the screen as it opens (a blank new entry / form); Edit = the same screen, then its "✎ Edit" (find and
+  // Entry = the screen as it opens (a blank new entry / form); Edit = the same screen, then its Edit (masters: the hidden .mf-edit, find and
   // change: masters, loans) or, on a dated screen, the cursor in its date box. One menu open at a time: a click opens it,
   // with one open the mouse over another switches; ↑ ↓ in a column, ← → the column / menu beside, Enter, Esc; Alt+M opens it.
   const HEADS = { "p:prefs": "App", "p:heads": "App", "p:coa": "App", "p:layout": "App", "p:users": "People", "p:workspaces": "People",

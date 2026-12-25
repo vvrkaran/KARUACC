@@ -532,8 +532,7 @@ function masterPick(key) {
       h("button", { class: "mini mp-act", title: r.active === false ? "Make active" : "Make inactive", onclick: async () => {
         if (!confirm((r.active === false ? "Make active: " : "Make inactive: ") + (m.title1 ? m.title1(r) : "") + "?")) return;
         await setActive(key, r, r.active === false); pp.setRows(rowsNow()); } }, r.active === false ? "↺" : "⊘")],
-    onPick: r => { ui.mode = "new"; ui.editRow = r; ui.formEl = null; ui.saidSaved = ""; render(); },
-    onClose: () => { const f = document.querySelector(".mf-new input:not([type=hidden])"); if (f) f.focus(); } });
+    onPick: r => openForm(key, r) });
   if (!cache[key]) loadRows(key).then(() => pp.setRows(rowsNow())).catch(() => {});
 }
 
@@ -563,41 +562,31 @@ function masterPage(key) {
   }
   const rows = (cache[key] || []).filter(r => (ui.showInactive || r.active) &&
     (!ui.q || textHas(m.searchText ? m.searchText(r) : m.title1(r), ui.q)));
-  // NEW FIRST (owner: "direct New launch with an Edit option: a clean grid with a search box and the important columns"):
-  // the screen opens on a blank New form on the page; "✎ Edit" shows the grid (search, tap a row to change it); "+ New" comes back
+  // MASTER FORMS IN A POP-UP WINDOW (owner: "remove the Edit hyperlink, as we have the Entries > Edit menus; it looks sloppy;
+  // modal windows for masters with a vertical arrangement of fields; Enter = the next field, the last field passes to Save,
+  // Esc closes"): the screen itself is the list (search, the grid); opening it (Entries > Entry, the menu) puts a blank NEW
+  // form in a pop-up window over it (openForm, fields one under the other); Entries > Edit (or Alt+E) opens the pick pop-up,
+  // and the row picked opens in the same window; a row of the list opens it too. After saving a new one a fresh blank
+  // window follows (Esc closes it). The hidden .mf-edit button is what the Edit menu and Alt+E press.
   const can = canWrite(m);
-  if (!can) ui.mode = "list"; else if (!ui.mode) ui.mode = "new";
-  // laptop / tablet: ✎ Edit opens the pick list as a POP-UP over the New form (owner: "customer selection like the Dues pop-up, no navigation buttons, full lines scrolling")
-  if (can && ui.mode === "list" && wideScreen()) { ui.mode = "new"; setTimeout(() => masterPick(key), 0); }
-  const goMode = md => { if (md === "list" && wideScreen()) { masterPick(key); return; } ui.mode = md; ui.formEl = null; ui.q = ""; ui.pg = 0; ui.focusQ = md === "list"; render(); };
+  ui.newTok = ui.newTok || 0;
+  const newForm = () => { const tok = ++ui.newTok;
+    openForm(key, null, null, { alive: () => ui.newTok === tok && state.view === key, again: () => { if (state.view === key) newForm(); } }); };
+  const editNow = () => { ui.newTok++; document.querySelectorAll(".modal.mf-modal").forEach(x => x.remove());
+    if (wideScreen()) masterPick(key); else { ui.focusQ = true; render(); } };
+  if (can && ui.autoNew !== false) { ui.autoNew = false; setTimeout(() => { if (state.view === key) newForm(); }, 0); }
   const extra = [key === "ledgers" && h("button", { class: "btn sec", title: "The groups the accounts belong to", onclick: () => { state.page = "coa"; render(); } }, "Chart of accounts ›"),
     key === "groups" && h("button", { class: "back-btn", onclick: () => { state.page = "ledgers"; render(); } }, "‹ Back to A/C Master"),
-    key === "parties" && ui.mode === "list" && canWrite(m) && h("button", { class: "btn sec mini", title: "Fill the Tamil name of every customer that has none, from the English name (check and correct them in the list)",
+    key === "parties" && can && h("button", { class: "btn sec mini", title: "Fill the Tamil name of every customer that has none, from the English name (check and correct them in the list)",
       onclick: e => fillTamil(e.currentTarget) }, "அ Fill Tamil names")];
   const scopedT = m.scoped ? " - " + state.company.code : "";
-  if (ui.mode === "new") {
-    if (!ui.formEl) {
-      ui.formEl = h("div", { class: "mf-new" }, h("div", { class: "card s" }, "Loading..."));
-      const holder = ui.formEl;
-      // a row picked in the ✎ Edit pop-up is loaded into this same form (ui.editRow); Save or Clear = a blank New form again
-      openForm(key, ui.editRow || null, null, { inline: holder, focus: true,
-        onCancel: () => { ui.formEl = null; ui.editRow = null; ui.saidSaved = ""; render(); },
-        onSaved: (id, ins) => { ui.formEl = null; ui.editRow = null; ui.saidSaved = (ins && m.title1 ? m.title1(ins) : "") || "Saved"; render(); } });
-    }
-    return h("div", {},
-      h("div", { class: "row" }, h("h2", {}, (ui.editRow ? "Edit " : "New ") + m.one + scopedT),
-        ui.editRow && h("button", { class: "ln2-crumb", title: "A blank form for a new " + m.one, onclick: () => { ui.editRow = null; ui.formEl = null; ui.saidSaved = ""; render(); } }, "+ New " + m.one),
-        h("button", { class: "ln2-crumb mf-edit", title: "Find and change a saved " + m.one + " (Alt+E)", onclick: () => goMode("list") }, "\u270E Edit"), h("span", { class: "grow" }), extra),
-      ui.saidSaved && h("div", { class: "ok" }, "Saved: " + ui.saidSaved + ". Type the next one, or \u270E Edit to change one."),
-      ui.formEl,
-      key === "parties" && h("div", { class: "s pg-desc" }, "Customers of " + state.company.name + " only (each company has its own customers)"));
-  }
   if (ui.focusQ) { ui.focusQ = false; setTimeout(() => { const q = document.querySelector('[data-k="mq"]'); if (q) q.focus(); }, 0); }
 
   const W = wideScreen();   // laptop / tablet: slim header above the standard grid
   return h("div", { class: W ? "gd-page" : "" },
-    h("div", { class: "row" + (W ? " gd-slim" : "") }, h("h2", {}, (can ? "Edit " : "") + m.title + scopedT),
-      can && h("button", { class: "ln2-crumb", title: "Add a new " + m.one, onclick: () => goMode("new") }, "+ New " + m.one), h("span", { class: "grow" }), extra),
+    h("div", { class: "row" + (W ? " gd-slim" : "") }, h("h2", {}, m.title + scopedT),
+      can && h("button", { class: "btn sec mini", title: "Add a new " + m.one + " (Entries > Entry)", onclick: newForm }, "+ New " + m.one),
+      can && h("button", { class: "mf-edit", hidden: true, onclick: editNow }, "Edit"), h("span", { class: "grow" }), extra),
     m.note && h("div", { class: "s pg-desc" }, m.note),
     key === "parties" && h("div", { class: "s pg-desc" }, "Customers of " + state.company.name + " only (each company has its own customers)"),
     m.headTags && h("div", { class: "s pg-desc" }, "Common for all companies. The Posting head column shows the accounts chosen in Posting Accounts Assignment." + (W ? "" : " Tap a column title to sort.")),
@@ -702,7 +691,7 @@ async function openForm(key, row, defaults, hooks) {
   await Promise.all(m.fields.filter(f => f.type === "ref").map(async f => { opts[f.k] = await refOptions(f.ref, f.refFilter, row && row.id).catch(() => []); }));
   // hooks.inline: a holder on the page (a master screen's New form); no popup, Cancel = hooks.onCancel, after Save hooks.onSaved(id)
   const inl = hooks && hooks.inline;
-  const box = inl ? null : h("div", { class: "modal" });
+  const box = inl ? null : h("div", { class: "modal mf-modal" });
   const close = () => { if (inl) { hooks.onCancel && hooks.onCancel(); return; } box.remove(); done(); };
   const msg = h("div");
   // laptop: wide, fields side by side; the bottom bar shows the help of the field being typed in (or an error) and Save
@@ -710,7 +699,14 @@ async function openForm(key, row, defaults, hooks) {
   const desc = h("div", { class: "fw-desc" }, baseDesc);
   const say = t => { msg.replaceChildren(); desc.replaceChildren(t || baseDesc); };
   const body = h("div", { class: "fw-body" });
-  const sheet = h("div", { class: "sheet fwide" + (inl ? " fw-inline" : "") }, !inl && h("div", { class: "fw-head" }, h("h2", {}, (row ? "Edit " : "Add ") + m.one)), body);
+  // THE POP-UP WINDOW (owner: "modal windows for masters with a vertical arrangement of fields; Enter = the next field, the
+  // last field passes to Save; Esc closes"): one field under the other (label on the left), title "New <one>" / "Edit <one> ·
+  // name" with ✕; hooks.title another title, hooks.acts [[text, tip, fn]] small buttons in the title line (a company's years ...)
+  const ttl = (hooks && hooks.title) || (row ? "Edit " + m.one + ((m.title1 || (r => r.name))(row) ? " · " + (m.title1 || (r => r.name))(row) : "") : "New " + m.one);
+  const sheet = h("div", { class: "sheet fwide" + (inl ? " fw-inline" : " fw-vert") }, !inl && h("div", { class: "fw-head" }, h("h2", {}, ttl), h("span", { class: "grow" }),
+      ((hooks && hooks.acts) || []).map(([t, tip, fn]) => h("button", { class: "mini", title: tip, onclick: fn }, t)),
+      h("button", { class: "mini", title: "Close (Esc)", onclick: () => close() }, "✕")), body);
+  let nextFrom = () => {};
   const inputs = {}, wraps = {};
   const cur = () => { const o = {}; for (const f of m.fields) { const i = inputs[f.k]; o[f.k] = f.type === "check" ? i.checked : i.value; } return o; };
   const fixVis = () => { const c = cur(); for (const f of m.fields) wraps[f.k].style.display = ((!f.addOnly || !row) && (!f.showIf || f.showIf(c))) ? "" : "none"; };
@@ -729,7 +725,7 @@ async function openForm(key, row, defaults, hooks) {
         if (mk && MASTERS[mk]) items.add = { adder: { label: MASTERS[mk].one === "account group" ? "group" : MASTERS[mk].one, can: () => canWrite(MASTERS[mk]), add: addFromPicker(mk, mk === "ledgers" ? "id,name,kind" : "id,name") },
           need: f.refFilter && f.refFilter.kind === "Bank" ? picker.bankNeed : null };
         const fld = picker.pickerField({ items, value: inp.value, placeholder: f.none || "Select...", title: f.label,
-          clearLabel: f.req ? null : (f.none || "None"), onPick: id => { inp.value = id || ""; inp.dispatchEvent(new Event("change")); } });
+          clearLabel: f.req ? null : (f.none || "None"), onPick: id => { inp.value = id || ""; inp.dispatchEvent(new Event("change")); if (!inl) setTimeout(() => nextFrom(fld), 0); } });
         wrap = h("div", {}, h("label", {}, f.label + (f.req ? " *" : "")), fld, inp);
       } else if (f.type === "select") {
         const list = f.options.map(o => (Array.isArray(o) ? o : [o, o]));
@@ -811,7 +807,9 @@ async function openForm(key, row, defaults, hooks) {
     // opened from a list's "+ Add new": no redraw of the screen (it would rebuild the list before the new row is in it);
     // the list opens again with the new row
     if (inl) { hooks.onSaved && hooks.onSaved(doneId, ins); return; }
-    if (hooks && hooks.onDone) { box.remove(); await done(); } else { close(); render(); }
+    if (hooks && hooks.onDone) { box.remove(); await done(); }
+    else if (hooks && hooks.again) { box.remove(); done(); toast("Saved: " + ((ins && m.title1 ? m.title1(ins) : "") || m.one)); render(); hooks.again(); }   // a new one saved: a fresh blank window
+    else { close(); render(); }
   } }, "Save");
   save.title = "Ctrl+S";
   sheet.append(h("div", { class: "fw-foot" }, desc, h("button", { class: "btn sec", title: inl ? "Empty the form" : "Esc", onclick: close }, inl ? "Clear" : "Cancel"), save));
@@ -824,11 +822,28 @@ async function openForm(key, row, defaults, hooks) {
   }
   box.append(sheet);
   box.addEventListener("click", e => { if (e.target === box) close(); });
+  // ENTER = THE NEXT FIELD (the fields as they show, top to bottom); from the last one the cursor goes to Save (Enter there
+  // saves). A choice box: Enter opens its list when empty, else moves on (a letter typed opens the search with it; after a
+  // choice the cursor moves on by itself); a date box takes the date first; Shift+Enter = a new line in a text area.
+  const fieldsNow = () => [...body.querySelectorAll("input:not([type=hidden]), select, textarea, button.pickfld")].filter(x => !x.disabled && x.tabIndex >= 0 && x.offsetParent !== null);
+  nextFrom = from => { const L = fieldsNow(); let i = L.indexOf(from); if (i < 0) i = L.findIndex(x => x.contains(from) || from.contains(x));
+    const n = L[i + 1]; if (n) { n.focus(); if (n.tagName === "INPUT" && n.select && n.type !== "checkbox") n.select(); } else save.focus(); };
   box.addEventListener("keydown", e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!save.disabled) save.click(); }
-    else if (e.key === "Escape") { e.preventDefault(); close(); }
-  });
+    const t = e.target, mods = e.ctrlKey || e.metaKey || e.altKey;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!save.disabled) save.click(); return; }
+    if (e.key === "Escape") { e.preventDefault(); close(); return; }
+    if (!body.contains(t) || mods) return;
+    if (t.classList && t.classList.contains("pickfld") && e.key.length === 1 && e.key !== " " && t.openSearch) { e.preventDefault(); t.openSearch(e.key); return; }
+    if (e.key !== "Enter") return;
+    if (t.tagName === "TEXTAREA" && e.shiftKey) return;
+    if (t.classList && t.classList.contains("pickfld") && t.querySelector(".ph")) return;   // empty: Enter opens the list
+    if (t.classList && t.classList.contains("dtb-in")) { setTimeout(() => nextFrom(t), 0); return; }   // the date box commits it first
+    if (t.tagName === "BUTTON" && !t.classList.contains("pickfld")) return;
+    e.preventDefault(); nextFrom(t);
+  }, true);
+  if (hooks && hooks.alive && !hooks.alive()) { done(); return; }   // the screen moved on (Entries > Edit) while the lists loaded
   document.body.append(box);
+  setTimeout(() => { const f = fieldsNow()[0]; if (f) { f.focus(); if (f.select && f.tagName === "INPUT") f.select(); } }, 0);
 }
 
 // ---------- companies page (main companies with their branches) ----------
@@ -839,33 +854,20 @@ function companiesPage() {
   // NEW FIRST, EDIT = THE TABLE (owner: "Loan / Master -> open in New entry with Edit nearby; Edit shows the table selection
   // screen"): like every master screen; with no company yet, the New form
   const can = canWrite(m);
-  if (!can || !tree.length && ui.mode === "list") ui.mode = can && !tree.length ? "new" : "list"; else if (!ui.mode) ui.mode = "new";
-  // LIKE EVERY MASTER (owner: "Company -> Edit -> the list is not a pop-up, and selecting shows a pop-up; check all the masters"):
-  // laptop / tablet: ✎ Edit opens the companies as a PICK POP-UP; the company picked is loaded into the form on the page
-  // (ui.editRow), with its Financial years / Users / Add branch buttons above it. Phone: the list page as before.
-  if (can && ui.mode === "list" && wideScreen()) { ui.mode = "new"; setTimeout(companyPick, 0); }
-  const goMode = md => { if (md === "list" && wideScreen()) { companyPick(); return; } ui.mode = md; ui.formEl = null; render(); };
-  const fresh = () => { ui.formEl = null; ui.editRow = null; ui.newDef = null; ui.saidSaved = ""; render(); };
-  if (ui.mode === "new") {
-    const er = ui.editRow && (cache.companies || []).find(c => c.id === ui.editRow.id) || ui.editRow;
-    if (!ui.formEl) {
-      ui.formEl = h("div", { class: "mf-new" }, h("div", { class: "card s" }, "Loading..."));
-      openForm("companies", er || null, er ? null : ui.newDef || null, { inline: ui.formEl, focus: true,
-        onCancel: () => fresh(),
-        onSaved: (id, ins) => { const nm = (ins && ins.name) || "Saved"; fresh(); ui.saidSaved = nm; render(); } });
-    }
-    const acts = er ? companyActs(er, () => { ui.editRow = null; ui.newDef = { company_type: "BRANCH", parent_id: er.id, begin_date: er.begin_date, end_date: er.end_date, week_start_day: er.week_start_day }; ui.formEl = null; render(); }) : [];
-    return h("div", {},
-      h("div", { class: "row" }, h("h2", {}, er ? "Edit company · " + er.name : ui.newDef ? "New branch" : "New company"),
-        (er || ui.newDef) && h("button", { class: "ln2-crumb", title: "A blank form for a new company", onclick: fresh }, "+ New company"),
-        tree.length > 0 && h("button", { class: "ln2-crumb mf-edit", title: "Find and change a company, its years, users and branches (Alt+E)", onclick: () => goMode("list") }, "\u270E Edit"),
-        acts.map(([t, tip, fn]) => h("button", { class: "mini", title: tip, onclick: fn }, t))),
-      ui.saidSaved && h("div", { class: "ok" }, "Saved: " + ui.saidSaved + ". A branch is added from \u270E Edit: choose its Common company > + Branch."),
-      ui.formEl);
-  }
+  // LIKE EVERY MASTER (owner: "modal windows for masters, vertical fields; Entries > Edit for changes"): the list on the page,
+  // a blank New window on opening, Entries > Edit / Alt+E = the pick pop-up (with Financial years / Users / + Branch), the
+  // company picked opens in the same window (its buttons in the window's title line)
+  ui.newTok = ui.newTok || 0;
+  const branchDef = c => ({ company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day });
+  const newForm = def => { const tok = ++ui.newTok;
+    openForm("companies", null, def || null, { alive: () => ui.newTok === tok && state.view === "companies", title: def ? "New branch" : null,
+      again: () => { if (state.view === "companies") newForm(); } }); };
+  const editNow = () => { ui.newTok++; document.querySelectorAll(".modal.mf-modal").forEach(x => x.remove()); if (wideScreen()) companyPick(); };
+  if (can && ui.autoNew !== false) { ui.autoNew = false; setTimeout(() => { if (state.view === "companies") newForm(); }, 0); }
   const W = wideScreen();
-  return h("div", { class: W ? "gd-page" : "" }, h("div", { class: "row" + (W ? " gd-slim" : "") }, h("h2", {}, (can ? "Edit " : "") + "Companies"),
-      can && h("button", { class: "ln2-crumb", title: "Add a new company", onclick: () => goMode("new") }, "+ New company")),
+  return h("div", { class: W ? "gd-page" : "" }, h("div", { class: "row" + (W ? " gd-slim" : "") }, h("h2", {}, "Companies"),
+      can && h("button", { class: "btn sec mini", title: "Add a new company (Entries > Entry)", onclick: () => newForm() }, "+ New company"),
+      can && tree.length > 0 && h("button", { class: "mf-edit", hidden: true, onclick: editNow }, "Edit")),
     h("div", { class: "card" + (W ? " gd-fb" : "") }, h("div", { class: "row" },
       h("label", { class: "grow", style: "display:flex;gap:8px;align-items:center;margin:0" },
         h("input", { type: "checkbox", style: "width:20px;height:20px", checked: ui.showInactive, onchange: e => { ui.showInactive = e.target.checked; render(); } }), "Show inactive"))),
@@ -887,8 +889,8 @@ function companyPick() {
   const m = MASTERS.companies, ui = (state.ui.companies ||= {});
   let showOff = false, pp = null;
   const rowsNow = () => companyTree(showOff).map(x => x.c);
-  const branchOf = c => { ui.mode = "new"; ui.editRow = null; ui.formEl = null; ui.saidSaved = "";
-    ui.newDef = { company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day }; pp.close(); render(); };
+  const branchDef = c => ({ company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day });
+  const branchOf = c => { pp.close(); openForm("companies", null, branchDef(c), { title: "New branch" }); };
   pp = pickPop(h, { title: "Companies", what: ["company", "companies"], keepOrder: true,
     placeholder: "Search companies · ↑ ↓ choose · Enter = load it into the form",
     cols: m.cols.map((c, i) => ({ t: c.label, n: !!c.num, v: r => { const v = c.v(r); return (i === 1 && r.parent_id ? "\u2003\u2514 " : "") + (v == null ? "" : String(v)); } })),
@@ -899,8 +901,7 @@ function companyPick() {
       h("button", { class: "mini mp-act", title: r.active === false ? "Make active" : "Make inactive", onclick: async e => { e.stopPropagation();
         if (!confirm((r.active === false ? "Make active: " : "Make inactive: ") + r.name + "?")) return;
         await setActive("companies", r, r.active === false); pp.setRows(rowsNow()); } }, r.active === false ? "↺" : "⊘")],
-    onPick: r => { ui.mode = "new"; ui.editRow = r; ui.newDef = null; ui.formEl = null; ui.saidSaved = ""; render(); },
-    onClose: () => { const f = document.querySelector(".mf-new input:not([type=hidden])"); if (f) f.focus(); } });
+    onPick: r => openForm("companies", r, null, { acts: companyActs(r, () => openForm("companies", null, branchDef(r), { title: "New branch" })) }) });
 }
 
 // ---------- company selection (shared by everyone, for info and to choose where to work) ----------
@@ -1521,9 +1522,9 @@ function refreshOnEnter(id) {
   else if (id === "activity") activityPage.refresh();
   else if (id === "recent") recentPage.refresh();
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
-  else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") { Object.assign(u[id], { mode: null, formEl: null, editRow: null, saidSaved: "", q: "" });   // opens on New again
+  else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") { Object.assign(u[id], { autoNew: null, q: "" });   // opens with a blank New window again
     loadRows(id).then(() => { if (state.view === id) render(); }).catch(() => {}); }
-  if (id === "companies" && u.companies) Object.assign(u.companies, { mode: null, formEl: null, saidSaved: "" });   // opens on New again
+  if (id === "companies" && u.companies) Object.assign(u.companies, { autoNew: null });   // opens with a blank New window again
   if (id === "loans" && u.loans && u.loans.mode === "pick") u.loans.mode = "list";   // the Edit table is not kept
 }
 // A row's "…" menu opens inside a grid that scrolls (Cash / Bank book, collections, dues, lists): it would be cut off
