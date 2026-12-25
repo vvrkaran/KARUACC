@@ -389,6 +389,11 @@ export function makeLoanReportsPage(env) {
     const n = N(ui.condN);
     const od = r => (r.oldest_unpaid ? days(r.oldest_unpaid, ui.ason) : 0);
     const over = r => (r.last_due && N(r.balance) > 0 ? Math.max(0, days(r.last_due, ui.ason)) : 0);
+    // BALANCE ONLY (owner: "Last due: instead put Closing date; add overdue information"): Closing date = the last due
+    // (the date the loan should close) or, once closed, the day it closed; Overdue = dues up to the date not yet paid,
+    // with how late the oldest unpaid one is
+    const closeOf = r => (N(r.balance) > 0 ? r.last_due : r.closed_on || r.last_due);
+    const odCell = r => r._k ? Mz(r.pending) : N(r.pending) > 0 ? [M(r.pending), od(r) > 0 ? h("div", { class: "lr-sub" }, od(r) + "d late") : null] : "";
     const ok = r => (ui.show === "all" || N(r.balance) > 0) && (ui.cond === "all" || (!n && ui.cond !== "low") ||
       (ui.cond === "low" ? !!(rt(r) && rt(r).low) : ui.cond === "over" ? over(r) >= n : ui.cond === "dues" ? r.pending_dues >= n : ui.cond === "amt" ? N(r.pending) >= n : od(r) >= n));
     const rows = all.filter(ok);
@@ -406,8 +411,14 @@ export function makeLoanReportsPage(env) {
       { t: "Rate %", sens: true, num: true, ph: false, v: r => { const x = rt(r); if (r._k) return ""; if (x === undefined) return "…";
           return h("span", { class: "lr-rate", title: "Rate given " + pct2(x.given) + " (" + rtTip(r, "given") + ") · rate " + (N(r.balance) > 0 ? "now " : "earned ") + pct2(x.now) + " (" + rtTip(r, "now") + ")" },
             num2(x.given), h("span", { class: "s" }, " → "), h("span", { class: x.low ? "bad" : "" }, num2(x.now))); } }]
-      : [{ t: "#", v: r => r._i }, { t: "Customer", v: r => r._k ? cust(r) : [cust(r), npaTag(r)], cls: "nm" }, { t: "Date", v: r => fDs(r.loan_date) },
-        { t: "Loan", num: true, v: r => M(r.loan_amount) }, { t: "Balance", num: true, v: r => Mz(r.balance) }, { t: "Last due", v: r => fDs(r.last_due), ph: false }];
+      : [{ t: "#", v: r => r._i }, { t: "Customer", cls: "nm", v: r => r._k ? cust(r) : [cust(r), npaTag(r),
+          // phone: no room for an Overdue column, so it is a red line under the name
+          phone() && N(r.pending) > 0 ? h("div", { class: "lr-sub bad" }, "Overdue " + M(r.pending) + (od(r) > 0 ? " · " + od(r) + "d late" : "")) : null] },
+        { t: "Date", v: r => fDs(r.loan_date) },
+        { t: "Loan", num: true, v: r => M(r.loan_amount) },
+        { t: "Balance", num: true, v: r => Mz(r.balance) },
+        { t: "Overdue", num: true, v: r => odCell(r), cls: r => N(r.pending) > 0 ? "bad" : "", ph: false },
+        { t: "Closing date", v: r => r._k ? "" : fDs(closeOf(r)), ph: false, cls: r => over(r) ? "bad" : "" }];
     const tot = (rs, label) => ({ _k: "tot", _i: "", customer: label, loan_no: "", loan_amount: sum(rs, "loan_amount"), to_pay: sum(rs, "to_pay"), collected: sum(rs, "collected"), pending: sum(rs, "pending"), balance: sum(rs, "balance") });
     const out = []; let i = 0;
     const nLines = new Set(rows.map(lineOf)).size;
@@ -417,7 +428,7 @@ export function makeLoanReportsPage(env) {
       rs.forEach(r => out.push(Object.assign({}, r, { _i: ++i, _go: () => openLoan(r.loan_id) })));
       if (nLines > 1) out.push(Object.assign(tot(rs, "Line total"), { party_code: "" }));   // one line: the grand total says it
     }
-    if (!phone()) return statusGrid(ui, rows, full, rt, rtTip, over, tot, openLoan);
+    if (!phone()) return statusGrid(ui, rows, full, rt, rtTip, over, tot, openLoan, closeOf, odCell);
     const g = tot(rows, "Grand total · " + rows.length + " loans");
     return h("div", {}, table(cols, out, [g]), h("div", { class: "s lr-note noprint" }, "Dues are paid oldest first. Pending = dues up to the date not yet paid." + (full ? " Rate = effective interest: as given (by the agreed dues) → now (by the real collections; red when lower)." : "") + " Tap a loan for its dues."));
   }
@@ -427,7 +438,7 @@ export function makeLoanReportsPage(env) {
   //   #, Customer, Type, Date, Loan, Rate   -> the loan's Loan detail ("‹ Back to Loan status")
   //   Due till now, Pending, Last due       -> its DUES pop-up (paid / late / to pay)
   //   Paid, Balance                         -> its RECEIPTS pop-up (every collection with its Sl.No)
-  function statusGrid(ui, rows, full, rt, rtTip, over, tot, openLoan) {
+  function statusGrid(ui, rows, full, rt, rtTip, over, tot, openLoan, closeOf, odCell) {
     const st = (ui.gst ||= {}).status ||= {};
     if (st.fmt !== ui.fmt) { st.fmt = ui.fmt; st.flt = {}; st.c = null; }   // other columns: the column searches start again
     const det = r => r._k ? null : () => openLoan(r.loan_id);
@@ -453,7 +464,8 @@ export function makeLoanReportsPage(env) {
       : [{ t: "#", v: (r, n) => n, k: false, ...D }, { t: "Customer", v: r => r._k ? r.customer : [cust(r), npaTag(r)], txt: custTxt, cls: "nm", ...D },
         { t: "Date", v: r => r._k ? "" : fDs(r.loan_date), txt: r => fDs(r.loan_date), ...D }, { t: "Loan", num: true, v: r => M(r.loan_amount), val: r => N(r.loan_amount), ...D },
         { t: "Balance", num: true, v: r => Mz(r.balance), val: r => N(r.balance), ...RC },
-        { t: "Last due", v: r => r._k ? "" : fDs(r.last_due), txt: r => fDs(r.last_due), cls: r => over(r) ? "bad" : "", ...DU }];
+        { t: "Overdue", num: true, v: odCell, val: r => N(r.pending), cls: r => N(r.pending) > 0 ? "bad" : "", ...DU },
+        { t: "Closing date", v: r => r._k ? "" : fDs(closeOf(r)), txt: r => fDs(closeOf(r)), cls: r => over(r) ? "bad" : "", ...DU }];
     return h("div", {},
       grid(h, st, { key: "status", ctx: coCtx(state.company), cols, title: [h("b", {}, state.company.name), " · " + (state.company.company_type === "BRANCH" ? "Branch share · " : "") + "Loan status" + (ui.line ? " · " + ui.line : "") + " · as on " + fD(ui.ason) + (unitNote() ? " · " + unitNote() : "")], rows, tcls: "lr-t", freeze: 2, rowKey: r => r.loan_id, onRow: r => openLoan(r.loan_id), rowDt: "Loan detail",
         group: lineOf, groupText: (l, rs) => l + " · " + rs.length + (rs.length === 1 ? " loan" : " loans"),
