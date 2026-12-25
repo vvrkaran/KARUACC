@@ -19,7 +19,7 @@ export function makeCoaPage(env) {
     ui.loading = true;
     const [cl, gs, la, bb] = await Promise.all([
       sb.from("chart_lines").select("id,code,name,report_type,subtype,ord").eq("active", true).order("ord"),
-      sb.from("account_groups").select("id,name,chart_line_id,active,sort_order").order("sort_order", { nullsFirst: false }).order("name").order("id"),
+      sb.from("account_groups").select("id,name,chart_line_id,active,sort_order,tb_order").order("sort_order", { nullsFirst: false }).order("name").order("id"),
       sb.from("ledger_accounts").select("id,name,group_id,active,kind,phone,cell").order("name").order("id"),
       sb.from("bank_book_groups").select("group_id")]);
     ui.loading = false;
@@ -40,10 +40,12 @@ export function makeCoaPage(env) {
       h("input", { class: "coa-q", placeholder: "Search a group or an account", value: ui.q, "data-k": "coa-q",
         oninput: e => { ui.q = e.target.value; clearTimeout(ui.t); ui.t = setTimeout(render, 200); } }),
       h("span", { class: "grow" }),
+      canWrite() && ui.lines && h("button", { class: "btn sec" + (ui.tbo ? " on" : ""), title: "One order of all the groups for the Trial Balance", onclick: () => { ui.tbo = !ui.tbo; render(); } }, ui.tbo ? "‹ Chart of accounts" : "⇅ Trial Balance order"),
       h("label", { class: "chk s" }, h("input", { type: "checkbox", checked: ui.showOff, onchange: e => { ui.showOff = e.target.checked; render(); } }), "Show switched off"));
     if (ui.error) return h("div", { class: "coa" }, head, h("div", { class: "err" }, ui.error));
     if (!ui.lines) return h("div", { class: "coa" }, head, h("div", { class: "card s" }, "Loading…"));
 
+    if (ui.tbo && canWrite()) return h("div", { class: "coa" }, head, tbOrderView(ui));
     const q = ui.q.trim().toLowerCase();
     const live = x => ui.showOff || x.active;
     const accsOf = gid => ui.accs.filter(a => a.group_id === gid && live(a));
@@ -141,6 +143,32 @@ export function makeCoaPage(env) {
       h("div", { class: "row", style: "justify-content:flex-end;gap:8px" }, h("button", { class: "btn sec", onclick: cancel }, "Cancel"), h("button", { class: "btn", onclick: save }, g ? "Save" : "Add group")));
   }
   function newGroup(ui, l) { ui.edit = { newIn: l.id }; render(); }
+  // TRIAL BALANCE ORDER (owner: "overall groups order to show in the Trial Balance: how to arrange?"): every group in one
+  // list, across the chart lines; ▲ ▼ move (saved at once, set_group_tb_order with the whole list); "Back to chart order"
+  // clears it. Only the Trial Balance (Accounts and Common) follows it; the Balance Sheet / P&L keep their chart lines.
+  function tbList(ui) {
+    const lo = id => { const l = ui.lines.find(x => x.id === id); return l ? l.ord : 99; };
+    return ui.groups.slice().sort((a, b) => (a.tb_order == null) - (b.tb_order == null) || (a.tb_order != null && b.tb_order != null ? a.tb_order - b.tb_order : 0)
+      || lo(a.chart_line_id) - lo(b.chart_line_id) || (a.sort_order == null) - (b.sort_order == null) || (a.sort_order || 0) - (b.sort_order || 0) || a.name.localeCompare(b.name));
+  }
+  async function saveTb(ui, list) {
+    list.forEach((g, i) => { g.tb_order = list.length ? i + 1 : null; }); render();
+    const { error } = await sb.rpc("set_group_tb_order", { p_ids: list.map(g => g.id) });
+    if (error) { toast(niceError(error)); reload(ui); }
+  }
+  function tbOrderView(ui) {
+    const all = tbList(ui), shown = all.filter(g => ui.showOff || g.active), set = ui.groups.some(g => g.tb_order != null);
+    const lname = id => { const l = ui.lines.find(x => x.id === id); return l ? l.name : "No chart line"; };
+    const move = (g, dir) => { const i = shown.indexOf(g), o = shown[i + dir]; if (!o) return; const a = all.indexOf(g), b = all.indexOf(o); all[a] = o; all[b] = g; saveTb(ui, all); };
+    return h("div", { class: "card coa-tbo" },
+      h("div", { class: "row" }, h("h3", { class: "grow" }, "Trial Balance order"),
+        set && h("button", { class: "linkbtn", onclick: () => { if (confirm("Back to the chart order (the groups by chart line, as in the Balance Sheet / P&L)?")) { ui.groups.forEach(g => { g.tb_order = null; }); saveTb(ui, []); } } }, "Back to chart order")),
+      h("div", { class: "s" }, "The order of the groups in the Trial Balance (Accounts and Common). ▲ ▼ move a group; saved at once. " + (set ? "" : "Now in the chart order. ") + "The Balance Sheet and P&L keep their chart lines (⇅ Order in each chart line)."),
+      h("div", { class: "coa-tbl" }, shown.map((g, i) => h("div", { class: "coa-g coa-ord" + (g.active ? "" : " off") },
+        h("span", { class: "coa-no" }, String(i + 1)), h("span", { class: "nm" }, g.name), h("span", { class: "s coa-ln" }, lname(g.chart_line_id)),
+        h("button", { class: "mini", title: "Move up", disabled: i === 0 ? true : null, onclick: () => move(g, -1) }, "▲"),
+        h("button", { class: "mini", title: "Move down", disabled: i === shown.length - 1 ? true : null, onclick: () => move(g, 1) }, "▼")))));
+  }
   // save the order of one chart line's groups (all of them, switched off too: 1, 2, 3 ...)
   async function saveOrder(ui, l, list) {
     const ids = list.map(g => g.id);

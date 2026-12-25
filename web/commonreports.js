@@ -275,8 +275,10 @@ export function makeCommonReports(env) {
     if (ui.sub === "cash") { const hd = await sb.from("account_heads").select("ledger_id, ledger_accounts(name)").eq("head_key", "cash");
       ui.cCash = hd.data && hd.data[0] ? hd.data[0].ledger_id : null;
       ui.cCashName = hd.data && hd.data[0] && hd.data[0].ledger_accounts ? hd.data[0].ledger_accounts.name : "Cash"; }
-    const res = await Promise.all(ids.map(one));
-    const out = {}; ids.forEach((id, i) => { out[id] = res[i]; });
+    const [res, go] = await Promise.all([Promise.all(ids.map(one)),
+      ui.sub === "tb" ? sb.from("account_groups").select("id,tb_order").not("tb_order", "is", null) : null]);
+    const tbo = {}; if (go && !go.error) for (const x of go.data || []) tbo[x.id] = x.tb_order;
+    const out = {}; ids.forEach((id, i) => { out[id] = res[i]; if (ui.sub === "tb" && res[i] && !res[i].err) res[i].tbo = tbo; });
     return out;
   }
 
@@ -360,13 +362,23 @@ export function makeCommonReports(env) {
       for (const r of d.rows || []) if (!seen.has(r.group_id)) { seen.add(r.group_id); n++; if (!m.has(r.group_id) || m.get(r.group_id) > n) m.set(r.group_id, n); } }
     return id => m.has(id) ? m.get(id) : 9999;
   }
+  // the Trial Balance order (Settings > Chart of accounts > Trial Balance order; only on the Trial Balance): a compare of two
+  // rows' groups: the ordered groups first in that order, then the others in chart order (chart line, group order, name)
+  function grpCmp(data, chartOrd, gid, gname) {
+    const gr0 = gRank(data), d0 = Object.values(data).find(d => d && d.tbo), o = d0 && Object.keys(d0.tbo).length ? d0.tbo : null;
+    return (a, b) => {
+      if (o) { const x = o[gid(a)], y = o[gid(b)]; const c = (x == null) - (y == null) || (x != null && y != null ? x - y : 0); if (c) return c;
+        if (x != null && y != null) return 0; }
+      return (chartOrd(a) - chartOrd(b)) || (gr0(gid(a)) - gr0(gid(b))) || String(gname(a)).localeCompare(String(gname(b)));
+    };
+  }
   // the accounts of all companies, grouped by group in chart order; pick(row) = the figure of that account
   function accountRows(g, data, filter, sign, ui, label) {
     const acc = new Map();
     for (const id of Object.keys(data)) { const d = data[id]; if (!d || d.err) continue;
       for (const r of d.rows) if (filter(r)) { if (!acc.has(r.ledger_id)) acc.set(r.ledger_id, r); } }
-    const gr0 = gRank(data);
-    const list = [...acc.values()].sort((a, b) => (a.chart_ord - b.chart_ord) || (gr0(a.group_id) - gr0(b.group_id)) || String(a.group_name).localeCompare(String(b.group_name)) || String(a.ledger_name).localeCompare(String(b.ledger_name)));
+    const gc = grpCmp(data, r => r.chart_ord, r => r.group_id, r => r.group_name);
+    const list = [...acc.values()].sort((a, b) => gc(a, b) || String(a.ledger_name).localeCompare(String(b.ledger_name)));
     const fig = (d, lid) => { const r = d.rows.find(x => x.ledger_id === lid); return r ? sign(r) : 0; };
     const out = [], groups = [];
     for (const r of list) { let gr = groups.find(x => x.id === r.group_id); if (!gr) groups.push(gr = { id: r.group_id, name: r.group_name, acc: [] }); gr.acc.push(r); }
@@ -418,8 +430,8 @@ export function makeCommonReports(env) {
     const m = new Map();
     for (const d of Object.values(data)) { if (!d || d.err) continue;
       for (const r of d.rows || []) if (r2(r.closing) !== 0 && !m.has(r.group_id)) m.set(r.group_id, r); }
-    const gr0 = gRank(data);
-    return [...m.values()].sort((a, b) => (a.chart_ord - b.chart_ord) || (gr0(a.group_id) - gr0(b.group_id)) || String(a.group_name).localeCompare(String(b.group_name)))
+    const gc = grpCmp(data, r => r.chart_ord, r => r.group_id, r => r.group_name);
+    return [...m.values()].sort(gc)
       .map(r => ({ id: r.group_id, name: r.group_name }));
   }
   function tbDos(g, data, ui, F) {
@@ -437,8 +449,8 @@ export function makeCommonReports(env) {
       if (!x) heads.set(k, x = { name: ui.cMode === "groups" ? r.group_name : r.ledger_name, ord: r.chart_ord, gid: r.group_id, gname: r.group_name, v: {} });
       x.v[c.id] = r2((x.v[c.id] || 0) + Number(r.closing));
     }
-    const gr0 = gRank(data);
-    const list = [...heads.values()].sort((a, b) => (a.ord - b.ord) || (gr0(a.gid) - gr0(b.gid)) || String(a.gname).localeCompare(String(b.gname)) || String(a.name).localeCompare(String(b.name)));
+    const gc = grpCmp(data, x => x.ord, x => x.gid, x => x.gname);
+    const list = [...heads.values()].sort((a, b) => gc(a, b) || String(a.name).localeCompare(String(b.name)));
     if (!grp) {   // the profit / loss of earlier years, not yet closed to Capital
       const v = {}; for (const c of cos) { const p = r2(data[c.id].prior || 0); if (p) v[c.id] = p; }
       if (Object.keys(v).length) list.push({ name: "Profit / loss of earlier years", v, line: true });
