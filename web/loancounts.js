@@ -22,11 +22,11 @@ export function custCounts(sb, co, onReady) {
   const mine = C;
   mine.wait = Promise.all([
     sb.from("loans").select("id,party_id,status").eq("company_id", co.id).order("id"),
-    sb.rpc("rpt_loan_npa", { p_company: co.id, p_ason: today() })
+    sb.rpc("loan_npa_ids", { p_company: co.id, p_ason: today() })   // only the NPA loan ids (migration 122)
   ]).then(([l, n]) => {
     if (C !== mine) return;
     if (l.error) throw l.error;
-    const npa = new Set(((n && n.data) || []).filter(x => x.npa).map(x => x.loan_id)), m = new Map();
+    const npa = new Set(((n && n.data) || []).map(x => x.loan_id)), m = new Map();
     for (const r of l.data || []) {
       const x = m.get(r.party_id) || { total: 0, live: 0, npa: 0, closed: 0 }; x.total++;
       if (r.status === "CLOSED") x.closed++; else if (npa.has(r.id)) x.npa++; else x.live++;
