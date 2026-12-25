@@ -272,12 +272,21 @@ export function makeCommonReports(env) {
     return v;
   }
 
+  // THE GROUP ORDER (Settings > Chart of accounts > ⇅ Order): rpt_balances lists the rows by chart line, the group's order,
+  // its name; a group's place = where it first comes in a company's rows (the same for every company of the workspace)
+  function gRank(data) {
+    const m = new Map();
+    for (const d of Object.values(data)) { if (!d || d.err) continue; let n = 0; const seen = new Set();
+      for (const r of d.rows || []) if (!seen.has(r.group_id)) { seen.add(r.group_id); n++; if (!m.has(r.group_id) || m.get(r.group_id) > n) m.set(r.group_id, n); } }
+    return id => m.has(id) ? m.get(id) : 9999;
+  }
   // the accounts of all companies, grouped by group in chart order; pick(row) = the figure of that account
   function accountRows(g, data, filter, sign, ui, label) {
     const acc = new Map();
     for (const id of Object.keys(data)) { const d = data[id]; if (!d || d.err) continue;
       for (const r of d.rows) if (filter(r)) { if (!acc.has(r.ledger_id)) acc.set(r.ledger_id, r); } }
-    const list = [...acc.values()].sort((a, b) => (a.chart_ord - b.chart_ord) || String(a.group_name).localeCompare(String(b.group_name)) || String(a.ledger_name).localeCompare(String(b.ledger_name)));
+    const gr0 = gRank(data);
+    const list = [...acc.values()].sort((a, b) => (a.chart_ord - b.chart_ord) || (gr0(a.group_id) - gr0(b.group_id)) || String(a.group_name).localeCompare(String(b.group_name)) || String(a.ledger_name).localeCompare(String(b.ledger_name)));
     const fig = (d, lid) => { const r = d.rows.find(x => x.ledger_id === lid); return r ? sign(r) : 0; };
     const out = [], groups = [];
     for (const r of list) { let gr = groups.find(x => x.id === r.group_id); if (!gr) groups.push(gr = { id: r.group_id, name: r.group_name, acc: [] }); gr.acc.push(r); }
@@ -329,7 +338,8 @@ export function makeCommonReports(env) {
     const m = new Map();
     for (const d of Object.values(data)) { if (!d || d.err) continue;
       for (const r of d.rows || []) if (r2(r.closing) !== 0 && !m.has(r.group_id)) m.set(r.group_id, r); }
-    return [...m.values()].sort((a, b) => (a.chart_ord - b.chart_ord) || String(a.group_name).localeCompare(String(b.group_name)))
+    const gr0 = gRank(data);
+    return [...m.values()].sort((a, b) => (a.chart_ord - b.chart_ord) || (gr0(a.group_id) - gr0(b.group_id)) || String(a.group_name).localeCompare(String(b.group_name)))
       .map(r => ({ id: r.group_id, name: r.group_name }));
   }
   function tbDos(g, data, ui, F) {
@@ -344,10 +354,11 @@ export function makeCommonReports(env) {
       if (r2(r.closing) === 0 || (grp && r.group_id !== grp)) continue;
       const k = ui.cMode === "groups" ? r.group_id : r.ledger_id;
       let x = heads.get(k);
-      if (!x) heads.set(k, x = { name: ui.cMode === "groups" ? r.group_name : r.ledger_name, ord: r.chart_ord, gname: r.group_name, v: {} });
+      if (!x) heads.set(k, x = { name: ui.cMode === "groups" ? r.group_name : r.ledger_name, ord: r.chart_ord, gid: r.group_id, gname: r.group_name, v: {} });
       x.v[c.id] = r2((x.v[c.id] || 0) + Number(r.closing));
     }
-    const list = [...heads.values()].sort((a, b) => (a.ord - b.ord) || String(a.gname).localeCompare(String(b.gname)) || String(a.name).localeCompare(String(b.name)));
+    const gr0 = gRank(data);
+    const list = [...heads.values()].sort((a, b) => (a.ord - b.ord) || (gr0(a.gid) - gr0(b.gid)) || String(a.gname).localeCompare(String(b.gname)) || String(a.name).localeCompare(String(b.name)));
     if (!grp) {   // the profit / loss of earlier years, not yet closed to Capital
       const v = {}; for (const c of cos) { const p = r2(data[c.id].prior || 0); if (p) v[c.id] = p; }
       if (Object.keys(v).length) list.push({ name: "Profit / loss of earlier years", v, line: true });
