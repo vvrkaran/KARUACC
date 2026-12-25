@@ -14,10 +14,12 @@ export const THEMES = [
     c: { bg: "#F5F6F8", card: "#FFFFFF", head: "#F1F3F6", ink: "#1B2430", line: "#C5CBD6", accent: "#2358D6", on: "#fff" } },
   { id: "mint", name: "Soft green", desc: "Pale green pages, teal buttons. Calm and easy on the eyes for long hours.",
     c: { bg: "#EAF3EE", card: "#FAFDFB", head: "#DDEDE3", ink: "#12261C", line: "#9CB9A7", accent: "#0F766E", on: "#fff" } },
-  { id: "dark", name: "Dark", desc: "Light text on dark grey, for night use. Some people with weak eyesight find it harder.",
-    c: { bg: "#121418", card: "#1C2026", head: "#262B33", ink: "#EEF1F5", line: "#56606E", accent: "#7FA6FF", on: "#0D1220" } },
-  { id: "night", name: "Warm night", desc: "Cream text on dark brown, amber buttons. Gentler than Dark late in the evening.",
-    c: { bg: "#1A1612", card: "#241E18", head: "#2F271F", ink: "#F3E9DA", line: "#6B5A47", accent: "#E3A857", on: "#1A1612" } },
+  // the owner: "remove the black last 2 styles; research and place other good looking designs": two light themes instead
+  // of Dark / Warm night (a device that had one of them falls back to Standard)
+  { id: "lavender", name: "Lavender", desc: "Soft violet pages, deep purple buttons. Fresh and modern, still calm to read.",
+    c: { bg: "#F3F1FA", card: "#FFFFFF", head: "#E9E5F6", ink: "#1E1A2E", line: "#BFB6DC", accent: "#5B3FC4", on: "#fff" } },
+  { id: "sunrise", name: "Sunrise", desc: "Warm peach pages, terracotta buttons. Cheerful and warm without glare.",
+    c: { bg: "#FBF1E9", card: "#FFFCF9", head: "#F6E3D5", ink: "#2A1B12", line: "#DDB99F", accent: "#B4441A", on: "#fff" } },
 ];
 
 // the Dashboard calendar's look (CSS .cal-s-<id> in styles.css; calendar.js adds it to the month grid)
