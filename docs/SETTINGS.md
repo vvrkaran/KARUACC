@@ -1,14 +1,15 @@
 # FINyx Books: the settings, and where each one is kept
 
-FINyx Books has **three levels** of settings. To keep every office the same, set the **workspace** level once, as the administrator, and leave the other two levels at the recommended values on every laptop and phone.
+FINyx Books has **two levels** of settings. To keep every office the same, set the **workspace** level once, as the administrator, and leave the device level at the recommended values on every laptop and phone.
 
 | Level | Where you change it | Who can change it | Who it affects |
 |---|---|---|---|
-| **1. Workspace** | ⚙ Settings (gear button): every tab except "Just for you" | Administrator only | Every user, every laptop and phone of the workspace |
-| **2. User ("Just for you")** | ⚙ Settings > General > Just for you | Each user | That user, **on that device only** |
-| **3. Device** | **Aa** button (Display) and a few remembered switches | Anyone on that device | That laptop or phone only, whoever signs in |
+| **1. Workspace** | ⚙ Settings (gear button): every tab | Administrator only | Every user, every laptop and phone of the workspace |
+| **2. Device** | **Aa** button (Display) and a few remembered switches | Anyone on that device | That laptop or phone only, whoever signs in |
 
-> Levels 2 and 3 are saved in the browser of the device. A new laptop, a cleared browser or another browser starts again from the defaults. That is the main cause of "it looks different on my machine".
+> The device level is saved in the browser of the device. A new laptop, a cleared browser or another browser starts again from the defaults.
+>
+> Language and the Balance Sheet / P&L sides used to be a third level, "Just for you" (each user on each device). They are now workspace settings, so everyone sees the same.
 
 ---
 
@@ -19,6 +20,9 @@ Saved in the database for the workspace (`workspaces.app_settings`). Changes tak
 ### General tab
 | Card | Setting | Choices (default first) | Recommended |
 |---|---|---|---|
+| Language and statement sides | Language | English · தமிழ் | English |
+| Language and statement sides | Balance Sheet | Liabilities \| Assets · Assets \| Liabilities | Liabilities \| Assets (the Indian way) |
+| Language and statement sides | Profit & Loss | Expenses \| Income · Income \| Expenses | Expenses \| Income |
 | Words on screen | Words | Payments / Receipts · பற்று / வரவு · Dr / Cr | பற்று / வரவு (the way the office reads the books) |
 | Font | Font style | Device font · Inter · Roboto · Noto Sans | Inter |
 | Figures | Grouping | 1,00,000 · 100,000 | 1,00,000 |
@@ -80,21 +84,7 @@ Saved in the database for the workspace (`workspaces.app_settings`). Changes tak
 
 ---
 
-## 2. User level ("Just for you")
-
-Saved **for that user on that device**, in the browser.
-
-| Setting | Choices | Recommended for a uniform office |
-|---|---|---|
-| Language | English · தமிழ் | English (Tamil when a user needs it) |
-| Balance Sheet | Liabilities \| Assets · Assets \| Liabilities | **Liabilities \| Assets** (the Indian way) for everyone |
-| Profit & Loss | Expenses \| Income · Income \| Expenses | **Expenses \| Income** for everyone |
-
-If two people set different sides, the same Balance Sheet looks mirrored on their screens. For a uniform office, everyone keeps the defaults.
-
----
-
-## 3. Device level (Aa and remembered switches)
+## 2. Device level (Aa and remembered switches)
 
 Saved in the browser of the laptop or phone, for whoever uses it.
 
@@ -119,7 +109,7 @@ Saved in the browser of the laptop or phone, for whoever uses it.
 
 **Suggested next step (can be built on request):**
 1. **"Apply recommended settings"** button on the Settings screen: sets every workspace-level row to the *Recommended* column above, in the draft, to check and Apply.
-2. **Make "Just for you" and Aa follow the user** (saved with the user in the database instead of the browser), and optionally **let the administrator fix them for everyone**. Then a new laptop or a cleared browser looks the same at once.
+2. **Make Aa follow the user** (saved with the user in the database instead of the browser), and optionally **let the administrator fix them for everyone**. Then a new laptop or a cleared browser looks the same at once.
 
 ---
 

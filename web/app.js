@@ -17,7 +17,7 @@ import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
 import { makeCollectionsPage } from "./collections.js";
 import { setReportMode } from "./display.js";
-import { getSides, setSideUser, settingsDirty, dropSettingsDrafts, applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords, useWorkspaceSettings, deviceWsValues, canChangeSettings, nf } from "./display.js";
+import { getSides, localSides, SIDE_KEYS, setSideUser, settingsDirty, dropSettingsDrafts, applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords, useWorkspaceSettings, deviceWsValues, canChangeSettings, nf } from "./display.js";
 import { makeImportPage } from "./import.js";
 import { makeBankImportPage } from "./bankimport.js";
 import { makeStmtAnalyserPage } from "./stmtanalyser.js";
@@ -1790,6 +1790,7 @@ function offlineStart() {
   state.me = b.me; state.ws = b.ws || null; state.layout = b.layout || {}; state.companies = b.companies || []; state.years = b.years || [];
   setSideUser(state.me.user_id || state.session.user.id);
   useWorkspaceSettings(state.ws && state.ws.settings || null, null);
+  startLang(getSides().lang, () => Promise.resolve([]), () => true);   // offline: the words only (no customer names fetched)
   let saved = null; try { saved = localStorage.getItem(workKey()); } catch (e) {}
   state.company = state.companies.find(c => c.id === saved && c.active) || null;
   if (!state.company) { const t = companyTree(false); state.picking = t.length > 0; }
@@ -1815,9 +1816,7 @@ async function loadMe() {
   if (error && isNetErr(error) && offlineStart()) return;
   state.offline = false;
   state.me = data || { user_id: state.session.user.id, email: state.session.user.email, role: "viewer", active: false };
-  setSideUser(state.me.user_id || state.session.user.id);   // Balance Sheet / P&L left-right: each user's own choice
-  // the language (each user on this device); in Tamil the customers' Tamil names show, except on the Customers screen itself
-  startLang(getSides().lang, () => sb.from("parties").select("name,name_ta").not("name_ta", "is", null).then(r => r.data || []), () => state.view === "parties");
+  setSideUser(state.me.user_id || state.session.user.id);   // the old per-user sides / language on this device (until the workspace has them)
   if (error) console.error(error);
   state.ws = null;
   if (state.me.active) {
@@ -1838,8 +1837,17 @@ async function loadMe() {
       if (isAdmin && !state.ws.acting && !Object.keys(set).length && Object.keys(seed).length) {
         try { set = await save(seed) || set; } catch (e) { console.error(e); }
       }
+      // LANGUAGE AND STATEMENT SIDES ARE WORKSPACE SETTINGS NOW (migration 118): the first administrator who opens the
+      // workspace after the change starts them from their own old choice on this device
+      const mySides = localSides(), sideSeed = {};
+      SIDE_KEYS.forEach(k => { if (typeof mySides[k] === "string" && !(k in set)) sideSeed[k] = mySides[k]; });
+      if (isAdmin && !state.ws.acting && Object.keys(sideSeed).length && !SIDE_KEYS.some(k => k in set)) {
+        try { set = await save(sideSeed) || set; } catch (e) { console.error(e); }
+      }
       useWorkspaceSettings(set, save);
     } else useWorkspaceSettings(null, null);
+    // the language (the workspace's); in Tamil the customers' Tamil names show, except on the Customers screen itself
+    startLang(getSides().lang, () => sb.from("parties").select("name,name_ta").not("name_ta", "is", null).then(r => r.data || []), () => state.view === "parties");
     try {
       await loadCompanies();
       let saved = null; try { saved = localStorage.getItem(workKey()) || (state.ws && !state.ws.acting ? localStorage.getItem(WORK_KEY_BASE) : null); } catch (e) {}

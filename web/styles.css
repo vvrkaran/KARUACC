@@ -2202,11 +2202,18 @@ html[data-tblook="popup"]:not([data-tbcursor="bar"]):not([data-tbcursor="cell"])
    it to read all of it. The check line keeps its green (balanced) look, the NPA assumption its red edge. Print shows all. */
 html[data-rep="1"] .main :is(.dbk-note,.lr-note,.cm-note,.lr-assume,.card.ok,.card.warn){font-size:calc(12.5px / var(--zoom,1))!important;line-height:1.5;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;box-sizing:border-box}
-html[data-rep="1"] .main :is(.dbk-note,.lr-note,.cm-note){color:#1d3b8b;margin:4px 2px 6px}
+html[data-rep="1"] .main :is(.dbk-note,.lr-note,.cm-note){margin:4px 2px 6px}
 html[data-rep="1"] .main :is(.card.ok,.card.warn){padding:4px 10px;margin:6px 0}
 html[data-rep="1"] .main .lr-assume{padding:3px 10px}
 html[data-rep="1"] .main :is(.dbk-note,.lr-note,.cm-note,.lr-assume,.card.ok,.card.warn):hover{white-space:normal;overflow:visible}
 @media print{html[data-rep="1"] .main :is(.dbk-note,.lr-note,.cm-note,.lr-assume,.card.ok,.card.warn){white-space:normal;overflow:visible}}
+/* FOOTNOTES PLAIN AND CENTRED (owner: "in all foot notes, make it align with background color and centered; uniform font colour
+   dark blue or black"): every report footnote (the check line under Trial Balance / P&L / Working Capital, Day book, Loan
+   reports, Common reports, the NPA assumption) sits on the page colour (no green / orange / red box), centred, in ONE colour:
+   the theme's dark accent (dark blue in Standard). Only a real error (totals that do not agree, .rp-bad) stays red. */
+html[data-rep="1"] .main :is(.dbk-note,.lr-note,.cm-note,.lr-assume,.card.ok,.card.warn){background:transparent!important;border:0!important;
+  box-shadow:none!important;text-align:center;color:var(--accent-ink)!important;margin-left:auto;margin-right:auto}
+html[data-rep="1"] .main .rp-bad{color:var(--bad)!important}
 /* NO JUMPING WHILE MOVING (owner: "while scrolling it is flickering, width changing; keep the screen steady"): the cursor line no
    longer turns bold (bold letters are wider, so every column re-sized as the cursor moved); owner: "the selection bar: any
    light colour or grey, without impacting performance": just its light background (and the frame's left bar), nothing more
