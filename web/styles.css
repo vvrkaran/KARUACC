@@ -2402,3 +2402,20 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 .cm-dos{border-left:4px solid var(--warn,#d97706);margin:6px 0;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
 .lof-act{padding:8px 12px 10px;display:grid;gap:4px;border-top:1px solid var(--line)}
 .lof-act>label{font-size:12px;color:var(--muted)}
+/* MASTER FORMS IN A POP-UP WINDOW, FIELDS ONE UNDER THE OTHER (owner: "modal windows for masters with a vertical arrangement
+   of fields"; app.js openForm .fw-vert): a narrow window, each field on its own line with the label on the left (phone: the
+   label above), the window's own body scrolls when the fields are many; the help line sits above Cancel / Save */
+.sheet.fwide.fw-vert{max-width:min(600px,calc(94vw / var(--zoom,1)));width:100%;max-height:calc(94vh / var(--zoom,1))}
+.fw-vert .fw-head h2{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fw-vert .fw-body{grid-template-columns:1fr;gap:6px;padding:8px 20px 12px}
+.fw-vert .fw-body>div>label{margin:0}
+.fw-vert .fw-body>.chk{min-height:30px;margin:2px 0 0}
+.fw-vert .fw-body textarea{height:54px}
+.fw-vert .fw-body :is(input:not([type=checkbox]),select,button.pickfld){min-height:0;height:38px;padding-top:6px;padding-bottom:6px}
+.fw-vert .fw-foot{flex-wrap:wrap;row-gap:6px}
+.fw-vert .fw-foot .fw-desc{flex:1 1 100%}
+@media (min-width:761px){
+  .fw-vert .fw-body>div{display:grid;grid-template-columns:160px minmax(0,1fr);align-items:center;column-gap:12px}
+  .fw-vert .fw-body>div>label{font-size:13px;color:var(--muted);text-align:right}
+  .fw-vert .fw-body>.chk{padding-left:172px}
+}
