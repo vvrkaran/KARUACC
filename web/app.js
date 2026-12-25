@@ -1052,7 +1052,7 @@ const HEADS = [
   ["loan", "Loan account", "Loan entry: loan amount"],
   ["interest", "Interest account", "Loan entry: interest"],
   ["documents", "Document charges", "Loan entry: document charges"],
-  ["collections", "Collections account", "Collection entry: daily collection total"],
+  ["collections", "Collections account", "Not used for loan collections any more: a collection is credited to the Loan account (the reverse of the loan)"],
   ["mediator_commission", "Mediator commission", "Loan entry: mediator commission (when posting is switched on below)"],
   ["pending_loans", "Pending loans A/c", "Kept for later - no posting uses it now"],
   ["loan_writeoff", "Loan write-off", "Kept for later - no posting uses it now"]];
