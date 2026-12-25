@@ -341,6 +341,15 @@ export function makeReportsPage(env) {
   const HELP = "↑ ↓ ← → move · PgUp / PgDn · Ctrl+Home / Ctrl+End first / last line · type to find in the column (Enter = next) · Ctrl+F search under each heading";
   // OPENING BALANCES ONLY (owner: "the Balances: All / Opening balances only filter to Accounts > Trial Balance too"): only the
   // A/C heads with an opening balance in the year, the opening as the balance (no period Dr / Cr, no earlier years' profit)
+  // TRIAL BALANCE ORDER (owner: "overall groups order to show in the Trial Balance"): the groups with a place in the Trial
+  // Balance order first, in that order; the others after them, in the chart order (the server's order)
+  function tbSort(data) {
+    const o = data.tbo; if (!o || !Object.keys(o).length) return data;
+    const rows = (data.rows || []).map((r, i) => [r, i]).sort((a, b) => {
+      const x = o[a[0].group_id], y = o[b[0].group_id];
+      return (x == null) - (y == null) || (x != null && y != null ? x - y : 0) || a[1] - b[1]; }).map(z => z[0]);
+    return { ...data, rows };
+  }
   function openOnlyTb(data) {
     const op = data.op || {}, seen = new Set();
     const rows = (data.rows || []).filter(r => op[r.ledger_id] && !seen.has(r.ledger_id) && seen.add(r.ledger_id))
@@ -490,7 +499,9 @@ export function makeReportsPage(env) {
           const rs = await Promise.all(ids.map(id => { const y = years.yearFor(id, ui.asof); return y ? sb.rpc("opening_info", { p_company: id, p_year: y.id }) : { data: null }; }));
           const e = rs.find(r => r.error); if (e) return e;
           for (const r of rs) for (const x of (r.data && r.data.rows) || []) if (r2(x.opening)) op[x.ledger_id] = r2((op[x.ledger_id] || 0) + Number(x.opening)); }
-        return { data: { rows: a.data, prior: b.data, op } }; }; } }
+        let tbo = null;   // the Trial Balance order of the groups (Settings > Chart of accounts > Trial Balance order)
+        if (ui.kind === "tb") { const go = await sb.from("account_groups").select("id,tb_order").not("tb_order", "is", null); if (!go.error) { tbo = {}; for (const x of go.data || []) tbo[x.id] = x.tb_order; } }
+        return { data: { rows: a.data, prior: b.data, op, tbo } }; }; } }
     const key = params ? ui.kind + JSON.stringify(params) : "";
     if (!params) { ui.data = null; ui.error = ui.kind === "ledger" ? "" : ((isStm || ui.kind === "tb") && !bsFrom() ? "No financial year of " + co.name + " covers " + fmtD(ui.asof) + ". Add the year under Companies > Financial years." : ""); }
     else if (key !== ui.key) {
@@ -529,7 +540,7 @@ export function makeReportsPage(env) {
     else if (ui.kind === "ledger") body = gridOn ? ledgerGrid(ui.data, ui, gTitle) : ledgerView(ui.data);
     else if (ui.kind === "pl") body = plView(ui.data, ui, drill);
     else if (ui.kind === "bs") body = bsView(ui.data, ui, drill).els;
-    else if (ui.kind === "tb") { const d = ui.tbOpen === "open" ? openOnlyTb(ui.data) : ui.data; body = gridOn ? tbGrid(d, ui, drill, gTitle) : tbView(d, ui, drill); }
+    else if (ui.kind === "tb") { const d = tbSort(ui.tbOpen === "open" ? openOnlyTb(ui.data) : ui.data); body = gridOn ? tbGrid(d, ui, drill, gTitle) : tbView(d, ui, drill); }
     else body = wcView(ui.data, ui, drill);
 
     const titleOf2 = k => ({ daybook: "Day book", tb: "Trial Balance", pl: "Profit & Loss", bs: "Balance Sheet", wc: "Working Capital" }[k] || "the report");
