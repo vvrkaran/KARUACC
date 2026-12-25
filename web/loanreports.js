@@ -246,7 +246,7 @@ export function makeLoanReportsPage(env) {
         .sort((a, b) => a.name.localeCompare(b.name));
       custItems.kind = "cust";   // laptop / tablet: the pick pop-up table with the owner's columns
       const mine = (byCust.get(ui.cust) || []).slice().sort((a, b) => (N(b.balance) > 0) - (N(a.balance) > 0) || String(b.loan_date).localeCompare(String(a.loan_date)));
-      const loanItems = mine.map(r => ({ id: r.loan_id, name: "Loan of " + fD(r.loan_date), code: "", find: [r.loan_no, r.old_no].filter(Boolean).join(" "),
+      const loanItems = mine.map(r => ({ id: r.loan_id, name: "Loan Date: " + fD(r.loan_date), code: "", find: [r.loan_no, r.old_no].filter(Boolean).join(" "),
         sub: M(r.loan_amount) + (N(r.balance) > 0 ? " · balance " + M(r.balance) : " · closed") + " · " + typeOf(r),
         row: { ...r, last: r.last_coll || null, running: N(r.balance) > 0 } }));
       loanItems.keepOrder = true; loanItems.kind = "loan";   // running loans first, then the newest
@@ -254,7 +254,7 @@ export function makeLoanReportsPage(env) {
         ui.loan = ls.length === 1 ? ls[0].loan_id : null;
         // owner: "Customer -> Loan should pop up like Loan Edit": several loans open the loan pop-up at once on every screen
         ui.openLoanPick = ls.length > 1; render(); };
-      const loanFld = picker.pickerField({ items: loanItems, value: ui.loan || "", placeholder: !ui.cust ? "Choose the customer first" : "Choose the loan...", title: "Loan of " + ((custItems.find(x => x.id === ui.cust) || {}).name || ""),
+      const loanFld = picker.pickerField({ items: loanItems, value: ui.loan || "", placeholder: !ui.cust ? "Choose the customer first" : "Choose the loan...", title: "Loans of " + ((custItems.find(x => x.id === ui.cust) || {}).name || ""),
         disabled: !ui.cust || !loanItems.length, onPick: id => { ui.back = null; set("loan", id || null); } });
       if (ui.openLoanPick) { ui.openLoanPick = false; setTimeout(() => { if (loanFld.isConnected) loanFld.click(); }, 0); }
       ctl.push(h("div", { class: "lr-f grow", style: "min-width:200px" }, h("label", {}, "Customer"),
@@ -773,7 +773,7 @@ export function makeLoanReportsPage(env) {
       { t: "Customer", v: r => r._k ? r.customer : cust(r), cls: "nm" },
       // the same loan information as the Collections ENTRY screen (owner; migration 068): Loan date + repeat ("050126 MLY"),
       // Loan amt, Due ("7/20 · 03/08" = the due this receipt paid into, "Overdue X" in red under it), the balance after it
-      { t: "Loan", v: r => r._k || !r.loan_date ? "" : h("span", { title: "Loan of " + fD(r.loan_date) }, loanD(r)), cls: "lr-ld", ph: false },
+      { t: "Loan", v: r => r._k || !r.loan_date ? "" : h("span", { title: "Loan Date: " + fD(r.loan_date) }, loanD(r)), cls: "lr-ld", ph: false },
       { t: "Loan amt", num: true, v: r => r._k ? "" : Mz(r.loan_amount), ph: false, cls: "lr-fill" },
       { t: "Due", v: r => r._k || r.loan_date == null ? "" : [h("span", { class: "lr-due1" }, r.due_no ? r.due_no + "/" + (r.n_dues || "?") + " · " + fDm(r.due_date) : "All paid"),
           N(r.overdue) > 0 ? h("span", { class: "lr-due2 neg" }, "Overdue " + M(r.overdue)) : null], cls: "lr-fill lr-duec" },

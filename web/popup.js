@@ -2,7 +2,7 @@
 // like this or drill down"): the Collections "Dues · <customer>" sheet is the model. A small sheet over the screen (the
 // screen stays visible around it), in this order:
 //   title  "<What> · <whose>"                 bold, the ✕ close button on the right (Esc closes, a tap outside closes)
-//   sub    one quiet line of context          "Loan of 27/07/2026 · 10,00,000 · 14D · as on 22/12/2026"
+//   sub    one quiet line of context          "Loan Date: 27/07/2026 · 10,00,000 · 14D · as on 22/12/2026"
 //   chips  the key figures in one line        "Paid 8/10 · Overdue 2,00,000 (2) · Balance 2,00,000" (bad in red)
 //   table  compact rows, figures right-aligned, a Total row in bold; row classes: done (muted), late (red), today (shaded)
 //   note   an optional small line under it

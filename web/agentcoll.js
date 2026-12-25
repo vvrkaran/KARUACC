@@ -164,7 +164,7 @@ export function makeAgentColl(env) {
         h("button", { class: "ag-pick" + (f.party ? "" : " empty"), onclick: pickCust, disabled: !ui.loans }, f.party ? f.partyName
           : (ui.loans ? "Choose the customer ›" : ui.noPack ? "No signal, and no customer list on this phone yet" : "Loading…"))),
       f.party && loansOf.length > 1 && h("div", { class: "ag-row" }, h("label", {}, "Loan"),
-        h("div", { class: "ag-chips" }, loansOf.map(l => h("button", { class: "chip" + (f.loan === l.id ? " on" : ""), onclick: () => chooseLoan(l) }, "Loan of " + fmtD(l.loan_date) + " · " + R(l.loan_amount))))),
+        h("div", { class: "ag-chips" }, loansOf.map(l => h("button", { class: "chip" + (f.loan === l.id ? " on" : ""), onclick: () => chooseLoan(l) }, "Loan Date: " + fmtD(l.loan_date) + " · " + R(l.loan_amount))))),
       f.loan && h("div", { class: "s ag-info" }, c ? [c.due_no ? "Due " + c.due_no + "/" + c.n_dues + (c.due_date ? " · " + fmtD(c.due_date) : "") + " · " + R(c.due) : "All dues paid",
           Number(c.overdue) > 0 ? h("span", { class: "neg" }, " · Overdue " + R(c.overdue)) : null, " · Balance " + R(c.balance),
           c.off ? h("span", { class: "ag-w" }, " (as of the last signal)") : null] : "…"),

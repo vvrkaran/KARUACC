@@ -563,11 +563,11 @@ export function makeLoansPage(env) {
       if (cs.length) {
         const last = cs.reduce((m, c) => c.coll_date > m ? c.coll_date : m, ""), tot = cs.reduce((t, c) => t + Number(c.amount), 0);
         const later = cs.filter(c => c.coll_date > todayISO()).length;
-        alert("This loan cannot be deleted.\n\n" + who + " · loan of " + fmtD(f.date) + " has " + cs.length + " collection(s) of " + R(tot) + " in all, the last on " + fmtD(last)
+        alert("This loan cannot be deleted.\n\n" + who + " · loan date " + fmtD(f.date) + " has " + cs.length + " collection(s) of " + R(tot) + " in all, the last on " + fmtD(last)
           + (later ? " (" + later + " post-dated)" : "") + ".\n\nRemove them in Collections first."); return;
       }
       const ds = (f.rowsE || []).filter(d => d.date), ahead = ds.filter(d => d.date > todayISO());
-      if (!confirm("DELETE THIS LOAN?\n\n" + who + " · loan of " + fmtD(f.date) + " · " + R(f.amount)
+      if (!confirm("DELETE THIS LOAN?\n\n" + who + " · loan date " + fmtD(f.date) + " · " + R(f.amount)
         + (ds.length ? "\n" + ds.length + " dues from " + fmtD(ds[0].date) + " to " + fmtD(ds[ds.length - 1].date) + (ahead.length ? " (" + ahead.length + " still to come)" : "") : "")
         + "\n\nThe loan, its dues and its accounts entries are removed. This cannot be undone.")) return;
       const { error } = await sb.rpc("delete_loan", { p_id: f.id, p_version: f.version });
@@ -588,7 +588,7 @@ export function makeLoansPage(env) {
     // Close (web/leave.js): unsaved changes are asked about first
     ui.cancel = async () => {
       if (post && f.dirty) {
-        const a = await askLeave({ text: (f.id ? "The loan of " + fmtD(f.date) : "This new loan") + " has changes that are not saved.", canSave: !bad && !f.saving });
+        const a = await askLeave({ text: (f.id ? "The loan dated " + fmtD(f.date) : "This new loan") + " has changes that are not saved.", canSave: !bad && !f.saving });
         if (a === "stay") return;
         if (a === "save") return save(true);
       }
