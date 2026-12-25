@@ -61,6 +61,7 @@ export function makeRail(env) {
   const remember = it => { const l = recent().filter(k => k !== it.key); l.unshift(it.key); try { localStorage.setItem(recKey(), JSON.stringify(l.slice(0, 10))); } catch (e) { /* full */ } };
 
   // the groups with the items the person may open now
+  let lastAll = new Map();   // every item of the menus the person may open now (the top bar's Find, topbar.js)
   function groups() {
     const cat = catalog(false), arr = arrange(env.layout(), cat);
     const dev = env.allPages().filter(p => env.isDev(p) && env.allowed(p));
@@ -84,6 +85,7 @@ export function makeRail(env) {
       { k: "dev", icon: "\uD83E\uDDEA", t: "Under Dev", short: "Under Dev", items: dev.map(p => ({ key: "p:" + p.id, label: p.label, page: p.id })) }];
     for (const g of G) if (g.items && !g.subs) { g.items = g.items.filter(Boolean); if (!g.items.some(x => x.key)) g.items = null; }
     const all = new Map(); for (const g of [...G, ...liveSubs]) for (const x of g.items || []) if (x.key) all.set(x.key, Object.assign({ grpT: g.t }, x));
+    lastAll = all;
     const rec = recent().map(k => all.get(k)).filter(Boolean);
     G.push({ k: "recent", icon: "\uD83D\uDD58", t: "Recent", items: rec.length ? rec : [{ sec: "Nothing yet: screens you open from this menu show here" }], rec: true });
     return G.filter(g => g.go || g.items);
@@ -228,5 +230,7 @@ export function makeRail(env) {
       if (nc < 0 || nc >= ncol) { toMenu(d); return; }
       const t = colItems(nc); if (t.length) t[Math.min(Math.max(0, k), t.length - 1)].focus(); }
   }, true);
-  return { rail, topMenus, closeTop: () => { tm.open = null; }, reportLists, goItem: it => go(it), close: () => { ui.open = null; ui.sub = null; }, arrange: lay => arrange(lay), catalog: () => catalog(true), meta };
+  // FIND (topbar.js): every menu item the person may open, without the calculator / update actions (they have buttons)
+  const findItems = () => { groups(); return [...lastAll.values()].filter(x => !x.act); };
+  return { rail, topMenus, findItems, closeTop: () => { tm.open = null; }, reportLists, goItem: it => go(it), close: () => { ui.open = null; ui.sub = null; }, arrange: lay => arrange(lay), catalog: () => catalog(true), meta };
 }
