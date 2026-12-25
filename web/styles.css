@@ -2443,3 +2443,11 @@ html[data-tbhead="dark"] :is(.ln2-dh,.ln2-shh){background:color-mix(in srgb,var(
 :is(.ln2-dr,.ln2-sh,.ln2-pay) :is(input,.dtb,.mini,button.pickfld):hover{border-color:var(--field)}
 .ln2-dr.bad :is(input,.dtb){border-color:var(--bad)}
 .ln2-sht{background:var(--tb-soft);color:var(--tb-ink);border-top:2px solid color-mix(in srgb,var(--tb) 45%,var(--card))}
+/* TAMIL NAME CHOICES (offline AI model): up to 3 spellings under the Tamil name box, tap = use it */
+.ta-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.ta-chips:empty,.ta-note:empty{display:none}
+.ta-chip{border:1px solid var(--field);background:var(--card);color:var(--ink);border-radius:14px;padding:2px 10px;font-size:13px;cursor:pointer;font-family:inherit}
+.ta-chip:hover{border-color:var(--accent);color:var(--accent)}
+.ta-chip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
+.ta-note{font-size:11px;color:var(--muted);margin-top:3px}
+@media (min-width:761px){.fw-vert .fw-body>div>:is(.ta-chips,.ta-note){grid-column:2}}

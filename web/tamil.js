@@ -1,11 +1,58 @@
 // TAMIL NAMES, AUTOMATIC (owner: "Karunakaran / கருணாகரன் - tamil should be automatic"; chose "built-in automatic"):
-// an English-spelt name -> Tamil letters by RULES, in the browser (no internet, no names sent anywhere). English spelling
+// an English-spelt name -> Tamil letters, in the browser (no names sent anywhere): the offline AI model (AI4Bharat IndicXlit,
+// web/xlit-worker.js) when the device has it, else by RULES. English spelling
 // cannot say which Tamil letter is meant (n = ன / ண / ந, a = அ / ஆ ...), so the result is a SUGGESTION the person may
 // correct; corrections are learnt word by word per workspace (table tamil_words, migration 098) and used first next time.
 //   toTamil(name)            the Tamil spelling (learnt words first, then the rules)
 //   learnFrom(en, ta)        the word pairs where the person's Tamil differs from the rules (to save with learn_tamil)
 //   setLearnt(rows)          [{en, ta}] from tamil_words
 let learnt = new Map();
+// AI SPELLINGS (owner chose "Offline AI model"): web/xlit-worker.js gives each English word its Tamil spellings, best first;
+// kept here per word, so toTamil stays instant. Order: learnt words, then common business words, then the model, then the rules.
+const ai = new Map();
+let worker = null, wid = 0, dead = false, onStatus = null;
+const waiting = new Map();
+export const setAiStatus = fn => { onStatus = fn; };
+function ask(words) {
+  if (dead) return Promise.resolve();
+  if (!worker) {
+    try { worker = new Worker(new URL("./xlit-worker.js", import.meta.url)); } catch (e) { dead = true; return Promise.resolve(); }
+    worker.onmessage = ({ data }) => {
+      if (data.type === "status") { onStatus && onStatus(data.text); return; }
+      const done = waiting.get(data.id); waiting.delete(data.id);
+      if (data.out) for (const [w, c] of Object.entries(data.out)) if (c && c.length) ai.set(w, c);
+      if (data.error) { dead = true; onStatus && onStatus(""); }
+      done && done();
+    };
+    worker.onerror = () => { dead = true; for (const d of waiting.values()) d(); waiting.clear(); onStatus && onStatus(""); };
+  }
+  const id = ++wid;
+  return new Promise(res => { waiting.set(id, res); worker.postMessage({ id, words }); });
+}
+const wordsOf = name => [...new Set((String(name || "").match(/[A-Za-z]+/g) || []).map(w => w.toLowerCase())
+  .filter(w => w.length > 1 && !learnt.has(w) && !WORDS[w] && !ai.has(w)))];
+// fetch the model's spellings for the words of these names (nothing to wait for when all are known); false = no model here
+export async function aiReady(names) {
+  const need = [...new Set([].concat(names).flatMap(wordsOf))];
+  for (let i = 0; i < need.length; i += 40) await ask(need.slice(i, i + 40));
+  return !dead;
+}
+export const aiOn = () => !dead;
+// other whole-name spellings from the model's 2nd / 3rd choices (for the choice chips under the Tamil box)
+export function tamilChoices(name) {
+  const out = [toTamil(name)];
+  for (let k = 1; k < 4; k++) {
+    let any = false;
+    const t = String(name || "").split(/(\s+|[.,&()\/-])/).map(p => {
+      if (!/^[A-Za-z]+$/.test(p)) return p;
+      const lw = p.toLowerCase(), c = !learnt.has(lw) && !WORDS[lw] && ai.get(lw);
+      if (c && c[k]) { any = true; return c[k]; }
+      return word(p);
+    }).join("").replace(/\s+/g, " ").trim();
+    if (any && !out.includes(t)) out.push(t);
+  }
+  return out.slice(0, 3);
+}
 export const setLearnt = rows => { learnt = new Map((rows || []).map(r => [String(r.en).toLowerCase(), r.ta])); };
 export const learntSize = () => learnt.size;
 
@@ -45,6 +92,7 @@ function word(w) {
   if (learnt.has(lw)) return learnt.get(lw);
   if (WORDS[lw]) return WORDS[lw];
   if (/^[a-z]$/.test(lw)) return INITIAL[lw];
+  if (ai.has(lw)) return ai.get(lw)[0];
   if (!/^[a-z]+$/.test(lw)) return w;                       // figures, signs, Tamil already: as they are
   let out = "", i = 0;
   const at = (s, k) => lw.startsWith(s, k);
