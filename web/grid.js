@@ -102,7 +102,8 @@ export function grid(h, st, o) {
       title: c.num ? "Type a figure, or > < >= <= = with a figure (> 5000)" : "Type words found in this column",
       oninput: e => { st.flt[i] = e.target.value; clearTimeout(st.t); st.t = setTimeout(() => redraw(e.target), 250); },
       onkeydown: e => { if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); box.focus(); }
-        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (st.flt[i]) { st.flt[i] = ""; redraw(); } else box.focus(); } } }))));
+        // Esc empties the search; an empty one = the screen's Esc (one step back)
+        if (e.key === "Escape" && st.flt[i]) { e.preventDefault(); e.stopPropagation(); st.flt[i] = ""; redraw(); } } }))));
   const tot0 = o.total && data.length ? o.total(data, data !== o.rows) : null;
   const tot = Array.isArray(tot0) ? (tot0.length ? tot0 : null) : tot0 ? [tot0] : null;   // one or more total rows
   // the column-heading row (the lines o.ctx / o.cap above it span the whole table)
@@ -134,7 +135,7 @@ export function grid(h, st, o) {
     oninput: e => { st.q = e.target.value; find(0); },
     onkeydown: e => { const k = e.key;
       if (k === "Enter") { e.preventDefault(); find(1); }
-      else if (k === "Escape") { e.preventDefault(); e.stopPropagation(); st.q = ""; findBox.value = ""; paint(false); box.focus({ preventScroll: true }); }
+      else if (k === "Escape" && findBox.value) { e.preventDefault(); e.stopPropagation(); st.q = ""; findBox.value = ""; paint(false); box.focus({ preventScroll: true }); }
       else if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); box.focus({ preventScroll: true }); go(st.r + (k === "ArrowDown" ? 1 : -1)); }
       else if (k === "Tab") { e.preventDefault(); box.focus({ preventScroll: true }); } } });
   const btn = (t, tip, f) => h("button", { class: "mini gd-nav", title: tip, onclick: () => { f(); box.focus(); } }, t);

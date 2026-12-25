@@ -222,7 +222,7 @@ export function makeRail(env) {
     const ncol = Math.max(0, ...all.map(b => +b.dataset.col)) + 1;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const toMenu = d => { const M = menus(), i = M.findIndex(m => m.k === tm.open); tm.open = M[(i + d + M.length) % M.length].k; render(); };
-    if (e.key === "Escape") { stop(); tm.open = null; render(); }
+    if (e.key === "Escape") { e.preventDefault(); stop(); tm.open = null; render(); }
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") { stop(); if (mine.length) mine[(k + (e.key === "ArrowDown" ? 1 : mine.length - 1)) % mine.length].focus(); }
     else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { stop(); const d = e.key === "ArrowRight" ? 1 : -1, nc = ci + d;
       if (nc < 0 || nc >= ncol) { toMenu(d); return; }

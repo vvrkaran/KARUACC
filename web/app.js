@@ -1690,16 +1690,19 @@ const barTools = cls => [
   document.documentElement.requestFullscreen ? h("button", { class: cls + " fs-btn" + (fsOn() ? " on" : ""), title: fsOn() ? "Normal: leave full screen (Esc)" : "Full screen: hide the browser bars",
     "aria-label": fsOn() ? "Leave full screen" : "Full screen", onclick: fsToggle }, fsOn() ? "\u2750" : "\u26F6") : null];
 window.barTools = barTools;
-// ESC CLOSES THE SCREEN (owner: "check Esc keys should close current screens"): when nothing else used the Esc (a pop-up,
-// a pick list, the menu's list, the calculator, a box being typed in), Esc goes ONE STEP BACK: a drill-down's
-// "‹ Back to …" button, else the screen's own Close button (entry screens and Settings: asks first about unsaved work),
-// else the Dashboard. Laptop / tablet; runs last (window, bubbling), so every screen's own Esc comes first.
+// ESC CLOSES THE SCREEN (owner: "check Esc keys should close current screens"; then, STRICT RULE: "Home is Dashboard; in any
+// screen back to Dashboard by Esc; Esc should go previous back; review all screens"): when nothing else used the Esc (a
+// pop-up, a pick list, the menu's list, the calculator, a figure being typed: those call preventDefault / stopPropagation),
+// Esc goes ONE STEP BACK: a drill-down's "‹ Back to …" button, else the screen's own Close button (entry screens and
+// Settings: asks first about unsaved work), else the Dashboard. The cursor in a box does NOT stop it (only a multi-line
+// box or a rich text box keeps its Esc). Laptop / tablet; runs last (window, bubbling), so every screen's own Esc comes
+// first. A NEW Esc handler MUST call e.preventDefault() (or stopPropagation) when it used the key, or Esc does both.
 window.addEventListener("keydown", e => {
   if (e.key !== "Escape" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || window.innerWidth < 761) return;
   if (!state.session || !state.company || state.page === "dashboard" && !document.querySelector(".main .back-btn")) return;
   if (document.querySelector(".modal, .rail-fly, .calc-in, .cpop, .leave-modal")) return;
   const a = document.activeElement;
-  if (a && (a.matches("textarea, select, [contenteditable]") || (a.matches("input") && !a.closest(".gd-bar")))) return;
+  if (a && a.matches("textarea, [contenteditable]")) return;
   const main = document.querySelector(".main"); if (!main) return;
   const vis = el => el && el.offsetParent !== null;
   const back = [...main.querySelectorAll(".back-btn")].find(vis);
@@ -1716,7 +1719,7 @@ function backInline() {
   const t = document.querySelector(".main .rs-title"); if (!t) return;
   const b = [...document.querySelectorAll(".main .back-btn")].find(x => !x.closest(".modal") && !t.parentElement.contains(x)); if (!b) return;
   // owner: "use a different style or colour (differ from the theme colour); add Back to": the words stay "‹ Back to X"
-  b.classList.add("back-in"); b.title = "Back (Alt+←)";
+  b.classList.add("back-in"); b.title = "Back (Esc or Alt+←)";
   t.parentElement.insertBefore(b, t);
 }
 document.addEventListener("keydown", e => {   // Alt+← = that Back button

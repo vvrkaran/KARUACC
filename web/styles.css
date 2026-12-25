@@ -2493,3 +2493,17 @@ html[data-tbhead="dark"] :is(.ln2-dh,.ln2-shh){background:color-mix(in srgb,var(
 .ln2-msh tr.off input.ln2-shamt,.ln2-msh tr.off input.ln2-shpart{opacity:.45}
 .ln2-msh tfoot td{padding-top:6px}
 @media (max-width:760px){.ln2-msh input.ln2-shamt{width:84px}.ln2-msh input.ln2-shpart{width:64px}.ln2-msh td,.ln2-msh th{padding:2px 3px}}
+/* BACK BUTTON COLOUR (owner: "give color for back button color setting; currently it is brown"; App setting backclr,
+   migration 123): every "‹ Back to …" button (.back-btn, and the trimmed .back-in in a report's filter line) uses --back */
+:root{--back:var(--good)}
+[data-backclr="accent"]{--back:var(--accent)}
+[data-backclr="warn"]{--back:var(--warn)}
+[data-backclr="ink"]{--back:var(--ink)}
+.back-btn,.back-btn.back-in{border-color:var(--back);color:var(--back)}
+.back-btn:hover{background:color-mix(in srgb,var(--back) 12%,var(--card))}
+.back-btn.back-in{background:color-mix(in srgb,var(--back) 12%,var(--card));border:1.5px solid var(--back)}
+.back-btn.back-in:hover,.back-btn.back-in:focus-visible{background:var(--back);color:var(--card)}
+/* the sample in Settings is NOT a .back-btn (Esc / Alt+← would take it for the screen's Back) */
+.back-eg{display:flex;align-items:center;gap:10px;margin-top:4px}
+.btn.back-sample{height:30px;min-height:0;padding:0 10px;font-size:13px;font-weight:700;border-radius:15px;border:1.5px solid var(--back);color:var(--back);
+  background:color-mix(in srgb,var(--back) 12%,var(--card));pointer-events:none;display:inline-flex;align-items:center}

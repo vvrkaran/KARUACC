@@ -23,7 +23,7 @@ export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchT
       const inp = h("input", { value: value || "", placeholder: "Customer or business name", maxlength: 80 });
       const done = v => { box.remove(); resolve(v); };
       const ok = () => { const v = inp.value.trim(); if (v.length >= 2) done(v); else inp.focus(); };
-      inp.addEventListener("keydown", e => { if (e.key === "Enter") ok(); if (e.key === "Escape") done(null); });
+      inp.addEventListener("keydown", e => { if (e.key === "Enter") ok(); if (e.key === "Escape") { e.preventDefault(); done(null); } });
       box.append(h("div", { class: "sheet" }, h("h2", {}, title), h("label", {}, "Name"), inp,
         note && h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin-top:8px" }, note),
         h("div", { class: "row", style: "margin-top:16px;justify-content:flex-end" },

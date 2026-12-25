@@ -167,7 +167,8 @@ export function makeLedgerEditPage(env) {
     const i = all.indexOf(e.target);
     if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); const n = all[i + 1]; if (n) { n.focus(); n.select(); } }
     else if (e.key === "ArrowUp") { e.preventDefault(); const n = all[i - 1]; if (n) { n.focus(); n.select(); } }
-    else if (e.key === "Escape") { e.preventDefault(); e.target.value = old; e.target.dispatchEvent(new Event("input")); }
+    // Esc puts the old value back; when nothing was changed it is the screen's Esc (one step back)
+    else if (e.key === "Escape" && String(e.target.value) !== String(old ?? "")) { e.preventDefault(); e.target.value = old; e.target.dispatchEvent(new Event("input")); }
   }
 
   const isPL = r => r.report_type !== "BS" || r.nature === "Income" || r.nature === "Expense";

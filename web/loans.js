@@ -1029,7 +1029,7 @@ export function makeLoansPage(env) {
     if (e.key === "F2" && !e.ctrlKey && !e.altKey && ui.changeDues) { e.preventDefault(); ui.changeDues(); }
     else if (e.key === "F10" && e.shiftKey) { e.preventDefault(); ui.save && ui.save(true); }
     else if (e.key === "F10" || ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S"))) { e.preventDefault(); ui.save && ui.save(); }
-    else if (e.key === "Escape") { if (ui.form.menu) { ui.form.menu = ""; render(); } else if (ui.keysOpen) { ui.keysOpen = false; render(); } else ui.cancel && ui.cancel(); }
+    else if (e.key === "Escape") { e.preventDefault(); if (ui.form.menu) { ui.form.menu = ""; render(); } else if (ui.keysOpen) { ui.keysOpen = false; render(); } else ui.cancel && ui.cancel(); }
     else if (e.altKey && /^[1-5]$/.test(e.key) && ui.tabKeys) { const k = ui.tabKeys[Number(e.key) - 1];
       if (k) { e.preventDefault(); const a = document.activeElement, fk = a && a.dataset && (a.dataset.k || a.dataset.dk);
         ui.form.tab = k; render();      // the cursor stays where it was

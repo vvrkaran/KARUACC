@@ -380,7 +380,7 @@ export function makeVoucherPage(env) {
         oninput: e => { l.nar = e.target.value; touch(); if (narPop) narPop.chips.redraw(true); },
         onfocus: e => openNarPop(e.target, l), onblur: e => { stopEdit(e.target); setTimeout(closeNarPop, 150); },
         onmousedown: e => { if (!e.target.dataset.edit) startEdit(e.target, false); },
-        onkeydown: e => { if (e.key === "Escape" && !inp.dataset.edit) closeNarPop(); } });
+        onkeydown: e => { if (e.key === "Escape" && !inp.dataset.edit) { e.preventDefault(); closeNarPop(); } } });
       return inp; };
     const billBtn = l => l.up ? h("span", { class: "s" }, "...")
       : l.bill ? h("button", { class: "vbill has", "data-c": "bl", title: "View the bill", "aria-label": "View the bill", onclick: () => viewBill(l.bill) }, "📎")
@@ -468,7 +468,7 @@ export function makeVoucherPage(env) {
         if (e.key === "Enter") { e.preventDefault(); startEdit(t, false); }
         else if (plain && e.key.length === 1) startEdit(t, true);   // the key goes into the emptied cell, like Excel
         else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); t.value = ""; t.dispatchEvent(new Event("input")); }
-        else if (e.key === "Escape") e.preventDefault();
+        // Esc on a cell not being typed in = one step back (app.js, the strict Esc rule)
       }
     };
     // delete a line (Alt+R, or Delete on a selected line number), with Undo
