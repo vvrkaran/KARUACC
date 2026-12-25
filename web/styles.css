@@ -2380,3 +2380,7 @@ body.focus-entry .tm-b{height:24px;font-size:12px;padding:0 7px}
 .coa-ord .coa-no{min-width:22px;color:var(--muted);font-size:12px;text-align:right}
 .coa-ord .mini{padding:2px 8px}
 .coa-ordh{padding:2px 4px 6px}
+/* Chart of accounts > Trial Balance order: all the groups in one list */
+.coa-tbo{max-width:720px}
+.coa-tbo .coa-tbl{margin-top:8px}
+.coa-tbo .coa-ln{min-width:150px;text-align:right}
