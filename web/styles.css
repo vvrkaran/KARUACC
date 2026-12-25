@@ -2507,3 +2507,61 @@ html[data-tbhead="dark"] :is(.ln2-dh,.ln2-shh){background:color-mix(in srgb,var(
 .back-eg{display:flex;align-items:center;gap:10px;margin-top:4px}
 .btn.back-sample{height:30px;min-height:0;padding:0 10px;font-size:13px;font-weight:700;border-radius:15px;border:1.5px solid var(--back);color:var(--back);
   background:color-mix(in srgb,var(--back) 12%,var(--card));pointer-events:none;display:inline-flex;align-items:center}
+/* THE TOP BAR, OPTION A (owner: "Build Option A"; web/topbar.js, laptop / tablet; the phone keeps its .top bar):
+   logo = Home · company with its year · menus (words only) · ＋ New · Find (Ctrl+K) · 🔔 · 🧮 · ⟳ Update (only when ready) · name */
+.top.tb-a{gap:8px;padding:6px 14px;min-height:52px;box-sizing:border-box}
+.tb-a .tb-logo{width:38px;height:38px;padding:0;border:0;border-radius:10px;background:none;cursor:pointer;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center}
+.tb-a .tb-logo img{width:34px;height:34px;border-radius:9px;display:block}
+.tb-a .tb-logo:hover img,.tb-a .tb-logo:focus-visible img{outline:2px solid var(--accent);outline-offset:2px}
+.tb-a .tb-co{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;height:40px;padding:0 12px 0 10px;border:1px solid var(--line-strong);
+  border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;min-width:0;max-width:min(30vw,300px);flex:0 1 auto;text-align:left;line-height:1.1}
+.tb-a .tb-co:hover{border-color:var(--accent);background:var(--accent-soft)}
+.tb-a .tb-co b{font-size:15px;display:flex;max-width:100%;white-space:nowrap}.tb-a .tb-con{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tb-a .tb-cos{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tb-a .tb-sep{width:1px;height:28px;background:var(--line);flex:0 0 auto}
+.tb-a .tm-b i{display:none}                                   /* the menus: words only (the same plain look everywhere) */
+.tb-a .tb-new{height:36px;padding:0 14px;font-size:15px;font-weight:700;white-space:nowrap;flex:0 0 auto}
+.tb-a .tb-sp{flex:1 1 0;min-width:4px}
+.tb-a .tb-find{display:flex;align-items:center;gap:8px;height:36px;flex:0 1 300px;min-width:44px;padding:0 10px;border:1px solid var(--line-strong);border-radius:10px;
+  background:var(--head-soft);color:var(--muted);font-size:14px;cursor:text;overflow:hidden}
+.tb-a .tb-find:hover{border-color:var(--accent)}
+.tb-a .tb-ft{flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-a kbd,.tb-find-m kbd,.tb-um kbd{font:600 11px var(--font,inherit);border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:5px;padding:0 5px;color:var(--muted);background:var(--card);white-space:nowrap}
+.tb-a .tb-ic{width:40px;min-width:40px;padding:0;font-size:17px;position:relative;flex:0 0 auto}
+.tb-a .tb-bell{filter:grayscale(1);opacity:.7}.tb-a .tb-bell.on{filter:none;opacity:1}
+.tb-a .tb-badge{position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;border-radius:9px;background:var(--bad);color:var(--card);font:700 11px/18px var(--font,inherit);font-style:normal;padding:0 5px;box-sizing:border-box}
+.tb-a .tb-upd{height:36px;padding:0 12px;font-weight:700;white-space:nowrap;background:var(--good-soft);border:1.5px solid var(--good);color:var(--good);flex:0 0 auto}
+.tb-a .tb-upd:hover{background:var(--good);color:var(--card)}
+.tb-a .tb-av{width:36px;height:36px;border-radius:50%;border:0;background:var(--accent);color:var(--on-accent,var(--card));font-weight:800;font-size:15px;cursor:pointer;flex:0 0 auto}
+.tb-a .tb-av:hover,.tb-a .tb-av:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:1180px){.tb-a .tb-ft,.tb-a .tb-find kbd{display:none}.tb-a .tb-find{flex:0 0 40px;justify-content:center;padding:0}}
+/* the name menu */
+.tb-um{position:fixed;z-index:60;width:250px;background:var(--card);border:1px solid var(--line-strong);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:6px 0}
+.tb-umh{padding:6px 16px 8px;display:flex;flex-direction:column;border-bottom:1px solid var(--line);margin-bottom:4px}
+.tb-umh span{font-size:12px;color:var(--muted)}
+.tb-umi{display:flex;align-items:center;gap:10px;width:100%;padding:8px 16px;border:0;background:none;color:var(--ink);font-size:14px;cursor:pointer;text-align:left}
+.tb-umi i{font-style:normal;width:20px;text-align:center;font-weight:700}.tb-umi span{flex:1}
+.tb-umi:hover,.tb-umi:focus-visible{background:var(--accent-soft);outline:none}
+.tb-umi.bad{color:var(--bad)}
+.tb-um hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+/* Find (Ctrl+K) */
+.tb-find-m{align-items:flex-start}
+.tb-find-s{width:560px;max-width:92vw;margin-top:9vh;padding:0;overflow:hidden}
+.tb-fbar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.tb-fq{flex:1;border:0;outline:none;font-size:17px;background:none;color:var(--ink);padding:4px 0}
+.tb-fl{max-height:52vh;overflow:auto;padding:4px 0}
+.tb-fh{font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:8px 16px 3px}
+.tb-fi{display:flex;align-items:baseline;gap:10px;width:100%;padding:7px 16px;border:0;background:none;color:var(--ink);font-size:14.5px;text-align:left;cursor:pointer}
+.tb-fi small{color:var(--muted);font-size:12px;margin-left:auto;white-space:nowrap}
+.tb-fi.hi{background:var(--accent-soft);color:var(--accent-ink,var(--ink))}
+.tb-fe{padding:14px 16px;color:var(--muted);font-size:14px}
+.tb-fhint{padding:6px 16px 10px;border-top:1px solid var(--line)}
+/* Option A overrides the earlier "bigger bar" rules (62 px, 42 px buttons): one lower bar, 38 px controls */
+@media (min-width:761px){
+  .top.tb-a:has(.tm-bar),.top.tb-a{min-height:52px;gap:8px;padding-top:6px;padding-bottom:6px}
+  .top.tb-a .disp-btn,.top.tb-a .calc-btn{height:38px!important;min-height:38px;min-width:40px;font-size:17px}
+  .top.tb-a .tm-bar{gap:2px;padding-left:4px;margin-left:0}
+  .top.tb-a .tm-b{height:38px;padding:0 10px;font-size:15.5px}
+}
+@media (min-width:761px) and (max-width:1340px){ .top.tb-a .tm-b{padding:0 7px;font-size:14.5px} .top.tb-a .tb-new{padding:0 10px} .top.tb-a{gap:6px} }
+.tb-a .tb-car{margin-left:6px;font-size:12px;color:var(--muted);align-self:center}

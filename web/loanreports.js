@@ -171,6 +171,8 @@ export function makeLoanReportsPage(env) {
       fto: addMonths(todayISO().slice(0, 8) + "01", 3), step: "week", open: new Set(), lv: "all", bucket: null, sby: "day", sumList: null,
       cfrom: todayISO().slice(0, 8) + "01", cto: todayISO(), cby: "date", loan: null, cust: null, back: null, key: "", data: {}, err: "", gst: {} });
     if (kept) Object.assign(ui, kept);
+    // the top bar's Find (topbar.js) opens Loan detail on a customer: their loans (one loan opens at once, see below)
+    if (ui.goCust) { Object.assign(ui, { tab: "detail", cust: ui.goCust, loan: null, back: null }); ui.goCust = null; ui.goOne = true; }
     const set = (k, v) => { ui[k] = v; render(); };
     const go = (tab, extra) => { ui.back = { tab: ui.tab, y: scroller().scrollTop, label: TABS.find(t => t[0] === ui.tab)[1] }; Object.assign(ui, extra || {}, { tab }); render(); scroller().scrollTop = 0; };
     const openLoan = id => go("detail", { loan: id });
@@ -246,6 +248,7 @@ export function makeLoanReportsPage(env) {
         .sort((a, b) => a.name.localeCompare(b.name));
       custItems.kind = "cust";   // laptop / tablet: the pick pop-up table with the owner's columns
       const mine = (byCust.get(ui.cust) || []).slice().sort((a, b) => (N(b.balance) > 0) - (N(a.balance) > 0) || String(b.loan_date).localeCompare(String(a.loan_date)));
+      if (ui.goOne && st.length) { ui.goOne = false; if (mine.length === 1) ui.loan = mine[0].loan_id; }   // from Find: one loan opens at once
       const loanItems = mine.map(r => ({ id: r.loan_id, name: "Loan Date: " + fD(r.loan_date), code: "", find: [r.loan_no, r.old_no].filter(Boolean).join(" "),
         sub: M(r.loan_amount) + (N(r.balance) > 0 ? " · balance " + M(r.balance) : " · closed") + " · " + typeOf(r),
         row: { ...r, last: r.last_coll || null, running: N(r.balance) > 0 } }));

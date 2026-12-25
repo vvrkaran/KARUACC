@@ -31,6 +31,7 @@ import { pwBox } from "./pwbox.js";
 import { grid } from "./grid.js";
 import { setRepSwitch, repSwitchKey } from "./repswitch.js";   // the report title = the switcher to every report
 import { custCounts, dropCustCounts, staleCustCounts, acctFigs } from "./loancounts.js";   // Live / NPA / Total loans per customer (pick pop-ups)
+import { makeTopBar } from "./topbar.js";   // the laptop / tablet top bar (Option A)
 import { makeRail } from "./rail.js";   // the icon rail menu (laptop / tablet)   // the standard table: every master's Edit selection on laptop / tablet
 import { askLeave, nav as leaveNav } from "./leave.js";
 import { initAmountHelp } from "./amtwords.js";
@@ -249,6 +250,21 @@ function refreshPending(force) {
     if (JSON.stringify(state.agentPending) !== before) render(); });
 }
 setInterval(() => refreshPending(), 60000);
+// THE TOP BAR, OPTION A (topbar.js; laptop / tablet; the phone keeps its bar below in build())
+const topBar = makeTopBar({ h, sb, state, render, years, person: m => logins.person(m),
+  goHome: () => goHome(), changeCompany: () => changeCompany(), newMenu: () => newMenu(), signOut: () => signOut(), updateApp: () => updateApp(),
+  updateReady: () => updateReady, calcBtn: cls => calcBtn(cls), fsOn: () => fsOn(), fsToggle: () => fsToggle(),
+  topMenus: () => rail.topMenus(), findItems: () => rail.findItems(), goItem: it => rail.goItem(it),
+  // 🔔 for those who may approve agents' collections (always shown to them, a number when some wait)
+  pending: () => { const p = PAGES.find(x => x.id === "agentapprove"); if (!isBoss() || !p || !pageAllowed(p)) return null;
+    refreshPending(); const L = state.agentPending || [], n = L.reduce((t, x) => t + Number(x.n || 0), 0);
+    return { n, title: n + " collection(s) from agents waiting for approval: " + L.map(x => x.code + " " + x.n).join(", "),
+      open: () => { if (n && !L.some(x => state.company && x.company_id === state.company.id)) { const c = (state.companies || []).find(x => x.id === L[0].company_id); if (c) shellNav.switchCompany(c); }
+        state.page = "agentapprove"; render(); } }; },
+  // Find's customers: Loan reports > Loan detail (a branch looks in its Common company's customers)
+  custOk: () => { const p = PAGES.find(x => x.id === "loanrep"); return !!p && pageAllowed(p); },
+  custCompany: () => isBranch() ? state.company.parent_id : state.company.id,
+  openCustomer: c => { const l = (state.ui.loanrep ||= { tab: "detail" }); l.goCust = c.id; state.page = "loanrep"; render(); } });
 function pendBtn(cls) {
   refreshPending();
   const L = isBoss() ? (state.agentPending || []) : [], n = L.reduce((s, p) => s + Number(p.n || 0), 0);
@@ -1757,7 +1773,7 @@ function build() {
   }
   return [
     workspaces.banner(),
-    h("div", { class: "top" }, state.company && window.innerWidth < 761 && (focusWanted(state.view === "collections" && state.page === "collections" && state.collFocus)
+    window.innerWidth >= 761 ? topBar.bar() : h("div", { class: "top" }, state.company && window.innerWidth < 761 && (focusWanted(state.view === "collections" && state.page === "collections" && state.collFocus)
         ? h("button", { class: "btn sec fbar-menu top-focus", title: "Show the menu and the normal top bar", "aria-label": "Show the menu", onclick: () => setFocus(false) }, "☰")
         : h("button", { class: "btn sec fbar-menu top-focus", title: "Focus: hide the menu, small top bar (more room for the screen)", "aria-label": "Focus: hide the menu", onclick: () => setFocus(true) }, "⤢")),
       h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard with fresh figures (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂", h("span", { class: "home-t" }, " Home")),
