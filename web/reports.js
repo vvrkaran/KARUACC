@@ -5,6 +5,7 @@ import { printAsk } from "./print.js";
 import { repSwitch } from "./repswitch.js";   // the report title = the switcher to every report   // Print: leave out private details when the screen has any
 import { periodQuick, dateBox } from "./datebox.js";
 import { makeCommonReports } from "./commonreports.js";
+import { popup } from "./popup.js";   // the opening balances list (Balance Sheet / Trial Balance difference)
 import { grid, coCtx } from "./grid.js";   // the standard report grid (Trial Balance, Ledger, Day book on laptop / tablet)
 import { sideSwap, getDisplay, arrangeNegatives, ledgerLine, voucherName, dcWords, dcPair, rpWords, nf, nfu, unitNote, paiseSwitch } from "./display.js";
 export function makeReportsPage(env) {
@@ -140,6 +141,37 @@ export function makeReportsPage(env) {
   function bsRows(data, which) {
     return data.rows.filter(r => which(r)).map(r => ({ id: r.ledger_id, name: r.ledger_name, group_id: r.group_id, group_name: r.group_name, show_schedule: r.show_schedule, chart_code: r.chart_code, chart_name: r.chart_name, close: r2(r.closing), ord: r.chart_ord }));
   }
+  // OPENING BALANCES ONLY (owner: "in Balance sheet, Opening Balance difference: share a link to show only the opening
+  // balance Dr / Cr list"): every A/C head with an opening balance in this report's year (rpt_balances' opening), by group,
+  // Dr / Cr, the totals and their difference (= the report's difference in opening balances)
+  async function openingPop(data, ui) {
+    const co = state.company, W = rpWords(), y = co && years.yearFor(co.id, ui.asof || ui.to);
+    let el = null; const close = () => { if (el) el.remove(); el = null; };
+    const show = o => { const nx = popup(h, Object.assign({ title: "Opening balances · " + (co ? co.name : ""), wide: true, onClose: close,
+      sub: "Each A/C head's opening balance of the year " + (y ? (y.label || "") + " (" + fmtD(y.start_date) + ")" : "") }, o));
+      if (el) el.replaceWith(nx); else document.body.append(nx); el = nx; const x = nx.querySelector(".cp-hd button"); if (x) x.focus({ preventScroll: true }); };
+    if (!y) { show({ body: h("div", { class: "err" }, "No financial year on this date.") }); return; }
+    show({ body: h("div", { class: "s", style: "padding:10px 0" }, "Loading…") });
+    // the same figures as Entries > Opening balances (opening_info: the year's opening per A/C head, carried + adjustment)
+    const { data: oi, error } = await sb.rpc("opening_info", { p_company: co.id, p_year: y.id });
+    if (!el) return;
+    if (error) { show({ body: h("div", { class: "err" }, niceError(error)) }); return; }
+    const op = ((oi && oi.rows) || []).map(r => ({ id: r.ledger_id, op: r2(r.opening) })).filter(r => r.op);
+    const { data: la } = op.length ? await sb.from("ledger_accounts").select("id,name,account_groups(name)").in("id", op.map(r => r.id)) : { data: [] };
+    if (!el) return;
+    const nm = new Map((la || []).map(a => [a.id, a]));
+    const rows = op.map(r => { const a = nm.get(r.id) || {}; return { ...r, n: a.name || "?", g: (a.account_groups && a.account_groups.name) || "" }; })
+      .sort((a, b) => a.g.localeCompare(b.g) || a.n.localeCompare(b.n));
+    const dr = r2(rows.reduce((a, r) => a + (r.op > 0 ? r.op : 0), 0)), cr = r2(rows.reduce((a, r) => a + (r.op < 0 ? -r.op : 0), 0)), d = r2(dr - cr);
+    show({ sub: "Each A/C head's opening balance of the year " + (y.label || "") + " (" + fmtD(y.start_date) + ") · " + rows.length + " heads · " + (co.name || ""),
+      chips: [[W.dr + " total", moneyZ(dr)], [W.cr + " total", moneyZ(cr)], ["Difference", moneyZ(d) + (d ? (d > 0 ? " more " + W.dr : " more " + W.cr) : ""), d ? "neg" : ""]],
+      cols: [{ t: "Group" }, { t: "A/C head" }, { t: W.dr, n: true }, { t: W.cr, n: true }],
+      rows: rows.map(r => ({ cells: [h("span", { class: "s" }, r.g), r.n, r.op > 0 ? money(r.op) : "", r.op < 0 ? money(-r.op) : ""] })),
+      foot: ["", h("b", {}, "Total"), h("b", {}, moneyZ(dr)), h("b", {}, moneyZ(cr))], empty: "No opening balances in this year.",
+      note: d ? "The two totals should be equal. Correct the opening balances (Entries > Opening balances) until the difference is 0."
+        + (ui.branches ? " These are this company's own opening balances (the report includes its branches)." : "") : "The opening balances agree." });
+  }
+  const openLink = (data, ui) => h("button", { class: "mini", style: "margin-left:10px", onclick: () => openingPop(data, ui) }, "Show the opening balances");
   function bsView(data, ui, drill) {
     const isPL = r => r.report_type !== "BS" || r.nature === "Income" || r.nature === "Expense";
     const bs = bsRows(data, r => !isPL(r));
@@ -160,7 +192,7 @@ export function makeReportsPage(env) {
     const diff = r2(sA.total - sL.total);
     if (diff !== 0) { if (diff > 0) { sL.rows.push(line("Difference in opening balances", diff)); sL.total = r2(sL.total + diff); } else { sA.rows.push(line("Difference in opening balances", -diff)); sA.total = r2(sA.total - diff); } }
     const els = [];
-    if (diff !== 0) els.push(h("div", { class: "note-bad" }, "Sides differ by " + moneyZ(diff) + " (opening balances; shown as a separate line)"));
+    if (diff !== 0) els.push(h("div", { class: "note-bad" }, "Sides differ by " + moneyZ(diff) + " (opening balances; shown as a separate line)", openLink(data, ui)));
     els.push(block("Liabilities", "Assets", sL, sA, drill, null, "bs"));
     return { els, diff };
   }
@@ -211,7 +243,7 @@ export function makeReportsPage(env) {
     const diff = r2(tdr - tcr);
     if (diff) { body.push(row("line", "Difference in opening balances", { op: null, dr: null, cr: null, cl: -diff })); if (diff > 0) tcr = r2(tcr + diff); else tdr = r2(tdr - diff); }
     const els = [];
-    if (diff) els.push(h("div", { class: "note-bad" }, "Differs by " + moneyZ(diff) + " (opening balances; shown as a separate line)"));
+    if (diff) els.push(h("div", { class: "note-bad" }, "Differs by " + moneyZ(diff) + " (opening balances; shown as a separate line)", openLink(data, ui)));
     els.push(h("div", { class: "card tb" + (getDisplay().tbcols === "full" ? "" : " closing") },
       h("div", { class: "tb-r head" }, h("span", { class: "nm" }, "Account"), h("span", { class: "am w" }, "Opening"), h("span", { class: "am w" }, rpWords().dr), h("span", { class: "am w" }, rpWords().cr),
         h("span", { class: "am" }, "Closing " + rpWords().dr), h("span", { class: "am" }, "Closing " + rpWords().cr)),
