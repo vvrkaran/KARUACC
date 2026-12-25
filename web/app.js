@@ -573,7 +573,7 @@ function masterPage(key) {
   const newForm = () => { const tok = ++ui.newTok;
     openForm(key, null, null, { alive: () => ui.newTok === tok && state.view === key, again: () => { if (state.view === key) newForm(); } }); };
   const editNow = () => { ui.newTok++; document.querySelectorAll(".modal.mf-modal").forEach(x => x.remove());
-    if (wideScreen()) masterPick(key); else { ui.focusQ = true; render(); } };
+    if (wideScreen()) masterPick(key); else { ui.listOn = true; ui.focusQ = true; render(); } };
   if (can && ui.autoNew !== false) { ui.autoNew = false; setTimeout(() => { if (state.view === key) newForm(); }, 0); }
   const extra = [key === "ledgers" && h("button", { class: "btn sec", title: "The groups the accounts belong to", onclick: () => { state.page = "coa"; render(); } }, "Chart of accounts ›"),
     key === "groups" && h("button", { class: "back-btn", onclick: () => { state.page = "ledgers"; render(); } }, "‹ Back to A/C Master"),
@@ -583,6 +583,10 @@ function masterPage(key) {
   if (ui.focusQ) { ui.focusQ = false; setTimeout(() => { const q = document.querySelector('[data-k="mq"]'); if (q) q.focus(); }, 0); }
 
   const W = wideScreen();   // laptop / tablet: slim header above the standard grid
+  // CLEAN PAGE (owner: "I don't want the existing list in the background; make it clean / crisp"): someone who may change
+  // the master sees only the title, "+ New" and a short line; the list is in the Edit pick pop-up (phone: Edit shows it,
+  // ui.listOn); a viewer still gets the list to read
+  const showList = !can || ui.listOn;
   return h("div", { class: W ? "gd-page" : "" },
     h("div", { class: "row" + (W ? " gd-slim" : "") }, h("h2", {}, m.title + scopedT),
       can && h("button", { class: "btn sec mini", title: "Add a new " + m.one + " (Entries > Entry)", onclick: newForm }, "+ New " + m.one),
@@ -590,7 +594,8 @@ function masterPage(key) {
     m.note && h("div", { class: "s pg-desc" }, m.note),
     key === "parties" && h("div", { class: "s pg-desc" }, "Customers of " + state.company.name + " only (each company has its own customers)"),
     m.headTags && h("div", { class: "s pg-desc" }, "Common for all companies. The Posting head column shows the accounts chosen in Posting Accounts Assignment." + (W ? "" : " Tap a column title to sort.")),
-    h("div", { class: "card" + (W ? " gd-fb" : "") },
+    !showList && h("div", { class: "mf-clean" }, h("p", {}, "Entries › Entry adds a new " + m.one + "; Entries › Edit (Alt+E) finds one to change.")),
+    showList && h("div", { class: "card" + (W ? " gd-fb" : "") },
       h("div", { class: "row" },
         h("div", { class: "grow" }, h("input", { placeholder: "Search " + m.title.toLowerCase().replace("a/c master", "accounts") + (can ? (W ? " · then ↓ and Enter to change one" : " · tap a row to change it") : ""), value: ui.q, "data-k": "mq",
           oninput: e => { ui.q = e.target.value; ui.pg = 0; render(); },
@@ -600,7 +605,7 @@ function masterPage(key) {
           h("input", { type: "checkbox", style: "width:20px;height:20px", checked: ui.showInactive, onchange: e => { ui.showInactive = e.target.checked; ui.pg = 0; render(); } }),
           "Show inactive"))),
     ui.error && h("div", { class: "err" }, ui.error),
-    h("div", { class: W && !ui.loading && rows.length ? "" : "card" },
+    showList && h("div", { class: W && !ui.loading && rows.length ? "" : "card" },
       ui.loading ? "Loading..." : (rows.length === 0 ? h("div", { class: "s" }, ui.q ? "Nothing matches the search." : "Nothing here yet.") :
         masterGrid(key, m.cols, rows, ui, r => [can && rowMenu(key, r, ui, [])], can ? { onRow: r => openForm(key, r), title: m.title } : { title: m.title }))));
 }
@@ -862,16 +867,18 @@ function companiesPage() {
   const newForm = def => { const tok = ++ui.newTok;
     openForm("companies", null, def || null, { alive: () => ui.newTok === tok && state.view === "companies", title: def ? "New branch" : null,
       again: () => { if (state.view === "companies") newForm(); } }); };
-  const editNow = () => { ui.newTok++; document.querySelectorAll(".modal.mf-modal").forEach(x => x.remove()); if (wideScreen()) companyPick(); };
+  const editNow = () => { ui.newTok++; document.querySelectorAll(".modal.mf-modal").forEach(x => x.remove()); if (wideScreen()) companyPick(); else { ui.listOn = true; render(); } };
+  const showList = !can || ui.listOn || !tree.length;   // clean page (owner), like every master
   if (can && ui.autoNew !== false) { ui.autoNew = false; setTimeout(() => { if (state.view === "companies") newForm(); }, 0); }
   const W = wideScreen();
   return h("div", { class: W ? "gd-page" : "" }, h("div", { class: "row" + (W ? " gd-slim" : "") }, h("h2", {}, "Companies"),
       can && h("button", { class: "btn sec mini", title: "Add a new company (Entries > Entry)", onclick: () => newForm() }, "+ New company"),
       can && tree.length > 0 && h("button", { class: "mf-edit", hidden: true, onclick: editNow }, "Edit")),
-    h("div", { class: "card" + (W ? " gd-fb" : "") }, h("div", { class: "row" },
+    !showList && h("div", { class: "mf-clean" }, h("p", {}, "Entries › Entry adds a new company; Entries › Edit (Alt+E) finds one to change, with its years, users and branches.")),
+    showList && h("div", { class: "card" + (W ? " gd-fb" : "") }, h("div", { class: "row" },
       h("label", { class: "grow", style: "display:flex;gap:8px;align-items:center;margin:0" },
         h("input", { type: "checkbox", style: "width:20px;height:20px", checked: ui.showInactive, onchange: e => { ui.showInactive = e.target.checked; render(); } }), "Show inactive"))),
-    h("div", { class: W && tree.length ? "" : "card" }, tree.length === 0 ? h("div", { class: "s" }, "No companies yet. Add your main company first, then its branches.") :
+    showList && h("div", { class: W && tree.length ? "" : "card" }, tree.length === 0 ? h("div", { class: "s" }, "No companies yet. Add your main company first, then its branches.") :
       masterGrid("companies", m.cols, tree.map(x => x.c), ui, c => [canWrite(m) && rowMenu("companies", c, ui, [["Financial years", () => years.openYears(c)]].concat(state.me.role === "admin" ? [["Users who can use it", () => openCompanyUsers(c)]] : []).concat(c.company_type === "COMMON" && c.active ? [["Add branch", () => openForm("companies", null,
           { company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day })]] : []))],
         { noSort: true, indent: c => !!c.parent_id, title: "Companies", onRow: canWrite(m) ? c => openForm("companies", c) : null })),
@@ -1522,9 +1529,9 @@ function refreshOnEnter(id) {
   else if (id === "activity") activityPage.refresh();
   else if (id === "recent") recentPage.refresh();
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
-  else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") { Object.assign(u[id], { autoNew: null, q: "" });   // opens with a blank New window again
+  else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") { Object.assign(u[id], { autoNew: null, q: "", listOn: false });   // opens with a blank New window again
     loadRows(id).then(() => { if (state.view === id) render(); }).catch(() => {}); }
-  if (id === "companies" && u.companies) Object.assign(u.companies, { autoNew: null });   // opens with a blank New window again
+  if (id === "companies" && u.companies) Object.assign(u.companies, { autoNew: null, listOn: false });   // opens with a blank New window again
   if (id === "loans" && u.loans && u.loans.mode === "pick") u.loans.mode = "list";   // the Edit table is not kept
 }
 // A row's "…" menu opens inside a grid that scrolls (Cash / Bank book, collections, dues, lists): it would be cut off
@@ -1838,8 +1845,8 @@ async function loadMe() {
       if (isAdmin && !state.ws.acting && !Object.keys(set).length && Object.keys(seed).length) {
         try { set = await save(seed) || set; } catch (e) { console.error(e); }
       }
-      // LANGUAGE AND STATEMENT SIDES ARE WORKSPACE SETTINGS NOW (migration 118): the first administrator who opens the
-      // workspace after the change starts them from their own old choice on this device
+      // STATEMENT SIDES ARE WORKSPACE SETTINGS (migration 118; the language is per user again): the first administrator who
+      // opens the workspace after the change starts them from their own old choice on this device
       const mySides = localSides(), sideSeed = {};
       SIDE_KEYS.forEach(k => { if (typeof mySides[k] === "string" && !(k in set)) sideSeed[k] = mySides[k]; });
       if (isAdmin && !state.ws.acting && Object.keys(sideSeed).length && !SIDE_KEYS.some(k => k in set)) {
@@ -1847,7 +1854,7 @@ async function loadMe() {
       }
       useWorkspaceSettings(set, save);
     } else useWorkspaceSettings(null, null);
-    // the language (the workspace's); in Tamil the customers' Tamil names show, except on the Customers screen itself
+    // the language (this person's own, on this device); in Tamil the customers' Tamil names show, except on the Customers screen itself
     startLang(getSides().lang, () => sb.from("parties").select("name,name_ta").not("name_ta", "is", null).then(r => r.data || []), () => state.view === "parties");
     try {
       await loadCompanies();
