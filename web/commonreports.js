@@ -169,8 +169,11 @@ export function makeCommonReports(env) {
     const dates = [...new Set([...A.keys(), ...L.keys(), ...C.keys()])].sort();
     const rows = []; let run = openD;
     if (openD) rows.push({ cls: "late", cells: ["Opening " + fmtD(from), F(r2(sg * x.acOpen)), F(x.custOpen), F(openD), F(openD), "Customers' balances on " + fmtD(dayBefore(from)) + " vs the Loan A/C's opening balance"] });
+    // the opening balance is either carried into the ledger's opening (a later year) or posted as entries on the first day
+    // (the first year): only the part that is in the first day's entries is taken out of that day's movement
+    const inDay1 = r2(sg * (x.acOpen - Number((lg.data && lg.data.opening) || 0)));
     for (const k of dates) {
-      let a = A.get(k) || 0; if (k === from) a = r2(a - sg * x.acOpen);   // the opening entry is not a day's movement
+      let a = A.get(k) || 0; if (k === from && inDay1) a = r2(a - inDay1);   // the opening entry is not a day's movement
       const cu = r2((L.get(k) || 0) - (C.get(k) || 0)), d = r2(a - cu);
       if (!d) continue;
       run = r2(run + d);
