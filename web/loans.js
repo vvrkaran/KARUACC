@@ -844,15 +844,21 @@ export function makeLoansPage(env) {
     const note = body.querySelector(".ln2-note"), bh = body.getBoundingClientRect().height - (note ? note.getBoundingClientRect().height + 8 * z : 0) - (hd ? hd.getBoundingClientRect().height : 0) - 6 * z;
     // STRICTLY NO SCROLL BAR (owner): first as many columns as fit across; when they still do not fit, smaller rows (d1),
     // then narrower columns without the Day and the calendar button (d2), then the smallest (d3); only a very long list scrolls
-    const sizeKey = n + ":" + Math.round(body.clientWidth) + "x" + Math.round(body.clientHeight);
-    if (fitLoan.reset || f.dfitKey !== sizeKey) { f.dfitKey = sizeKey; if (f.dfit) { f.dfit = 0; f.dcols = 1; render(); return; } }
+    // the pane's size WITH its scroll bar (offsetWidth / offsetHeight): clientWidth changes when the scroll bar comes and goes,
+    // which made "a new size" -> back to 1 column -> scroll bar -> 2 columns -> no scroll bar -> ... for ever (owner: "loan
+    // entries near the dues are flickering continuously till we press Esc", a 20-due weekly loan)
+    const sizeKey = n + ":" + Math.round(body.offsetWidth) + "x" + Math.round(body.offsetHeight);
+    // and never more than 8 fitting redraws in a row (a safety stop: a layout that cannot settle stays as it is)
+    const now = Date.now(); if (now - (fitLoan.t0 || 0) > 1500) { fitLoan.t0 = now; fitLoan.n = 0; }
+    const again = () => { if (++fitLoan.n <= 8) render(); };
+    if (fitLoan.reset || f.dfitKey !== sizeKey) { f.dfitKey = sizeKey; if (f.dfit) { f.dfit = 0; f.dcols = 1; again(); return; } }
     // getBoundingClientRect and clientWidth both in the page's own pixels (the Aa zoom is on body)
     const rw = x => x.getBoundingClientRect().width, cw = rw(body.closest(".ln2-body") || body);
     const fitRows = Math.max(1, Math.floor(bh / row.getBoundingClientRect().height));
     const maxC = Math.max(1, Math.floor((cw + 10 * z) / (rw(col) + 10 * z)));
     const need = Math.ceil(n / fitRows), want = Math.max(1, Math.min(maxC, need));
-    if (want !== (f.dcols || 1)) { f.dcols = want; render(); return; }
-    if (need > maxC && (f.dfit || 0) < 3) { f.dfit = (f.dfit || 0) + 1; f.dfitKey = sizeKey; render(); }
+    if (want !== (f.dcols || 1)) { f.dcols = want; again(); return; }
+    if (need > maxC && (f.dfit || 0) < 3) { f.dfit = (f.dfit || 0) + 1; f.dfitKey = sizeKey; again(); }
   }
   window.addEventListener("resize", () => { if (state.view === "loans") { fitLoan.reset = true; fitLoan(); } });
   let lastLayout = layout();
