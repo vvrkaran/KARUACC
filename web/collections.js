@@ -484,7 +484,7 @@ export function makeCollectionsPage(env) {
         else if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); startEdit(t, false); }
         else if (plain && e.key.length === 1) startEdit(t, true);
         else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); t.value = ""; t.dispatchEvent(new Event("input")); }
-        else if (e.key === "Escape") e.preventDefault();
+        // Esc on a cell not being typed in = one step back (app.js, the strict Esc rule)
       }
     };
     keyHook = e => {

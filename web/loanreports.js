@@ -352,7 +352,7 @@ export function makeLoanReportsPage(env) {
     const inp = h("input", { class: "lr-n lr-npaother" + (custom ? " on" : ""), inputmode: "numeric", placeholder: "Other", "data-k": "lr-npad",
       value: ui.npaEdit != null ? ui.npaEdit : custom ? String(eff) : "", title: "Type any number of days, then Enter",
       oninput: e => { ui.npaEdit = e.target.value.replace(/[^0-9]/g, "").slice(0, 4); e.target.value = ui.npaEdit; },
-      onkeydown: e => { if (e.key === "Enter") typed(); if (e.key === "Escape") { ui.npaEdit = null; render(); } } });
+      onkeydown: e => { if (e.key === "Enter") typed(); if (e.key === "Escape") { e.preventDefault(); ui.npaEdit = null; render(); } } });
     return h("div", { class: "lr-f lr-npaf" },
       h("label", { title: tip }, "Flag NPA after (days late) ", h("span", { class: "s" }, "· whole workspace")),
       h("div", { class: "row lr-npachoose" },

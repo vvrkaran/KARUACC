@@ -33,7 +33,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside"];
+export const WS_KEYS = ["backclr", "books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -74,7 +74,10 @@ function normDisplay(d) {
     calopen: ["last", "month", "week", "active"].includes(d.calopen) ? d.calopen : "last",
     focustop: ["s", "m", "l"].includes(d.focustop) ? d.focustop : "m",   // the top bar's size in focus (migration 097)
     railstyle: ["dark", "light", "soft", "black"].includes(d.railstyle) ? d.railstyle : "dark",   // the menu rail's colours (migration 094)
-    raillbl: d.raillbl === "icons" ? "icons" : "labels",                                          // icon and name / icons only
+    raillbl: d.raillbl === "icons" ? "icons" : "labels",
+    // BACK BUTTON COLOUR (owner: "give color for back button color setting; currently it is brown"; migration 123): Green
+    // (default), the theme colour, Amber (as before) or Dark; theme colours only, so the dark themes keep working
+    backclr: ["good", "accent", "warn", "ink"].includes(d.backclr) ? d.backclr : "good",                                          // icon and name / icons only
     tblook: ["lines", "stripes", "boxes", "clean", "popup", "cols", "grid", "ledger", "shaded", "paper"].includes(d.tblook) ? d.tblook : "popup",   // report tables' look (migration 092)
     tbrow: ["compact", "normal", "roomy"].includes(d.tbrow) ? d.tbrow : "normal",
     // REPORT TABLE COLOURS (migration 102): the table colour, headings, cursor and grand total, each on its own
@@ -227,6 +230,7 @@ export function applyDisplay() {
   numCfg = { loc: d.figs === "intl" ? "en-US" : "en-IN", paise: d.paise, units: d.units };
   document.documentElement.dataset.theme = d.theme;
   document.documentElement.dataset.focustop = d.focustop;   // FOCUS = SMALL TOP BAR (styles.css)
+  document.documentElement.dataset.backclr = d.backclr;
   document.documentElement.dataset.railstyle = d.railstyle; document.documentElement.dataset.raillbl = d.raillbl;   // MENU RAIL (rail.js)
   document.documentElement.dataset.tblook = d.tblook;   // REPORT TABLES (styles.css end): look and row height, the whole workspace
   document.documentElement.dataset.tbrow = d.tbrow;
@@ -396,7 +400,7 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       list.length ? list.map(w => h("button", { class: "pick", onclick: () => take(w) }, h("span", { class: "grow" }, h("span", { class: "t" }, w.name))))
         : h("div", { class: "s" }, "No other workspace.")));
     box.addEventListener("click", e => { if (e.target === box) close(); });
-    box.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+    box.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); close(); } });
     document.body.append(box); const f = box.querySelector("button.pick"); if (f) f.focus();
   };
   const out = h("div", { class: "set-page" },
@@ -465,10 +469,13 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
     // REPORT TABLES (owner: "any table format designs to set in settings?"; migration 092): the look and the row height of
     // report tables (the standard grid and Loan reports), with a small sample drawn in the choices being picked
     // MENU RAIL (owner chose option C, "different color / style options to set in settings"; migration 094; laptop / tablet)
-    card("Menu", "The icon rail on the left (laptop / tablet), the whole workspace",
+    card("Menu", "The icon rail on the left and the Back buttons (laptop / tablet), the whole workspace",
       row("Colours", "railstyle", [["dark", "Dark", "The app colour with white icons (as first shown)."], ["light", "Light", "White rail, icons and names in the app colour."],
         ["soft", "Soft", "A light tint of the app colour, dark icons."], ["black", "Black", "Near-black rail with white icons: strongest contrast."]]),
       row("Show", "raillbl", [["labels", "Icon and name", "Each icon with its name under it."], ["icons", "Icons only", "A narrower rail: icons only, the name shows as a tip."]]),
+      row("Back button", "backclr", [["good", "Green", "Suggested: calm, easy to spot, never mistaken for a warning or an error."], ["accent", "Theme colour", "The same colour as the app's buttons and links."],
+        ["warn", "Amber", "The amber / brown used before."], ["ink", "Dark", "Dark grey (light in the dark themes): the quietest."]]),
+      h("div", { class: "s back-eg" }, h("span", { class: "btn sec back-sample", "aria-hidden": "true", style: "--back:var(--" + d.backclr + ")" }, "‹ Back to Loan status"), " Esc = one step back · on a screen's first step Esc = the Dashboard"),
       h("div", { class: "rail-eg rail rs-" + d.railstyle + " rl-" + d.raillbl }, [["✍", "Entry/Edit"], ["📊", "Reports"], ["⚙", "Settings"], ["✨", "Extra"]]
         .map(([i, t], k) => h("span", { class: "rail-b" + (k === 1 ? " on" : "") }, h("i", {}, i), h("span", { class: "rail-t" }, t))))),
     // READY-MADE (owner: "like this design, but like TBrowse"): one tap sets all the rows of the card (still a draft until Apply)

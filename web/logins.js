@@ -102,7 +102,7 @@ export function makeLogins({ h, sb, toast, niceError }) {
       if (error) return msg.replaceChildren(h("div", { class: "err" }, niceError(error)));
       close(); toast("Name changed to " + data); if (onDone) onDone();
     };
-    name.addEventListener("keydown", e => { if (e.key === "Enter") save(); else if (e.key === "Escape") close(); });
+    name.addEventListener("keydown", e => { if (e.key === "Enter") save(); else if (e.key === "Escape") { e.preventDefault(); close(); } });
     box.append(h("div", { class: "sheet", style: "max-width:420px" },
       h("h2", {}, "Change name"),
       h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "The name shown on the screens. How they sign in (" + (signInText(r) || "-") + ") and the password stay the same."),
@@ -131,7 +131,7 @@ export function makeLogins({ h, sb, toast, niceError }) {
       toast((r.name || "The person") + " now signs in with " + [data && data.login_name, data && data.mobile].filter(Boolean).join(" or ") + " (same password)");
       if (onDone) onDone();
     };
-    const keys = e => { if (e.key === "Enter") save({ target: e.target }); else if (e.key === "Escape") close(); };
+    const keys = e => { if (e.key === "Enter") save({ target: e.target }); else if (e.key === "Escape") { e.preventDefault(); close(); } };
     login.addEventListener("keydown", keys); mobile.addEventListener("keydown", keys);
     box.append(h("div", { class: "sheet", style: "max-width:460px" },
       h("h2", {}, "Change sign-in · " + person(r)),
