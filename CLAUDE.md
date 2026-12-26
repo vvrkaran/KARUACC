@@ -443,3 +443,12 @@ Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial ye
   first, groups() keeps a leading heading line (never drawn as a line), cut() = sections(). Menu & Dashboard (layout.js
   headBox / setHead): in Entries, Settings and Extras every section starts with a heading BOX (dashed; typed + Enter or
   leaving it applies; empty = none; ↺ = the standard one again); Save keeps it for every workspace.
+- DUES LIST AS ON DATE, OLDEST FIRST (owner, comparing a dues list row with Loan detail: "Loan detail report is correct.
+  Only Due list is wrong. Always it should show Overdue / Balance as on date and while loan collection addressed different
+  due, it shouldn't show 5000 of 10000. This 5000 never related to Due List's due"; migration 140): dues_list works
+  Overdue / Balance out AS ON NOW (loan_due_alloc as on greatest(today, week end)): Overdue = dues dated before the week
+  still unpaid (Overdue + To pay of the week's due = Loan detail's Pending), Balance = after every receipt. A listed due's
+  State / part payment come from what loan_due_alloc paid ON THAT DUE (oldest first): Posted when paid in full, Part posted
+  when some of it was paid since the week started (paid_week = that part, left_now = the rest), else Open (a receipt that
+  only covered older dues leaves it Open). Which dues are listed is unchanged (unpaid before the week, the marks). grid.js
+  columns take `tip` (heading tooltip).
