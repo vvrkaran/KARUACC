@@ -10,6 +10,8 @@
 // Colours / labels: App settings railstyle, raillbl (display.js, migration 094; html data-railstyle / data-raillbl).
 export function makeRail(env) {
   const { h, state, render } = env;
+  const isLn = k => typeof k === "string" && (k === "-" || k.startsWith("-:"));
+  const lnHead = k => k.startsWith("-:") ? k.slice(2) : undefined;
   const R_KEYS = [["ledger", "Ledger"], ["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["daybook", "Day book"]];
   const L_TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["ledger", "Loan ledger"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
   const C_ACC = [["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["cash", "Cash இருப்பு"]];
@@ -52,11 +54,11 @@ export function makeRail(env) {
     const saved = (lay && lay.rail) || {}, placed = new Set(), out = {};
     const src = g => { if (g !== "trans" || !Array.isArray(saved.master) || !saved.master.length) return Array.isArray(saved[g]) ? saved[g] : DEF[g];
       return [...(Array.isArray(saved.trans) ? saved.trans : DEF.trans), "-", ...saved.master]; };   // an older arrangement's Master list
-    for (const [g] of META) out[g] = src(g).filter(k => k === "-" || (cat.has(k) && !placed.has(k) && !!placed.add(k)));
+    for (const [g] of META) out[g] = src(g).filter(k => isLn(k) || (cat.has(k) && !placed.has(k) && !!placed.add(k)));
     // a NEW item (not in the saved arrangement) goes next to the item before it in the standard list (Bank Voucher after
     // Vouchers), else at the end of its standard list, else Extras
     for (const k of cat.keys()) if (!placed.has(k)) { const g = (META.find(([g]) => DEF[g].includes(k)) || ["extra"])[0];
-      const d = DEF[g] || [], before = d[d.indexOf(k) - 1], at = before && before !== "-" ? out[g].indexOf(before) : -1;
+      const d = DEF[g] || [], before = d[d.indexOf(k) - 1], at = before && !isLn(before) ? out[g].indexOf(before) : -1;
       if (at >= 0) out[g].splice(at + 1, 0, k); else out[g].push(k); }
     return out;
   }
@@ -64,7 +66,7 @@ export function makeRail(env) {
   // for Menu & Dashboard: how a list looks in the top menu. Per section of list g: its heading and whether it starts a new
   // column (Entries: packed; Settings / Extras: every section is a column; Reports: lines only)
   const layoutOf = (g, keys) => { const secs = sections(keys), at = g === "trans" ? packCols(secs.map(x => x.length)) : secs.map((x, i) => i);
-    return secs.map((sec, i) => ({ head: secHead(g, sec), newCol: (g === "trans" || g === "set" || g === "extra") && i > 0 && at[i] !== at[i - 1] })); };
+    return secs.map((sec, i) => ({ head: secHead(g, sec), std: stdHead(g, sec), newCol: (g === "trans" || g === "set" || g === "extra") && i > 0 && at[i] !== at[i - 1] })); };
   const commonItems = () => [...C_ACC.map(x => x[1]), ...C_LOAN.map(x => x[1])];
   const ui = { open: null, sub: null };
   const recKey = () => "railRecent:" + (state.me ? state.me.id : "");
@@ -76,7 +78,8 @@ export function makeRail(env) {
   function groups() {
     const cat = catalog(false), arr = arrange(env.layout(), cat);
     const dev = env.allPages().filter(p => env.isDev(p) && env.allowed(p));
-    const list = g => { const l = []; for (const k of arr[g]) { if (k === "-") { if (l.length && !l[l.length - 1].line) l.push({ line: true }); } else l.push(cat.get(k)); }
+    const list = g => { const l = []; for (const k of arr[g]) { if (isLn(k)) { const hd = lnHead(k), last = l[l.length - 1];
+        if (last && last.line) { if (hd !== undefined) last.head = hd; } else if (l.length || hd !== undefined) l.push(hd !== undefined ? { line: true, head: hd } : { line: true }); } else l.push(cat.get(k)); }
       while (l.length && l[l.length - 1].line) l.pop(); return l; };
     // NO DASHBOARD ICON (owner: "Home / Dashboard mean the same thing; remove Dashboard from the menu"): the top bar's
     // ⌂ Home (Alt+H, also in each screen's focus bar) opens the Dashboard
@@ -130,7 +133,7 @@ export function makeRail(env) {
       h("i", {}, g.icon), h("span", { class: "rail-t" }, g.short || g.t));
     const panel = (g, cls) => h("div", { class: "rail-fly" + (cls || ""), role: "menu" },
       h("div", { class: "rail-fh" }, g.icon + " " + g.t, h("button", { class: "rail-x", "aria-label": "Close", onclick: () => { if (cls) ui.sub = null; else ui.open = null; render(); } }, "\u2715")),
-      g.items.map(x => x.line ? h("div", { class: "rail-ln", role: "separator" }) : x.sec ? h("div", { class: "rail-sec" }, x.sec)
+      g.items.map((x, i) => x.line ? (i ? h("div", { class: "rail-ln", role: "separator" }) : null) : x.sec ? h("div", { class: "rail-sec" }, x.sec)
         : x.subk ? h("button", { class: "rail-i rail-subi" + (ui.sub === x.subk ? " cur" : ""), role: "menuitem", "data-sub": x.subk,
             onclick: () => { ui.sub = ui.sub === x.subk ? null : x.subk; render(); } }, h("span", { class: "rail-si" }, x.icon), x.label, h("span", { class: "rail-arr" }, "\u203A"))
         : h("button", { class: "rail-i" + (x.page === state.page && !x.rep && !x.lr ? " on" : ""), role: "menuitem", onclick: () => go(x) }, x.label, g.rec && h("span", { class: "rail-g" }, x.grpT))));
@@ -191,11 +194,15 @@ export function makeRail(env) {
     "p:loans": "Loans", "p:collections": "Loans", "p:dueslist": "Loans", "p:bankimport": "Bank", "p:ledgeredit": "Bank",
     "p:parties": "Customers & lines", "p:lines": "Customers & lines", "p:ledgers": "Accounts", "p:coa": "Accounts", "p:heads": "Accounts",
     "p:companies": "Others", "p:standing": "Others", "p:agentcoll": "Agents", "p:agentapprove": "Agents" };
-  const sections = items => { const out = [[]]; for (const x of items || []) { if (x.line || x === "-") { if (out[out.length - 1].length) out.push([]); } else out[out.length - 1].push(x); }
+  // a section's own heading rides on the line above it (owner: "give me option to give heading ... so that I can customize
+  // it"; migration 139): "-" = the standard heading, "-:Text" = Text, "-:" = none; a leading one names the first section
+  const sections = items => { const out = [[]]; for (const x of items || []) { if (x.line || isLn(x)) { if (out[out.length - 1].length) out.push([]);
+        const hd = x.line ? x.head : lnHead(x); if (hd !== undefined) out[out.length - 1].head = hd; } else out[out.length - 1].push(x); }
     return out.filter(c => c.length); };
   const keyOf = x => typeof x === "string" ? x : x.key;
+  const stdHead = (g, sec) => secHead(g, sec.filter(() => true));   // the heading without a custom one (a copy has no .head)
   // the heading of a section of list g (keys or items); "" = none
-  const secHead = (g, sec) => { const map = g === "trans" ? TR_HEADS : g === "set" || g === "extra" ? HEADS : null;
+  const secHead = (g, sec) => { if (sec.head !== undefined) return sec.head; const map = g === "trans" ? TR_HEADS : g === "set" || g === "extra" ? HEADS : null;
     const k = map && sec.map(keyOf).find(k => map[k]); return k ? map[k] : ""; };
   // the column (0, 1, ...) of each section of the Entries list
   const packCols = lens => { let col = 0, n = 0; return lens.map((len, i) => { if (i && n + len > ENTRY_MAX) { col++; n = 0; } n += len; return col; }); };
@@ -205,8 +212,7 @@ export function makeRail(env) {
       c.items.push(...sec); });
     if (cols[0] && cols[0].items[0] && cols[0].items[0].sec) cols[0].t = "";   // the first heading is the section's own
     return cols; };
-  const cut = items => { const cols = [[]]; for (const x of items || []) { if (x.line) { if (cols[cols.length - 1].length) cols.push([]); } else cols[cols.length - 1].push(x); }
-    return cols.filter(c => c.length).map(c => { const k = c.find(x => HEADS[x.key]); return { t: k ? HEADS[k.key] : "", items: c }; }); };
+  const cut = items => sections(items).map(c => ({ t: secHead("set", c), items: c }));
   function menus() {
     const G = groups(), by = k => G.find(g => g.k === k), M = [];
     // NO EDIT COLUMN (owner: "remove the Edit part from the menu lines; keep the style Edit buttons in the entry screen,
