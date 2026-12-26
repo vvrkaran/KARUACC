@@ -2610,3 +2610,23 @@ html[data-tbhead="dark"] :is(.ln2-dh,.ln2-shh){background:var(--tb);color:var(--
   .ln2-dcol .dtb .dtb-native{width:24px}
   .ln2-dcols.d2 .dtb .dtb-native,.ln2-dcols.d3 .dtb .dtb-native,.dtb .dtb-cal:disabled~.dtb-native{display:none}
 }
+/* MARK COLUMN (owner: "in any grid give a column to show indicators (collections / vouchers / due / shares)"): a slim mark at
+   the row's left edge, before the number: a dot = a due on the same date as another due; "!" = a customer on another line of
+   the Collections day, or the same A/C head and amount twice in a Cash / Bank book day. Allowed in every case; the tip says what. */
+.ln2-dr,.vb-r{position:relative}
+.rmk{position:absolute;left:2px;top:50%;transform:translateY(-50%);font-style:normal;cursor:help;z-index:1}
+.rmk.dot{width:8px;height:8px;border-radius:50%;background:var(--tb,var(--accent))}
+.rmk.bang{font-weight:800;font-size:13px;line-height:1;color:var(--bad);padding:0 1px}
+.ln2-dr.same{background:color-mix(in srgb,var(--tb,var(--accent)) 6%,transparent)}
+/* DAY BOOK / LEDGER NARRATION SETTINGS (migration 129, Settings > Ledger and statements): bold for every narration or only
+   a loan's (.lo: the customer's name), and Bigger = the size of the entry line */
+html[data-nrbold="all"] :is(.rp-nr,.dbk-r .pt .nr),html[data-nrbold="loans"] :is(.rp-nr.lo,.dbk-r .pt .nr.lo){font-weight:700 !important}
+html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
+/* the marks' symbols (display.js MARKS, markEl) */
+.rmk.mk-dot{width:8px;height:8px;border-radius:50%;background:var(--tb,var(--accent))}
+.rmk.mk-count{min-width:13px;height:13px;padding:0 2px;border-radius:7px;background:var(--warn,var(--accent));color:var(--card);font-size:10px;font-weight:700;line-height:13px;text-align:center}
+.rmk:is(.mk-bang,.mk-warn,.mk-flag,.mk-star,.mk-diam,.mk-eq,.mk-rup){font-weight:800;font-size:13px;line-height:1;color:var(--warn,var(--accent))}
+.rmk.bad:is(.mk-bang,.mk-warn,.mk-flag,.mk-star,.mk-diam,.mk-eq,.mk-rup){color:var(--bad)}
+.rmk.bad.mk-count,.rmk.bad.mk-dot{background:var(--bad)}
+.rmk.r2{left:17px}
+.ln-mark .rmk{position:static;transform:none;cursor:pointer}

@@ -7,7 +7,7 @@
 // Saving replaces the whole day (save_collections_day -> save_collections, migrations 034, 057: an imported day of the current
 // financial year may be changed too; its old book lines are removed first): Cash / bank Dr and Collections Cr, the day's totals.
 import { dateBox, keysButton, dateTyping } from "./datebox.js";
-import { nf, getDisplay } from "./display.js";   // figures: Settings > Figures
+import { nf, getDisplay, markEl } from "./display.js";   // figures: Settings > Figures
 import { popup } from "./popup.js";
 import { staleCustCounts } from "./loancounts.js";   // the customer pop-ups' loan counts              // the standard pop-up (Dues · customer is its model)
 import { askLeave, footButtons, WORDS, nav as leaveNav } from "./leave.js";
@@ -212,10 +212,12 @@ export function makeCollectionsPage(env) {
     const setMarks = (row, i) => { const dp = dupOf(i), ov = overOf(i), nc = row.querySelector(".c.no"); if (!nc) return;
       row.classList.toggle("dup", dp.length > 0);
       const old = nc.querySelector(".ln-marks"); if (old) old.remove();
-      if (dp.length || ov) nc.prepend(h("span", { class: "ln-marks" }, ...[dp.length && markIc("dup-ic", "⚠", "The same loan is also on line " + dp.join(", ") + " – click for details", i),
-        ov && markIc("ovr-ic" + (ov.overBal ? " bad" : ""), "₹↑", (ov.overBal ? "Over the loan balance" : "Paid more than is due") + " – click for details", i)].filter(Boolean))); };
-    const markIc = (cls, txt, tip, i) => h("span", { class: "ln-mark " + cls, title: tip, role: "button", tabindex: "-1", "aria-label": tip,
-      onmousedown: e => { e.preventDefault(); e.stopPropagation(); }, onclick: e => { e.preventDefault(); e.stopPropagation(); markPop(i); } }, txt);
+      // the symbols follow Settings > Marks on entry lines (owner: "Same collection 2, Over collection !"): mkdup / mkover
+      const mk = [dp.length && markIc("dup-ic", markEl(h, "mkdup", dp.length + 1, null, "bad"), "The same loan is also on line " + dp.join(", ") + " – click for details", i),
+        ov && markIc("ovr-ic" + (ov.overBal ? " bad" : ""), markEl(h, "mkover", 1, null, ov.overBal ? "bad" : ""), (ov.overBal ? "Over the loan balance" : "Paid more than is due") + " – click for details", i)].filter(x => x && x.firstChild);
+      if (mk.length) nc.prepend(h("span", { class: "ln-marks" }, ...mk)); };
+    const markIc = (cls, el, tip, i) => h("span", { class: "ln-mark " + cls, title: tip, role: "button", tabindex: "-1", "aria-label": tip,
+      onmousedown: e => { e.preventDefault(); e.stopPropagation(); }, onclick: e => { e.preventDefault(); e.stopPropagation(); markPop(i); } }, el);
     const dupNote = () => { for (let i = 0; i < ui.lines.length; i++) { const o = dupOf(i); if (o.length) return "Same loan on lines " + [i + 1, ...o].join(", ") + " – entered twice?"; } return ""; };
     const whyNot = () => { if (outsideYear) return ""; for (let i = 0; i < ui.lines.length; i++) { const w = lineWhy(ui.lines[i], i); if (w) return "Line " + (i + 1) + ": " + w; } return ""; };
     const bankNote = () => ui.wasBank ? ui.wasBank + (ui.wasBank === 1 ? " line was" : " lines were") + " saved in a bank book; shown as Cash (Settings: Paid in Always Cash), stored as Cash when this day is next saved" : "";

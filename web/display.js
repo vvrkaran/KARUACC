@@ -33,7 +33,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["backclr", "books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside"];
+export const WS_KEYS = ["backclr", "books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside", "mkdate", "mkdup", "mkover", "mkbook", "nrbold", "nrsize"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -41,6 +41,15 @@ export const deviceWsValues = () => { const d = deviceRaw(), o = {}; WS_KEYS.for
 // app.js calls this after loading the workspace: settings object, save(patch) -> Promise (null = this user may not change them)
 export function useWorkspaceSettings(settings, save) { wsSet = settings && typeof settings === "object" ? { ...settings } : null; wsSave = save || null; applyDisplay(); }
 export const canChangeSettings = () => !wsSet || !!wsSave;
+// MARKS (migration 129): the symbol a condition shows at the left edge of an entry line; markEl(h, setting key, how many
+// lines share it, tip, extra class) draws it (null = None). "count" shows the number of lines ("2"), "dot" a theme dot.
+export const MARKS = [["dot", "●", "Dot"], ["count", "2", "Count"], ["bang", "!", "!"], ["warn", "⚠", "⚠"], ["flag", "⚑", "⚑"],
+  ["star", "★", "★"], ["diam", "◆", "◆"], ["eq", "=", "="], ["rup", "₹↑", "₹↑"], ["off", "", "None"]];
+export function markEl(h, key, n, tip, cls) {
+  const m = getDisplay()[key]; if (m === "off") return null;
+  const txt = m === "dot" ? "" : m === "count" ? String(n || 2) : (MARKS.find(x => x[0] === m) || MARKS[2])[1];
+  return h("i", { class: "rmk mk-" + m + (cls ? " " + cls : ""), title: tip || null, "aria-label": tip || null }, txt);
+}
 export function getDisplay() {
   const dev = deviceRaw(); let d = dev;
   if (wsSet) { d = { theme: dev.theme, size: dev.size }; WS_KEYS.forEach(k => { if (k in wsSet) d[k] = wsSet[k]; }); }
@@ -80,6 +89,11 @@ function normDisplay(d) {
     backclr: ["good", "accent", "warn", "ink"].includes(d.backclr) ? d.backclr : "good",                                          // icon and name / icons only
     tblook: ["lines", "stripes", "boxes", "clean", "popup", "cols", "grid", "ledger", "shaded", "paper"].includes(d.tblook) ? d.tblook : "popup",   // report tables' look (migration 092)
     tbrow: ["compact", "normal", "roomy"].includes(d.tbrow) ? d.tbrow : "normal",
+    // MARKS ON ENTRY LINES (owner: "give various conditions in settings with options (explore more icons)"; migration 129)
+    mkdate: MARKS.some(m => m[0] === d.mkdate) ? d.mkdate : "dot", mkdup: MARKS.some(m => m[0] === d.mkdup) ? d.mkdup : "count",
+    mkover: MARKS.some(m => m[0] === d.mkover) ? d.mkover : "bang", mkbook: MARKS.some(m => m[0] === d.mkbook) ? d.mkbook : "count",
+    // DAY BOOK / LEDGER NARRATION (owner: "narration bold / bigger; some clients want the party name bolder only for loans")
+    nrbold: ["off", "all", "loans"].includes(d.nrbold) ? d.nrbold : "off", nrsize: d.nrsize === "l" ? "l" : "n",
     // REPORT TABLE COLOURS (migration 102): the table colour, headings, cursor and grand total, each on its own
     tbcolor: "theme",   // ONE LOOK (owner: "follow the style set in Aa"): the table colour is always the Aa style's
     tbhead: ["light", "tint", "solid", "dark"].includes(d.tbhead) ? d.tbhead : "tint",
@@ -234,6 +248,7 @@ export function applyDisplay() {
   document.documentElement.dataset.railstyle = d.railstyle; document.documentElement.dataset.raillbl = d.raillbl;   // MENU RAIL (rail.js)
   document.documentElement.dataset.tblook = d.tblook;   // REPORT TABLES (styles.css end): look and row height, the whole workspace
   document.documentElement.dataset.tbrow = d.tbrow;
+  document.documentElement.dataset.nrbold = d.nrbold; document.documentElement.dataset.nrsize = d.nrsize;   // Day book / Ledger narration
   for (const k of ["tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe"]) document.documentElement.dataset[k] = d[k];   // REPORT TABLE COLOURS
   document.documentElement.dataset.runbal = d.runbal;      // phone ledger: running balance shown or hidden
   document.documentElement.dataset.prsize = d.prsize;      // print text size and weight (styles.css @media print)
@@ -326,7 +341,7 @@ const drafts = {};
 const SET_TABS = [["general", "General"], ["dash", "Dashboard & reports"], ["entries", "Entries & loans"], ["screen", "Screen & print"]];
 const TAB_OF = { "Language": "general", "Statement sides": "general", "Words on screen": "general", "Figures": "general", "Font": "general",
   "Dashboard": "dash", "Calendar": "dash", "Ledger and statements": "dash",
-  "Cash / Bank book": "entries", "Collections": "entries", "Loans": "entries", "Screen": "screen", "Report tables": "screen", "Menu": "screen", "Print": "screen" };
+  "Cash / Bank book": "entries", "Collections": "entries", "Loans": "entries", "Marks on entry lines": "entries", "Screen": "screen", "Report tables": "screen", "Menu": "screen", "Print": "screen" };
 let setTab = "general";
 // COPY SETTINGS FROM ANOTHER WORKSPACE (owner; an administrator too, migration 126): web/workspaces.js registers how to list workspaces and read their
 // settings (owner only); the copied choices go into the DRAFT, so every changed row shows "• changed" before Apply.
@@ -457,6 +472,13 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         ["focus", "Focus", "Compact, and the side menu and top bar are hidden on this screen even when they show elsewhere (☰ Menu and ⌂ Home in the bar): the most lines, full width."]]),
       row("Overdue in Collections", "collod", [["red", "Show", "Each collection line shows what is overdue (“Overdue 1,500”, in red) under the due."],
         ["hide", "Hide", "No overdue on the collection lines, only the due (“7/20 · 03/08”); it still shows in the dues list (F3) and Loan reports."]])),
+    // MARKS ON ENTRY LINES (owner: "Same date: coloured dot · Same collection: 2 · Over collection: !", migration 129)
+    card("Marks on entry lines", "A small mark at the left of a line, before its number (the tip says what); the line is still allowed",
+      ...[["Same due date (Loans)", "mkdate", "dot", "A due on the same date as another due of the loan."],
+          ["Same loan twice (Collections)", "mkdup", "count", "The same loan on two or more lines of the day (Count shows how many)."],
+          ["Over collection (Collections)", "mkover", "bang", "More than is due today, or over the loan balance (that one in red)."],
+          ["Same entry twice (Cash / Bank book)", "mkbook", "count", "The same A/C head, side and amount on two lines of the day."]].map(([t, k, def, why]) =>
+        row(t, k, MARKS.map(([id, sym, label]) => [id, id === "dot" ? "● Dot" : id === "count" ? "2 Count" : id === "off" ? "None" : sym, why + (id === def ? " (standard)" : "")])))),
     card("Collections", "Every collection sheet of the workspace",
       row("Paid in", "collpay", [["cash", "Always Cash", "No Paid in column: every collection goes to Cash. Each line has a Mode (Cash / RTGS / Bank / GPay) for the totals only."],
         ["multi", "Multiple selection", "A Paid in column: each line goes to Cash or a bank book (or a collector's account set up as a bank book). The Mode stays too."]]),
@@ -533,6 +555,10 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         " · Balance Sheet " + nfu(1250000, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (unitNote() ? " (" + unitNote() + ")" : "")),
       d.units !== "rs" && h("div", { class: "s fig-eg" }, "Summary screens: Dashboard, calendar totals, Trial Balance, P&L, Balance Sheet, Working Capital, Loan status, Line balances, Forecast, NPL. Entry screens, the Day book, ledgers and a single loan's dues stay in rupees.")),
     card("Ledger and statements", "Dashboard and Reports",
+      row("Narration (Day book / Ledger)", "nrbold", [["off", "Normal", "The narration under an entry in its normal weight."],
+        ["all", "Bold", "Every narration under an entry in bold."],
+        ["loans", "Bold for loans", "Only the narration of a loan entry (the customer's name) in bold; the others normal."]]),
+      row("Narration size", "nrsize", [["n", "Normal", "Smaller than the entry line (as before)."], ["l", "Bigger", "The same size as the entry line."]]),
       row("Phone ledger balance", "runbal", [["show", "Show", "A small grey \u201cBal\u201d under each amount."], ["hide", "Hide", "Only the amounts; the opening and closing balance still show."]]),
       row("Group entries in a ledger", "grpdrill", [["off", "No drill down", "A line of a loan, journal or collection (\u201cHead + 3 more\u201d) does nothing when tapped."], ["on", "Drill down", "Tapping such a line shows the whole group of entries tied together."]]),
       row("Dr / Cr columns", "dcorder", d.words === "ta"
