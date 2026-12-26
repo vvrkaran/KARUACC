@@ -1432,7 +1432,7 @@ const PAGES = [
   // come from the "+ Add new" button of each search list; the full lists stay under Settings for changes; Account groups is not
   // in the menu at all (menu: false): A/C Master has an "Account groups ›" button
   { id: "parties", hide: true, label: "Customers", group: "Settings", needsCompany: true, feature: "main", view: () => masterPage("parties") },
-  { id: "lines", hide: true, label: "Line Master", group: "Settings", view: () => masterPage("lines") },
+  { id: "lines", hide: true, label: "Line Master", group: "Settings", feature: "main", view: () => masterPage("lines") },   // loan companies only (owner: "Line Master is not required for company accounts only")
   { id: "groups", hide: true, menu: false, label: "Account groups", group: "Settings", view: () => masterPage("groups") },
   { id: "coa", label: "Chart of accounts", group: "Settings", view: () => coaPage() },
   { id: "ledgers", label: "A/C Master", group: "Settings", view: () => masterPage("ledgers") },
