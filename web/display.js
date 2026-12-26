@@ -33,7 +33,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["backclr", "books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside", "mkdate", "mkdup", "mkover", "mkbook", "nrbold", "nrsize"];
+export const WS_KEYS = ["backclr", "books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside", "mkdate", "mkdup", "mkover", "mkbook", "nrbold", "nrsize", "collgap"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -101,6 +101,8 @@ function normDisplay(d) {
     tbtotal: ["plain", "tint", "solid"].includes(d.tbtotal) ? d.tbtotal : "plain",
     tbbar: ["full", "slim", "off"].includes(d.tbbar) ? d.tbbar : "full",
     tbframe: ["none", "slim", "bold"].includes(d.tbframe) ? d.tbframe : "slim",   // the grid's border while it has the cursor (migration 106)   // the grid's bar above the table (migration 103)           // report tables' row height   // the calendar view that opens (migration 091)   // the Dashboard tab that opens first                 // amount boxes: the letter for thousand after a number, 50K (default) / 50T
+    // COLLECTED ON (migration 132): how many days AFTER the posting date (the sheet) a collection may be collected; "0" = the same day
+    collgap: /^[0-9]{1,2}$/.test(String(d.collgap ?? "")) && Number(d.collgap) <= 31 ? String(Number(d.collgap)) : "0",
     colltot: d.colltot === "mode" ? "mode" : "line",   // Collections totals at the bottom: per Line (default) / per Mode (Cash / RTGS / Bank / GPay)   // Collections lines: overdue shown in red (default) / hidden
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
     dashstmts: d.dashstmts === "hide" ? "hide" : "show",
@@ -483,7 +485,10 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       row("Paid in", "collpay", [["cash", "Always Cash", "No Paid in column: every collection goes to Cash. Each line has a Mode (Bank / Col Ac) for the totals only."],
         ["multi", "Multiple selection", "A Paid in column: each line goes to Cash or a bank book (or a collector's account set up as a bank book). The Mode stays too."]]),
       row("Totals at the bottom", "colltot", [["line", "Line totals", "The total row shows the totals of each Line (collection route); tap or F6 for the full list."],
-        ["mode", "Mode totals", "The total row shows the totals of each Mode: Bank / Col Ac; tap or F6 for the full list."]])),
+        ["mode", "Mode totals", "The total row shows the totals of each Mode: Bank / Col Ac; tap or F6 for the full list."]]),
+      row("Collected on", "collgap", [...new Set(["0", "6", d.collgap])].sort((a, b) => a - b).map(n => n === "0"
+        ? ["0", "Same as posting date", "No Coll. on column: every collection is collected on the date of the sheet (the posting date)."]
+        : [n, "Up to " + n + " days after", "A Coll. on column: each line keeps the day the money came, from the posting date (the sheet) to " + n + " days after it (never before). The loan reports (days late, NPA, rates) go by it; the accounts post on the sheet date."]))),
     (FONTS.forEach(f => loadFont(f[0])), null),   // each choice shows in its own font
     card("Font", "Every screen and print, the whole workspace",
       row("Font style", "font", FONTS.map(([id, label, , , desc]) => [id, label, desc])),

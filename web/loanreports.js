@@ -165,11 +165,11 @@ export function makeLoanReportsPage(env) {
     const ui = (state.ui.loanrep ||= { tab: "status" });
     // another company: its figures and picked customer / loan go; the last used choices stay (owner: "report selections
     // default to the last used values"; app.js keptUi keeps them over a company change, Home and a reload)
-    const KEEP = ["ason", "line", "cond", "condN", "fmt", "show", "fmon", "step", "lv", "sby", "cfrom", "cto", "cby"];
+    const KEEP = ["ason", "line", "cond", "condN", "fmt", "show", "fmon", "step", "lv", "sby", "cfrom", "cto", "cby", "cdt"];
     const kept = ui.coId !== co.id ? Object.fromEntries(KEEP.filter(k => ui[k] != null && ui[k] !== "").map(k => [k, ui[k]])) : null;
     if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, ason: todayISO(), line: "", q: "", cond: "all", condN: "", fmt: "full", show: "run",
       fmon: 1, step: "week", open: new Set(), lv: "all", bucket: null, sby: "day", sumList: null,
-      cfrom: todayISO().slice(0, 8) + "01", cto: todayISO(), cby: "date", loan: null, cust: null, back: null, key: "", data: {}, err: "", gst: {} });
+      cfrom: todayISO().slice(0, 8) + "01", cto: todayISO(), cby: "date", cdt: "collected", loan: null, cust: null, back: null, key: "", data: {}, err: "", gst: {} });
     if (kept) Object.assign(ui, kept);
     // FORECAST: THE NEXT 1 / 2 / 3 MONTHS (owner: "the report always load future 1 month only (options for 1, 2, 3 months)"):
     // up to the as-on date + that many months (default 1; less to read than the 3 months it used to load)
@@ -202,7 +202,8 @@ export function makeLoanReportsPage(env) {
     const sumLong = ui.tab === "sum" && days(ui.cfrom, ui.cto) > 400;
     if (ui.tab === "sum" && !sumLong) { const to = ui.cto < ui.cfrom ? ui.cfrom : ui.cto;
       need.push(["ss", "rpt_loan_status", { p_company: co.id, p_ason: to }], ["sc", "rpt_collections", { p_company: co.id, p_from: ui.cfrom, p_to: to }]); }
-    if (ui.tab === "coll") need.push(["cl", "rpt_collections", { p_company: co.id, p_from: ui.cfrom, p_to: ui.cto < ui.cfrom ? ui.cfrom : ui.cto }]);
+    // BY COLLECTED ON (DEFAULT, owner) or BY POSTING DATE (the Collections sheet, to tally with the Cash book); migration 133
+    if (ui.tab === "coll") need.push(["cl", "rpt_collections", { p_company: co.id, p_from: ui.cfrom, p_to: ui.cto < ui.cfrom ? ui.cfrom : ui.cto, p_by: ui.cdt === "posted" ? "posted" : "collected" }]);
     let loading = false;
     for (const [k, fn, args] of need) {
       const key = fn + JSON.stringify(args), d = ui.data[k];
@@ -234,6 +235,7 @@ export function makeLoanReportsPage(env) {
     if (ui.tab === "coll") ctl.push(lab("From", dateBox(h, { key: "lr-cf", value: ui.cfrom, onChange: v => set("cfrom", v) })),
       lab("To", dateBox(h, { key: "lr-ct", value: ui.cto, onChange: v => set("cto", v) })),
       periodQuick(h, ui.cfrom, ui.cto, (f, t) => { ui.cfrom = f; set("cto", t); }),
+      lab("Date", sel(ui.cdt || "collected", [["collected", "Collected on"], ["posted", "Posting date"]], v => set("cdt", v))),
       lab("Group by", sel(ui.cby, [["date", "Date"], ["line", "Line"], ["cust", "Customer"]], v => set("cby", v))), lineSel());
     if (ui.tab === "sum") ctl.push(lab("From", dateBox(h, { key: "lr-sf", value: ui.cfrom, onChange: v => { ui.sumList = null; set("cfrom", v); } })),
       lab("To", dateBox(h, { key: "lr-st", value: ui.cto, onChange: v => { ui.sumList = null; set("cto", v); } })),
@@ -794,7 +796,10 @@ export function makeLoanReportsPage(env) {
   // ---------- Collections (DOS COLLECTIONS REPORT / Collection Summary) ----------
   function collView(ui, rows, openLoan) {
     if (!rows.length) return empty("No collections in this period.");
-    const by = ui.cby, keyOf = r => by === "date" ? r.coll_date : by === "line" ? lineOf(r) : cust(r);
+    // the date the list goes by: collected on (r.coll_date) or the posting date (r.posted_on, the Collections sheet)
+    const pst = ui.cdt === "posted", dOf = r => pst ? r.posted_on || r.coll_date : r.coll_date;
+    const diff = rows.some(r => r.posted_on && r.posted_on !== r.coll_date);   // a second date column only when they differ
+    const by = ui.cby, keyOf = r => by === "date" ? dOf(r) : by === "line" ? lineOf(r) : cust(r);
     const keys = [...new Set(rows.map(keyOf))].sort((a, b) => by === "date" ? (a < b ? -1 : 1) : a.localeCompare(b));
     const out = [];
     for (const k of keys) {
@@ -805,7 +810,8 @@ export function makeLoanReportsPage(env) {
     // the totals under the list: one chip per Mode (was per Paid-in A/C)
     const books = [...new Set(rows.map(r => r.mode || "CASH"))].map(b => [modeName(b), sum(rows.filter(r => (r.mode || "CASH") === b), "amount")]);
     return h("div", {}, table([
-      { t: "Date", v: r => fDs(r.coll_date), ph: by !== "date" ? undefined : false },
+      { t: pst ? "Posted" : "Collected", v: r => fDs(dOf(r)), ph: by !== "date" ? undefined : false },
+      diff && { t: pst ? "Collected" : "Posted", v: r => r._k ? "" : fDs(pst ? r.coll_date : r.posted_on), ph: false, cls: "lr-fill" },
       { t: "Sl.No", v: r => r._k || r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" },   // the line's No on that day's Collections sheet
       { t: "Customer", v: r => r._k ? r.customer : cust(r), cls: "nm" },
       // the same loan information as the Collections ENTRY screen (owner; migration 068): Loan date + repeat ("050126 MLY"),
@@ -818,7 +824,7 @@ export function makeLoanReportsPage(env) {
       // MODE instead of "Paid in" (owner: "replace Paid in with Mode"; migration 114): Cash / Bank / RTGS / GPay
       { t: "Mode", v: r => r._k === "tot" ? "Total" : r._k ? "" : modeName(r.mode || "CASH") }, { t: "Amount", num: true, v: r => M(r.amount) },
       { t: "Balance", num: true, v: r => r._k || r.balance == null ? "" : M(r.balance), ph: false, cls: "lr-fill" },
-      { t: "Narration", v: r => r.narration || "", ph: false }], out,
+      { t: "Narration", v: r => r.narration || "", ph: false }].filter(Boolean), out,
       [{ _k: "tot", coll_date: "", customer: rows.length + (rows.length === 1 ? " receipt" : " receipts"), loan_no: "", book: "Total", amount: sum(rows, "amount"), narration: "" }]),
       h("div", { class: "lr-books" }, books.map(([b, a]) => h("span", { class: "lr-chip" }, h("small", {}, b || "?"), M(a))),
         (() => { const rec = sum(rows.filter(r => { const x = NP.get(r.loan_id); return x && x.npa && x.since && r.coll_date >= x.since; }), "amount");

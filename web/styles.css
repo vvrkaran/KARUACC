@@ -2656,3 +2656,10 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 /* COLLECTIONS SAVE CHECK (collections.js confirmSave): the standard pop-up with the marked lines and two buttons */
 .cs-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}.cs-btns .btn{height:34px}
 .cs-mk .rmk{position:static;transform:none;display:inline-block}
+/* COLLECTIONS: COLL. ON (collections.js coField; Settings > Collections > Collected on > 0): a narrow column after No */
+.vb-r.colap.cco{grid-template-columns:44px 104px minmax(120px,1fr) 118px 84px minmax(124px,1fr) 86px minmax(76px,100px) 74px minmax(72px,.9fr) 30px}
+.vb-r.colap.cmd.cco{grid-template-columns:44px 104px minmax(120px,1fr) 118px 84px minmax(124px,1fr) 86px minmax(76px,100px) minmax(76px,.5fr) 74px minmax(72px,.8fr) 30px}
+.vb-r.colap>.c.co{padding:0 4px}.vb-r.colap.hd>.c.co{font-size:13px}
+.cco-s{width:100%;height:30px;padding:0 0 0 2px;font-size:13.5px;font-variant-numeric:tabular-nums;border:1px solid transparent;background:transparent;color:var(--ink)}
+.cco-s:focus{border-color:var(--accent);outline:none;background:var(--card)}.cco-s.bad{color:var(--bad);font-weight:700}
+.cco-row{flex-wrap:wrap}
