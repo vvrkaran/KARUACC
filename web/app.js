@@ -13,6 +13,7 @@ import { makeCoaPage } from "./coa.js";
 import { makeActivityPage } from "./activity.js";
 import { makeRecentPage } from "./recent.js";
 import { makeDuesReconPage } from "./duesrecon.js";
+import { makeDuesListPage } from "./dueslist.js";
 import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
@@ -295,6 +296,7 @@ const agentColl = makeAgentColl({ h, sb, state, render, toast, niceError, picker
 const backup = makeBackup({ h, sb, state, render, toast, niceError });   // Settings > Backup
 const recentPage = makeRecentPage(shellNav);
 const duesReconPage = makeDuesReconPage({ ...shellNav, toast });
+const duesListPage = makeDuesListPage({ ...shellNav, toast });
 
 // ---------- screens definition (master data) ----------
 const NATURES = ["Asset", "Liability", "Income", "Expense", "Capital"];
@@ -1450,6 +1452,9 @@ const PAGES = [
   // LOAN DUES RECONCILIATION (owner; migration 130, web/duesrecon.js): live loans with dues in the next 1 / 2 / 3 months, open a
   // loan to change its due dates, Desc and Pr.Name (nothing is posted)
   { id: "duesrec", hide: true, label: "Dues reconciliation", group: "Work", needsCompany: true, feature: "main", roles: ["admin", "manager", "agent"], view: () => duesReconPage() },
+  // DUES LIST MASTER (owner; migration 134, web/dueslist.js): the week's dues to collect, old dues added by hand, agreed
+  // reschedules, Cheque collected / Not collected; viewers read it
+  { id: "dueslist", hide: true, label: "Dues list", group: "Work", needsCompany: true, feature: "main", view: () => duesListPage() },
   // NO MASTERS MENU (owner: "Masters -> completely remove; wherever I want to add, I use the related search box -> Add new"): new rows
   // come from the "+ Add new" button of each search list; the full lists stay under Settings for changes; Account groups is not
   // in the menu at all (menu: false): A/C Master has an "Account groups ›" button
@@ -1632,6 +1637,7 @@ function refreshOnEnter(id) {
   else if (id === "activity") activityPage.refresh();
   else if (id === "recent") recentPage.refresh();
   else if (id === "duesrec") duesReconPage.refresh();
+  else if (id === "dueslist") duesListPage.refresh();
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
   else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") { Object.assign(u[id], { autoNew: null, q: "", listOn: false });   // opens with a blank New window again
     loadRows(id).then(() => { if (state.view === id) render(); }).catch(() => {}); }

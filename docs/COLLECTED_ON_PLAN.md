@@ -104,6 +104,10 @@ List Master can be customised by adding some old dues too. Reschedule the dates 
 - Load: the list is worked out by one function per week and company (like the Forecast); only the hand actions are
   stored, so it costs nothing while it is not open.
 
+**Built (step 3a, migration 134):** the Dues list screen as above, with the table `due_list_marks` (one row per due:
+added, expect_on, status, cheque, note) in place of `due_alerts` below; states COLLECTED / PART / PHONE / POSTPONED are
+worked out. **Next (step 3b):** the list in the Collections entry screen (3.4), a row turning into a sheet line.
+
 ### 1.4 Part C: the DUE ALERT list (dues of the coming week)
 
 Owner: "Alert list for dues that fall in the coming week → an alert is cleared by selecting Collected-Cheque, Not

@@ -2663,3 +2663,13 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .cco-s{width:100%;height:30px;padding:0 0 0 2px;font-size:13.5px;font-variant-numeric:tabular-nums;border:1px solid transparent;background:transparent;color:var(--ink)}
 .cco-s:focus{border-color:var(--accent);outline:none;background:var(--card)}.cco-s.bad{color:var(--bad);font-weight:700}
 .cco-row{flex-wrap:wrap}
+/* DUES LIST (web/dueslist.js, migration 134): state pills, small tags, the action pop-up's forms */
+.dl-st{display:inline-block;padding:0 7px;border-radius:9px;font-size:12px;line-height:18px;font-weight:600;border:1px solid currentColor;white-space:nowrap}
+.dl-open{color:var(--accent)}.dl-part{color:var(--warn,var(--accent))}.dl-done{color:var(--ok,var(--muted));opacity:.85}
+.dl-nc{color:var(--bad)}.dl-pp{color:var(--muted)}
+.dl-tag{color:var(--muted);font-size:11px}
+.dl-bar .dtb{flex:none}.dl-bar .dtb-in{width:118px}.dl-sum{white-space:nowrap}
+.dl-form{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.dl-f{display:flex;flex-direction:column;gap:2px;margin:0;flex:1 1 160px}
+.dl-f input{height:32px;margin:0}.dl-acts{flex-wrap:wrap;justify-content:flex-start}.dl-acts u{text-decoration-thickness:1px}
+.dl-pnote{margin-top:8px}.dl-q{width:100%;height:32px;margin:6px 0}.dl-pick tr.dl-click{cursor:pointer}
+.err-s{color:var(--bad);font-size:13px;min-height:0}
