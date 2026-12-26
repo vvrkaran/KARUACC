@@ -56,49 +56,61 @@ export function makeTopBar(env) {
   }
   const roleName = r => ({ admin: "Administrator", manager: "Manager", agent: "Agent", viewer: "Viewer" })[r] || r || "";
 
-  // FIND (Ctrl+K): type a few letters; screens and reports of the menus the person may open, and the company's customers
-  // (from the database, 8 at most; a customer opens Loan reports > Loan detail on that customer). ↑ ↓ Enter, Esc closes.
+  // FIND (Ctrl+K): type a few letters; the screens and reports of the menus the person may open, under the menu headings
+  // (owner: "show clear heading like Entries, Edit... with submenu indented": "Entries › Entry (new)", "Reports › Loans" ...,
+  // the items indented under them, in the menu's own order), and the company's CUSTOMERS WITH LOANS (owner: "selecting the
+  // customer name doing nothing": a customer without a loan opened an empty Loan detail; 8 at most, the number of loans
+  // beside each; a customer opens Loan reports > Loan detail on them). ↑ ↓ Enter or a click, Esc closes.
   let findOpen = false;
   function openFind() {
     if (findOpen || !state.company) return; findOpen = true;
     const screens = env.findItems();
-    let q = "", hits = [], cust = [], sel = 0, seq = 0, timer = null;
+    let q = "", hits = [], cust = [], sel = 0, seq = 0, timer = null, busy = false;
     const canCust = env.custOk();
     const inp = h("input", { class: "tb-fq", placeholder: "Type a screen, report or customer…", autocomplete: "off", spellcheck: "false", "aria-label": "Find" });
     const list = h("div", { class: "tb-fl", role: "listbox" });
     const box = h("div", { class: "modal leave-modal tb-find-m" }), close = () => { findOpen = false; clearTimeout(timer); document.removeEventListener("keydown", onKey, true); box.remove(); };
     const norm = s => String(s || "").toLowerCase();
     const rows = () => [...hits.map(x => ({ k: "s", x })), ...cust.map(x => ({ k: "c", x }))];
-    const pick = r => { close(); if (!r) return; if (r.k === "s") env.goItem(r.x); else env.openCustomer(r.x); };
+    const pick = r => { close(); if (!r) return; if (r.k === "s") r.x.go(); else env.openCustomer(r.x); };
     function paint() {
       const R = rows(); sel = Math.min(sel, Math.max(0, R.length - 1));
-      const line = (r, i) => h("button", { class: "tb-fi" + (i === sel ? " hi" : ""), role: "option", onmousedown: e => { e.preventDefault(); pick(r); } },
-        r.k === "s" ? [h("span", {}, r.x.label), r.x.grpT ? h("small", {}, r.x.grpT) : null]
-          : [h("span", {}, r.x.name), h("small", {}, ["Customer", r.x.line, r.x.area].filter(Boolean).join(" · "))]);
-      const out = [];
-      if (hits.length) { out.push(h("div", { class: "tb-fh" }, "Screens and reports")); hits.forEach((x, i) => out.push(line({ k: "s", x }, i))); }
-      if (cust.length) { out.push(h("div", { class: "tb-fh" }, "Customers · opens Loan detail")); cust.forEach((x, i) => out.push(line({ k: "c", x }, hits.length + i))); }
-      if (!out.length) out.push(h("div", { class: "tb-fe" }, q ? (canCust && q.length >= 2 ? "Nothing found yet…" : "Nothing found") : "Screens, reports" + (canCust ? " and customers" : "") + ": type a few letters"));
+      const line = (r, i, sub) => h("button", { class: "tb-fi" + (i === sel ? " hi" : ""), role: "option", "data-i": i,
+          onmousedown: e => e.preventDefault(), onclick: () => pick(r) }, h("span", {}, r.k === "s" ? r.x.label : r.x.name), sub ? h("small", {}, sub) : null);
+      const out = []; let head = "";
+      hits.forEach((x, i) => { const t = x.path.join(" › ");
+        if (t !== head) { head = t; out.push(h("div", { class: "tb-fh" }, x.path.map((p, k) => [k ? h("i", {}, " › ") : null, k === x.path.length - 1 ? h("b", {}, p) : p]))); }
+        out.push(line({ k: "s", x }, i)); });
+      if (cust.length) { out.push(h("div", { class: "tb-fh" }, "Customers ", h("i", {}, " › "), h("b", {}, "Loan detail")));
+        cust.forEach((x, i) => out.push(line({ k: "c", x }, hits.length + i, [x.n + (x.n === 1 ? " loan" : " loans") + (x.run ? " · " + x.run + " running" : ""), x.line, x.area].filter(Boolean).join(" · ")))); }
+      if (!out.length) out.push(h("div", { class: "tb-fe" }, !q ? "Screens, reports" + (canCust ? " and customers with loans" : "") + ": type a few letters"
+        : busy ? "Looking for customers…" : "Nothing found"));
       list.replaceChildren(...out);
       const hi = list.querySelector(".hi"); if (hi) hi.scrollIntoView({ block: "nearest" });
     }
     function find() {
       q = inp.value.trim(); const n = norm(q);
-      hits = !n ? [] : screens.filter(x => norm(x.label).includes(n) || norm(x.grpT).includes(n))
-        .sort((a, b) => (norm(b.label).startsWith(n) - norm(a.label).startsWith(n))          // starts with the letters first
-          || (/^Common/.test(a.grpT || "") - /^Common/.test(b.grpT || ""))                 // the company's own screens before Common
-          || a.label.length - b.label.length || a.label.localeCompare(b.label)).slice(0, 8);
-      sel = 0; paint();
-      clearTimeout(timer); cust = [];
+            // the item's name; when no name has the letters, its headings by the start of a word ("common" lists the Common reports)
+      hits = !n ? [] : screens.filter(x => norm(x.label).includes(n));
+      if (n && !hits.length) hits = screens.filter(x => x.path.some(p => norm(p).split(/[^\p{L}\p{N}]+/u).some(w => w.startsWith(n))));
+      hits = hits.slice(0, 14);
+      const order = new Map(screens.map((x, i) => [x, i])); hits.sort((a, b) => order.get(a) - order.get(b));
+      sel = 0; clearTimeout(timer); cust = []; busy = false;
       if (canCust && q.length >= 2) {
-        const my = ++seq;
+        const my = ++seq; busy = true;
         timer = setTimeout(async () => {
-          const { data } = await sb.from("parties").select("id,name,line,area").eq("company_id", env.custCompany()).eq("active", true)
-            .ilike("name", "%" + q.replace(/[%_,()]/g, " ") + "%").order("name").order("id").limit(8);
+          const cid = env.custCompany(), like = "%" + q.replace(/[%_,()]/g, " ") + "%";
+          let qy = sb.from("parties").select("id,name,line,area,loans!inner(id,status)").eq("company_id", cid).eq("active", true).is("loans.parent_id", null)
+            .ilike("name", like).order("name").order("id").limit(8);
+          let { data, error } = await qy;
+          if (error) ({ data } = await sb.from("parties").select("id,name,line,area").eq("company_id", cid).eq("active", true).ilike("name", like).order("name").order("id").limit(8));
           if (my !== seq || !findOpen) return;
-          cust = data || []; paint();
+          busy = false;
+          cust = (data || []).map(p => ({ ...p, n: (p.loans || []).length, run: (p.loans || []).filter(l => l.status === "ACTIVE").length }));
+          paint();
         }, 200);
       }
+      paint();
     }
     const onKey = e => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); return; }
