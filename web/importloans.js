@@ -38,7 +38,7 @@ export function makeLoansImport(env) {
   // OLD CASH MODE = Cash, ANY BANK MODE (RTGS, a bank account ...) = Cheque (owner: "in Old DOS if its mode cash -> collection
   // mode flag = Cash; if its mode Bank -> collection mode flag = Cheque")
   const guessPm = name => /CASH/.test(String(name || "").toUpperCase()) ? "CASH" : "CHEQUE";
-  const PM_NAMES = [["CASH", "Cash"], ["RTGS", "RTGS"], ["CHEQUE", "Bank"], ["GPAY", "GPay"]];
+  const PM_NAMES = [["CHEQUE", "Bank"], ["CASH", "Col Ac"]];   // only these two (owner, migration 131)
   // IMPORTED COLLECTIONS ARE ALWAYS PAID INTO CASH (owner: "in the import -> account postings always cash"), whatever the
   // old mode and the Paid in setting; only the Mode label follows the old mode (Cash / Cheque, changeable on screen)
   function pmOf(ui, m) {
