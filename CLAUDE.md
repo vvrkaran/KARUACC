@@ -326,3 +326,14 @@ Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial ye
   loan's unpaid dues dated before the week), last_due (= Closing), balance (unpaid before the week), descr / pr_name of
   the due (loan_dues); dropped and made again (new return type). The total row counts a loan's overdue / balance once.
   Line / Phone / Note columns left the grid (the row popup and phone card still show phone / note). tbig 0.47 s a week.
+- DUES LIST IN COLLECTIONS ENTRY (step 3b of docs/COLLECTED_ON_PLAN.md; no migration): the Collections bar has the strip
+  "Dues this week: N to collect · M on the sheet · K done ›" (the sheet's posting date .. + 6 days, dues_list; fetched
+  AFTER the sheet is on screen and again after a save, the strip filled in place, no redraw; the Line choice narrows it).
+  Tap / F7 = the standard pop-up "Dues · <date> – <+6>" (chips To collect / To pay / On the sheet / Done; Expected ·
+  Customer · Line · Loan · Due · To pay · State · "→ Sheet"; to collect first, then on the sheet, then done; ↑ ↓, Enter =
+  put the marked due on the sheet, Alt+A / "Put all N on the sheet"). A due on the sheet = a line with its loan, amount =
+  what is left on the due, Collected on = the expected date kept inside the gap (the posting date with gap 0), a cheque
+  marked on the Dues list = "Chq no bank" in the narration; a loan already on the sheet is not added again; nothing is
+  saved until Save. Not collected / Reschedule / + Add old dues stay on the Dues list screen ("Open the Dues list ›",
+  only when the sheet is saved). The pop-up's keys are taken in the capture phase (collections.js dlKeyH) so Enter never
+  reaches the sheet cell behind it.

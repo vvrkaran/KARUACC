@@ -17,7 +17,7 @@ const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab"
   ["Entering a line"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose (one open loan is taken at once, else Enter picks the loan)"],
   ["Enter", "Amount: keeps the amount due and goes to the line's Mode (or type another amount, then Enter); Enter on Mode goes to the next line's Customer"], ["F2", "Change the amount without clearing it"],
   ["→", "From Amount to Mode and Narration (and Paid in with Multiple selection)"], ["B / C or 1 / 2", "On Mode: Bank / Col Ac (Alt+↓ or a click opens the list; → goes on to Narration)"], ["Alt+1 / Alt+2", "From any cell of the line (also while typing the amount): Bank / Col Ac"], ["Esc", "Undo what was typed in the cell"],
-  ["Look up"], ["F3", "Dues of the line's loan (or tap Due)"], ["F4", "All receipts of the line's loan (or tap Balance)"], ["F6", "Totals per Line or per Mode (or tap the totals at the bottom)"], ["Esc", "Close the list"],
+  ["Look up"], ["F3", "Dues of the line's loan (or tap Due)"], ["F4", "All receipts of the line's loan (or tap Balance)"], ["F6", "Totals per Line or per Mode (or tap the totals at the bottom)"], ["F7", "Dues this week: put a due on the sheet (Enter), all of them (Alt+A)"], ["Esc", "Close the list"],
   ["Lines"], ["Click the line No.", "Select the line; then Delete removes it (Undo shows)"], ["Alt+I", "A blank line below"], ["Alt+R", "Delete the line (Undo shows)"], ["↓", "On the last line: adds a blank line"],
   ["Save"], ["Ctrl+S or F10", "Save and go on (stay on the day)"], ["Shift+F10", "Save & close"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"], ["F9", "Calculator (from an amount: Enter twice puts the answer there)"]];
 export function makeCollectionsPage(env) {
@@ -107,12 +107,14 @@ export function makeCollectionsPage(env) {
     addDues(ui, data || [], need);
   }
 
-  let keyHook = null, fitHook = null, popClose = null;
+  let keyHook = null, fitHook = null, popClose = null, dlKeyH = null;
   document.addEventListener("keydown", e => {
     // the Dues / Receipts list is open: Esc, F3 or F4 close it (the page keys wait)
-    if (popClose && state.view === "collections" && document.querySelector(".cpop")) { if (["Escape", "F3", "F4", "F6"].includes(e.key)) { e.preventDefault(); popClose(); } return; }
+    if (popClose && state.view === "collections" && document.querySelector(".cpop")) { if (["Escape", "F3", "F4", "F6", "F7"].includes(e.key)) { e.preventDefault(); popClose(); } return; }
     if (keyHook && state.view === "collections" && !document.querySelector(".modal")) keyHook(e); });
   window.addEventListener("resize", () => { if (fitHook && state.view === "collections") fitHook(); });
+  // the Dues this week pop-up takes its keys FIRST (capture), so Enter never reaches the sheet cell behind it
+  document.addEventListener("keydown", e => { if (dlKeyH && state.view === "collections" && document.querySelector(".cpop") && !document.querySelector(".mp-sheet") && dlKeyH(e)) { e.stopPropagation(); } }, true);
 
   return function collectionsPage() {
     wasWide = isWide();
@@ -529,6 +531,7 @@ export function makeCollectionsPage(env) {
       if (((e.ctrlKey || e.metaKey) && k === "s") || e.key === "F10") { e.preventDefault(); if (canSave()) save(); return; }
       if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); setDate(addDays(ui.date, e.key === "ArrowLeft" ? -1 : 1)); return; }   // also while a day loads
       if (e.key === "F6") { e.preventDefault(); openLT(); return; }
+      if (e.key === "F7") { e.preventDefault(); openDL(); return; }
       if (e.key === "F3" || e.key === "F4") {
         e.preventDefault();
         const r0 = document.activeElement && document.activeElement.closest && document.activeElement.closest(".vbook .vb-r[data-i]");
@@ -708,6 +711,89 @@ export function makeCollectionsPage(env) {
       staleCustCounts(sb, co);   // a loan may have closed: the customer pop-ups' counts are read again in the background
     };
 
+    // ----- DUES THIS WEEK (step 3b; owner: the "Dues List Master to be collected" in the Collections entry) -----
+    // the Dues list (dues_list, migrations 134 / 136) of the sheet's posting date .. + 6 days, fetched AFTER the sheet is on
+    // screen and again after a save (the version); the strip is filled in place (no redraw, typing is never held up).
+    // A row goes to the sheet as a line: its loan, the amount = what is left on the due, Collected on = the expected date
+    // (kept inside the posting-date gap), a cheque marked on the Dues list = its number in the narration; nothing is saved
+    // until Save. Not collected / Reschedule / + Add old dues stay on the Dues list screen ("Open the Dues list ›").
+    const dlKey = co.id + "|" + ui.date + "|" + (ui.ctx ? ui.ctx.version : "");
+    const DL_DONE = { COLLECTED: 1, PHONE: 1, NOT_COLLECTED: 1 };
+    const dlExp = r => r.expect_on || r.due_date;
+    const dlOnSheet = r => ui.lines.findIndex(l => l.loan === r.loan_id);
+    const dlLine = r => { if (!ui.lineF) return true; const ln = (ui.lineList || []).find(x => x.id === ui.lineF); return !ln || r.line_name === ln.name; };
+    const dlRows = () => ((ui.dlw && ui.dlw.rows) || []).filter(dlLine);
+    const dlToGet = r => !DL_DONE[r.state] && r.state !== "POSTPONED";
+    const dlText = () => { if (!ui.dlw || !ui.dlw.rows) return "Dues this week …";
+      const rs = dlRows(), want = rs.filter(dlToGet), on = want.filter(r => dlOnSheet(r) >= 0).length, done = rs.filter(r => DL_DONE[r.state]).length;
+      return "Dues this week: " + (want.length - on) + " to collect" + (on ? " · " + on + " on the sheet" : "") + " · " + done + " done ›"; };
+    if (ready && (!ui.dlw || ui.dlw.key !== dlKey)) {
+      const w = ui.dlw = { key: dlKey, rows: null, err: "" };
+      sb.rpc("dues_list", { p_company: co.id, p_from: ui.date, p_to: addDays(ui.date, 6) }).then(({ data, error }) => {
+        if (ui.dlw !== w) return;
+        w.rows = error ? [] : data || []; w.err = error ? niceError(error) : "";
+        if (ui.dlOpen && state.view === "collections") render(); else if (ui.dlEl && ui.dlEl.isConnected) ui.dlEl.textContent = dlText();
+      });
+    }
+    const openDL = () => { if (!ready) return; ui.dlOpen = true; ui.dlI = 0; ui.refocus = null; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); render(); };
+    const toSheet = async (rs, quiet) => {
+      const add = [];
+      for (const r of rs) {
+        const lo = loanOf(r.loan_id);
+        if (!lo) { if (!quiet) toast("This loan is not open for collections"); continue; }
+        const on = dlOnSheet(r); if (on >= 0) { if (!quiet) toast("Already on the sheet: line " + (on + 1)); continue; }
+        let c = dlExp(r); if (!showCo || c < ui.date) c = ui.date; if (c > coMax) c = coMax;
+        const l = Object.assign(newLine(ui.cashId), { co: c, party: lo.party_id, loan: r.loan_id, amt: String(Math.round(Number(r.to_pay) || 0)),
+          nar: r.state === "CHEQUE" && r.cheque_no ? "Chq " + r.cheque_no + (r.cheque_bank ? " " + r.cheque_bank : "") : "" });
+        const b = ui.lines.findIndex(isBlank); if (b >= 0) ui.lines.splice(b, 1, l); else ui.lines.push(l);
+        add.push(r.loan_id);
+      }
+      if (!add.length) return 0;
+      ui.dirty = true; await loadDues(ui, add);
+      if (isWide() && !ui.lines.some(isBlank)) ui.lines.push(newLine(ui.cashId));
+      render(); return add.length;
+    };
+    const dlSheet = () => {
+      if (!ui.dlOpen) { dlKeyH = null; return null; }
+      const close = popClose = () => { ui.dlOpen = false; popClose = null; dlKeyH = null; const b = ui.lines.findIndex(isBlank); ui.refocus = { i: b >= 0 ? b : Math.max(0, ui.lines.length - 1), c: "cu" }; render(); };
+      const w = ui.dlw || {}, all = dlRows();
+      // to collect (not on the sheet) first, then on the sheet, then done / postponed; each by the expected date
+      const rank = r => DL_DONE[r.state] || r.state === "POSTPONED" ? 2 : dlOnSheet(r) >= 0 ? 1 : 0;
+      const rows = all.map((r, k) => [r, k]).sort((a, b) => rank(a[0]) - rank(b[0]) || (dlExp(a[0]) < dlExp(b[0]) ? -1 : dlExp(a[0]) > dlExp(b[0]) ? 1 : a[1] - b[1])).map(x => x[0]);
+      const free = rows.filter(r => rank(r) === 0);
+      if (ui.dlI >= rows.length) ui.dlI = Math.max(0, rows.length - 1);
+      const putAll = async () => { const n = await toSheet(free, true); toast(n ? n + (n === 1 ? " due" : " dues") + " put on the sheet (not saved yet)" : "Nothing left to put on the sheet"); };
+      dlKeyH = e => {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); ui.dlI = Math.max(0, Math.min(rows.length - 1, (ui.dlI || 0) + (e.key === "ArrowDown" ? 1 : -1))); render(); return true; }
+        if (e.key === "Enter") { e.preventDefault(); const r = rows[ui.dlI || 0]; if (r && rank(r) === 0) toSheet([r]); else if (r) toast(rank(r) === 1 ? "Already on the sheet" : "This due is " + (ST_DL[r.state] || r.state).toLowerCase()); return true; }
+        if (e.altKey && (e.key || "").toLowerCase() === "a") { e.preventDefault(); putAll(); return true; }
+        return false;
+      };
+      const ST_DL = { OPEN: "Open", PART: "Part paid", COLLECTED: "Collected", PHONE: "Phone", CHEQUE: "Cheque", NOT_COLLECTED: "Not collected", POSTPONED: "Postponed" };
+      const toPay = free.reduce((a, r) => a + Number(r.to_pay || 0), 0);
+      const lnName = ui.lineF && ((ui.lineList || []).find(x => x.id === ui.lineF) || {}).name;
+      const st = r => { const on = dlOnSheet(r);
+        if (on >= 0 && !DL_DONE[r.state]) return h("span", { class: "cp-ok" }, "On the sheet · line " + (on + 1));
+        return h("span", { class: r.state === "NOT_COLLECTED" ? "neg" : DL_DONE[r.state] ? "cp-ok" : "s" }, ST_DL[r.state] || r.state); };
+      const body = w.err ? h("div", { class: "err" }, w.err) : !w.rows ? h("div", { class: "s" }, "Loading...") : [
+        h("div", { class: "cp-chips" }, h("span", {}, "To collect ", h("b", {}, String(free.length))), h("span", {}, "To pay ", h("b", {}, fig(toPay))),
+          h("span", {}, "On the sheet ", h("b", {}, String(rows.filter(r => rank(r) === 1).length))), h("span", {}, "Done ", h("b", {}, String(rows.filter(r => DL_DONE[r.state]).length)))),
+        rows.length ? h("div", { class: "cdl-wrap" }, h("table", { class: "cp-t cdl-t" },
+          h("thead", {}, h("tr", {}, h("th", {}, "Expected"), h("th", {}, "Customer"), wasWide && h("th", {}, "Line"), wasWide && h("th", {}, "Loan"), h("th", {}, "Due"), h("th", { class: "n" }, "To pay"), h("th", {}, "State"), h("th", {}, ""))),
+          h("tbody", {}, rows.map((r, k) => h("tr", { class: [k === ui.dlI ? "sel" : "", rank(r) ? "done" : ""].join(" ").trim() || null, onclick: () => { ui.dlI = k; render(); } },
+            h("td", {}, shortD(dlExp(r)) + (r.expect_on && r.expect_on !== r.due_date ? " ↻" : r.carried ? " ⟲" : "")), h("td", {}, r.customer || ""),
+            wasWide && h("td", {}, r.line_name || ""), wasWide && h("td", {}, d6(r.loan_date) + " " + (r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D")),
+            h("td", {}, r.due_no + "/" + (r.n_dues || "?")), h("td", { class: "n" }, fig(Number(r.to_pay))), h("td", {}, st(r)),
+            h("td", {}, rank(r) === 0 && post && h("button", { class: "mini", title: "Put it on the sheet (Enter)", onclick: e => { e.stopPropagation(); toSheet([r]); } }, "→ Sheet"))))))) : h("div", { class: "s" }, "No dues this week" + (lnName ? " on " + lnName : "") + ".")];
+      return popup(h, { title: "Dues · " + fD(ui.date) + " – " + fD(addDays(ui.date, 6)), wide: true, esc: false, onClose: close,
+        sub: (lnName ? "Line " + lnName + " · " : "") + "Enter or → Sheet = a line with what is left on the due" + (showCo ? ", collected on the expected date" : "") + " · nothing is saved until Save",
+        body: [body, h("div", { class: "row cdl-foot" }, post && free.length > 0 && h("button", { class: "btn sec", title: "Alt+A", onclick: putAll }, "Put all " + free.length + " on the sheet"),
+          h("span", { class: "grow" }), h("button", { class: "btn sec", title: "Not collected, Reschedule, + Add old dues",
+            onclick: () => { if (ui.dirty) { toast("Save the sheet first (or Close it), then open the Dues list"); return; }
+              state.ui.dueslist = Object.assign(state.ui.dueslist || { line: "", show: "all", gst: {} }, { from: ui.date, data: null, key: "" });
+              ui.dlOpen = false; popClose = null; dlKeyH = null; state.page = "dueslist"; render(); } }, "Open the Dues list ›"))] });
+    };
+
     // ----- the page -----
     const missing = ui.staticDone && (!ui.cashId || !ui.collId);
     const t0 = totals();
@@ -733,6 +819,7 @@ export function makeCollectionsPage(env) {
           (ui.lineList || []).length > 0 && h("select", { class: "cline", "aria-label": "Line", title: "Show the customers of one line in the pick lists",
             onchange: e => { ui.lineF = e.target.value; render(); } },
             h("option", { value: "" }, "All lines"), ui.lineList.map(x => h("option", { value: x.id, selected: ui.lineF === x.id }, x.name))),
+          ready && h("button", { class: "mini cdl-strip", title: "Dues of " + fD(ui.date) + " – " + fD(addDays(ui.date, 6)) + " (F7)", onclick: openDL }, (ui.dlEl = h("span", {}, dlText()))),
           slim && [h("span", { class: "grow" }), keysButton(h, ui, render, "Collections - keys", COLL_KEYS),
             post && whyEl(), post ? footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
               saveText: real().length === 0 && ui.ctx && ui.ctx.version > 0 ? "Delete this day's collections" : WORDS.save })
@@ -759,7 +846,7 @@ export function makeCollectionsPage(env) {
             whyEl(), footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
               saveText: real().length === 0 && ui.ctx.version > 0 ? "Delete this day's collections" : WORDS.save })),
           !post && !slim && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close))]),
-      narSheet(), popSheet(), ltSheet());
+      narSheet(), popSheet(), ltSheet(), dlSheet());
     fillLT();
     setTimeout(() => {
       if (fitHook) fitHook();
