@@ -2673,3 +2673,6 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .dl-f input{height:32px;margin:0}.dl-acts{flex-wrap:wrap;justify-content:flex-start}.dl-acts u{text-decoration-thickness:1px}
 .dl-pnote{margin-top:8px}.dl-q{width:100%;height:32px;margin:6px 0}.dl-pick tr.dl-click{cursor:pointer}
 .err-s{color:var(--bad);font-size:13px;min-height:0}
+/* LOAN FORM: Loan date | Effective date on one line, Loan type alone under them at half width (loans.js ln2-type1) */
+.ln2-det .ln2-type1 > .row{max-width:calc(50% - 6px)}
+@media (max-width:760px){.ln2-det .ln2-type1 > .row{max-width:none}}

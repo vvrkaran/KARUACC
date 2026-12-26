@@ -854,8 +854,10 @@ export function makeLoansPage(env) {
     // the loan details: always these fields, in this order (laptop / tablet: one block on top; phone: step 1)
     const details = () => h("div", { class: "card ln2-det" + (f.tight ? " t" + f.tight : "") },
       lbl("Loan date", dateIn()),
-      h("div", { class: "ln2-lbl ln2-typec" }, "Loan type", typeIn()),
+      // LOAN DATE AND EFFECTIVE DATE ON ONE LINE (owner); Loan type then has its own line (span2, the list half width) so no
+      // later box fills the gap beside it: what is seen and the Enter order stay the same (date → eff → type → customer)
       showEff && h("div", { class: "ln2-lbl" + (effBad ? " ln2-bad" : ""), title: "The day the money was given: " + fmtD(f.date) + " to " + fmtD(addDays(f.date, effGap)) + ". The dues start from it; the accounts post on the loan date." }, "Effective date", effIn()),   // always half width beside Loan date (owner: with "every N days" it took the whole row and Loan amount jumped up beside the date)
+      h("div", { class: "ln2-lbl ln2-typec" + (showEff ? " span2 ln2-type1" : "") }, "Loan type", typeIn()),
       h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Customer"), partyBtn(), runNote()),
       lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()),
       showMed && medIn(), showMed && medAmtIn(),

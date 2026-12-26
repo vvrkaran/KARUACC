@@ -311,3 +311,7 @@ Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial ye
   loan's first due follows it, a saved loan's dues all move by the same days when it changes; the Save reason names a bad
   one; Eff. interest and the rates (loan reports: rpt_loan_flows returns eff_date, rpt_loan_detail's loan has eff_date)
   count from it; loan_json / get_loan return it. The Loans list and reports still show the LOAN date.
+  LAYOUT (owner: "make Loan date / Eff. date the same line; ensure the Enter key goes correctly in order"): with the box
+  shown, Loan date | Effective date are the first line and Loan type has its own line (span2 ln2-type1, the list half
+  width) so the dense grid fills no gap beside it; Enter: Loan date → Effective date → Loan type → Customer → Loan amount
+  → Interest → Documents → Mediator → Mediator amount → Number of dues → Narration (checked at 1366 and 1024 wide).
