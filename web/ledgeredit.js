@@ -316,7 +316,8 @@ export function makeLedgerEditPage(env) {
     if (!brs.length) { toast("This Common company has no branches yet"); return; }
     const { data } = await sb.rpc("common_last_split", { p_company: state.company.id, p_ledger: head });
     const last = Array.isArray(data) ? data.filter(x => brs.some(b => b.id === x.company_id)) : [];
-    ui.split = { k: keyOf(r), rows: own && own.length ? normSp(own).map(x => ({ ...x, amount: String(x.amount) })) : brs.map(b => ({ company_id: b.id, ledger_id: "", amount: "" })), last };
+    ui.split = { k: keyOf(r), rows: own && own.length ? normSp(own).map(x => ({ ...x, amount: String(x.amount) })) : [{ company_id: "", ledger_id: head, amount: String(amt) }], last,
+      focusBranch: own && own.length ? null : 0 };   // a new split: ONE row, the line's A/C head, the whole amount, the branch to choose (as the Cash / Bank book)
     render();
   }
   function splitSheet(ui, w) {
@@ -327,9 +328,9 @@ export function makeLedgerEditPage(env) {
     const tot = () => spTot(sp.rows), used = () => sp.rows.filter(x => num(x.amount) > 0);
     const okNow = () => used().length > 0 && used().every(x => x.company_id && x.ledger_id) && tot() === r2(amt);
     const close = () => { ui.split = null; render(); };
-    const addRow = () => { const prev = sp.rows[sp.rows.length - 1], have = new Set(sp.rows.map(x => x.company_id)), nb = brs.find(b => !have.has(b.id));
-      sp.rows.push({ company_id: nb ? nb.id : "", ledger_id: prev && prev.ledger_id ? prev.ledger_id : head, amount: String(Math.max(r2(amt - tot()), 0) || "") });
-      sp.focus = sp.rows.length - 1; render(); };
+    const addRow = () => { const prev = sp.rows[sp.rows.length - 1];
+      sp.rows.push({ company_id: "", ledger_id: prev && prev.ledger_id ? prev.ledger_id : head, amount: String(Math.max(r2(amt - tot()), 0) || "") });
+      sp.focusBranch = sp.rows.length - 1; render(); };
     const loadPrev = () => { if (!sp.last.length) return; sp.rows = fitSplit(sp.last, amt).map(x => ({ ...x, amount: String(x.amount) })); sp.focus = 0; render(); };
     const sameHead = () => { sp.rows.forEach(x => { if (!x.ledger_id) x.ledger_id = head; }); sp.focus = 0; render(); };
     const prevText = sp.last.length ? sp.last.map(x => coCode(x.company_id) + " " + fig(x.amount)).join(" · ") : "";
@@ -340,15 +341,21 @@ export function makeLedgerEditPage(env) {
       foot.textContent = "Split total " + fig(tot()) + " of " + fig(amt) + (d ? " · " + (d > 0 ? "still to split " : "too much by ") + fig(Math.abs(d)) : " ✓");
       foot.classList.toggle("bad", !!d); okBtn.disabled = !okNow(); };
     const rowEl = (x, k) => {
-      const sel = h("select", { onchange: ev => { x.company_id = ev.target.value; upd(); } }, h("option", { value: "" }, "— branch —"), brs.map(b => h("option", { value: b.id }, b.name + " (" + b.code + ")")));
+      const toAmt = () => setTimeout(() => { const a = document.querySelector('.cv-sheet input[data-cvk="' + k + '"]'); if (a) { a.focus(); a.select(); } }, 0);
+      let kb = false;   // the branch was chosen with the keys (Enter then goes on)
+      const taken = new Set(sp.rows.filter((y, j) => j !== k).map(y => y.company_id).filter(Boolean));
+      const sel = h("select", { "data-cvb": String(k), onchange: ev => { x.company_id = ev.target.value; upd(); if (x.company_id && !kb) toAmt(); },   // a mouse pick goes on; ↑ ↓ only choose
+          onkeydown: ev => { kb = ev.key !== "Enter"; if (ev.key === "Enter" && x.company_id) { ev.preventDefault(); toAmt(); } }, onmousedown: () => { kb = false; } },
+        h("option", { value: "" }, "— choose the branch —"), brs.filter(b => !taken.has(b.id) || b.id === x.company_id).map(b => h("option", { value: b.id }, b.name + " (" + b.code + ")")));
       sel.value = x.company_id || "";
       const hd = picker.pickerField({ items: picker.ledgerItems(ui.ledgers || [], r.header_id), value: x.ledger_id, placeholder: "A/C head", title: "The branch's A/C head",
         onPick: id => { const old = x.ledger_id; x.ledger_id = id; sp.rows.slice(k + 1).forEach(y => { if (!y.ledger_id || y.ledger_id === old) y.ledger_id = id; }); sp.focus = k; render(); } });
       const inp = h("input", { class: "amt", inputmode: "decimal", value: x.amount, placeholder: "0", "data-cvk": String(k),
         oninput: ev => { x.amount = ev.target.value; upd(); },
         onkeydown: ev => { if (ev.key !== "Enter") return; ev.preventDefault();
+          if (okNow()) { okBtn.focus(); return; }
           const nx = document.querySelector('.cv-sheet input[data-cvk="' + (k + 1) + '"]'); if (nx) { nx.focus(); nx.select(); }
-          else if (okNow()) okBtn.click(); else if (tot() < amt && sp.rows.length < brs.length) addRow(); } });
+          else if (tot() < amt && sp.rows.length < brs.length) addRow(); } });
       return h("div", { class: "cv-row" }, sel, h("div", { class: "cv-head" }, hd), inp,
         h("button", { class: "btn sec sq", title: "Remove this row", "aria-label": "Remove this row", onclick: () => { sp.rows.splice(k, 1); render(); } }, "✕"));
     };
@@ -370,6 +377,7 @@ export function makeLedgerEditPage(env) {
         foot,
         h("div", { class: "row", style: "justify-content:flex-end;margin-top:10px" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), okBtn)));
     upd();
+    if (sp.focusBranch != null) { const fb = sp.focusBranch; sp.focusBranch = null; setTimeout(() => { const b = document.querySelector('.cv-sheet select[data-cvb="' + fb + '"]'); if (b) b.focus(); }, 0); return sheet; }
     setTimeout(() => { const fk = sp.focus; sp.focus = null; const f = document.querySelector('.cv-sheet input[data-cvk="' + (fk != null ? fk : 0) + '"]');
       if (f && (fk != null || !document.activeElement || !document.activeElement.closest(".cv-sheet"))) { f.focus(); f.select(); } }, 0);
     return sheet;
