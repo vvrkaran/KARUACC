@@ -893,7 +893,7 @@ export function makeLoansPage(env) {
       const rows = cs.slice().sort((a, b) => a.coll_date < b.coll_date ? -1 : a.coll_date > b.coll_date ? 1 : (+a.line_no || 0) - (+b.line_no || 0));
       const showLog = !!H || cs.some(c => c.by || c.at);
       return h("div", { class: "ln2-ledw" }, h("table", { class: "cp-t ln2-led" },
-        h("thead", {}, h("tr", {}, h("th", { title: "Collected on: the day the money came" }, "Date"), h("th", { title: "The Collections sheet's date: when it went into the accounts (migration 143)" }, "Posted"), h("th", {}, "Sl.No"), h("th", {}, "Particulars"), h("th", { class: "n" }, "Loan"), h("th", { class: "n" }, "Receipt"), h("th", { class: "n" }, "Balance"), showLog && h("th", {}, "Log"))),
+        h("thead", {}, h("tr", {}, h("th", { title: "Collected on: the day the money came" }, "Collected Dt"), h("th", { title: "The Collections sheet's date: when it went into the accounts (migration 143)" }, "Posting Date"), h("th", {}, "Sl.No"), h("th", {}, "Particulars"), h("th", { class: "n" }, "Loan"), h("th", { class: "n" }, "Receipt"), h("th", { class: "n" }, "Balance"), showLog && h("th", {}, "Log"))),
         h("tbody", {},
           h("tr", {}, h("td", {}, sd(L.loan_date || f.date)), h("td", {}, ""), h("td", {}, ""), h("td", {}, "Loan" + (L.narration ? " · " + L.narration : "")), h("td", { class: "n" }, F(amt)), h("td", {}, ""), h("td", { class: "n" }, F(amt)), showLog && h("td", { class: "ln2-log" }, logL())),
           rows.map(c => { run -= Number(c.amount) || 0;
@@ -1117,10 +1117,12 @@ export function makeLoansPage(env) {
     const left = window.innerHeight - top - fh - 34 * z;
     two.style.height = Math.max(left, 340 * z) / z + "px";
     // the details on the left NEVER scroll (owner): tighter steps (t1 smaller boxes and gaps, t2 smaller still) until they fit
+    // t3 (owner: "we have bigger screen but still it is sloppy - no need for scroll bars", a large text size): Loan date,
+    // Effective date and Loan type on one line, and the Net paid box on one line under the figures
     const det = two.querySelector(".ln2-det"), uiL = state.ui.loans, fL = uiL && uiL.form;
     if (det && fL) {
-      if (fitLoan.reset) { fitLoan.reset = false; det.classList.remove("t1", "t2"); fL.tight = 0; }
-      while (det.scrollHeight > det.clientHeight + 1 && (fL.tight || 0) < 2) { if (fL.tight) det.classList.remove("t" + fL.tight); fL.tight = (fL.tight || 0) + 1; det.classList.add("t" + fL.tight); }
+      if (fitLoan.reset) { fitLoan.reset = false; det.classList.remove("t1", "t2", "t3"); fL.tight = 0; }
+      while (det.scrollHeight > det.clientHeight + 1 && (fL.tight || 0) < 3) { if (fL.tight) det.classList.remove("t" + fL.tight); fL.tight = (fL.tight || 0) + 1; det.classList.add("t" + fL.tight); }
     }
     // shares: one line per branch, smaller rows (s1, s2) until every branch fits without a scroll bar
     const shB = two.querySelector(".ln2-body:has(.ln2-shwrap)");

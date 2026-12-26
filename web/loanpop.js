@@ -2,6 +2,10 @@
 // Shared by Loan reports (Loan status: Due / Pending / Paid / Balance cells) and the Dues list (owner: "Loan ledger /
 // Loan dues status popup link for each loan"). kind "dues" = each due with paid / paid on / late; "recs" = the receipts.
 // r needs loan_id, customer, loan_date, loan_amount, frequency, every_days; one rpt_loan_detail call per opening.
+// LOAN DETAIL / LOAN LEDGER AS POP-UPS (owner: "in the Dues list or Alert list give a link to Loan ledger and Loan details;
+// better make it a pop up screen (like in Collection entry)"): kind "detail" = the key figures (loan, interest, documents,
+// paid n/N, pending, collected, balance) then Collections and Dues side by side (phone: one under the other); kind
+// "ledger" = the DOS LOAN LEDGER: the loan on its date, each receipt, the running balance, the closing balance.
 import { popup } from "./popup.js";
 import { nfLoan, odW } from "./display.js";
 const MODE_TXT = { CASH: "Col Ac", RTGS: "RTGS", CHEQUE: "Bank", GPAY: "GPay" };
@@ -21,13 +25,43 @@ export function loanPop(env, kind, r, ason, companyId) {
   const close = () => { gone = true; if (el) el.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
   const F = n => nfLoan(N(n)), sd = x => fDs(x);
   const sub = "Loan Date: " + fD(r.loan_date) + " · " + F(r.loan_amount) + " · " + typeOf(r) + " · as on " + fD(ason);
-  const title = (kind === "dues" ? "Dues" : "Receipts") + " · " + r.customer;
-  const show = o => { if (gone) return; const n = popup(h, { title, sub, onClose: close, ...o }); if (el) el.replaceWith(n); else document.body.append(n); el = n;
+  const title = ({ dues: "Dues", detail: "Loan detail", ledger: "Loan ledger" }[kind] || "Receipts") + " · " + r.customer;
+  const show = o => { if (gone) return; const n = popup(h, { title, sub, onClose: close, wide: kind === "detail" || kind === "ledger", ...o }); if (el) el.replaceWith(n); else document.body.append(n); el = n;
     const x = n.querySelector(".cp-hd button"); if (x) x.focus({ preventScroll: true }); };
-  show({ body: h("div", { class: "s" }, "Loading...") });
+  const tbl = (cols, rows, foot) => h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, cols.map(c => h("th", { class: c.n ? "n" : null }, c.t)))),
+    h("tbody", {}, rows.map(x => h("tr", { class: x.cls || null }, x.cells.map((v, i) => h("td", { class: cols[i].n ? "n" : null }, v == null ? "" : v))))),
+    foot && h("tfoot", {}, h("tr", {}, foot.map((v, i) => h("td", { class: cols[i].n ? "n" : null }, v)))));
+  const chipLine = cs => h("div", { class: "cp-chips" }, cs.filter(Boolean).map(([l, v, c]) => h("span", { class: c || null }, l + " ", h("b", {}, v))));
+  const okDue = x => N(x.paid) + N(x.short) >= N(x.amount);
+  function detailBody(d) {
+    const L = d.loan || {}, ds = d.dues || [], cs = d.collections || [], col = sum(cs, "amount"), bal = N(L.loan_amount || r.loan_amount) - col;
+    const od = ds.filter(x => x.due_date <= ason && !okDue(x)), odAmt = od.reduce((a, x) => a + N(x.amount) - N(x.paid) - N(x.short), 0);
+    const st = x => okDue(x) ? h("span", { class: "cp-ok" }, "✓ " + fDm(x.paid_on) + (x.paid_on && days(x.due_date, x.paid_on) > 0 ? " +" + days(x.due_date, x.paid_on) + "d" : ""))
+      : x.due_date <= ason ? h("span", { class: "neg" }, (N(x.paid) ? "Part · " : "") + days(x.due_date, ason) + "d late") : h("span", { class: "s" }, N(x.paid) ? "Part" : "–");
+    return h("div", {}, chipLine([["Loan", F(L.loan_amount || r.loan_amount)], ["Interest", F(L.interest)], N(L.documents) > 0 && ["Documents", F(L.documents)],
+        ["Paid", ds.filter(okDue).length + "/" + ds.length], odAmt > 0 && [odW(), F(odAmt) + " (" + od.length + ")", "neg"], ["Collected", F(col)], ["Balance", F(bal), bal > 0 && od.length ? "neg" : null]]),
+      h("div", { class: "cp-two" },
+        h("div", {}, h("div", { class: "cp-h" }, "Collections · " + cs.length), cs.length ? tbl([{ t: "Collected Dt" }, { t: "Posting Date" }, { t: "Sl.No" }, { t: "Amount", n: true }, { t: "Mode" }],
+          cs.map(x => ({ cells: [sd(x.coll_date), x.posted_on ? sd(x.posted_on) : "", x.line_no == null ? "" : String(x.line_no), F(x.amount), modeName(x.mode) || x.book || ""] })), ["Total", "", "", F(col), ""]) : h("div", { class: "s" }, "No receipts yet.")),
+        h("div", {}, h("div", { class: "cp-h" }, "Dues · " + ds.length), tbl([{ t: "No" }, { t: "Date" }, { t: "Due", n: true }, { t: "Paid", n: true }, { t: "" }],
+          ds.map(x => ({ cls: okDue(x) ? "done" : x.due_date <= ason ? "late" : "", cells: [x.due_no, sd(x.due_date), F(x.amount), N(x.paid) ? F(x.paid) : "", st(x)] })),
+          ["", "Total", F(sum(ds, "amount")), F(sum(ds, "paid")), ""]))));
+  }
+  function ledgerBody(d) {
+    const L = d.loan || {}, ds = d.dues || [], cs = [...(d.collections || [])].sort((a, b) => (a.coll_date || "").localeCompare(b.coll_date || "") || N(a.line_no) - N(b.line_no));
+    const amt = N(L.loan_amount || r.loan_amount), da = ds.length ? N(ds[0].amount) : 0;
+    let run = amt; const rows = [{ cells: [sd(L.loan_date || r.loan_date), "", "Loan · " + typeOf(L.frequency ? L : r) + " · " + ds.length + " × " + F(da) + " = " + F(sum(ds, "amount")), F(amt), "", F(run)] }];
+    cs.forEach(x => { run -= N(x.amount); rows.push({ cells: [sd(x.coll_date), x.posted_on ? sd(x.posted_on) : "", "Receipt" + (x.line_no == null ? "" : " · Sl." + x.line_no) + (modeName(x.mode) ? " · " + modeName(x.mode) : "") + (x.narration ? " · " + x.narration : ""), "", F(x.amount), F(run)] }); });
+    const col = sum(cs, "amount"), last = cs.length ? cs[cs.length - 1].coll_date : null;
+    return h("div", {}, chipLine([["Loan", F(amt)], ["Receipts", String(cs.length)], ["Collected", F(col)], ["Closing balance", F(amt - col), amt - col > 0 ? null : "cp-ok"],
+        amt - col <= 0 && last && ["Closed on", fD(last)]]),
+      tbl([{ t: "Collected Dt" }, { t: "Posting Date" }, { t: "Description" }, { t: "Loan", n: true }, { t: "Receipt", n: true }, { t: "Balance", n: true }], rows, ["", "", "Total", F(amt), F(col), F(amt - col)]));
+  }
+  show({ body: h("div", { class: "s" }, "Loading..."), wide: kind === "detail" || kind === "ledger" || kind === "recs" });
   sb.rpc("rpt_loan_detail", { p_loan: r.loan_id, p_ason: ason, p_company: companyId }).then(({ data, error }) => {
     if (error) return show({ body: h("div", { class: "err" }, niceError(error)) });
     const d = data || {};
+    if (kind === "detail" || kind === "ledger") return show({ body: (kind === "detail" ? detailBody : ledgerBody)(d) });
     if (kind === "dues") {
       // SMALL SHORT (migration 144): a due short within the Settings tolerance counts as paid (x.short), the short shown
       const ds = d.dues || [], ok = x => N(x.paid) + N(x.short) >= N(x.amount), paidN = ds.filter(ok).length, od = ds.filter(x => x.due_date <= ason && !ok(x));
@@ -44,7 +78,7 @@ export function loanPop(env, kind, r, ason, companyId) {
     } else {
       const cs = d.collections || [], tt = sum(cs, "amount");
       show({ chips: [["Receipts", String(cs.length)], ["Collected", F(tt)], ["Balance", F(N(r.loan_amount) - tt)]],
-        cols: [{ t: "Date" }, { t: "Posted" }, { t: "Sl.No", cls: "cp-sl" }, { t: "Amount", n: true }, { t: "Mode" }, { t: "Narration" }], wide: true,
+        cols: [{ t: "Collected Dt" }, { t: "Posting Date" }, { t: "Sl.No", cls: "cp-sl" }, { t: "Amount", n: true }, { t: "Mode" }, { t: "Narration" }], wide: true,
         rows: cs.map(x => ({ cells: [sd(x.coll_date), x.posted_on ? sd(x.posted_on) : "", x.line_no == null ? "" : String(x.line_no), F(x.amount), modeName(x.mode) || x.book || "", x.narration || ""] })),
         foot: [cs.length + (cs.length === 1 ? " receipt" : " receipts"), "", "", F(tt), "", ""], empty: "No receipts yet." });
     }

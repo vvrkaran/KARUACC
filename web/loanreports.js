@@ -741,8 +741,8 @@ export function makeLoanReportsPage(env) {
         const hasLog = !!BY || d.collections.some(r => r.by || r.at);
         // POSTED (owner: "add posting date"; migration 143): Date = the day the money came (collected on), Posted = the
         // Collections sheet's date (into the accounts); Sl.No is that sheet's line
-        return table([{ t: "Date", tip: "Collected on: the day the money came", v: r => r._k ? r.coll_date : fDs(r.coll_date) },
-          { t: "Posted", tip: "The Collections sheet's date: when it went into the accounts", v: r => r._k || !r.posted_on ? "" : h("span", { class: r.posted_on !== r.coll_date ? "" : "s" }, fDs(r.posted_on)) },
+        return table([{ t: "Collected Dt", tip: "Collected on: the day the money came", v: r => r._k ? r.coll_date : fDs(r.coll_date) },
+          { t: "Posting Date", tip: "The Collections sheet's date: when it went into the accounts", v: r => r._k || !r.posted_on ? "" : h("span", { class: r.posted_on !== r.coll_date ? "" : "s" }, fDs(r.posted_on)) },
           { t: "Sl.No", v: r => r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" },
           { t: "Particulars", v: r => r.desc || "" },
           { t: "Loan", num: true, v: r => r.loan == null ? "" : M(r.loan) }, { t: "Receipt", num: true, v: r => r.rec == null ? "" : M(r.rec) },
