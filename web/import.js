@@ -83,7 +83,7 @@ export function makeImportPage(env) {
   const TYPE_LABEL = { COMMON: "Common company", BRANCH: "Branch", INDIVIDUAL: "Company on its own" };
 
   // ---------- understand the files ----------
-  function analyse(files) {
+  function analyse(files, dup = "copy") {
     const need = NEED.map(x => x[0]), miss = need.filter(k => !files[k]);
     if (miss.length) return { error: "Choose these files too: " + miss.map(m => m + ".DBF").join(", ") };
     const groups = files.GROUP.map(g => ({ code: code(g.CODE), name: (g.G_NAME || "").trim(), side: g.CR === 1 && g.DR !== 1 ? "CR" : "DR",
@@ -98,8 +98,22 @@ export function makeImportPage(env) {
     const problems = [], fixes = [];   // fixes: entries left out (importloans.js fixesCsv)
     const badGroup = accounts.filter(a => !groups.some(g => g.code === a.group));
     if (badGroup.length) problems.push(badGroup.length + " account(s) have a group that is not in GROUP.DBF: " + badGroup.map(a => a.name).join(", "));
+    // SAME NAME TWICE (owner: "Urgent.. In Import -> suggest alternate actions (like adding text as copy) instead of stopping
+    // it"): account names must be unique in the app, so the LATER account (by its place in ACMAST) gets a new name, chosen on
+    // the screen (ui.dup): "copy" NAME (2), (3) … (DEFAULT) · "code" NAME (old code) · "stop" refuse as before. Both accounts
+    // are imported with their own code, balances and entries; each rename is in the "skip or correct" list (download).
     const dupName = accounts.filter((a, i) => accounts.findIndex(b => b.name.toLowerCase() === a.name.toLowerCase()) !== i);
-    if (dupName.length) problems.push("Two accounts have the same name: " + dupName.map(a => a.name).join(", "));
+    if (dupName.length && dup === "stop") problems.push("Two accounts have the same name: " + dupName.map(a => a.name).join(", "));
+    else if (dupName.length) {
+      const taken = new Set(accounts.map(a => a.name.toLowerCase()));
+      for (const a of dupName) {
+        let nn = a.name + " (" + a.code + ")";
+        if (dup !== "code" || taken.has(nn.toLowerCase())) { let k = 2; while (taken.has((a.name + " (" + k + ")").toLowerCase())) k++; nn = a.name + " (" + k + ")"; }
+        taken.add(nn.toLowerCase());
+        fixes.push({ file: "ACMAST", rec: "Account " + a.code, what: "Renamed: another account has the same name", detail: a.name + " → " + nn });
+        a.oldName = a.name; a.name = nn;
+      }
+    }
 
     // entries and balances per site (= company)
     const sites = {};
@@ -173,7 +187,7 @@ export function makeImportPage(env) {
     }
     const co = files.COMPANY && files.COMPANY[0];
     const year = { start: (co && co.DATE1) || "", end: (co && co.DATE2) || "" };
-    return { groups, accounts, acc, heads, sites: list, problems: [...new Set(problems)], fixes, year, minD, maxD, nCommon };
+    return { groups, accounts, acc, heads, sites: list, problems: [...new Set(problems)], fixes, year, minD, maxD, nCommon, dupN: dupName.length };
   }
 
   // ---------- run ----------
@@ -282,7 +296,7 @@ export function makeImportPage(env) {
         [1, 10, 100].map(k => h("button", { class: "seg" + (mult() === k ? " on" : ""), disabled: ui.busy || (ui.loans && ui.loans.busy), onclick: () => { ui.mult = k; render(); } }, "× " + k)),
         h("span", { class: "s" }, mult() === 1 ? "Amounts are taken as they are in the old files."
           : "Every amount in the old files is multiplied by " + mult() + " (e.g. 10,000 becomes " + nf((10000 * mult())) + ").")));
-    if (ui.a && !ui.a.error && ui.aMult !== mult()) { ui.a = analyse(scaleFiles(ui.files)); ui.aMult = mult(); ui.result = null; relink(ui); }
+    if (ui.a && !ui.a.error && (ui.aMult !== mult() || ui.aDup !== (ui.dup || "copy"))) { ui.a = analyse(scaleFiles(ui.files), ui.dup || "copy"); ui.aMult = mult(); ui.aDup = ui.dup || "copy"; ui.result = null; relink(ui); }
     if (!ui.chart) { ui.chart = []; sb.from("chart_lines").select("code,name,ord").order("ord").then(({ data }) => { ui.chart = data || []; render(); }); }
     const pick = h("input", { type: "file", multiple: true, accept: ".dbf,.DBF", onchange: async e => {
       ui.err = ""; ui.result = null; ui.log = [];
@@ -291,7 +305,7 @@ export function makeImportPage(env) {
         const k = f.name.toUpperCase().replace(/\.DBF$/, "");
         try { ui.files[k] = readDbf(await f.arrayBuffer()); if (!ui.names.includes(f.name)) ui.names.push(f.name); } catch (er) { ui.err = f.name + " could not be read"; }
       }
-      ui.a = analyse(scaleFiles(ui.files)); ui.aMult = mult();
+      ui.a = analyse(scaleFiles(ui.files), ui.dup || "copy"); ui.aMult = mult(); ui.aDup = ui.dup || "copy";
       if (!ui.a.error) {
         ui.year = ui.year || { start: ui.a.year.start || "", end: ui.a.year.end || "" };
         ui.a.groups.forEach(g => { if (!ui.charts[g.code]) ui.charts[g.code] = g.chart; });
@@ -356,12 +370,16 @@ export function makeImportPage(env) {
             h("span", {}, "Common vouchers"), h("b", {}, a.nCommon ? a.nCommon + " Common book lines with their branch split" : "none"),
             h("span", {}, "Old balances check"), h("b", { style: badCheck ? "color:var(--bad)" : "color:var(--good)" },
               badCheck ? badCheck + " account balance(s) do not add up in the old files" : "Every opening balance + entries = the old closing balance")),
+          a.dupN > 0 && h("div", { class: "warn imp-dup" }, h("b", {}, "Same account name twice (" + a.dupN + "): "),
+            "the app needs unique names, so the later account gets a new name. Both keep their own code, balances and entries. Name it: ",
+            [["copy", "NAME (2)"], ["code", "NAME (old code)"], ["stop", "Stop: I fix it in the old program"]].map(([k, t]) =>
+              h("button", { class: "seg" + ((ui.dup || "copy") === k ? " on" : ""), disabled: ui.busy, onclick: () => { ui.dup = k; render(); } }, t))),
           a.problems.length > 0 && h("div", { class: "err" }, h("b", {}, "Please fix these in the old program first:"), a.problems.slice(0, 15).map(p => h("div", {}, "• " + p))),
           // LEFT OUT OR CHANGED (owner): entries with no amount are left out, dues before their loan are dated on the loan date
           (() => { const fx = [...(a.fixes || []), ...((L.a && L.a.fixes) || [])]; if (!fx.length) return null;
-            const nLeft = fx.filter(f => f.file === "LEDGER").length, nDue = fx.length - nLeft;
+            const nLeft = fx.filter(f => f.file === "LEDGER").length, nAcc = fx.filter(f => f.file === "ACMAST").length, nDue = fx.length - nLeft - nAcc;
             return h("div", { class: "warn imp-fix" }, h("b", {}, "The import will skip or correct these (nothing to fix in the old program): "),
-              [nLeft && nLeft + (nLeft === 1 ? " entry" : " entries") + " with no amount left out", nDue && nDue + (nDue === 1 ? " due" : " dues") + " dated before the loan, dated on the loan date"].filter(Boolean).join(" · ") + ". ",
+              [nAcc && nAcc + (nAcc === 1 ? " account" : " accounts") + " with the same name as another account renamed", nLeft && nLeft + (nLeft === 1 ? " entry" : " entries") + " with no amount left out", nDue && nDue + (nDue === 1 ? " due" : " dues") + " dated before the loan, dated on the loan date"].filter(Boolean).join(" · ") + ". ",
               h("button", { class: "btn sec", style: "margin-left:6px", onclick: () => fixesCsv(h, fx) }, "⬇ Download the list")); })()),
 
         h("div", { class: "card" }, h("h3", {}, "1. Companies"),
