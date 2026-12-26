@@ -231,6 +231,16 @@ export function makeRail(env) {
       const t = colItems(nc); if (t.length) t[Math.min(Math.max(0, k), t.length - 1)].focus(); }
   }, true);
   // FIND (topbar.js): every menu item the person may open, without the calculator / update actions (they have buttons)
-  const findItems = () => { groups(); return [...lastAll.values()].filter(x => !x.act); };
+  // (owner: "for the search show clear heading like Entries, Edit... with submenu indented"): built from the SAME menus as
+  // the top bar, in their order, each item with its heading path [menu, column, sub-heading], e.g. Entries › Entry (new),
+  // Reports › Loans, Reports › Common › Accounts, Settings › People; an Entries item is there twice (new / edit), as in the menu
+  const findItems = () => { const out = [];
+    for (const m of menus()) for (const c of m.cols) { let sec = null;
+      for (const x of c.items || []) {
+        if (x.line) continue;
+        if (x.sec) { sec = x.sec; continue; }
+        if (!x.key || x.act) continue;
+        out.push({ label: x.label, path: [m.t, String(c.t).replace(/^\S+\s(?=\S)/u, s => /\p{L}/u.test(s) ? s : ""), sec].filter(Boolean), go: () => goMode(x, c.mode) }); } }
+    return out; };
   return { rail, topMenus, findItems, closeTop: () => { tm.open = null; }, reportLists, goItem: it => go(it), close: () => { ui.open = null; ui.sub = null; }, arrange: lay => arrange(lay), catalog: () => catalog(true), meta };
 }
