@@ -468,14 +468,14 @@ export function makeLoansPage(env) {
         // two text boxes per due while the dues are being changed (✎ Change dues; the phone always); the locked list shows a
         // ✎ mark with the texts as its tip. SAME DATE (owner: "dues can be on the same dates (due no is unique) with some
         // indicator"): a due dated the same day as the one before is allowed and marked "=" (tip "Same date as due N").
-        const xtra = !wideL || f.duesEdit;
-        if (xtra) loadPrNames();
+        // ALWAYS SHOWN (owner: "show always Desc / Pr.Name for laptops / tabs while loading"): the locked list shows them as text
+        const xtra = true;
+        if (!wideL || f.duesEdit) loadPrNames();
         const head = () => h("div", { class: "ln2-dh" }, h("span", { class: "c-no" }, "No"), h("span", { class: "c-day" }, "Day"), h("span", { class: L === "phone" ? "grow" : "c-dt" }, "Due date"), h("span", { class: "c-amt" }, "Amount"),
           xtra && h("span", { class: "c-dx" }, "Desc"), xtra && h("span", { class: "c-dp" }, "Pr.Name"), h("span", { class: "c-act" }));
         const same = i => i > 0 && rows0[i].date && rows0[i].date === rows0[i - 1].date;
         const noCell = i => h("span", { class: "c-no" + (same(i) ? " same" : ""), title: same(i) ? "Same date as due " + i : null }, String(i + 1), same(i) && h("b", { class: "ln2-same" }, "="));
         const badRow = (r, i) => !r.date || !r.amt || r.date < f.date || (i && r.date < rows0[i - 1].date);
-        const txtMark = r => (r.desc || r.pr) ? h("span", { class: "ln2-dtxt", title: [r.desc, r.pr && "Pr.Name: " + r.pr].filter(Boolean).join(" · ") }, "✎") : null;
         const txtIn = (i, r, key, cls, label, max) => h("input", { class: cls + " ln2-dx", "data-k": key + i, "aria-label": label + " " + (i + 1), maxlength: max, value: r[key === "dx" ? "desc" : "pr"] || "", disabled: !post,
           list: key === "dp" ? "ln2-prnames" : null, autocomplete: "off",
           onchange: e => setRows(rows0.map((x, k) => k === i ? { ...x, [key === "dx" ? "desc" : "pr"]: e.target.value } : x)) });
@@ -485,7 +485,8 @@ export function makeLoansPage(env) {
         // laptop / tablet show the dues as plain text until "✎ Change dues" (F2)
         if (wideL && !f.duesEdit) return h("div", { class: "ln2-dr ro" + (badRow(r, i) ? " bad" : "") + (same(i) ? " same" : "") },
           noCell(i), h("span", { class: "c-day" }, r.date ? dayName(r.date) : ""),
-          h("span", { class: "c-dt" }, dmy(r.date)), h("span", { class: "c-amt" }, nfLoan(r.amt)), h("span", { class: "c-act" }, txtMark(r)));
+          h("span", { class: "c-dt" }, dmy(r.date)), h("span", { class: "c-amt" }, nfLoan(r.amt)),
+          h("span", { class: "c-dx", title: r.desc || null }, r.desc || ""), h("span", { class: "c-dp", title: r.pr || null }, r.pr || ""), h("span", { class: "c-act" }));
         return h("div", { class: "ln2-dr" + (badRow(r, i) ? " bad" : "") + (same(i) ? " same" : "") },
           noCell(i), h("span", { class: "c-day" }, r.date ? dayName(r.date) : ""),
           dateBox(h, { key: "dd" + i, cls: L === "phone" ? "grow" : "", value: r.date, disabled: !post, label: "Due date " + (i + 1), onEnter: () => goNext("dd" + i),
