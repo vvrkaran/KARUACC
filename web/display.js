@@ -328,7 +328,7 @@ const TAB_OF = { "Language": "general", "Statement sides": "general", "Words on 
   "Dashboard": "dash", "Calendar": "dash", "Ledger and statements": "dash",
   "Cash / Bank book": "entries", "Collections": "entries", "Loans": "entries", "Screen": "screen", "Report tables": "screen", "Menu": "screen", "Print": "screen" };
 let setTab = "general";
-// COPY SETTINGS FROM ANOTHER WORKSPACE (owner): web/workspaces.js registers how to list workspaces and read their
+// COPY SETTINGS FROM ANOTHER WORKSPACE (owner; an administrator too, migration 126): web/workspaces.js registers how to list workspaces and read their
 // settings (owner only); the copied choices go into the DRAFT, so every changed row shows "• changed" before Apply.
 // Not copied: the calendar's "Balance of" account (an account of one workspace).
 let copyHook = null;
@@ -398,7 +398,7 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
     box.append(h("div", { class: "sheet cpop" }, h("div", { class: "cp-hd" }, h("b", {}, "Copy settings from"), h("span", { class: "grow" }), h("button", { class: "mini", onclick: close, title: "Close (Esc)" }, "✕")),
       h("div", { class: "s cp-sub" }, "The choices of that workspace come in as changes not applied yet: check them on each tab (• changed), then Apply. The calendar's \u201cBalance of\u201d account is not copied."),
       list.length ? list.map(w => h("button", { class: "pick", onclick: () => take(w) }, h("span", { class: "grow" }, h("span", { class: "t" }, w.name))))
-        : h("div", { class: "s" }, "No other workspace.")));
+        : h("div", { class: "s" }, copyHook.none ? copyHook.none() : "No other workspace.")));
     box.addEventListener("click", e => { if (e.target === box) close(); });
     box.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); close(); } });
     document.body.append(box); const f = box.querySelector("button.pick"); if (f) f.focus();

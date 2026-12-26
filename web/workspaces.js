@@ -7,9 +7,18 @@ export function makeWorkspaces({ h, sb, state, render, toast, niceError, switchT
   const fmtD = s => (s ? String(s).slice(0, 10).split("-").reverse().join("/") : "");
   const num = n => nf(Number(n || 0), { count: true });
   // "Copy settings from…" on the Settings screen (owner only): the workspaces and their stored settings
-  setSettingsCopy({ ok: () => !!(state.ws && state.ws.owner), current: () => state.ws && state.ws.id,
-    list: async () => { const { data, error } = await sb.rpc("owner_workspaces"); if (error) throw new Error(niceError(error)); return (data || []).map(r => ({ id: r.id, name: r.name })); },
-    get: async id => { const { data, error } = await sb.rpc("owner_app_settings", { p_ws: id }); if (error) throw new Error(niceError(error)); return data || {}; } });
+  // ADMINISTRATOR TOO (owner: "Keep a button to copy settings from workspaces for admin"; migration 126): an administrator
+  // (not the owner) copies from the other workspaces where they are administrator too (my_admin_ws_settings, one call)
+  const isOwner = () => !!(state.ws && state.ws.owner);
+  let adminSets = new Map();
+  setSettingsCopy({ ok: () => isOwner() || !!(state.me && state.me.role === "admin"), current: () => state.ws && state.ws.id,
+    none: () => isOwner() ? "No other workspace." : "No other workspace where you are administrator.",
+    list: async () => {
+      if (!isOwner()) { const { data, error } = await sb.rpc("my_admin_ws_settings"); if (error) throw new Error(niceError(error));
+        adminSets = new Map((data || []).map(r => [r.id, r.settings || {}])); return (data || []).map(r => ({ id: r.id, name: r.name })); }
+      const { data, error } = await sb.rpc("owner_workspaces"); if (error) throw new Error(niceError(error)); return (data || []).map(r => ({ id: r.id, name: r.name })); },
+    get: async id => { if (!isOwner()) return adminSets.get(id) || {};
+      const { data, error } = await sb.rpc("owner_app_settings", { p_ws: id }); if (error) throw new Error(niceError(error)); return data || {}; } });
 
   async function load(ui) {
     const { data, error } = await sb.rpc("owner_workspaces");
