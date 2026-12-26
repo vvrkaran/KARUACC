@@ -94,7 +94,7 @@ export function makeCollectionsPage(env) {
   function applyCtx(ui, ctx) {
     ui.ctx = ctx; ui.idx = null;
     ui.loans = ctx.loans || [];
-    ui.lines = (ctx.lines || []).map(l => ({ party: l.party_id, loan: l.loan_id, amt: String(Number(l.amount)), mode: l.ledger_id, pm: l.pay_mode || "CASH", nar: l.narration || "", agent: l.agent || null }));   // agent: approved from the phone (migration 100)
+    ui.lines = (ctx.lines || []).map(l => ({ co: l.collected_on || "", party: l.party_id, loan: l.loan_id, amt: String(Number(l.amount)), mode: l.ledger_id, pm: l.pay_mode || "CASH", nar: l.narration || "", agent: l.agent || null }));   // agent: approved from the phone (migration 100)
     ui.dirty = false;
   }
   // the dues of the loans in use (loaded once per loan; dues are paid oldest first)
@@ -664,7 +664,7 @@ export function makeCollectionsPage(env) {
       const issues = checkList();
       if (issues.length && !(await confirmSave(issues))) return;
       ui.saving = true; ui.error = ""; refresh();
-      const lines = real().map(l => ({ loan_id: l.loan, party_id: l.party, amount: num(l.amt), ledger_id: l.mode, pay_mode: l.pm || "CASH", narration: l.nar.trim() || null }));
+      const lines = real().map(l => ({ loan_id: l.loan, party_id: l.party, amount: num(l.amt), ledger_id: l.mode, pay_mode: l.pm || "CASH", narration: l.nar.trim() || null, collected_on: l.co || null }));   // collected on (migration 132): kept as it came
       const { data, error } = await sb.rpc("save_collections_day", { p_company: co.id, p_date: ui.date, p_lines: lines, p_version: ui.ctx.version });
       ui.saving = false;
       if (error) { ui.error = niceError(error); render(); return; }
