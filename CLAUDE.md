@@ -315,3 +315,7 @@ Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial ye
   shown, Loan date | Effective date are the first line and Loan type has its own line (span2 ln2-type1, the list half
   width) so the dense grid fills no gap beside it; Enter: Loan date → Effective date → Loan type → Customer → Loan amount
   → Interest → Documents → Mediator → Mediator amount → Number of dues → Narration (checked at 1366 and 1024 wide).
+- MIGRATIONS RUN AS ONE TRANSACTION (lesson from migration 135, its first live run failed "cannot ALTER TABLE loans because
+  it has pending trigger events"): an UPDATE of a table with a DEFERRED trigger (loans_act and the other activity
+  constraint triggers) followed by an ALTER TABLE of it needs `set constraints all immediate;` between them. Test a new
+  migration with `psql -1 -f` (one transaction, as supabase db push runs it), not statement by statement.
