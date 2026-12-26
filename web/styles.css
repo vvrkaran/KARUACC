@@ -2591,3 +2591,6 @@ html[data-tbhead="dark"] :is(.ln2-dh,.ln2-shh){background:color-mix(in srgb,var(
 .ln2-dcol .c-day,.ln2-dcol .c-amt,.ln2-dcol .c-act{flex:none}
 .ln2-dcol .ln2-dh .c-dx,.ln2-dcol .ln2-dh .c-dp{padding-left:2px}
 @media (max-width:760px){.ln2-dr{flex-wrap:wrap}.ln2-dr input.c-dx,.ln2-dr input.c-dp{flex:1 1 40%;height:32px;margin-left:44px}.ln2-dr input.c-dp{margin-left:0}.ln2-dh .c-dx,.ln2-dh .c-dp{display:none}}
+/* NARRATION DARKER (owner: "Day book / Ledger => Desc should be bit darker or darker fonts"): the narration under an entry
+   in the Day book, the Ledger (Reports and Dashboard) and an entry's lines is near the text colour, not the faint grey */
+.rp-nr,.gd-t.rp-gt .rp-nr,.dbk-r .pt .nr,.s.nar{color:color-mix(in srgb,var(--ink) 80%,var(--muted)) !important}
