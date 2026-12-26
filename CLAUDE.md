@@ -298,3 +298,20 @@ Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial ye
   the live overdue loans and NPA loans (search, ↑ ↓ Enter), tick the dues (dues_list_loan), "Expected on" (today in the
   week, else its Monday), Add. Phone: cards. Viewers read only. 0.4 s a week on 1,500 made-up loans. NEXT (3b): the list
   inside the Collections entry screen (a strip + pop-up; a row becomes a sheet line with its Collected On).
+
+- LOAN EFFECTIVE DATE (owner: "Loans also have an effective date (like Collections, the loan date also they are raising on
+  Monday); the same rule follows 6 days like collections. Dues to be generated based on the effective date. For existing
+  loans update Eff.date = loan date"; migration 135). `loans.eff_date` (NOT NULL, check loan date .. + 31; existing loans
+  = loan date; a row written without it takes the loan date, trigger loans_eff_default, which also lets it follow a moved
+  loan date when the two were equal). The SAME GAP as Collected on (Settings > Collections > Collected on, `collgap`):
+  save_loan (redefined from the live one) reads `eff_date`, refuses it before the loan date or more than the gap after it
+  ("The effective date X is not allowed: it must be from A to B (loan date + N days)"), refuses a due before it, writes it
+  on the head loan and the branch share loans. The ACCOUNTS still post on the loan date. Loan form (loans.js): an
+  "Effective date" box after Loan type, shown when the gap > 0 (or the loan has one); f.eff null = the loan date; a new
+  loan's first due follows it, a saved loan's dues all move by the same days when it changes; the Save reason names a bad
+  one; Eff. interest and the rates (loan reports: rpt_loan_flows returns eff_date, rpt_loan_detail's loan has eff_date)
+  count from it; loan_json / get_loan return it. The Loans list and reports still show the LOAN date.
+  LAYOUT (owner: "make Loan date / Eff. date the same line; ensure the Enter key goes correctly in order"): with the box
+  shown, Loan date | Effective date are the first line and Loan type has its own line (span2 ln2-type1, the list half
+  width) so the dense grid fills no gap beside it; Enter: Loan date → Effective date → Loan type → Customer → Loan amount
+  → Interest → Documents → Mediator → Mediator amount → Number of dues → Narration (checked at 1366 and 1024 wide).

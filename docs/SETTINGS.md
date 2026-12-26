@@ -53,7 +53,7 @@ Saved in the database for the workspace (`workspaces.app_settings`). Changes tak
 | Cash / Bank book | Columns | Payments first (old DOS) · Dr first | Payments first |
 | Collections | Paid in | Always Cash · Choose per line | Always Cash |
 | Collections | Totals at the bottom | Line totals · Mode totals | Line totals |
-| Collections | Collected on | Same as posting date · Up to 6 days after | Same as posting date |
+| Collections | Collected on (also the loan Effective date) | Same as posting date · Up to 6 days after | Same as posting date |
 | Loans | Flag NPA after | a number of days | 90 |
 
 ### Screen & print tab

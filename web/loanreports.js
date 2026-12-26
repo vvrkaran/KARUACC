@@ -384,7 +384,7 @@ export function makeLoanReportsPage(env) {
     f.rates = new Map();
     for (const x of f.rows) { const L = st.get(x.loan_id); if (!L) continue;
       const net = N(L.loan_amount) - N(L.interest) - N(L.documents);
-      f.rates.set(x.loan_id, loanRates(net, L.loan_date, (x.dues || []).map(([d, a, p]) => ({ date: d, amt: N(a), left: N(a) - N(p) })),
+      f.rates.set(x.loan_id, loanRates(net, x.eff_date || L.loan_date, (x.dues || []).map(([d, a, p]) => ({ date: d, amt: N(a), left: N(a) - N(p) })),
         (x.colls || []).map(([d, a]) => ({ date: d, amt: N(a) })), ui.ason)); }
     return f.rates;
   }
@@ -695,7 +695,7 @@ export function makeLoanReportsPage(env) {
     // Given = by the dues as agreed; Now = by the real collections up to the "as on" date, what is still to pay counted on its due
     // date (an overdue amount on the "as on" date), so late payment lowers it; a closed loan shows what it earned.
     const net = N(L.loan_amount) - N(L.interest) - N(L.documents), bal = N(L.loan_amount) - collected;
-    const { given, now: actual } = loanRates(net, L.loan_date, dues.map(x => ({ date: x.due_date, amt: N(x.amount), left: x.left })),
+    const { given, now: actual } = loanRates(net, L.eff_date || L.loan_date, dues.map(x => ({ date: x.due_date, amt: N(x.amount), left: x.left })),
       d.collections.map(c => ({ date: c.coll_date, amt: N(c.amount) })), ason);
     const chips = [["Loan", M(L.loan_amount), L.share != null ? "This branch's share: " + L.share + "% of the Common loan of " + M(L.full_amount) : ""],
       ...(L.share != null ? [["Branch share", L.share + "% of " + M(L.full_amount)]] : []), ["Due till now", now.length + " · " + M(sum(now, "amount"))], ["Paid", M(collected)],
