@@ -2729,3 +2729,8 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .fw-mode{margin-left:4px}
 /* the master screens (laptop): ✎ Edit is in the pop-up's title line, so the page's own button behind it is hidden (Alt+E still presses it) */
 @media (min-width:761px){.gd-slim > .mf-edit{display:none}}
+/* Menu & Dashboard: the section heading you type (migration 139) */
+.lay-she{display:flex;align-items:center;gap:4px;padding:4px 0 1px}
+.lay-shin{flex:1;min-width:0;height:24px;padding:0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink);background:transparent;border:1px dashed var(--line);border-radius:6px}
+.lay-shin:hover,.lay-shin:focus{border-style:solid;border-color:var(--accent);background:var(--card)}
+.lay-shin::placeholder{text-transform:none;letter-spacing:0;color:var(--muted)}

@@ -81,7 +81,8 @@ export function makeLayout(env) {
     const NAME = { trans: "Entries", racc: "Reports \u203A Accounts", rloan: "Reports \u203A Loans", rext: "Reports \u203A Extra", set: "Settings", extra: "Extras" };
     const rMove = (g, i, step) => { const l = rl[g], j = i + step; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; render(); };
     const lblOf = k => (cat.get(k) || { label: k }).label;
-    const rItem = (g, k, i, newCol) => k === "-"
+    const isLn = k => k === "-" || String(k).startsWith("-:");
+    const rItem = (g, k, i, newCol) => isLn(k)
       ? h("div", { class: "lay-it lay-ln" + (newCol ? " col" : "") }, h("span", { class: "nm" }, h("span", { class: "lay-rule" }), newCol ? "new column" : "line"),
           h("button", { class: "mini", title: "Up", "aria-label": "Move the line up", onclick: () => rMove(g, i, -1) }, "\u25B2"),
           h("button", { class: "mini", title: "Down", "aria-label": "Move the line down", onclick: () => rMove(g, i, 1) }, "\u25BC"),
@@ -93,11 +94,26 @@ export function makeLayout(env) {
           h("select", { class: "mini lay-g", title: "Move to another list", "aria-label": "Move " + lblOf(k) + " to another list", onchange: e => { const t = e.target.value; if (!t) return; rl[g].splice(i, 1); rl[t].push(k); render(); } },
             h("option", { value: "", selected: true }, "\u21C4"), RM.filter(m => m.k !== g).map(m => h("option", { value: m.k }, "Move to " + NAME[m.k]))));
     // one list, with the headings the menu shows over its sections
-    const rList = g => { const keys = rl[g], info = R.layoutOf(g, keys), out = []; let sec = -1, prevLine = true;
+    // SECTION HEADINGS YOU TYPE (owner: "Vouchers coming two times and confusing. Give me option to give heading (like
+    // People, Voucher)"; migration 139): in Entries, Settings and Extras each section's heading is a box; what is typed
+    // rides on the line above the section ("-:Text"; empty = no heading; the first section gets a leading "-:Text");
+    // ↺ = the standard heading again
+    const named = g => g === "trans" || g === "set" || g === "extra";
+    const setHead = (g, i, v, std) => { const l = rl[g], at = i > 0 && isLn(l[i - 1]) ? i - 1 : -1;   // the line just above the section
+      const val = v === null || v.trim() === (std || "") ? "-" : "-:" + v.trim().replace(/[<>"\\]/g, "").slice(0, 30);
+      if (at >= 0) l[at] = val; else if (val !== "-") l.splice(i, 0, val);
+      render(); };
+    const headBox = (g, i, inf) => { const cur = inf ? inf.head : "", std = inf ? inf.std : "", own = cur !== std;
+      return h("div", { class: "lay-sh lay-she" }, h("input", { class: "lay-shin", value: cur || "", maxlength: "30", placeholder: std ? "no heading (standard: " + std + ")" : "+ heading",
+          title: "The heading over this section in the menu; empty = none", "aria-label": "Heading of this section",
+          onchange: e => setHead(g, i, e.target.value, std), onkeydown: e => { if (e.key === "Enter") e.target.blur(); } }),
+        own ? h("button", { class: "mini", title: "Back to the standard heading" + (std ? " (" + std + ")" : " (none)"), "aria-label": "Standard heading", onclick: () => setHead(g, i, null, std) }, "\u21BA") : null); };
+    const rList = g => { const keys = rl[g], info = R.layoutOf(g, keys), out = []; let sec = -1, prevLine = true, seen = false;
       keys.forEach((k, i) => {
-        if (k === "-") { out.push(rItem(g, k, i, info[sec + 1] && info[sec + 1].newCol && !prevLine)); prevLine = true; return; }
-        if (prevLine) { sec++; const hd = info[sec] && info[sec].head; if (hd) out.push(h("div", { class: "lay-sh" }, hd)); }
-        prevLine = false; out.push(rItem(g, k, i)); });
+        if (isLn(k)) { if (seen) out.push(rItem(g, k, i, info[sec + 1] && info[sec + 1].newCol && !prevLine)); prevLine = true; return; }
+        if (prevLine) { sec++; const inf = info[sec];
+          if (named(g)) out.push(headBox(g, i, inf)); else if (inf && inf.head) out.push(h("div", { class: "lay-sh" }, inf.head)); }
+        seen = true; prevLine = false; out.push(rItem(g, k, i)); });
       return out.length ? out : [h("div", { class: "s lay-empty" }, g === "rext" ? "Empty: not in the menu until it has an item" : "\u2014")]; };
     const addLn = g => h("button", { class: "mini lay-addln", onclick: () => { rl[g].push("-"); render(); } }, "+ Line at the end");
     const col = (t, g, extra) => h("div", { class: "lay-col" }, h("div", { class: "lay-gh" }, t), rList(g), addLn(g), extra || null);

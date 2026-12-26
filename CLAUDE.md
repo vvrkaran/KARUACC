@@ -423,3 +423,11 @@ Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial ye
   another workspace" (addFromOther): the logins of every other workspace (owner_logins per workspace, read together),
   grouped by their own workspace, minus those already members (owner_ws_members); choose one + the role here
   (owner_add_member); ↑ ↓ / Enter → role, Enter = Add.
+- MENU SECTION HEADINGS YOU TYPE (owner: "Vouchers coming two times and confusing. Give me option to give heading (like
+  People, Voucher) also so that I can customize it"; migration 139 widens owner_set_ui_layout's item pattern): in the
+  laptop top menu arrangement (layout `rail`) a line may carry the heading of the section under it: "-" = the standard
+  heading (rail.js TR_HEADS / HEADS), "-:Text" = Text (up to 30 characters, no < > " \\), "-:" = no heading; a leading
+  "-:Text" names the first section. rail.js isLn / lnHead, sections() puts it on the section (.head), secHead uses it
+  first, groups() keeps a leading heading line (never drawn as a line), cut() = sections(). Menu & Dashboard (layout.js
+  headBox / setHead): in Entries, Settings and Extras every section starts with a heading BOX (dashed; typed + Enter or
+  leaving it applies; empty = none; ↺ = the standard one again); Save keeps it for every workspace.
