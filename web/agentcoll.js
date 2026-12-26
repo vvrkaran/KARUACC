@@ -10,7 +10,7 @@
 //     the order ticked) or Reject with a reason; other companies with receipts waiting are listed to switch to
 // The 🔔 alert in the top bar (app.js pendBtn) opens the approve screen.
 import { dateBox } from "./datebox.js";
-import { nfLoan } from "./display.js";
+import { nfLoan, odW } from "./display.js";
 
 const MODES = [["CHEQUE", "Bank"], ["CASH", "Col Ac"]];   // owner: only Bank (default) and Col Ac (= the Cash mode); migration 131
 const modeName = m => (MODES.find(x => x[0] === m) || [m, m])[1];
@@ -166,7 +166,7 @@ export function makeAgentColl(env) {
       f.party && loansOf.length > 1 && h("div", { class: "ag-row" }, h("label", {}, "Loan"),
         h("div", { class: "ag-chips" }, loansOf.map(l => h("button", { class: "chip" + (f.loan === l.id ? " on" : ""), onclick: () => chooseLoan(l) }, "Loan Date: " + fmtD(l.loan_date) + " · " + R(l.loan_amount))))),
       f.loan && h("div", { class: "s ag-info" }, c ? [c.due_no ? "Due " + c.due_no + "/" + c.n_dues + (c.due_date ? " · " + fmtD(c.due_date) : "") + " · " + R(c.due) : "All dues paid",
-          Number(c.overdue) > 0 ? h("span", { class: "neg" }, " · Overdue " + R(c.overdue)) : null, " · Balance " + R(c.balance),
+          Number(c.overdue) > 0 ? h("span", { class: "neg" }, " · " + odW() + " " + R(c.overdue)) : null, " · Balance " + R(c.balance),
           c.off ? h("span", { class: "ag-w" }, " (as of the last signal)") : null] : "…"),
       same && same.length ? h("div", { class: "ag-warn" }, "⚠ Already today for this loan: " + same.map(x => R(x.amount) + " (" + (x.src === "sheet" ? "on the sheet" : x.src) + (x.by ? ", " + x.by : "") + ", " + time(x.at) + ")").join(" · ") + ". Saving adds another receipt.") : null,
       f.loan && h("div", { class: "ag-row" }, h("label", {}, "Amount"),

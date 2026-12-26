@@ -2,6 +2,7 @@
 -- the due date. But we need something for PAST dues (which qualify for follow-up with the current / future dues). The system
 -- pulls this, then the user can flag it further, may remove with notes. Also the nature of due adjustments may impact this
 -- list adversely (the current payment going to an old due; in reality he is paying at least)").
+--   App setting odword (owner: "everywhere Pending / Overdue as a setting; in their language overdue is Pending"): over (DEFAULT) / pend, the screens' word only.
 --   0. SWITCH App setting duewk: old (DEFAULT, nothing changes) / week (1. below). Loan detail stays oldest first.
 --   1. dues_list (only with duewk = week): THIS WEEK'S RECEIPTS PAY THIS WEEK'S DUES FIRST. A due of the week is Posted when the money received in
 --      the week covers it (Part posted when some), although the books put that money on the oldest due; Overdue then shows
@@ -20,7 +21,7 @@ language sql immutable as $$
                'figs', 'paise', 'units', 'npa_days', 'colllay', 'screen', 'prsize', 'prweight', 'font', 'collod',
                'collpay', 'colltot', 'thou', 'dashfirst', 'calopen', 'tblook', 'tbrow', 'railstyle', 'raillbl', 'focustop',
                'tbcolor', 'tbhead', 'tbcursor', 'tbtotal', 'tbbar', 'tbframe', 'dcorder', 'bsside', 'plside', 'lang', 'backclr',
-               'mkdate', 'mkdup', 'mkover', 'mkbook', 'nrbold', 'nrsize', 'collgap', 'ppdays', 'shortpct', 'shortcap', 'fugrace', 'duewk']
+               'mkdate', 'mkdup', 'mkover', 'mkbook', 'nrbold', 'nrsize', 'collgap', 'ppdays', 'shortpct', 'shortcap', 'fugrace', 'duewk', 'odword']
 $$;
 -- SWITCH (owner: "keep the old loan details as it is; put some flag to switch to this new logic"): App setting `duewk`
 -- old (DEFAULT: as before, every receipt pays the OLDEST due first, also in the Dues list) / week (the Dues list counts
@@ -95,12 +96,16 @@ begin
          p.name, p.code, p.phone, ln.name, l.loan_date, l.frequency, l.every_days, l.n_dues, r.loan_amount,
          -- POSTED (shown "Posted": the week's saved Collections lines cover the due in full) comes FIRST, so a cheque or a
          -- not-collected mark that was then posted reads Posted (owner: "Posted full fills the line")
-         case when cv.paid_now + cv.short_now >= cv.amount or cv.paid + cv.wk_paid + cv.short_now >= cv.amount then 'COLLECTED'
+         case when cv.paid_now + cv.short_now >= cv.amount then 'COLLECTED'
+              -- ADJUSTED (switch duewk = week; owner: "make this status different instead of Posted"): the week's money
+              -- covers the due here, but the books (oldest first, Loan detail) put it on an older due
+              when cv.paid + cv.wk_paid + cv.short_now >= cv.amount then 'ADJUSTED'
               when cv.mk_status = 'NOT_COLLECTED' and coalesce(cv.nc_on, p_from) >= p_from then 'NOT_COLLECTED'   -- marked in this week
               when cv.mk_status = 'CHEQUE' then 'CHEQUE'
               when cv.show_on > p_to then 'POSTPONED'
               when ph.loan_id is not null then 'PHONE'
-              when cv.paid_now > cv.paid or cv.wk_paid > 0 then 'PART'
+              when cv.paid_now > cv.paid then 'PART'
+              when cv.wk_paid > 0 then 'PART_ADJ'
               else 'OPEN' end,
          greatest(cv.paid_now - cv.paid, cv.wk_paid)::numeric, cv.cheque_no, cv.cheque_bank, cv.note,
          (select coalesce(u.name, u.login_name) from app_users u where u.user_id = cv.updated_by limit 1), cv.updated_at,

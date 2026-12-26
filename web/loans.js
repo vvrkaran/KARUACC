@@ -1,4 +1,4 @@
-import { dcWords, nf, nfLoan, markEl, getDisplay } from "./display.js";
+import { dcWords, nf, nfLoan, markEl, getDisplay, odW } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
 import { effPM, pmText } from "./rate.js";   // effective interest per month (IRR)
 import { askLeave, footButtons, WORDS, nav as leaveNav, gate, blocked } from "./leave.js";
@@ -927,7 +927,7 @@ export function makeLoansPage(env) {
         return h("span", { class: "s" }, +x.paid ? "Part paid" : "–"); };
       return h("div", { class: "ln2-stat" },
         h("div", { class: "cp-chips" }, h("span", {}, "Paid ", h("b", {}, paidN + "/" + ds.length)),
-          odAmt > 0 && h("span", { class: "neg" }, "Overdue ", h("b", {}, F(odAmt)), " (" + od.length + ")"),
+          odAmt > 0 && h("span", { class: "neg" }, odW() + " ", h("b", {}, F(odAmt)), " (" + od.length + ")"),
           h("span", {}, "Collected ", h("b", {}, F(coll))), h("span", {}, "Balance ", h("b", { class: f.amount - coll < 0 ? "neg" : "" }, F(f.amount - coll)))),
         h("div", { class: "ln2-stat2" },
           h("div", {}, h("div", { class: "ln2-cap" }, "Dues as on " + sd(t)),

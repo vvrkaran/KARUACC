@@ -3,7 +3,7 @@
 // Loan dues status popup link for each loan"). kind "dues" = each due with paid / paid on / late; "recs" = the receipts.
 // r needs loan_id, customer, loan_date, loan_amount, frequency, every_days; one rpt_loan_detail call per opening.
 import { popup } from "./popup.js";
-import { nfLoan } from "./display.js";
+import { nfLoan, odW } from "./display.js";
 const MODE_TXT = { CASH: "Col Ac", RTGS: "RTGS", CHEQUE: "Bank", GPAY: "GPay" };
 const modeName = m => MODE_TXT[m] || m || "";
 const N = v => Number(v) || 0;
@@ -37,7 +37,7 @@ export function loanPop(env, kind, r, ason, companyId) {
             N(x.short) > 0 ? h("span", { class: "s" }, " · short " + F(x.short)) : null]; }
         if (x.due_date <= ason) return h("span", { class: "neg" }, (N(x.paid) ? "Part · " : "") + days(x.due_date, ason) + "d late");
         return h("span", { class: "s" }, N(x.paid) ? "Part paid" : "–"); };
-      show({ chips: [["Paid", paidN + "/" + ds.length], odAmt > 0 && ["Overdue", F(odAmt) + " (" + od.length + ")", "neg"], ["Balance", F(tt - pd)], sum(ds, "short") > 0 && ["Short", F(sum(ds, "short"))]],
+      show({ chips: [["Paid", paidN + "/" + ds.length], odAmt > 0 && [odW(), F(odAmt) + " (" + od.length + ")", "neg"], ["Balance", F(tt - pd)], sum(ds, "short") > 0 && ["Short", F(sum(ds, "short"))]],
         cols: [{ t: "No" }, { t: "Date" }, { t: "Due", n: true }, { t: "Paid", n: true }, { t: "" }],
         rows: ds.map(x => ({ cls: ok(x) ? "done" : x.due_date <= ason ? "late" : "", cells: [x.due_no, sd(x.due_date), F(x.amount), N(x.paid) ? F(x.paid) : "", stTxt(x)] })),
         foot: ["", "Total", F(tt), F(pd), ""], empty: "No dues." });

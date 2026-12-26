@@ -33,7 +33,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["backclr", "books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside", "mkdate", "mkdup", "mkover", "mkbook", "nrbold", "nrsize", "collgap", "ppdays", "shortpct", "shortcap", "fugrace", "duewk"];
+export const WS_KEYS = ["backclr", "books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside", "mkdate", "mkdup", "mkover", "mkbook", "nrbold", "nrsize", "collgap", "ppdays", "shortpct", "shortcap", "fugrace", "duewk", "odword"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -109,6 +109,7 @@ function normDisplay(d) {
     shortcap: ["100", "500", "1000"].includes(String(d.shortcap ?? "")) ? String(d.shortcap) : "500",
     // FOLLOW-UP GRACE (migration 145): a due counts as behind this many days after its date (Loan reports > Follow-up)
     duewk: d.duewk === "week" ? "week" : "old",
+    odword: d.odword === "pend" ? "pend" : "over",
     fugrace: ["0", "3", "6", "10"].includes(String(d.fugrace ?? "")) ? String(d.fugrace) : "6",
     collgap: /^[0-9]{1,2}$/.test(String(d.collgap ?? "")) && Number(d.collgap) <= 31 ? String(Number(d.collgap)) : "0",
     colltot: d.colltot === "mode" ? "mode" : "line",   // Collections totals at the bottom: per Line (default) / per Mode (Cash / RTGS / Bank / GPay)   // Collections lines: overdue shown in red (default) / hidden
@@ -564,6 +565,9 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
         ...["0.5", "1", "2"].map(p => [p, p + "%", "A due short by at most " + p + "% of it (and at most the cap below) counts as PAID on the day its money came: status, days late, NPA days, Forecast and the Dues list. The short still shows (\"short 100\") and stays in the balance and Pending. The last due must be paid in full."])]),
       row("Follow-up: a due is behind after", "fugrace", ["0", "3", "6", "10"].map(n => [n, n === "0" ? "Its date" : n + " days",
         "Loan reports > Follow-up and the Dues list: a due counts as behind " + (n === "0" ? "the day after its date" : n + " days after its date") + "; paid within that, it is not chased." + (n === "6" ? " (standard)" : "")])),
+      // THE WORD (owner: "everywhere Pending / Overdue as a setting; in their language overdue is Pending"): odW()
+      row("Dues not paid on time", "odword", [["over", "Overdue", "Screens and prints say Overdue (standard): \u201cOverdue 1,500\u201d, Overdue ageing, Overdue now."],
+        ["pend", "Pending", "Screens and prints say Pending instead of Overdue: \u201cPending 1,500\u201d, Pending ageing, Pending now (Loan status already says Pending)."]]),
       // SWITCH (owner: "keep the old loan details as it is; put some flag to switch to this new logic"; migration 146)
       row("Dues list: a payment pays", "duewk", [["old", "Oldest due first", "As before (standard): in the Dues list, as in Loan detail, every payment pays the oldest unpaid due first, so a customer behind on old dues shows this week's due as Open although he paid it."],
         ["week", "This week's due first", "Only the Dues list: money received in the week first pays the week's due (Posted), the rest the older dues (Overdue, Past dues). Loan detail, Loan reports and the accounts stay oldest first."]]),
@@ -604,3 +608,6 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
 // a collection line's "paid in" (Cash / a bank book) shows only with Settings > Collections > Paid in = Multiple selection;
 // with Always Cash every line goes to Cash, so it says nothing (the record keeps it)
 export const paidInOk = k => k !== "paid in" || getDisplay().collpay === "multi";
+// THE WORD FOR DUES NOT PAID ON TIME (owner: "every where we need Pending / Over Due as a setting"; App setting odword):
+// odW() = "Overdue" / "Pending", odW(1) = "overdue" / "pending". EVERY NEW loan screen text says it through odW().
+export const odW = lower => { const w = getDisplay().odword === "pend" ? "Pending" : "Overdue"; return lower ? w.toLowerCase() : w; };

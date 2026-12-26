@@ -7,7 +7,7 @@
 // Saving replaces the whole day (save_collections_day -> save_collections, migrations 034, 057: an imported day of the current
 // financial year may be changed too; its old book lines are removed first): Cash / bank Dr and Collections Cr, the day's totals.
 import { dateBox, keysButton, dateTyping } from "./datebox.js";
-import { nf, getDisplay, markEl } from "./display.js";   // figures: Settings > Figures
+import { nf, getDisplay, markEl, odW } from "./display.js";   // figures: Settings > Figures
 import { popup } from "./popup.js";
 import { staleCustCounts } from "./loancounts.js";   // the customer pop-ups' loan counts              // the standard pop-up (Dues · customer is its model)
 import { askLeave, footButtons, WORDS, nav as leaveNav, gate, blocked } from "./leave.js";
@@ -220,7 +220,7 @@ export function makeCollectionsPage(env) {
         ov.overBal ? "balance " + fig(d.bal) + " → " + fig(d.after) : "due now " + fig(ov.due) + " · " + fig(ov.extra) + " in advance"] });
       const notes = [dp.length && "The same loan is on " + (dp.length + 1) + " lines of this day (total " + fig([i + 1, ...dp].reduce((t, n) => t + num(ui.lines[n - 1].amt), 0)) + "). Two receipts can be right; check it was not entered twice.",
         ov && (ov.overBal ? "This line takes the loan " + fig(-d.after) + " over its balance. It is allowed (to be fixed later); the loan becomes closed."
-          : "Due on " + fD(ui.date) + ": " + fig(ov.due) + (d.overdue ? " (overdue " + fig(d.overdue) + ")" : d.next ? " (due " + d.next.due_no + "/" + d.n + ")" : "") + ". This line pays " + fig(ov.extra) + " more: it goes to the next dues, oldest first.")].filter(Boolean).join(" ");
+          : "Due on " + fD(ui.date) + ": " + fig(ov.due) + (d.overdue ? " (" + odW(1) + " " + fig(d.overdue) + ")" : d.next ? " (due " + d.next.due_no + "/" + d.n + ")" : "") + ". This line pays " + fig(ov.extra) + " more: it goes to the next dues, oldest first.")].filter(Boolean).join(" ");
       el = popup(h, { title: "Check line " + (i + 1) + " · " + (p.name || "?"), sub: "Loan Date: " + fD(lo.loan_date) + " · " + fig(lo.loan_amount) + " · balance before this line " + fig(d.bal),
         chips: [["Amount", fig(num(l.amt))], ["Due now", fig(ov ? ov.due : Math.max(d.overdue || 0, d.next ? Number(d.next.pending) : 0))], ["Balance after", fig(d.after), d.after < 0 ? "neg" : null]],
         cols: [{ t: "Line" }, { t: "What" }, { t: "Amount", n: true }, { t: "" }], rows, note: notes, onClose: close });
@@ -428,9 +428,9 @@ export function makeCollectionsPage(env) {
       // laptop / tablet: "7/20 · 03/08", the overdue under it in red (the balance is in its own column)
       // Settings > Screen > Overdue in Collections (workspace): Show (default) / Hide (owner: optional)
       const showOd = d.overdue > 0 && getDisplay().collod !== "hide", odc = " neg";
-      if (wasWide) return [h("span", { class: "cd1" }, due), showOd ? h("span", { class: "cd2" + odc }, "Overdue " + fig(d.overdue)) : null].filter(Boolean);
+      if (wasWide) return [h("span", { class: "cd1" }, due), showOd ? h("span", { class: "cd2" + odc }, odW() + " " + fig(d.overdue)) : null].filter(Boolean);
       // phone (narrow): "7/20 · 03/08" or, when behind, "Overdue 1,500" in red (unless hidden in Settings); under it the balance
-      return [showOd ? h("span", { class: "cd1" + odc }, "Overdue " + fig(d.overdue)) : h("span", { class: "cd1" }, due),
+      return [showOd ? h("span", { class: "cd1" + odc }, odW() + " " + fig(d.overdue)) : h("span", { class: "cd1" }, due),
         h("span", { class: "cd2" + (d.after < 0 ? " neg" : "") }, bal)];
     };
     const balText = i => { const d = dueInfo(i); return !d || d.loading ? "" : fig(d.after); };
@@ -653,7 +653,7 @@ export function makeCollectionsPage(env) {
           if (x.due_date <= pp.ason) return h("span", { class: "neg" }, (+x.paid ? "Part · " : "") + days(x.due_date, pp.ason) + "d late");
           return h("span", { class: "s" }, +x.paid ? "Part paid" : "–"); };
         body = [h("div", { class: "cp-chips" }, h("span", {}, "Paid ", h("b", {}, paidN + "/" + ds.length)),
-            odAmt > 0 && h("span", { class: "neg" }, "Overdue ", h("b", {}, fig(odAmt)), " (" + od.length + ")"), h("span", {}, "Balance ", h("b", {}, fig(tot - pd)))),
+            odAmt > 0 && h("span", { class: "neg" }, odW() + " ", h("b", {}, fig(odAmt)), " (" + od.length + ")"), h("span", {}, "Balance ", h("b", {}, fig(tot - pd)))),
           h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "No"), h("th", {}, "Date"), h("th", { class: "n" }, "Due"), h("th", { class: "n" }, "Paid"), h("th", {}, ""))),
             h("tbody", {}, ds.map(x => h("tr", { class: ok(x) ? "done" : x.due_date <= pp.ason ? "late" : "" },
               h("td", {}, x.due_no), h("td", {}, shortD(x.due_date) + "/" + String(x.due_date).slice(2, 4)), h("td", { class: "n" }, fig(+x.amount)),
@@ -744,7 +744,7 @@ export function makeCollectionsPage(env) {
     // (kept inside the posting-date gap), a cheque marked on the Dues list = its number in the narration; nothing is saved
     // until Save. Not collected / Reschedule / + Add old dues stay on the Dues list screen ("Open the Dues list ›").
     const dlKey = co.id + "|" + ui.date + "|" + (ui.ctx ? ui.ctx.version : "");
-    const DL_DONE = { COLLECTED: 1, PHONE: 1, NOT_COLLECTED: 1 };
+    const DL_DONE = { COLLECTED: 1, ADJUSTED: 1, PHONE: 1, NOT_COLLECTED: 1 };
     const dlExp = r => r.expect_on || r.due_date;
     // DUES LIST PAYMENTS (migration 142): a due's Cleared / received payments not posted yet are loaded one line each
     // (the line keeps the payment, l.dp); a due without them loads one line with what is left, as before. On the sheet =
@@ -757,7 +757,7 @@ export function makeCollectionsPage(env) {
     const dlRows = () => ((ui.dlw && ui.dlw.rows) || []).filter(dlLine);
     const dlToGet = r => rp(r).length > 0 || (!DL_DONE[r.state] && r.state !== "POSTPONED");
     const dlText = () => { if (!ui.dlw || !ui.dlw.rows) return "Dues this week …";
-      const rs = dlRows(), want = rs.filter(dlToGet), on = want.filter(r => dlOnSheet(r) >= 0).length, done = rs.filter(r => r.state === "COLLECTED").length;
+      const rs = dlRows(), want = rs.filter(dlToGet), on = want.filter(r => dlOnSheet(r) >= 0).length, done = rs.filter(r => r.state === "COLLECTED" || r.state === "ADJUSTED").length;
       return "Dues this week: " + (want.length - on) + " to collect" + (on ? " · " + on + " on the sheet" : "") + " · " + done + " posted ›"; };
     if (ready && (!ui.dlw || ui.dlw.key !== dlKey)) {
       const w = ui.dlw = { key: dlKey, rows: null, err: "" };
@@ -810,7 +810,7 @@ export function makeCollectionsPage(env) {
         if (e.altKey && (e.key || "").toLowerCase() === "a") { e.preventDefault(); putAll(); return true; }
         return false;
       };
-      const ST_DL = { OPEN: "Open", PART: "Part posted", COLLECTED: "Posted", PHONE: "Collected · phone", CHEQUE: "Collected", NOT_COLLECTED: "Marked NC", POSTPONED: "Postponed" };   // the Dues list's words
+      const ST_DL = { OPEN: "Open", PART: "Part posted", COLLECTED: "Posted", ADJUSTED: "Adjusted", PART_ADJ: "Part adjusted", PHONE: "Collected · phone", CHEQUE: "Collected", NOT_COLLECTED: "Marked NC", POSTPONED: "Postponed" };   // the Dues list's words
       const lft = r => rp(r).length ? rp(r).reduce((a, p) => a + (Number(p.amount) || 0), 0) : Number(r.left_now == null ? r.to_pay : r.left_now) || 0, toPay = free.reduce((a, r) => a + lft(r), 0);
       const lnName = ui.lineF && ((ui.lineList || []).find(x => x.id === ui.lineF) || {}).name;
       const st = r => { const on = dlOnSheet(r);
