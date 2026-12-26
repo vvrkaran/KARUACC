@@ -33,7 +33,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["backclr", "books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside", "mkdate", "mkdup", "mkover", "mkbook", "nrbold", "nrsize", "collgap", "ppdays"];
+export const WS_KEYS = ["backclr", "books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside", "mkdate", "mkdup", "mkover", "mkbook", "nrbold", "nrsize", "collgap", "ppdays", "shortpct", "shortcap"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -103,6 +103,10 @@ function normDisplay(d) {
     tbframe: ["none", "slim", "bold"].includes(d.tbframe) ? d.tbframe : "slim",   // the grid's border while it has the cursor (migration 106)   // the grid's bar above the table (migration 103)           // report tables' row height   // the calendar view that opens (migration 091)   // the Dashboard tab that opens first                 // amount boxes: the letter for thousand after a number, 50K (default) / 50T
     // COLLECTED ON (migration 132): how many days AFTER the posting date (the sheet) a collection may be collected; "0" = the same day
     ppdays: ["7", "14", "30", "0"].includes(String(d.ppdays)) ? String(d.ppdays) : "14",
+    // SMALL SHORT TOLERANCE (migration 144): % of the due (0 = off, the default) and a rupee cap; a due short by at most
+    // the smaller of the two counts as paid for status / days late / NPA / Dues list (the money is never changed)
+    shortpct: ["0", "0.5", "1", "2"].includes(String(d.shortpct ?? "")) ? String(d.shortpct) : "0",
+    shortcap: ["100", "500", "1000"].includes(String(d.shortcap ?? "")) ? String(d.shortcap) : "500",
     collgap: /^[0-9]{1,2}$/.test(String(d.collgap ?? "")) && Number(d.collgap) <= 31 ? String(Number(d.collgap)) : "0",
     colltot: d.colltot === "mode" ? "mode" : "line",   // Collections totals at the bottom: per Line (default) / per Mode (Cash / RTGS / Bank / GPay)   // Collections lines: overdue shown in red (default) / hidden
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
@@ -551,7 +555,11 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       h("div", { class: "s fig-eg" }, "Only paper changes; the screen keeps each person's own text size (Aa).")),
     card("Loans", "The whole workspace",
       row("Flag NPA after", "npa_days", [...new Set(["90", "120", "150", "180", d.npa_days])].sort((a, b) => a - b).map(n => [n, n + " days",
-        "A running loan is NPA when its oldest unpaid due is more than " + n + " days late (Loan reports, Collections; it goes back to Live by itself when paid up). Any other number: Loan reports > NPA."]))),
+        "A running loan is NPA when its oldest unpaid due is more than " + n + " days late (Loan reports, Collections; it goes back to Live by itself when paid up). Any other number: Loan reports > NPA."])),
+      // SMALL SHORT (owner: a due paid 100 short made every later due look late; "% tolerance, for a 500 due 100 is 20%")
+      row("Small short: % of the due", "shortpct", [["0", "Off", "A due is paid only when paid in full (standard): a short of even 1 rupee keeps it Part paid and makes the later dues look late."],
+        ...["0.5", "1", "2"].map(p => [p, p + "%", "A due short by at most " + p + "% of it (and at most the cap below) counts as PAID on the day its money came: status, days late, NPA days, Forecast and the Dues list. The short still shows (\"short 100\") and stays in the balance and Pending. The last due must be paid in full."])]),
+      row("Small short: at most", "shortcap", ["100", "500", "1000"].map(c => [c, "₹" + nf(Number(c), { count: true }), "The rupee cap: with 1%, a 5,50,000 due tolerates ₹" + c + " at most, a 10,000 due ₹100, a 500 due ₹5. Only used when the % is not Off."]))),
     card("Figures", "Every screen and print",
       row("Grouping", "figs", [["in", "1,00,000", "Indian: lakh and crore commas (1,00,000 · 1,00,00,000)."], ["intl", "100,000", "International: thousand commas (100,000 · 10,000,000)."]]),
       row("Paise (.00)", "paise", [["none", "No .00", "No .00 on any screen: 1,500 (an amount with paise still shows them: 1,500.50)."],

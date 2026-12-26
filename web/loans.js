@@ -918,10 +918,11 @@ export function makeLoansPage(env) {
       const F = n => nfLoan(Number(n) || 0), t = todayISO(), sd = x => String(x || "").slice(8, 10) + "/" + String(x || "").slice(5, 7) + "/" + String(x || "").slice(2, 4);
       const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
       const ds = st.data.dues || [], cs = st.data.collections || [];
-      const paidN = ds.filter(x => +x.paid >= +x.amount).length, od = ds.filter(x => x.due_date <= t && +x.paid < +x.amount);
+      const ok = x => +x.paid + +(x.short || 0) >= +x.amount, paidN = ds.filter(ok).length, od = ds.filter(x => x.due_date <= t && !ok(x));   // small short counts as paid (migration 144)
       const odAmt = od.reduce((a, x) => a + (+x.amount - +x.paid), 0), tot = ds.reduce((a, x) => a + +x.amount, 0), coll = cs.reduce((a, x) => a + +x.amount, 0);
-      const stTxt = x => { const left = +x.amount - +x.paid;
-        if (left <= 0) { const late = x.paid_on ? days(x.due_date, x.paid_on) : 0; return [h("span", { class: "cp-ok" }, "✓ " + sd(x.paid_on).slice(0, 5)), late > 0 ? h("span", { class: "s" }, " +" + late + "d") : null]; }
+      const stTxt = x => {
+        if (ok(x)) { const late = x.paid_on ? days(x.due_date, x.paid_on) : 0; return [h("span", { class: "cp-ok" }, "✓ " + sd(x.paid_on).slice(0, 5)), late > 0 ? h("span", { class: "s" }, " +" + late + "d") : null,
+          +x.short > 0 ? h("span", { class: "s" }, " · short " + F(x.short)) : null]; }
         if (x.due_date <= t) return h("span", { class: "neg" }, (+x.paid ? "Part · " : "") + days(x.due_date, t) + "d late");
         return h("span", { class: "s" }, +x.paid ? "Part paid" : "–"); };
       return h("div", { class: "ln2-stat" },
@@ -931,7 +932,7 @@ export function makeLoansPage(env) {
         h("div", { class: "ln2-stat2" },
           h("div", {}, h("div", { class: "ln2-cap" }, "Dues as on " + sd(t)),
             h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "No"), h("th", {}, "Date"), h("th", { class: "n" }, "Due"), h("th", { class: "n" }, "Paid"), h("th", {}, ""))),
-              h("tbody", {}, ds.map(x => h("tr", { class: +x.paid >= +x.amount ? "done" : x.due_date <= t ? "late" : "" },
+              h("tbody", {}, ds.map(x => h("tr", { class: ok(x) ? "done" : x.due_date <= t ? "late" : "" },
                 h("td", {}, x.due_no), h("td", {}, sd(x.due_date)), h("td", { class: "n" }, F(x.amount)), h("td", { class: "n" }, +x.paid ? F(x.paid) : ""), h("td", {}, stTxt(x))))),
               h("tfoot", {}, h("tr", {}, h("td", {}, ""), h("td", {}, "Total"), h("td", { class: "n" }, F(tot)), h("td", { class: "n" }, F(ds.reduce((a, x) => a + +x.paid, 0))), h("td", {}, ""))))),
           h("div", {}, h("div", { class: "ln2-cap" }, "Loan ledger · " + cs.length + (cs.length === 1 ? " receipt" : " receipts")),
