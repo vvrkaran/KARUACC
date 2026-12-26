@@ -116,10 +116,10 @@ RLS on, no direct access, only functions; an Activity-log trigger (each action, 
 |---|---|---|
 | **Open** | due date in the coming week, nothing done | no |
 | **Collected-Cheque** | user: cheque no, bank, Collected On, amount (default what is left on the due) → a line is added to the OPEN SHEET (mode Bank, "Chq <no> <bank>" as narration); saved with the sheet's Save | yes (after Save) |
-| **Not collected** | user, with an optional note | yes; the due stays unpaid, so it shows as overdue in the loan reports as today |
+| **Not collected** | user, with an optional note | yes, and it does NOT come back next week (owner: "clear from the alert list, with the possibility of undo"); Undo puts it back as Open; the due stays unpaid, so it shows as overdue in the loan reports as today |
 | **Postponed to <date>** | user: a new date (+ note); the alert leaves this week and comes back on that date. Only the alert's date (the expected Collected On) changes: the due date, the dues list and the days late do not | yes for now; back on the new date |
 | **Collected-Phone** | AUTOMATIC: a phone receipt ("My collections", waiting or approved) for the same loan with a date in that week | yes, nothing to do |
-| **Collected** (proposed) | AUTOMATIC: a line for the loan already typed on a sheet in that week | yes |
+| **Collected** | AUTOMATIC (owner: "if a due is entered in Collections and saved, then clear"): a SAVED sheet line for the loan with Collected On in that week (an unsaved line does not count) | yes |
 
 The phone / typed marks are worked out when the list is read (no trigger, nothing stored), so they can never go
 wrong when a receipt is changed or deleted: delete the phone receipt and the due is Open again.
@@ -167,8 +167,8 @@ Admin / manager / agent (as Collections).
 
 | Function | Default |
 |---|---|
-| `rpt_collections` (114) (Loan reports > Collections, Loans & Collections drill-down) | Collected on (follow-up); Posting date to tally with the Cash book |
-| `rpt_coll_lines` (078) (Common reports collections) | the same choice |
+| `rpt_collections` (114) (Loan reports > Collections, Loans & Collections drill-down) | **Collected on (DEFAULT, owner)**; Posting date one tap away, to tally with the Cash book |
+| `rpt_coll_lines` (078) (Common reports collections) | the same choice, default Collected on |
 
 ### 2.4 Screens (web/)
 
@@ -285,6 +285,8 @@ Already built: "My collections" (online / offline) → "Approve collections" →
 | T15 | Postponed 24/12 → 31/12 → 07/01 | gone from this week, back on 31/12 and then 07/01; the due date and days late unchanged; 2 Activity log rows |
 | T16 | Agent enters a phone receipt for that loan on 23/12 | the due shows Collected-Phone at once; the agent deletes it → the due is Open again |
 | T16b | Collected-Cheque added, then the sheet's Save fails (version) | nothing stored; the due is Open again |
+| T16d | Due Not collected, then Undo | back to Open in this week's list; Activity log has both |
+| T16e | Cash line typed for the loan on 22/12, not saved / saved | Open until saved; after Save "Collected" |
 | T16c | A loan with 2 dues in the week, one receipt | the receipt pays the OLDER due (oldest first); the other stays Open |
 | T17 | Two users: one approves agent receipts into a sheet while another has it open | the second save is refused by the version (unchanged rule) |
 | T18 | Imported (DOS) rows | collected_on NULL, untouched; the import lock still refuses changes |
@@ -322,9 +324,10 @@ Screens at 1280 and 390 px; console errors; Enter / +/- / Alt+O keys; 50-line sh
 
 1. ~~Which Monday?~~ **Decided:** the user chooses the posting date (the sheet); the app only checks the gap (setting `collgap`). Gap: up to **6 days AFTER** the posting date, never before (owner).
 2. ~~Company or workspace level?~~ Workspace App setting (like the other Collections settings).
-3. Collections report default: by Collected on or by Posting date?
+3. ~~Collections report default~~ **Decided:** Collected on (Posting date one tap away).
 4. ~~Cheque register~~ **Decided:** no register and no bounce charges: the coming week's dues are the alert list,
    cleared by Collected-Cheque / Not collected / Postpone (Collected-Phone automatic).
-5. Should a due already typed on a sheet that week (cash, not phone) also clear by itself as "Collected"? (proposed: yes)
-6. "Not collected": should the due come back in next week's list, or stay cleared? (proposed: stay cleared; it is in
-   the overdue reports)
+5. ~~Typed dues~~ **Decided:** a due entered in Collections and SAVED clears by itself (state "Collected").
+6. ~~Not collected~~ **Decided:** cleared from the alert list for good, with Undo (back to Open).
+
+All questions are answered; the plan is ready for coding in the three steps of 4.4 once the owner says go.
