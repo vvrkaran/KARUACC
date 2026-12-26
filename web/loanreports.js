@@ -165,12 +165,16 @@ export function makeLoanReportsPage(env) {
     const ui = (state.ui.loanrep ||= { tab: "status" });
     // another company: its figures and picked customer / loan go; the last used choices stay (owner: "report selections
     // default to the last used values"; app.js keptUi keeps them over a company change, Home and a reload)
-    const KEEP = ["ason", "line", "cond", "condN", "fmt", "show", "fto", "step", "lv", "sby", "cfrom", "cto", "cby"];
+    const KEEP = ["ason", "line", "cond", "condN", "fmt", "show", "fmon", "step", "lv", "sby", "cfrom", "cto", "cby"];
     const kept = ui.coId !== co.id ? Object.fromEntries(KEEP.filter(k => ui[k] != null && ui[k] !== "").map(k => [k, ui[k]])) : null;
     if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, ason: todayISO(), line: "", q: "", cond: "all", condN: "", fmt: "full", show: "run",
-      fto: addMonths(todayISO().slice(0, 8) + "01", 3), step: "week", open: new Set(), lv: "all", bucket: null, sby: "day", sumList: null,
+      fmon: 1, step: "week", open: new Set(), lv: "all", bucket: null, sby: "day", sumList: null,
       cfrom: todayISO().slice(0, 8) + "01", cto: todayISO(), cby: "date", loan: null, cust: null, back: null, key: "", data: {}, err: "", gst: {} });
     if (kept) Object.assign(ui, kept);
+    // FORECAST: THE NEXT 1 / 2 / 3 MONTHS (owner: "the report always load future 1 month only (options for 1, 2, 3 months)"):
+    // up to the as-on date + that many months (default 1; less to read than the 3 months it used to load)
+    if (![1, 2, 3].includes(ui.fmon)) ui.fmon = 1;
+    ui.fto = addMonths(ui.ason || todayISO(), ui.fmon);
     // the top bar's Find (topbar.js) opens Loan detail on a customer: their loans (one loan opens at once, see below)
     if (ui.goCust) { Object.assign(ui, { tab: "detail", cust: ui.goCust, loan: null, back: null }); ui.goCust = null; ui.goOne = true; }
     const set = (k, v) => { ui[k] = v; render(); };
@@ -185,6 +189,10 @@ export function makeLoanReportsPage(env) {
     if (ui.tab === "coll") need.push(["np", "rpt_loan_npa", { p_company: co.id, p_ason: ui.cto < ui.cfrom ? ui.cfrom : ui.cto }]);
     if (ui.tab === "detail" && ui.loan) need.push(["nh", "loan_npa_history", { p_loan: ui.loan }]);
     if (ui.tab === "forecast") need.push(["fc", "rpt_loan_forecast", { p_company: co.id, p_ason: ui.ason, p_to: ui.fto < ui.ason ? ui.ason : ui.fto, p_step: ui.step }]);
+    // FORECAST PERIODS OPEN (owner: "make it open"): each open period loads its customers (one light call per period;
+    // with 1 month about 5 weeks); Overdue now starts closed (it can be long), a tap opens / closes any period
+    if (ui.tab === "forecast" && !ui.fcList && ui.data.fc && ui.data.fc.rows) for (const p of fcOpenKeys(ui)) {
+      const [f, t] = fcRange(ui, p); need.push(["fw" + p, "rpt_loan_due_list", { p_company: co.id, p_ason: ui.ason, p_from: f, p_to: t }]); }
     if (ui.tab === "forecast" && ui.fcList) { const [f, t] = fcRange(ui, ui.fcList.p); need.push(["fl", "rpt_loan_due_list", { p_company: co.id, p_ason: ui.ason, p_from: f, p_to: t }]); }
     if ((ui.tab === "detail" || ui.tab === "ledger") && ui.loan) need.push(["dt", "rpt_loan_detail", { p_loan: ui.loan, p_ason: ui.ason, p_company: co.id }]);
     if ((ui.tab === "detail" || ui.tab === "ledger") && ui.loan && canHist()) need.push(["lh", "rpt_loan_history", { p_loan: ui.loan }]);
@@ -219,10 +227,9 @@ export function makeLoanReportsPage(env) {
       ui.show = "run"; ui.cond = "all";
       ctl.push(lab("Format", sel(ui.fmt, [["full", "Full"], ["bal", "Balance only"]], v => set("fmt", v))));
     }
-    if (ui.tab === "forecast") ctl.push(lab("Up to", dateBox(h, { key: "lr-fto", value: ui.fto, onChange: v => set("fto", v) })),
-      lab("By", sel(ui.step, [["week", "Week"], ["month", "Month"]], v => set("step", v))), lineSel(),
-      // TAP A PERIOD (owner: "give option => direct customer list or click line show customers"; kept on this device)
-      lab("Tap a period", sel(fcTap(), [["lines", "Show its lines"], ["list", "Customer list"]], v => { try { localStorage.setItem("fcTap", v); } catch (e) { /* full */ } ui.open = new Set(); render(); })));
+    if (ui.tab === "forecast") ctl.push(lab("Next", h("span", { class: "seg-g" }, [1, 2, 3].map(n =>
+        h("button", { class: "seg" + (ui.fmon === n ? " on" : ""), title: "Dues up to " + fD(addMonths(ui.ason, n)), onclick: () => set("fmon", n) }, n + (n === 1 ? " month" : " months"))))),
+      lab("By", sel(ui.step, [["week", "Week"], ["month", "Month"]], v => set("step", v))), lineSel());
     if (ui.tab === "npl") ctl.push(lineSel(), npaDaysBox(ui));
     if (ui.tab === "coll") ctl.push(lab("From", dateBox(h, { key: "lr-cf", value: ui.cfrom, onChange: v => set("cfrom", v) })),
       lab("To", dateBox(h, { key: "lr-ct", value: ui.cto, onChange: v => set("cto", v) })),
@@ -291,7 +298,7 @@ export function makeLoanReportsPage(env) {
     else if (ui.tab === "lines") body = wait("st") || wait("np") ? loadingEl() : [strip(st), linesView(ui, st, l => go("status", { line: l, show: "run", cond: "all", lv: "live" }))];
     else if (ui.tab === "forecast" && ui.fcList) body = wait("fl") || wait("st") || wait("np") ? loadingEl() : dueListView(ui, (ui.data.fl.rows || []).filter(r => lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)), openLoan,
       st.filter(r => N(r.balance) > 0 && isNpa(r) && lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)));
-    else if (ui.tab === "forecast") body = wait("fc") || wait("st") || wait("np") ? loadingEl() : [strip(st), forecastView(ui, (ui.data.fc.rows || []).filter(r => lnOk(r)))];
+    else if (ui.tab === "forecast") body = wait("fc") || wait("st") || wait("np") ? loadingEl() : [strip(st), forecastView(ui, (ui.data.fc.rows || []).filter(r => lnOk(r)), openLoan, lnOk)];
     else if (ui.tab === "npl") body = wait("st") || wait("np") ? loadingEl() : nplView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan, collsOf(ui));
     else if (ui.tab === "ledger" && ui.loan) body = wait("dt") || wait("np") ? loadingEl() : ledgerView(ui, ui.data.dt.rows);
     else if (ui.tab === "ledger" && !ui.cust) body = h("div", { class: "card s" }, "Choose the customer, then the loan, to see its loan ledger: the loan and every receipt.");
@@ -539,8 +546,11 @@ export function makeLoanReportsPage(env) {
     const end = ui.step === "month" ? addDays(addMonths(p, 1), -1) : addDays(p, 6), to = ui.fto < ui.ason ? ui.ason : ui.fto, next = addDays(ui.ason, 1);
     return [p > next ? p : next, end < to ? end : to];
   }
-  const fcTap = () => { try { return localStorage.getItem("fcTap") === "list" ? "list" : "lines"; } catch (e) { return "lines"; } };
-  function forecastView(ui, fc) {
+  const dayName = d => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(d + "T00:00:00Z").getUTCDay()];
+  const fcIsOpen = (ui, p) => (ui.fcShut ||= new Set()).has(p) ? false : (ui.fcOpenOd ||= new Set()).has(p) || !!p;
+  const fcOpenKeys = ui => [...new Set((ui.data.fc.rows || []).map(r => r.period || ""))].filter(p => fcIsOpen(ui, p));
+  const nDues = r => String(r.due_nos || "").split(",").filter(x => x.trim()).length;
+  function forecastView(ui, fc, openLoan, lnOk) {
     if (!fc.length) return empty("Nothing is due in this period.");
     const keys = [...new Set(fc.map(r => r.period || ""))];
     const lbl = p => fcLabel(ui, p);
@@ -549,17 +559,25 @@ export function makeLoanReportsPage(env) {
     let run = 0; const rows = [];
     for (const p of keys) {
       const rs = fc.filter(r => (r.period || "") === p), amt = sum(rs, "amount"); run += amt;
-      const direct = fcTap() === "list", open = !direct && ui.open.has(p), many = !direct && rs.length > 1;   // Customer list: a tap opens all its customers
-      rows.push({ p: (many ? (open ? "▾ " : "▸ ") : "") + lbl(p), dues: sum(rs, "dues"), loans: sum(rs, "loans"), amt, run, _cls: p ? "" : "od",
-        _go: many ? () => { open ? ui.open.delete(p) : ui.open.add(p); render(); } : list(p, null) });
-      if (open) { rs.forEach(r => rows.push({ p: "   " + lineOf(r) + " ›", dues: r.dues, loans: r.loans, amt: r.amount, run: null, _cls: "sub", _go: list(p, lineOf(r)) }));
-        rows.push({ p: "   All lines: customer list ›", dues: "", loans: "", amt: null, run: null, _cls: "sub", _go: list(p, null) }); }
+      // NO LINES, CUSTOMERS BY DATE (owner: "here lines is not required - show party by date order"; "make it open - prefix Week -"):
+      // an open period lists its customers under it, by the first unpaid due date of the period
+      const open = fcIsOpen(ui, p), d = ui.data["fw" + p];
+      const toggle = () => { if (open) { ui.fcShut.add(p); ui.fcOpenOd.delete(p); } else { ui.fcShut.delete(p); ui.fcOpenOd.add(p); } render(); };
+      rows.push({ p: (open ? "▾ " : "▸ ") + (p ? (ui.step === "month" ? "Month - " : "Week - ") : "") + lbl(p), dues: sum(rs, "dues"), loans: sum(rs, "loans"), amt, run, _cls: p ? "" : "od", _go: toggle });
+      if (open) {
+        if (!d || d.loading) rows.push({ p: "      Loading…", dues: "", loans: "", amt: null, run: null, _cls: "sub" });
+        else {
+          const cs = (d.rows || []).filter(r => lnOk(r)).sort((a, b) => String(a.first_date || "").localeCompare(String(b.first_date || "")) || String(a.customer || "").localeCompare(String(b.customer || "")));
+          cs.forEach(r => rows.push({ p: "      " + (r.first_date ? dayName(r.first_date) + " " + fDs(r.first_date) : "") + " · " + cust(r), dues: nDues(r) || "", loans: "", amt: N(r.amount), run: null, _cls: "sub", _go: () => openLoan(r.loan_id) }));
+          rows.push({ p: "      Collection list to print ›", dues: "", loans: "", amt: null, run: null, _cls: "sub", _go: list(p, null) });
+        }
+      }
     }
     const T = { p: "Total", dues: sum(fc, "dues"), loans: "", amt: sum(fc, "amount"), run: null };
     return h("div", {}, table([
       { t: ui.step === "month" ? "Month" : "Week", v: r => r.p, cls: "nm" }, { t: "Dues", num: true, v: r => r.dues }, { t: "Loans", num: true, v: r => r.loans, ph: false },
       { t: "To come in", num: true, v: r => r.amt == null ? "" : M(r.amt) }, { t: "Running total", num: true, v: r => r.run == null ? "" : M(r.run) }], rows, [T]),
-      h("div", { class: "s lr-note noprint" }, "What customers still have to pay on their dues (advance payments already taken off). " + (fcTap() === "list" ? "Tap a period for its customer list (by line, to print); \"Tap a period\" above can show its lines first." : "Tap a period for its lines, a line for its customers (a collection list to print); \"Tap a period\" above can open the customer list at once.")));
+      h("div", { class: "s lr-note noprint" }, "What customers still have to pay on their dues (advance payments already taken off). Each period lists its customers by due date; tap a period to close / open it, a customer for the loan detail."));
   }
 
   // ---------- Forecast > the customers of a period (and line): a collection list to print ----------
@@ -572,10 +590,14 @@ export function makeLoanReportsPage(env) {
   function dueListView(ui, rs, openLoan, npa) {
     const back = h("button", { class: "mini noprint back-btn", onclick: () => { const y = ui.fcList.y; ui.fcList = null; render(); scroller().scrollTop = y || 0; } }, "‹ Back to Forecast");
     if (!rs.length) return h("div", {}, back, empty("No customer has a due to pay here."));
-    const od = !ui.fcList.p, byLine = ui.fcList.line == null && new Set(rs.map(lineOf)).size > 1;
+    const od = !ui.fcList.p;
+    // BY DATE (owner: "show party by date order"): the customers in due-date order (the first unpaid due of the period),
+    // under a heading per date when there are several dates ("Mon 28/12 · 5 · 1,20,000")
+    rs = rs.slice().sort((a, b) => String(a.first_date || "").localeCompare(String(b.first_date || "")) || String(a.customer || "").localeCompare(String(b.customer || "")));
+    const byDate = new Set(rs.map(r => r.first_date)).size > 1;
     const rows = []; let i = 0, cur = null;
     for (const r of rs) {
-      if (byLine && lineOf(r) !== cur) { cur = lineOf(r); const lr = rs.filter(x => lineOf(x) === cur); rows.push({ _k: "grp", text: cur + " · " + lr.length + " · " + M(sum(lr, "amount")) }); }
+      if (byDate && r.first_date !== cur) { cur = r.first_date; const lr = rs.filter(x => x.first_date === cur); rows.push({ _k: "grp", text: (cur ? dayName(cur) + " " + fDs(cur) : "No date") + " · " + lr.length + " · " + M(sum(lr, "amount")) }); }
       rows.push(Object.assign({}, r, { _i: ++i, _go: () => openLoan(r.loan_id) }));
     }
     const dates = r => r.first_date === r.last_date ? fDs(r.first_date) : fDs(r.first_date) + " – " + fDs(r.last_date);
