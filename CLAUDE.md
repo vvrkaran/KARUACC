@@ -358,3 +358,23 @@ Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial ye
   again after a Dues list action or a Collections save); a tap opens the Dues list on "To act (till today)", or, with
   collections to approve too, a small choice. Popup focus fix: a CSS selector LIST takes the first match in page order,
   so the form's first box is looked up first, then the actions, then ✕.
+- SEVEN OWNER CHANGES (no migration). (1) COMMON SPLIT SHEET (voucher.js and the same sheet in ledgeredit.js; owner: "auto
+  assign the same parent account in the split screen for branches; don't load all the branches; make the grid a branch
+  selection; once the amount matches, focus moves to Save"): a line NOT split yet opens with ONE row: no branch (a list
+  "— choose the branch —", the branches of the other rows left out), the LINE'S OWN A/C head, the WHOLE amount; the
+  cursor on the branch; ↑ ↓ choose, Enter (or a mouse pick) goes to the amount; Enter on an amount: when it tallies the
+  cursor goes to OK (Enter there saves), else the next row's amount, else a new row (no branch, the head above, what is
+  left). Load previous share / Same A/C head for all stay. (2) CALENDAR BALANCES without .00 (calendar.js balFig: a
+  whole amount has no paise; real paise still show): the Month day balance and the Week / Active book balances.
+  (3)+(4) VOUCHERS / BANK VOUCHER (owner: "Cash Book => change to Vouchers; Bank Book will be separated and renamed Bank
+  Voucher"; this REVERSES the old "no voucher on screen" rule for these two names): the menu has "Vouchers" (page
+  vouchers, the Cash book) and "Bank Voucher" (rail.js catalog item v:bank, the same page opened on the bank books,
+  state.vmodeWant; not with Settings "Cash book only"); the screen titles are "Vouchers - CODE" / "Bank Voucher - CODE";
+  the Cash / Bank switch is gone (Bank Voucher keeps its bank choice; Alt+B still swaps). rail.js arrange: a NEW item
+  missing from a saved arrangement goes next to the item before it in the standard list. (5) NO EDIT COLUMN in the
+  Entries menu (owner: "remove the Edit part from the menu lines; keep the style Edit buttons in the entry screen"):
+  Entries is one list; the masters, Companies and the loan form always show their "✎ Edit" button (Alt+E), laptop too.
+  (6) FIND (Ctrl+K) lists MENU ENTRIES only (custOk false; owner: "customers not required"). (7) VERSION (owner: "some
+  version no. so that we can ensure the latest is updated when a client calls"): web/version.js VERSION = "1.<build>"
+  from SHELL "shell-vN", shown in the name menu ("Version 1.361"), on the sign-in screen and in the phone bar.
+  ALWAYS BUMP BOTH: v=$(grep -oP 'shell-v\K[0-9]+' web/sw.js); sed -i "s/shell-v$v/shell-v$((v+1))/" web/sw.js web/version.js

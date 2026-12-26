@@ -1,4 +1,5 @@
 import { toggleCalc, openCalc } from "./calc.js";
+import { VERSION } from "./version.js";   // "Version 1.<build>" (name menu, sign-in screen, phone bar)
 import { makeBankBooks } from "./bankbooks.js";
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
@@ -217,7 +218,7 @@ const devset = makeDevSettings({ h, sb, state, render, toast, niceError });   //
 const layout = makeLayout({ h, sb, state, render, toast, niceError, pages: () => PAGES, rail: () => rail });   // rail: the laptop menu's lists (arranged on the same screen)
 // MENU RAIL (rail.js): the groups Dashboard / Master / Transactions / Reports - Accounts / Loans / Common / Settings / Extras /
 // Under Dev / Recent; only screens pageAllowed lets through
-const rail = makeRail({ h, state, render, allPages: () => PAGES, allowed: pageAllowed, isDev: p => layout.groupOf(p) === "dev", layout: () => state.layout || {},
+const rail = makeRail({ h, state, render, bankOn: () => getDisplay().books !== "cash", allPages: () => PAGES, allowed: pageAllowed, isDev: p => layout.groupOf(p) === "dev", layout: () => state.layout || {},
   hasCommon: () => { const co = state.company; if (!co) return false; const cid = co.company_type === "COMMON" ? co.id : co.company_type === "BRANCH" ? co.parent_id : null;
     return !!cid && (state.companies || []).some(c => c.parent_id === cid && c.company_type === "BRANCH" && c.active !== false); },
   calc: () => openCalc(h), update: () => updateApp(),
@@ -323,7 +324,8 @@ const topBar = makeTopBar({ h, sb, state, render, years, person: m => logins.per
   // 🔔 alerts: agents' collections to approve and the dues to act (always shown to approvers, a number when some wait)
   pending: () => alertInfo(),
   // Find's customers: Loan reports > Loan detail (a branch looks in its Common company's customers)
-  custOk: () => { const p = PAGES.find(x => x.id === "loanrep"); return !!p && pageAllowed(p); },
+  // NO CUSTOMERS IN FIND (owner: "in the top menu search customers not required, only keep menu entries")
+  custOk: () => false,
   custCompany: () => isBranch() ? state.company.parent_id : state.company.id,
   openCustomer: c => { const l = (state.ui.loanrep ||= { tab: "detail" }); l.goCust = c.id; state.page = "loanrep"; render(); } });
 function pendBtn(cls) {
@@ -674,11 +676,11 @@ function masterPage(key) {
   return h("div", { class: W ? "gd-page" : "" },
     h("div", { class: "row" + (W ? " gd-slim" : "") }, h("h2", {}, m.title + scopedT),
       can && h("button", { class: "btn sec mini", title: "Add a new " + m.one + " (Entries > Entry)", onclick: newForm }, "+ New " + m.one),
-      can && h("button", { class: "mf-edit" + (W ? "" : " btn sec mini"), hidden: W ? true : null, onclick: editNow }, "\u270E Edit"), h("span", { class: "grow" }), extra),
+      can && h("button", { class: "mf-edit btn sec mini", title: "Find a saved " + m.one + " to change (Alt+E)", onclick: editNow }, "\u270E Edit"), h("span", { class: "grow" }), extra),
     m.note && h("div", { class: "s pg-desc" }, m.note),
     key === "parties" && h("div", { class: "s pg-desc" }, "Customers of " + state.company.name + " only (each company has its own customers)"),
     m.headTags && h("div", { class: "s pg-desc" }, "Common for all companies. The Posting head column shows the accounts chosen in Posting Accounts Assignment." + (W ? "" : " Tap a column title to sort.")),
-    !showList && h("div", { class: "mf-clean" }, h("p", {}, "Entries › Entry adds a new " + m.one + "; Entries › Edit (Alt+E) finds one to change.")),
+    !showList && h("div", { class: "mf-clean" }, h("p", {}, "+ New " + m.one + " adds one; ✎ Edit (Alt+E) finds one to change.")),
     showList && h("div", { class: "card" + (W ? " gd-fb" : "") },
       h("div", { class: "row" },
         h("div", { class: "grow" }, h("input", { placeholder: "Search " + m.title.toLowerCase().replace("a/c master", "accounts") + (can ? (W ? " · then ↓ and Enter to change one" : " · tap a row to change it") : ""), value: ui.q, "data-k": "mq",
@@ -976,8 +978,8 @@ function companiesPage() {
   const W = wideScreen();
   return h("div", { class: W ? "gd-page" : "" }, h("div", { class: "row" + (W ? " gd-slim" : "") }, h("h2", {}, "Companies"),
       can && h("button", { class: "btn sec mini", title: "Add a new company (Entries > Entry)", onclick: () => newForm() }, "+ New company"),
-      can && tree.length > 0 && h("button", { class: "mf-edit" + (W ? "" : " btn sec mini"), hidden: W ? true : null, onclick: editNow }, "\u270E Edit")),
-    !showList && h("div", { class: "mf-clean" }, h("p", {}, "Entries › Entry adds a new company; Entries › Edit (Alt+E) finds one to change, with its years, users and branches.")),
+      can && tree.length > 0 && h("button", { class: "mf-edit btn sec mini", title: "Find a company to change (Alt+E)", onclick: editNow }, "\u270E Edit")),
+    !showList && h("div", { class: "mf-clean" }, h("p", {}, "+ New company adds one; ✎ Edit (Alt+E) finds one to change, with its years, users and branches.")),
     showList && h("div", { class: "card" + (W ? " gd-fb" : "") }, h("div", { class: "row" },
       h("label", { class: "grow", style: "display:flex;gap:8px;align-items:center;margin:0" },
         h("input", { type: "checkbox", style: "width:20px;height:20px", checked: ui.showInactive, onchange: e => { ui.showInactive = e.target.checked; render(); } }), "Show inactive"))),
@@ -1464,7 +1466,8 @@ function loginPage() {
       h("label", {}, "User name or mobile number"), who, h("label", {}, "Password"), pwBox(h, pass), msg,
       h("div", { class: "row", style: "margin-top:14px" },
         h("button", { class: "btn grow", onclick: go }, "Sign in"))),
-    h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "No login yet, or forgot the password? Ask your administrator."));
+    h("div", { class: "s", style: "font-size:13px;color:var(--muted)" }, "No login yet, or forgot the password? Ask your administrator."),
+    h("div", { class: "s app-ver" }, "Version " + VERSION));
 }
 
 // ---------- shell ----------
@@ -1472,7 +1475,9 @@ const PAGES = [
   { id: "dashboard", label: "Dashboard", group: "Work", needsCompany: true, view: () => dashboardPage() },
   // the Balance Sheet / Working Capital / Profit & Loss of the Dashboard as a screen of its own (standard: Under Dev)
   { id: "statements", hide: true, label: "Statements", group: "Work", needsCompany: true, view: () => dashboardPage("fin") },
-  { id: "vouchers", get label() { return getDisplay().books === "cash" ? "Cash book" : "Cash / Bank book"; }, group: "Work", needsCompany: true, view: voucherPage },
+  // VOUCHERS AND BANK VOUCHER (owner: "Cash Book => change to Vouchers; Bank Book will be separated and renamed Bank Voucher"):
+  // one screen (voucher.js), two menu items: Vouchers = the Cash book, Bank Voucher = the bank books (rail.js "v:bank")
+  { id: "vouchers", label: "Vouchers", group: "Work", needsCompany: true, view: voucherPage },
   { id: "vouchers_dos", hide: true, label: "Cash / Bank book (table - test)", group: "Work", needsCompany: true, view: voucherDosPage },
   { id: "opening", hide: true, label: "Opening balances", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: opening.page },
   { id: "journals", hide: true, label: "Journals", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: journalPage },
@@ -1892,6 +1897,7 @@ function build() {
       barTools("disp-btn")[0],
       h("button", { class: "disp-btn upd-icon" + (updateReady ? " ready" : ""), title: updateReady ? "A new version is ready: tap to update (asks first if something is not saved)" : "Get the latest version: reload the app with the newest build (asks first if something is not saved)", "aria-label": "Get the latest version", onclick: updateApp }, "\u27F3"),
       barTools("disp-btn").slice(1),
+      h("span", { class: "s app-ver", title: "Tell this number when you call for help" }, "v" + VERSION),
       h("button", { class: "btn sec", style: "height:36px", onclick: signOut }, "Sign out")),
     h("div", { class: "shell" }, window.innerWidth >= 761 ? null : h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.offline && state.page !== "agentcoll" && h("div", { class: "warn" }, "📴 No signal: only My collections works now. Everything loads again when the signal is back."),
       state.yearsMissing && h("div", { class: "err" }, "The database update 009 (financial years) has not been run yet. Run sql/1_FINAL_database_script.sql in Supabase."), cur.view())),

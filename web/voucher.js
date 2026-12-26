@@ -145,10 +145,11 @@ export function makeVoucherPage(env) {
     wasWide = isWide();
     const ui = (state.ui.voucher ||= { date: todayISO(), mode: "CASH", bank: "", lines: [], ctx: null, key: "", loading: false, error: "",
       ledgers: null, cashId: null, menu: null, dirty: false, saving: false });
+    if (state.vmodeWant) { if (ui.mode !== state.vmodeWant) Object.assign(ui, { mode: state.vmodeWant, key: "" }); state.vmodeWant = null; }   // the menu: Vouchers / Bank Voucher
     if (state.pendingVoucher) { const pv = state.pendingVoucher; state.pendingVoucher = null;   // opened from the Dashboard
       Object.assign(ui, { date: pv.date, mode: pv.mode, bank: pv.mode === "BANK" ? pv.bookId : ui.bank, key: "", pendingAdd: pv.add || null, standing: null }); }
     const co = state.company;
-    const bookWord = ui.mode === "BANK" ? "Bank book" : "Cash book";
+    const bookWord = ui.mode === "BANK" ? "Bank Voucher" : "Vouchers";   // owner: Cash book = "Vouchers", Bank book = "Bank Voucher"
     const W = bookWords();                                  // Rcpt / Pymt, Dr / Cr or வரவு / பற்று (Settings "Dr / Cr words")
     loadStatic(ui);
     const refs = {};
@@ -256,7 +257,10 @@ export function makeVoucherPage(env) {
       const own = l.splits && l.splits.length ? l.splits.map(x => ({ ...x, amount: String(x.amount) })) : null;
       const { data } = await sb.rpc("common_last_split", { p_company: co.id, p_ledger: l.ledger });
       const last = Array.isArray(data) ? data.filter(x => branches.some(b => b.id === x.company_id)) : [];
-      ui.split = { i, rows: own || branches.map(b => ({ company_id: b.id, ledger_id: "", amount: "" })), last, focusHead: !own }; render();
+      // A NEW SPLIT (owner: "auto assign the same parent account for the branches; don't load all the branches; make the grid
+      // a branch selection; once the amount matches, focus moves to Save"): ONE row, no branch yet (chosen in the list), the
+      // line's own A/C head, the whole amount; the cursor on the branch
+      ui.split = { i, rows: own || [{ company_id: "", ledger_id: l.ledger, amount: String(num(l.amt)) }], last, focusBranch: own ? null : 0 }; render();
     };
     const lastRows = (last, amt) => { const t = splitTot(last); let left = amt;
       return last.map((x, k) => { const a = k === last.length - 1 ? r2(left) : t ? r2(Math.round(num(x.amount) * amt / t * 100) / 100) : 0; left -= a;
@@ -267,10 +271,10 @@ export function makeVoucherPage(env) {
       const close = () => { ui.split = null; if (cvCol) ui.refocus = { i: sp.i, c: "sp" }; render(); };
       // + Add a branch row (owner: "use the previous particulars by default"): the A/C head of the row above, the next branch not used yet,
       // what is still to split; the cursor goes to its amount
-      const addRow = () => { const prev = sp.rows[sp.rows.length - 1], used = new Set(sp.rows.map(x => x.company_id));
-        const nb = branches.find(b => !used.has(b.id));
-        sp.rows.push({ company_id: nb ? nb.id : "", ledger_id: prev && prev.ledger_id ? prev.ledger_id : l.ledger, amount: String(Math.max(r2(amt - tot()), 0) || "") });
-        sp.focus = sp.rows.length - 1; render(); };
+      // a new row: no branch yet (the cursor on its branch list), the A/C head of the row above (else the line's), what is left
+      const addRow = () => { const prev = sp.rows[sp.rows.length - 1];
+        sp.rows.push({ company_id: "", ledger_id: prev && prev.ledger_id ? prev.ledger_id : l.ledger, amount: String(Math.max(r2(amt - tot()), 0) || "") });
+        sp.focusBranch = sp.rows.length - 1; render(); };
       // rows left at 0 / empty are dropped on OK (a branch that takes nothing of this line)
       const used = () => sp.rows.filter(x => num(x.amount) > 0);
       const okNow = () => used().length > 0 && used().every(x => x.company_id && x.ledger_id) && tot() === amt;
@@ -285,7 +289,13 @@ export function makeVoucherPage(env) {
         foot.textContent = "Split total " + fig(tot()) + " of " + fig(amt) + (d ? " · " + (d > 0 ? "still to split " : "too much by ") + fig(Math.abs(d)) : " ✓");
         foot.classList.toggle("bad", !!d); okBtn.disabled = !okNow(); };
       const rowEl = (x, k) => {
-        const sel = h("select", { onchange: e => { x.company_id = e.target.value; upd(); } }, h("option", { value: "" }, "— branch —"), branches.map(b => h("option", { value: b.id }, b.name + " (" + b.code + ")")));
+        // the branch list leaves out the branches of the other rows; a pick (or Enter) goes on to the amount
+        const toAmt = () => setTimeout(() => { const a = document.querySelector('.cv-sheet input[data-cvk="' + k + '"]'); if (a) { a.focus(); a.select(); } }, 0);
+        let kb = false;   // the branch was chosen with the keys (Enter then goes on)
+        const taken = new Set(sp.rows.filter((y, j) => j !== k).map(y => y.company_id).filter(Boolean));
+        const sel = h("select", { "data-cvb": String(k), onchange: e => { x.company_id = e.target.value; upd(); if (x.company_id && !kb) toAmt(); },   // a mouse pick goes on; ↑ ↓ only choose
+            onkeydown: e => { kb = e.key !== "Enter"; if (e.key === "Enter" && x.company_id) { e.preventDefault(); toAmt(); } }, onmousedown: () => { kb = false; } },
+          h("option", { value: "" }, "— choose the branch —"), branches.filter(b => !taken.has(b.id) || b.id === x.company_id).map(b => h("option", { value: b.id }, b.name + " (" + b.code + ")")));
         sel.value = x.company_id || "";
         const head = env.picker.pickerField({ items: Object.assign(env.picker.ledgerItems(ui.ledgers, headerId), { asOn: ui.date }), value: x.ledger_id, placeholder: "A/C head", title: "The branch's A/C head",
           onPick: id => { const old = x.ledger_id; x.ledger_id = id;   // the rows below with the same head follow (no need to pick it for every branch)
@@ -294,8 +304,10 @@ export function makeVoucherPage(env) {
           oninput: e => { x.amount = e.target.value; upd(); },
           onkeydown: e => { if (e.key !== "Enter") return; e.preventDefault();
             // Enter: the next row's amount; on the last row OK when it tallies, else a new branch row for what is left
+            // once it tallies the cursor goes to OK (Enter there saves the split); still short: a new row for what is left
+            if (okNow()) { okBtn.focus(); return; }
             const nx = document.querySelector('.cv-sheet input[data-cvk="' + (k + 1) + '"]'); if (nx) { nx.focus(); nx.select(); }
-            else if (okNow()) okBtn.click(); else if (tot() < amt && sp.rows.length < branches.length) addRow(); } });
+            else if (tot() < amt && sp.rows.length < branches.length) addRow(); } });
         return h("div", { class: "cv-row" }, sel, h("div", { class: "cv-head", "data-cvh": String(k) }, head), inp,
           h("button", { class: "btn sec sq", title: "Remove this row", "aria-label": "Remove this row", onclick: () => { sp.rows.splice(k, 1); render(); } }, "✕"));
       };
@@ -316,7 +328,7 @@ export function makeVoucherPage(env) {
           foot,
           h("div", { class: "row", style: "justify-content:flex-end;margin-top:10px" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), okBtn)));
       upd();
-      if (sp.focusHead) { sp.focusHead = false; setTimeout(() => { const b = document.querySelector('.cv-sheet [data-cvh="0"] button, .cv-sheet [data-cvh="0"] [tabindex]'); if (b) b.focus(); }, 0); return sheet; }
+      if (sp.focusBranch != null) { const fb = sp.focusBranch; sp.focusBranch = null; setTimeout(() => { const b = document.querySelector('.cv-sheet select[data-cvb="' + fb + '"]'); if (b) b.focus(); }, 0); return sheet; }
       setTimeout(() => { const fk = sp.focus; sp.focus = null;
         const f = document.querySelector('.cv-sheet input[data-cvk="' + (fk != null ? fk : 0) + '"]'); if (f && (fk != null || !document.activeElement.closest(".cv-sheet"))) { f.focus(); f.select(); } }, 0);
       return sheet;
@@ -655,9 +667,8 @@ export function makeVoucherPage(env) {
               const b = ui.lines.findIndex(isBlank); focusCell(b >= 0 ? b : 0, "pt"); } }),   // the same day: on to the blank line
           h("button", { class: "btn sec sq", "aria-label": "Next day", onclick: () => setDate(addDays(ui.date, 1)) }, "›"),
           h("span", { class: "s grow", style: "font-size:14px" }, weekday(ui.date)),
-        (getDisplay().books !== "cash" || ui.mode === "BANK") && h("div", { class: "row vb-books" },
-          seg(ui.mode === "CASH", "Cash", () => guard(() => { ui.mode = "CASH"; render(); })),
-          seg(ui.mode === "BANK", "Bank", () => guard(() => { ui.mode = "BANK"; render(); })),
+        // SEPARATE SCREENS (owner: "Bank book will be separated"): no Cash / Bank switch; Bank Voucher has its bank choice
+        ui.mode === "BANK" && h("div", { class: "row vb-books" },
           ui.mode === "BANK" && banks.length > 0 && (() => {
             return h("div", { class: "grow", style: "min-width:160px" }, env.picker.pickerField({ items: Object.assign(env.picker.ledgerItems(banks, null, ui.ledgers, true), { asOn: ui.date }), value: ui.bank, placeholder: "Bank account", title: "Choose the bank account",
               onPick: id => guard(() => { ui.bank = id; ui.refocus = { i: 0, c: "pt" }; render(); }) })); })())),   // then on to the first line

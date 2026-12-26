@@ -17,6 +17,9 @@ export function makeCalendar(env) {
   // the period totals in the header follow Settings > Figures > Show in (lakhs etc.); a day's figures stay in rupees
   const figU = n => nfu(Math.abs(r2(n)), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const money = n => (Number(n) ? fig(n) : "");
+  // CLOSING BALANCES WITHOUT .00 (owner: "Calendar Dashboard -> remove .00 for the Cash closing balance"): a whole amount
+  // shows no paise; real paise still show (2,76,425.50)
+  const balFig = n => { const v = Math.abs(r2(n)); return nf(v, Number.isInteger(v) ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
   // loans / collections are loan money: whole rupees with "Accounts only" (Settings > Figures > Paise)
   const lfig = n => nfLoan(Math.abs(r2(n)));
   const lfigU = n => (unitNote() ? figU(n) : lfig(n));
@@ -58,7 +61,7 @@ export function makeCalendar(env) {
   const showCount = () => getDisplay().calday !== "balance";
   const showBal = () => getDisplay().calday !== "count";
   // a balance: figure + Dr / Cr; short form for the small phone cells (1.25L, 45.3K)
-  const drcr = n => (r2(n) === 0 ? "0.00" : fig(n) + (n > 0 ? " " + dcWords().dr : " " + dcWords().cr));
+  const drcr = n => (r2(n) === 0 ? "0" : balFig(n) + (n > 0 ? " " + dcWords().dr : " " + dcWords().cr));
   const short = n => { const a = Math.abs(r2(n));
     return a >= 1e7 ? (a / 1e7).toFixed(2) + "Cr" : a >= 1e5 ? (a / 1e5).toFixed(2) + "L" : a >= 1e3 ? (a / 1e3).toFixed(1) + "K" : String(Math.round(a)); };
 
@@ -399,7 +402,7 @@ export function makeCalendar(env) {
   const iruppu = (ui, id, iso) => { const v = ui.bkBal && ui.bkBal[id] ? ui.bkBal[id][iso] : undefined;
     if (v === undefined) return null;
     return h("span", { class: "cal-wk-bal" + (r2(v) < 0 ? " neg" : ""), title: "Balance at the end of " + fmtD(iso) },
-      (getDisplay().words === "ta" ? "இருப்பு" : "Balance") + " ", h("b", {}, fig(v) + (r2(v) < 0 ? " " + dcWords().cr : ""))); };
+      (getDisplay().words === "ta" ? "இருப்பு" : "Balance") + " ", h("b", {}, balFig(v) + (r2(v) < 0 ? " " + dcWords().cr : ""))); };
   // the last fitted heights: a redrawn grid starts with them, so it does not jump while fitWeek / fitCal measure again
   const fitH = {};
   const wide = () => window.innerWidth >= 761;

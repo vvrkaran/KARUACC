@@ -287,7 +287,7 @@ export function makeLoansPage(env) {
   // NO EDIT LINK ON LAPTOP / TABLET (owner: "remove the Edit hyperlink, as we have the Entries > Edit menus ... lastly for
   // loans"): there the button is hidden and Entries > Edit (rail.js goMode) / Alt+E press it; the phone (no such menu) shows it
   const editBtn = ui => { const wide = layout() !== "phone";
-    return h("button", { class: "ln2-crumb ln-edit", hidden: wide ? true : null, title: "Change a saved loan: choose the customer, then the loan (Alt+E)", onclick: () => editFlow(ui) }, "\u270E Edit"); };
+    return h("button", { class: "ln2-crumb ln-edit" + (wide ? " btn sec mini" : ""), title: "Change a saved loan: choose the customer, then the loan (Alt+E)", onclick: () => editFlow(ui) }, "\u270E Edit"); };
 
   function blankForm() {
     const date = todayISO();

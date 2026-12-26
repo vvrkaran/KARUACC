@@ -1,3 +1,4 @@
+import { VERSION } from "./version.js";   // the version shown in the name menu
 // THE TOP BAR, OPTION A (owner: "do deep analysis; check all the icons in the top bar; suggest how to design the top bar",
 // then "Build Option A"; laptop / tablet, the phone keeps its own bar in app.js): 14 things of equal weight became 9:
 // the logo = Home (Alt+H, Esc) · the company with its financial year and type under it (tap = change company) · the
@@ -40,6 +41,7 @@ export function makeTopBar(env) {
       document.documentElement.requestFullscreen ? it(env.fsOn() ? "\u2750" : "\u26F6", env.fsOn() ? "Leave full screen" : "Full screen", env.fsToggle, "", "F11") : null,
       h("hr"),
       it("\u27F3", "Get the latest version", env.updateApp),
+      h("div", { class: "tb-umv", title: "Tell this number when you call for help" }, "Version " + VERSION),
       it("\u238B", "Sign out", env.signOut, "bad")].filter(Boolean);
     const box = h("div", { class: "tb-um", role: "menu", style: "top:" + Math.round(r.bottom / z + 6) + "px;right:" + Math.max(8, Math.round((window.innerWidth - r.right) / z)) + "px" },
       h("div", { class: "tb-umh" }, h("b", {}, who()), h("span", {}, [state.ws && state.ws.acting ? "admin (setting up)" : roleName(state.me.role), state.ws && state.ws.name].filter(Boolean).join(" · "))),
@@ -67,7 +69,7 @@ export function makeTopBar(env) {
     const screens = env.findItems();
     let q = "", hits = [], cust = [], sel = 0, seq = 0, timer = null, busy = false;
     const canCust = env.custOk();
-    const inp = h("input", { class: "tb-fq", placeholder: "Type a screen, report or customer…", autocomplete: "off", spellcheck: "false", "aria-label": "Find" });
+    const inp = h("input", { class: "tb-fq", placeholder: "Type a screen or report…", autocomplete: "off", spellcheck: "false", "aria-label": "Find" });
     const list = h("div", { class: "tb-fl", role: "listbox" });
     const box = h("div", { class: "modal leave-modal tb-find-m" }), close = () => { findOpen = false; clearTimeout(timer); document.removeEventListener("keydown", onKey, true); box.remove(); };
     const norm = s => String(s || "").toLowerCase();
@@ -139,7 +141,7 @@ export function makeTopBar(env) {
       state.company ? h("button", { class: "btn tb-new", title: "New: loan, cash entry, bank entry, collection, customer (Alt+N)", onclick: env.newMenu }, "\uFF0B New") : null,
       h("span", { class: "tb-sp" }),
       state.company ? h("button", { class: "tb-find", title: "Find a screen, report or customer (Ctrl+K)", onclick: openFind },
-        h("span", {}, "\uD83D\uDD0D"), h("span", { class: "tb-ft" }, "Find a customer or screen…"), h("kbd", {}, "Ctrl K")) : null,
+        h("span", {}, "\uD83D\uDD0D"), h("span", { class: "tb-ft" }, "Find a screen or report…"), h("kbd", {}, "Ctrl K")) : null,
       bell(),
       env.calcBtn("disp-btn tb-ic"),
       env.updateReady() ? h("button", { class: "btn tb-upd", title: "A new version is ready: tap to update (asks first if something is not saved)", onclick: env.updateApp }, "\u27F3 Update") : null,

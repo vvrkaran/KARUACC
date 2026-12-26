@@ -2691,3 +2691,7 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .dl-tick{font-size:13px;white-space:nowrap}
 @media print{.dl-note{max-width:none;white-space:normal}}
 @media print{.dl-ptitle{gap:14px;align-items:baseline;margin:0 0 6px;font-size:13px}.gd-t tr.gd-cur td{background:none!important}}
+/* THE VERSION (version.js): the name menu, the sign-in screen, the phone bar */
+.tb-umv{padding:6px 12px 4px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);margin-top:4px}
+.app-ver{font-size:12px;color:var(--muted);text-align:center;margin-top:10px}
+.disp-btn ~ .app-ver{margin:0 6px;align-self:center}

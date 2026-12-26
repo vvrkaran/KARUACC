@@ -22,7 +22,7 @@ export function makeRail(env) {
   // added to it); Reports opens a small list of its sub menus, each opening its own list beside it; Reports · Extra ("rext",
   // migration 099) starts empty and shows once the owner puts items in it
   const DEF = {
-    trans: ["p:vouchers", "p:journals", "p:opening", "-", "p:loans", "p:collections", "p:dueslist", "p:agentcoll", "p:agentapprove", "-", "p:bankimport", "p:ledgeredit",
+    trans: ["p:vouchers", "v:bank", "p:journals", "p:opening", "-", "p:loans", "p:collections", "p:dueslist", "p:agentcoll", "p:agentapprove", "-", "p:bankimport", "p:ledgeredit",
       "-", "p:parties", "p:lines", "-", "p:ledgers", "p:groups", "p:coa", "p:heads", "-", "p:companies", "p:standing"],
     racc: ["r:ledger", "r:daybook", "-", "r:tb", "r:pl", "r:bs", "r:wc"],
     rloan: ["l:status", "l:lines", "l:detail", "l:ledger", "l:closed", "-", "l:forecast", "l:npl", "-", "l:sum", "l:coll"],
@@ -38,6 +38,8 @@ export function makeRail(env) {
     const all = env.allPages(), ok = p => p && !env.isDev(p) && (any || env.allowed(p)), m = new Map();
     for (const p of all) if (!NOT_ITEM.has(p.id) && p.menu !== false && ok(p)) m.set("p:" + p.id, { key: "p:" + p.id, label: p.label, page: p.id });
     const by = id => all.find(p => p.id === id);
+    // Bank Voucher: the same screen as Vouchers, opened on the bank books (not with Settings "Cash book only")
+    if (ok(by("vouchers")) && (any || !env.bankOn || env.bankOn())) m.set("v:bank", { key: "v:bank", label: "Bank Voucher", page: "vouchers", vmode: "BANK" });
     if (ok(by("reports"))) for (const [k, t] of R_KEYS) m.set("r:" + k, { key: "r:" + k, label: t, page: "reports", rep: { kind: k } });
     if (ok(by("loanrep"))) for (const [k, t] of L_TABS) m.set("l:" + k, { key: "l:" + k, label: t, page: "loanrep", lr: k });
     m.set("a:calc", { key: "a:calc", label: "Calculator (F9)", act: env.calc });
@@ -51,7 +53,11 @@ export function makeRail(env) {
     const src = g => { if (g !== "trans" || !Array.isArray(saved.master) || !saved.master.length) return Array.isArray(saved[g]) ? saved[g] : DEF[g];
       return [...(Array.isArray(saved.trans) ? saved.trans : DEF.trans), "-", ...saved.master]; };   // an older arrangement's Master list
     for (const [g] of META) out[g] = src(g).filter(k => k === "-" || (cat.has(k) && !placed.has(k) && !!placed.add(k)));
-    for (const k of cat.keys()) if (!placed.has(k)) { const g = (META.find(([g]) => DEF[g].includes(k)) || ["extra"])[0]; out[g].push(k); }
+    // a NEW item (not in the saved arrangement) goes next to the item before it in the standard list (Bank Voucher after
+    // Vouchers), else at the end of its standard list, else Extras
+    for (const k of cat.keys()) if (!placed.has(k)) { const g = (META.find(([g]) => DEF[g].includes(k)) || ["extra"])[0];
+      const d = DEF[g] || [], before = d[d.indexOf(k) - 1], at = before && before !== "-" ? out[g].indexOf(before) : -1;
+      if (at >= 0) out[g].splice(at + 1, 0, k); else out[g].push(k); }
     return out;
   }
   const meta = () => META.map(([k, icon, t]) => ({ k, icon, t }));
@@ -95,6 +101,11 @@ export function makeRail(env) {
     if (it.act) { render(); it.act(); return; }
     if (it.rep) { const r = (state.ui.reports ||= {}); Object.assign(r, { kind: it.rep.kind, back: null, key: "", data: null, cashCo: null, cashBack: null }); if (it.rep.sub) r.sub = it.rep.sub; }
     if (it.lr) { const l = (state.ui.loanrep ||= {}); Object.assign(l, { tab: it.lr, back: null, bucket: null, fcList: null, sumList: null }); }
+    if (it.page === "vouchers") {   // Vouchers = the Cash book, Bank Voucher = the bank books
+      const m = it.vmode || "CASH", v = state.ui.voucher;
+      if (v && v.mode !== m) { if (v.dirty && !confirm("The " + (v.mode === "BANK" ? "Bank Voucher" : "Vouchers") + " screen has changes that are not saved. Leave them?")) return;
+        Object.assign(v, { mode: m, dirty: false, key: "" }); }
+      if (!v) state.vmodeWant = m; }
     env.open(it.page);
   }
   // which group holds the screen on view (its icon is marked)
@@ -171,8 +182,9 @@ export function makeRail(env) {
     return cols.filter(c => c.length).map(c => { const k = c.find(x => HEADS[x.key]); return { t: k ? HEADS[k.key] : "", items: c }; }); };
   function menus() {
     const G = groups(), by = k => G.find(g => g.k === k), M = [];
-    const tr = by("trans"); if (tr && tr.items) M.push({ k: "trans", icon: "\u270D", t: "Entries", cols: [
-      { t: "Entry (new)", items: tr.items, mode: "new" }, { t: "Edit (find & change)", items: tr.items, mode: "edit" }] });
+    // NO EDIT COLUMN (owner: "remove the Edit part from the menu lines; keep the style Edit buttons in the entry screen,
+    // which should do the Edit menu actions"): one list; each screen's ✎ Edit button (Alt+E) finds a saved one to change
+    const tr = by("trans"); if (tr && tr.items) M.push({ k: "trans", icon: "\u270D", t: "Entries", cols: [{ t: "Entries", items: tr.items, mode: "new" }] });
     const rp = by("rep"); if (rp && rp.subs && rp.subs.length) M.push({ k: "rep", icon: "\uD83D\uDCCA", t: "Reports", cols: rp.subs.map(s => ({ t: s.icon + " " + s.short, items: s.items, big: true })) });
     const st = by("set"); if (st && st.items) M.push({ k: "set", icon: "\u2699", t: "Settings", cols: cut(st.items) });
     const ex = by("extra"), dv = by("dev"), xc = [...cut(ex && ex.items)];
@@ -232,8 +244,8 @@ export function makeRail(env) {
   }, true);
   // FIND (topbar.js): every menu item the person may open, without the calculator / update actions (they have buttons)
   // (owner: "for the search show clear heading like Entries, Edit... with submenu indented"): built from the SAME menus as
-  // the top bar, in their order, each item with its heading path [menu, column, sub-heading], e.g. Entries › Entry (new),
-  // Reports › Loans, Reports › Common › Accounts, Settings › People; an Entries item is there twice (new / edit), as in the menu
+  // the top bar, in their order, each item with its heading path [menu, column, sub-heading], e.g. Entries,
+  // Reports › Loans, Reports › Common › Accounts, Settings › People (no Edit column any more: each screen has ✎ Edit)
   const findItems = () => { const out = [];
     for (const m of menus()) for (const c of m.cols) { let sec = null;
       for (const x of c.items || []) {
