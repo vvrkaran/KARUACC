@@ -49,7 +49,7 @@ Constraints (new migration, re-run safe):
 ```sql
 alter table collections drop constraint if exists collections_collected_chk;
 alter table collections add constraint collections_collected_chk
-  check (collected_on is null or abs(collected_on - coll_date) <= 31) not valid;   -- only a sanity limit; the real limit is the setting (1.2)
+  check (collected_on is null or collected_on between coll_date and coll_date + 31) not valid;   -- never BEFORE the posting date; the real limit is the setting (1.2)
 alter table collections validate constraint collections_collected_chk;                              -- every old row is null: passes
 create index if not exists collections_collected_idx on collections (company_id, (coalesce(collected_on, coll_date)));
 ```
@@ -66,10 +66,10 @@ validate the posting date vs Collected On difference".
   Collections sheet the user opens (as today). The user decides: Monday's sheet for the whole week, or any other day.
 - Each line has its own Collected On (default: see 3.2).
 - **The only rule: the gap.** A new App setting (per workspace, like the other Collections settings) `collgap`
-  = "Collected On may differ from the posting date by at most N days" (0 – 31):
+  = "Collected On may be up to N days AFTER the posting date" (0 – 31; never before it; owner: "only 6 days after"):
   - **0 = off (DEFAULT):** Collected On = the posting date, the column is hidden, nothing changes for anyone. This is the
     rollback switch too.
-  - e.g. **6**: a line on the Monday 21/12 sheet may be collected 15/12 – 27/12 (before or after the posting date).
+  - **6** (the owner's choice when switched on): a line on the Monday 21/12 sheet may be collected 21/12 – 27/12; 20/12 (before) or 28/12 (7 days after) is refused.
 - Checked in `save_collections` (the database, so the phone approval and the cheques obey it too) and live on screen.
 - Key added to `app_setting_keys()`, display.js normDisplay / WS_KEYS, docs/SETTINGS.md (Settings > Collections).
 
@@ -78,7 +78,7 @@ validate the posting date vs Collected On difference".
 | Rule | Where |
 |---|---|
 | Posting Date = the sheet's date (`coll_date`). Unchanged meaning: the accounts, the Cash book, period lock and financial-year checks use it. | existing |
-| Collected On within N days (setting `collgap`) before or after the posting date; with 0 it equals the posting date. | save_collections + the screen |
+| Collected On from the posting date to N days after it (setting `collgap`, 6); never before; with 0 it equals the posting date. | save_collections + the screen |
 | Collected On never before the loan date; never later than today + 1 (India just after midnight, as agent_coll_save already allows). | save_collections, loans_coll_guard |
 | No other rule: a gap across 31/03 is allowed (the accounts follow the posting date, the loan reports the collected date). | – |
 | Manual override of the Posting Date = moving the line to another sheet (a line belongs to one sheet). | screen |
@@ -191,9 +191,9 @@ through `save_collections_day`, so all the existing checks, the activity log and
 - Width 70 px, "Mon 21" (weekday + day; the tip shows the full date). Keyboard (same as the other cells):
   - `+` / `-` = a day later / earlier (↑ ↓ keep meaning "line above / below", as in every grid),
     `T` = today, digits type a day of the month (`23`), Enter / Tab accept.
-  - Default for a NEW line: the line above's Coll. on; the first line of a sheet: today when today is within the gap,
+  - Default for a NEW line: the line above's Coll. on; the first line of a sheet: today when today is within posting date .. + N,
     else the posting date.
-  - A date more than N days away: refused with a short red note "Collected on must be within 6 days of the posting date 21/12".
+  - A date more than N days away: refused with a short red note "Collected on: 21/12 to 27/12 for the posting date 21/12" (a date before the posting date or more than N days after).
 - The cursor flow does NOT get a new stop: Enter after the date box of the sheet still goes to the first Customer;
   Coll. on is reached by ← from Customer or Alt+O ("collected On"), because most lines just take the default.
 - The total row and F6 "Totals per Line / Mode" get a third choice "per Collected day" (Mon … Sun totals).
@@ -249,10 +249,10 @@ Already built: "My collections" (online / offline) → "Approve collections" →
 | T1 | Daily company, save a sheet | collected_on = sheet date; postings as today |
 | T2 | Gap 6: Mon–Sun receipts typed on Monday's sheet | ONE posting on Monday = the week total; Loan detail shows each Collected on |
 | T3 | **Sunday** 27/12 receipt on the Monday 21/12 sheet (gap 6) | accepted; posted 21/12; days late counted to 27/12 |
-| T4 | Gap 6: collected 28/12 on the 21/12 sheet (7 days) | refused with the message; gap 0: any other date refused |
+| T4 | Gap 6 on the 21/12 sheet: collected 28/12 (7 days after) and 20/12 (1 day before) | both refused with the message; gap 0: any other date refused |
 | T5 | Due on Wed, paid Thu, posted Mon before | 1 day late (not -2 or +5) |
 | T6 | NPA: oldest unpaid due crosses N days between collected on and posting date | NPA by collected on |
-| T7 | Posting 30/03, collected 02/04 | accepted; posted in the old year, the loan reports show 02/04 |
+| T7 | Posting 30/03, collected 02/04 (3 days after) | accepted; posted in the old year, the loan reports show 02/04 |
 | T8 | Period lock on the posting date | the sheet is locked (posting date decides), whatever the collected dates |
 | T9 | Branch shares | branch report shares = branch postings to the rupee (split order by posting date) |
 | T10 | Collected on before the loan date | refused |
@@ -295,7 +295,7 @@ Screens at 1280 and 390 px; console errors; Enter / +/- / Alt+O keys; 50-line sh
 
 ## 6. Questions for the owner (needed before coding)
 
-1. ~~Which Monday?~~ **Decided:** the user chooses the posting date (the sheet); the app only checks the gap (setting `collgap`). Default gap when switched on: 6 days, before or after?
+1. ~~Which Monday?~~ **Decided:** the user chooses the posting date (the sheet); the app only checks the gap (setting `collgap`). Gap: up to **6 days AFTER** the posting date, never before (owner).
 2. ~~Company or workspace level?~~ Workspace App setting (like the other Collections settings).
 3. Collections report default: by Collected on or by Posting date?
 4. A cheque that bounces after it was collected: delete its line (as planned), or keep the line and add a "bounced"
