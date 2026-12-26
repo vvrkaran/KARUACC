@@ -23,7 +23,10 @@ export function makeDuesListPage(env) {
   const fDs = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(2, 4) : "";
   const dayName = s => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(s + "T00:00:00Z").getUTCDay()];
   const rep6 = r => (r.loan_date ? r.loan_date.slice(8, 10) + r.loan_date.slice(5, 7) + r.loan_date.slice(2, 4) : "") + " " + (r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D");
-  const M = n => nfLoan(Number(n) || 0);
+  const M = n => nfLoan(Number(n) || 0), N = n => Number(n) || 0;
+  // Format Full (default) / Short, kept on this device
+  const fmt = () => { try { return localStorage.getItem("duesFmt") === "short" ? "short" : "full"; } catch (e) { return "full"; } };
+  const setFmt = k => { try { localStorage.setItem("duesFmt", k); } catch (e) { /* full */ } };
   const U = () => (state.ui.dueslist ||= { from: monday(today()), line: "", show: "all", data: null, key: "", gst: {} });
   const can = () => ["admin", "manager", "agent"].includes(state.me && state.me.role);
   const ST = { OPEN: ["Open", "dl-open"], PART: ["Part paid", "dl-part"], COLLECTED: ["Collected", "dl-done"], PHONE: ["Phone", "dl-done"],
@@ -189,6 +192,8 @@ export function makeDuesListPage(env) {
       h("label", { class: "s" }, "Line"), h("select", { onchange: e => { ui.line = e.target.value; render(); } }, h("option", { value: "" }, "All lines"), lines.map(l => h("option", { value: l, selected: ui.line === l }, l))),
       h("label", { class: "s" }, "Show"), h("span", { class: "seg-g" }, [["all", "All"], ["open", "To collect"], ["done", "Done"]].map(([k, t]) =>
         h("button", { class: "seg" + (ui.show === k ? " on" : ""), onclick: () => { ui.show = k; render(); } }, t))),
+      h("label", { class: "s" }, "Format"), h("span", { class: "seg-g" }, [["full", "Full"], ["short", "Short"]].map(([k, t]) =>
+        h("button", { class: "seg" + (fmt() === k ? " on" : ""), onclick: () => { setFmt(k); render(); } }, t))),
       h("span", { class: "grow" }),
       ui.data && h("span", { class: "s dl-sum" }, open.length + " to collect · " + M(open.reduce((a, r) => a + Number(r.to_pay), 0)) + " · " + done + " done"),
       can() && h("button", { class: "btn sec", title: "Alt+A", onclick: () => addOld(ui, co) }, "+ Add old dues"));
@@ -201,16 +206,28 @@ export function makeDuesListPage(env) {
     if (phone()) return h("div", {}, bar, rs.map(r => h("button", { class: "card dr-card", onclick: () => openRow(ui, co, r) },
       h("div", { class: "row" }, h("b", {}, r.customer), h("span", { class: "grow" }), pill(r)),
       h("div", { class: "s" }, exp(r), " · due " + r.due_no + "/" + (r.n_dues || "?") + " · " + M(r.to_pay)),
-      h("div", { class: "s" }, rep6(r) + " · " + (r.line_name || "no line") + (r.note ? " · " + r.note : "")))));
+      h("div", { class: "s" }, "Loan " + M(r.loan_amount) + " of " + fDs(r.loan_date) + " · Bal " + M(r.balance) + (fmt() === "full" && N(r.overdue) > 0 ? " · Overdue " + M(r.overdue) : "")),
+      (r.descr || r.pr_name) && h("div", { class: "s" }, [r.descr, r.pr_name].filter(Boolean).join(" · ")))));
+    // FORMAT (owner): Full = Expected, Customer, Loan amt, Loan date, Due, Overdue, Closing, Balance, Desc, Pr.Name, To pay;
+    // Short = Expected, Customer, Loan amt, Loan date, Balance, Desc, Pr.Name, To pay; both end with the State (the
+    // actions go by it); overdue / balance are as before the week (migration 136)
+    const full = fmt() === "full", typ = r => r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D";
     const cols = [{ t: "#", v: (r, n) => n === "" ? "" : String(n), k: false },
-      { t: "Expected", v: r => r._tot ? "" : exp(r), val: r => shown(r) }, { t: "Customer", v: r => r.customer, cls: "nm" }, { t: "Line", v: r => r.line_name || "" },
-      { t: "Loan", v: r => r._tot ? "" : rep6(r) }, { t: "Due", v: r => r._tot ? "" : r.due_no + "/" + (r.n_dues || "?") + " · " + fDs(r.due_date) },
-      { t: "To pay", num: true, v: r => M(r.to_pay), val: r => r.to_pay }, { t: "State", v: r => r._tot ? "" : pill(r), val: r => (ST[r.state] || [r.state])[0] },
-      { t: "Note", v: r => r._tot ? "" : [r.cheque_no && "Chq " + r.cheque_no + (r.cheque_bank ? " " + r.cheque_bank : ""), r.note].filter(Boolean).join(" · ") },
-      { t: "Phone", v: r => r.phone || "" }];
-    return h("div", { class: "gd-page" }, bar, grid(h, ui.gst, { key: "dueslist", cols, rows: rs, rowKey: r => r.loan_id + ":" + r.due_no, freeze: 3,
+      { t: "Expected", v: r => r._tot ? "" : exp(r), val: r => shown(r) }, { t: "Customer", v: r => r.customer, cls: "nm" },
+      { t: "Loan amt", num: true, v: r => r._tot ? "" : M(r.loan_amount), val: r => r.loan_amount },
+      { t: "Loan date", v: r => r._tot ? "" : h("span", { title: "Loan of " + fD(r.loan_date) }, fDs(r.loan_date), h("small", { class: "dl-tag" }, " " + typ(r))), val: r => r.loan_date },
+      full && { t: "Due", v: r => r._tot ? "" : r.due_no + "/" + (r.n_dues || "?") + " · " + fDs(r.due_date) },
+      full && { t: "Overdue", num: true, v: r => r._tot ? M(r.overdue) : N(r.overdue) > 0 ? h("span", { class: "neg" }, M(r.overdue)) : "", val: r => r.overdue },
+      full && { t: "Closing", v: r => r._tot ? "" : fDs(r.last_due), val: r => r.last_due },
+      { t: "Balance", num: true, v: r => M(r.balance), val: r => r.balance },
+      { t: "Desc", v: r => r._tot ? "" : r.descr || "" }, { t: "Pr.Name", v: r => r._tot ? "" : r.pr_name || "" },
+      { t: "To pay", num: true, v: r => M(r.to_pay), val: r => r.to_pay }, { t: "State", v: r => r._tot ? "" : pill(r), val: r => (ST[r.state] || [r.state])[0] }].filter(Boolean);
+    return h("div", { class: "gd-page" }, bar, grid(h, ui.gst, { cols, rows: rs, rowKey: r => r.loan_id + ":" + r.due_no, freeze: 3, key: "dueslist-" + fmt(),
       title: "Dues " + fDs(ui.from) + " – " + fDs(to), onRow: r => openRow(ui, co, r), rowDt: "its actions",
-      total: dd => [{ customer: dd.length + (dd.length === 1 ? " due" : " dues"), to_pay: dd.reduce((a, r) => a + Number(r.to_pay), 0), _tot: true }],
+      // a loan with several dues on the list counts its overdue / balance once in the total
+      total: dd => { const once = new Map(dd.map(r => [r.loan_id, r]));
+        return [{ customer: dd.length + (dd.length === 1 ? " due" : " dues"), to_pay: dd.reduce((a, r) => a + Number(r.to_pay), 0),
+          overdue: [...once.values()].reduce((a, r) => a + N(r.overdue), 0), balance: [...once.values()].reduce((a, r) => a + N(r.balance), 0), _tot: true }]; },
       help: "↑ ↓ choose · Enter (or a second click) = Cheque collected (C) / Not collected (N) / Reschedule (R) / Undo (U) · Alt+A add old dues" }));
   }
   page.refresh = () => { const ui = U(); ui.key = ""; };

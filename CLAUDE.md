@@ -319,3 +319,10 @@ Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial ye
   it has pending trigger events"): an UPDATE of a table with a DEFERRED trigger (loans_act and the other activity
   constraint triggers) followed by an ALTER TABLE of it needs `set constraints all immediate;` between them. Test a new
   migration with `psql -1 -f` (one transaction, as supabase db push runs it), not statement by statement.
+- DUES LIST FORMAT FULL / SHORT (owner: "Format 2 versions Full / Short. Full: Expected dt, Name, Loan amount, Loan dt,
+  Due details, Overdue amount, Closing date, Balance, Desc, Pr.Name, To pay. Short: Expected dt, Name, Loan amount, Loan
+  dt, Balance, Desc, Pr.Name, To pay"; migration 136): the Dues list bar has "Format" Full (DEFAULT) / Short, kept on this
+  device (localStorage duesFmt). Both end with the State (the row actions go by it). dues_list returns also overdue (the
+  loan's unpaid dues dated before the week), last_due (= Closing), balance (unpaid before the week), descr / pr_name of
+  the due (loan_dues); dropped and made again (new return type). The total row counts a loan's overdue / balance once.
+  Line / Phone / Note columns left the grid (the row popup and phone card still show phone / note). tbig 0.47 s a week.
