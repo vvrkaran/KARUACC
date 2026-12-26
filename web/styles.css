@@ -2734,3 +2734,7 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .lay-shin{flex:1;min-width:0;height:24px;padding:0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink);background:transparent;border:1px dashed var(--line);border-radius:6px}
 .lay-shin:hover,.lay-shin:focus{border-style:solid;border-color:var(--accent);background:var(--card)}
 .lay-shin::placeholder{text-transform:none;letter-spacing:0;color:var(--muted)}
+/* Dues list payments (migration 142) */
+.dl-pays{margin:8px 0}.dl-pays .cp-t td,.dl-pays .cp-t th{padding:3px 6px}.dl-pays tr.done td{opacity:.6;text-decoration:line-through}
+.dl-f select{height:32px;margin:0}
+.dl-pays .cp-t{width:100%}.dl-pays td:last-child{white-space:normal;min-width:120px}
