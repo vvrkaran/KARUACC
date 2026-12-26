@@ -23,7 +23,7 @@ Status: **plan only**. No migration, no change to any record. Written from the c
 5. **There is no penalty and no interest-on-overdue calculation** in the app (interest and documents are deducted at
    payout). "Interest / penalty driven by Collected On" therefore means: days late, overdue ageing, NPA, rate now /
    realized (IRR), last paid, closed on.
-6. **No cheque register exists.** Mode "Bank" (code CHEQUE) is only a label on a collection line. Part C reuses the phone approval list (1.4).
+6. **No cheque register exists.** Mode "Bank" (code CHEQUE) is only a label on a collection line. Part C is a due alert list worked out from the loans (1.4).
 
 ---
 
@@ -83,39 +83,51 @@ validate the posting date vs Collected On difference".
 | No other rule: a gap across 31/03 is allowed (the accounts follow the posting date, the loan reports the collected date). | – |
 | Manual override of the Posting Date = moving the line to another sheet (a line belongs to one sheet). | screen |
 
-### 1.4 Part C: cheques are pending collections (no new money table)
+### 1.4 Part C: the DUE ALERT list (dues of the coming week)
 
-Owner: "bounce charges not required; I need a list to be tracked; if the next date is scheduled, it is a 'collected on'
-change only; an alert list cleared by the actions collected / returned / postponed; we derive this list for approval in
-the original Collection entry screen".
+Owner: "Alert list for dues that fall in the coming week → an alert is cleared by selecting Collected-Cheque, Not
+collected, Postpone date. If any phone collection is entered against one in the alert list, it is automatically marked
+Collected-Phone." Earlier: "bounce charges not required"; "a postponed date is a 'collected on' change only"; "we derive
+this list for approval in the original Collection entry screen".
 
-So a cheque is NOT a separate register: it is a **pending collection**, the same kind of row as a phone receipt waiting
-for approval. The existing table `agent_collections` (migration 100: company, loan, customer, date = Collected On,
-amount, mode, note, WAITING / APPROVED / REJECTED, entered by / at, decided by / at) gets:
+**The list itself is NOT stored: it is worked out** from the loans: every unpaid due of a LIVE loan whose due date
+(or postponed date) falls in the coming week (the sheet's posting date .. + 6 days), with what is still to pay on it
+(the same oldest-first figures as the Forecast / collection list, `rpt_loan_due_list`). Only the ACTION taken on a due
+is stored, in one small new table:
 
 ```sql
-alter table agent_collections add column if not exists kind text not null default 'PHONE'
-  check (kind in ('PHONE', 'CHEQUE'));
-alter table agent_collections add column if not exists cheque_no text;
-alter table agent_collections add column if not exists cheque_bank text;
--- status gets one more value: RETURNED (a cheque the bank returned; closes the alert, nothing is posted)
-alter table agent_collections drop constraint if exists agent_collections_status_check;
-alter table agent_collections add constraint agent_collections_status_check
-  check (status in ('WAITING', 'APPROVED', 'REJECTED', 'RETURNED'));
-create index if not exists agent_collections_due on agent_collections (company_id, coll_date) where status = 'WAITING';
+create table if not exists due_alerts (
+  company_id uuid not null references companies(id),
+  loan_id    uuid not null references loans(id) on delete cascade,
+  due_no     integer not null,
+  action     text not null check (action in ('CHEQUE', 'NOT_COLLECTED', 'POSTPONED')),
+  alert_on   date,                 -- POSTPONED: the new date it shows again (the loan's due date does NOT change)
+  cheque_no  text, cheque_bank text,
+  collection_id uuid references collections(id) on delete set null,   -- CHEQUE: the sheet line it became
+  note text, by uuid, at timestamptz not null default now(),
+  primary key (loan_id, due_no)
+);
+create index if not exists due_alerts_co on due_alerts (company_id, alert_on);
 ```
 
-- **Postpone** = change the row's `coll_date` (its Collected On) only; status stays WAITING; the Activity log keeps
-  every change (old → new date, who, when, note). No other field changes.
-- **Returned** = status RETURNED with a note; the alert goes; nothing reaches the sheet or the accounts; the due stays
-  unpaid. No bounce charges.
-- **Collected** = approved into the Collections sheet (the same path as a phone receipt): status APPROVED, the line on
-  the sheet keeps `agent_entry` = this row (so the sheet shows it came from a cheque).
-- Old phone receipts get kind PHONE by the column default: nothing else changes for them (instant, no rewrite).
-- Functions: `agent_coll_save` takes kind / cheque_no / bank (a cheque may be dated in the FUTURE; a phone receipt
-  still not after today), new `agent_coll_postpone(id, new_date, note)` and `agent_coll_return(id, note)`;
-  `agent_coll_pending` / the list return kind and cheque details. Admin / manager (and agents for their own
-  cheques while WAITING, as for phone receipts today).
+RLS on, no direct access, only functions; an Activity-log trigger (each action, and every postpone: old → new date).
+
+| State of a due in the list | How it gets there | Clears the alert? |
+|---|---|---|
+| **Open** | due date in the coming week, nothing done | no |
+| **Collected-Cheque** | user: cheque no, bank, Collected On, amount (default what is left on the due) → a line is added to the OPEN SHEET (mode Bank, "Chq <no> <bank>" as narration); saved with the sheet's Save | yes (after Save) |
+| **Not collected** | user, with an optional note | yes; the due stays unpaid, so it shows as overdue in the loan reports as today |
+| **Postponed to <date>** | user: a new date (+ note); the alert leaves this week and comes back on that date. Only the alert's date (the expected Collected On) changes: the due date, the dues list and the days late do not | yes for now; back on the new date |
+| **Collected-Phone** | AUTOMATIC: a phone receipt ("My collections", waiting or approved) for the same loan with a date in that week | yes, nothing to do |
+| **Collected** (proposed) | AUTOMATIC: a line for the loan already typed on a sheet in that week | yes |
+
+The phone / typed marks are worked out when the list is read (no trigger, nothing stored), so they can never go
+wrong when a receipt is changed or deleted: delete the phone receipt and the due is Open again.
+
+Functions: `due_alert_list(company, from, to)` (the dues + their state), `due_alert_set(company, loan, due_no, action,
+alert_on, cheque_no, bank, note)`, `due_alert_clear(loan, due_no)` (undo an action); the cheque line itself goes
+through the normal sheet save (`save_collections_day`), which then stores `collection_id`.
+Admin / manager / agent (as Collections).
 
 ## 2. Impact audit: every place that reads the collection date
 
@@ -176,24 +188,24 @@ create index if not exists agent_collections_due on agent_collections (company_i
 ### 3.1 The flow
 
 ```
- Phone receipt (agent, My collections)  ─┐
-                                         ├─► PENDING LIST (agent_collections, WAITING)
- Cheque (loan form / + Cheque)          ─┘        │  shown in the Collections entry screen
-                                                  │
-        ┌───────────── actions on a row ──────────┼─────────────────────────┐
-        ▼                                         ▼                         ▼
-   Collected / Approve                    Postpone (cheque)           Returned (cheque) / Reject (phone)
-   → a line on THIS sheet                 → Collected On moves         → status RETURNED / REJECTED
-     (posting date = the sheet open,        (only that field),           alert gone, nothing posted
-      Collected On = the row's date,        stays in the list
-      gap rule checked)                     until its new date
-        │
-        ▼ Save
+ Loans (dues of the coming week, worked out)          Phone (agent, My collections)
+          │                                                    │ a receipt for that loan
+          ▼                                                    ▼
+   DUE ALERT LIST in the Collections entry screen ◄── automatically "Collected-Phone"
+          │  per due: Collected-Cheque │ Not collected │ Postpone date
+          │
+          ├─ Collected-Cheque → a line on THIS sheet (posting date = the sheet, Collected On = the cheque's date)
+          ├─ Not collected    → cleared, the due stays unpaid (overdue as usual)
+          └─ Postpone         → back in the list on the new date (only the expected Collected On changes)
+                     │
+ Phone receipts → Approve collections (as today) → lines on the sheet
+                     │
+                     ▼ Save
    post_collection_day(posting date) = ONE posting per sheet
 ```
 
-Nothing reaches the accounts before the sheet is saved; the approved rows are written into the sheet through
-`save_collections_day`, so all the existing checks, the activity log and the branch split apply.
+Nothing reaches the accounts before the sheet is saved; cheque lines and approved phone receipts are written into the
+sheet through `save_collections_day`, so all the existing checks, the activity log and the branch split apply.
 
 ### 3.2 Part A: the Collections grid
 
@@ -219,24 +231,22 @@ Already built: "My collections" (online / offline) → "Approve collections" →
 2. The approve list shows "Collected Thu 24/12 → posting 21/12".
 3. Fields are already Date | Loan | Amount | Mode | Note | entered by / at. A "reference" (UPI / cheque no.) can go in Note.
 
-### 3.4 Part C: the pending list in the Collections entry screen (phone receipts + cheques)
+### 3.4 Part C: the due alert list in the Collections entry screen
 
-- A strip in the Collections bar: **"To approve: 5 phone · 3 cheques due ›"**. It counts the WAITING rows whose
-  Collected On falls in the sheet's allowed range (posting date .. + 6 days) or earlier (overdue cheques); cheques dated
-  later are not counted (they are not due yet) but can be seen with "All cheques".
-- Tap (or F7) = the standard pop-up (popup.js look) "To approve · posting <date>": a tick column, Kind (📱 / Cheque),
-  Collected On, Customer, Loan, Amount, Mode, Cheque no · Bank, Entered by, and the actions:
-  - **Add to sheet** (the ticked rows, in the order ticked): they become lines at the END of the open sheet (not saved
-    until Save, like typed lines; Collected On = the row's date, mode Bank for a cheque, "Chq <no> <bank>" as the
-    narration); a row whose date is outside the gap (before the posting date or more than 6 days after) cannot be
-    ticked and says why ("open the sheet of 28/12"). On Save the rows turn APPROVED. If the save fails, they stay WAITING.
-  - **Postpone** (cheque): a date box (default + 7 days) and a note; only Collected On changes.
-  - **Returned** (cheque) / **Reject** (phone receipt): a note; the row leaves the list.
-- Entering a cheque: "+ Cheque" in the pop-up and a "Cheques" button in the loan form ("Fill from dues" = one per
-  due with the due date and amount; each row Cheque no / Bank / Date / Amount).
-- "Approve collections" (the agent approval page) shows the same list, so either place works.
-- A cheque the bank returns AFTER it was added and saved: delete its line on that sheet as any line (posting redone,
-  Activity log); then mark the cheque Returned from Loan detail (its pending row can be reopened by admin / manager).
+- A strip in the Collections bar: **"Dues this week: 42 open · 18 done ›"** (the week = the sheet's posting date
+  .. + 6 days). It is filled AFTER the sheet is on screen, so typing is never held up.
+- Tap (or F7) = the standard pop-up (popup.js look) "Dues · <posting date> – <+6 days>": chips Open / Cheque / Phone /
+  Not collected / Postponed; a table Due date (and "postponed from …") · Customer · Line · Loan · Due no · To pay ·
+  State · actions; filter by Line; Open first, by date.
+  - **Collected-Cheque**: a small form on the row (Cheque no, Bank, Collected On (default the due date, within the
+    gap), Amount (default what is left)) → Enter adds the line to the sheet below the others (not saved until Save);
+    the row shows "Cheque · on the sheet, not saved yet"; after Save "Collected-Cheque".
+  - **Not collected**: optional note.
+  - **Postpone**: a date box (default + 7 days, the date box rules) and a note.
+  - **Undo** on a done row (except Collected-Phone, which follows the phone receipt).
+  - Keys: ↑ ↓ rows, C cheque, N not collected, P postpone, U undo, Esc closes.
+- **Collected-Phone** rows show 📱 with the agent's name and say whether the receipt is still waiting for approval.
+- The phone screen "My collections" can show the same week's open dues as a "To collect" list (optional, later).
 
 ## 4. Testing & rollback
 
@@ -270,11 +280,12 @@ Already built: "My collections" (online / offline) → "Approve collections" →
 | T10 | Collected on before the loan date | refused |
 | T11 | Agent receipt Thursday, approved Saturday | goes to the posting date chosen by the approver, collected_on Thursday, 📱 flag kept |
 | T12 | Offline agent receipt sent twice | one receipt (unchanged rule) |
-| T13 | Cheque Collected On 24/12, Add to sheet on the 21/12 sheet, Save | line on 21/12, Collected On 24/12, row APPROVED, gone from the list |
-| T14 | Cheque Returned | status RETURNED, gone from the list, due still unpaid, nothing posted, no charge |
-| T15 | Cheque postponed 3 times | only Collected On changes each time; 3 Activity log rows; the strip counts it only from its new date's range |
-| T16 | Cheque dated 30/12 on the 21/12 sheet | cannot be ticked (more than 6 days after); "open the sheet of 28/12 or later" |
-| T16b | Rows ticked, then the sheet's Save fails (version) | rows stay WAITING; nothing approved |
+| T13 | Due on Thu 24/12, sheet 21/12: Collected-Cheque, Save | line on 21/12, Collected On 24/12, mode Bank, the alert shows Collected-Cheque |
+| T14 | Not collected | cleared; the due stays unpaid and is overdue after 24/12 in Loan status / NPA as usual |
+| T15 | Postponed 24/12 → 31/12 → 07/01 | gone from this week, back on 31/12 and then 07/01; the due date and days late unchanged; 2 Activity log rows |
+| T16 | Agent enters a phone receipt for that loan on 23/12 | the due shows Collected-Phone at once; the agent deletes it → the due is Open again |
+| T16b | Collected-Cheque added, then the sheet's Save fails (version) | nothing stored; the due is Open again |
+| T16c | A loan with 2 dues in the week, one receipt | the receipt pays the OLDER due (oldest first); the other stays Open |
 | T17 | Two users: one approves agent receipts into a sheet while another has it open | the second save is refused by the version (unchanged rule) |
 | T18 | Imported (DOS) rows | collected_on NULL, untouched; the import lock still refuses changes |
 | T19 | Collections report "by Collected on" vs "by Posting date" | the same total over a whole week; different per day |
@@ -288,7 +299,7 @@ Screens at 1280 and 390 px; console errors; Enter / +/- / Alt+O keys; 50-line sh
    reading `coalesce(...)`. Proven by 4.2. Rollback: a migration that puts back the previous function bodies; the
    column can stay (nulls, unused).
 2. **Step 2 (screens):** the Coll. on column, only when `collgap` > 0. Rollback: set it back to 0.
-3. **Step 3 (migration B):** cheques as pending rows (new columns on agent_collections, defaults keep every phone receipt as it is). Rollback: hide "+ Cheque"; the columns stay unused.
+3. **Step 3 (migration B):** the due alert list (one new table `due_alerts`, functions). Rollback: hide the strip; the table stays unused.
 4. Set the gap in ONE test workspace first; run a full week in parallel with the old practice before others.
 
 ---
@@ -298,8 +309,9 @@ Screens at 1280 and 390 px; console errors; Enter / +/- / Alt+O keys; 50-line sh
 - Migration A: instant (no row rewritten). The loan reports read one more column per collection: no measurable cost
   expected; it will be measured on tbig before the PR (target: within 10%).
 - The Collections sheet: one more cell per line, no extra database call (the dates come with the day, as now).
-- The pending strip: one small count per sheet load (indexed on the WAITING rows of the company, phone and cheques
-  together); the full list only on tap.
+- The due alert list: worked out like the Forecast's weekly collection list (about 0.6 s for a week on the big made-up
+  data, to be measured again); it runs AFTER the sheet is on screen (the strip fills a moment later) and again only when
+  the list is opened or an action is taken. Lighter option if needed: count only on tap.
 - Pros: correct days late / NPA / rates while the accounts stay as the user posts them. Cons: two dates to explain to staff; reports
   must say which date they use; when a week is posted on Monday, the Cash book shows the whole week's collections on the
   Monday, so its Tuesday–Sunday balances are higher than the cash really in hand on those days.
@@ -311,7 +323,8 @@ Screens at 1280 and 390 px; console errors; Enter / +/- / Alt+O keys; 50-line sh
 1. ~~Which Monday?~~ **Decided:** the user chooses the posting date (the sheet); the app only checks the gap (setting `collgap`). Gap: up to **6 days AFTER** the posting date, never before (owner).
 2. ~~Company or workspace level?~~ Workspace App setting (like the other Collections settings).
 3. Collections report default: by Collected on or by Posting date?
-4. ~~Bounced cheque~~ **Decided:** a returned cheque only closes its row (status RETURNED); a cheque already saved on
-   a sheet is removed by deleting its line there.
-5. ~~Bounce charges~~ **Decided:** not required.
-6. ~~Cheque in another mode~~ The line comes in as Bank; it can be changed on the sheet like any line.
+4. ~~Cheque register~~ **Decided:** no register and no bounce charges: the coming week's dues are the alert list,
+   cleared by Collected-Cheque / Not collected / Postpone (Collected-Phone automatic).
+5. Should a due already typed on a sheet that week (cash, not phone) also clear by itself as "Collected"? (proposed: yes)
+6. "Not collected": should the due come back in next week's list, or stay cleared? (proposed: stay cleared; it is in
+   the overdue reports)
