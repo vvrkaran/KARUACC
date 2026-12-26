@@ -672,14 +672,14 @@ select.mini{width:auto;max-width:230px;padding:0 6px}
 
 
 /* Collections (web/collections.js): the cash book grid with Customer / Loan / Due / Amount / Paid in / Narration */
-.vb-r.colap{grid-template-columns:32px minmax(120px,1fr) 118px 84px minmax(124px,1fr) 86px minmax(76px,100px) 74px minmax(72px,.9fr) 30px}
-.vb-r.colap.cmd{grid-template-columns:32px minmax(120px,1fr) 118px 84px minmax(124px,1fr) 86px minmax(76px,100px) minmax(76px,.5fr) 74px minmax(72px,.8fr) 30px}
+.vb-r.colap{grid-template-columns:44px minmax(120px,1fr) 118px 84px minmax(124px,1fr) 86px minmax(76px,100px) 74px minmax(72px,.9fr) 30px}
+.vb-r.colap.cmd{grid-template-columns:44px minmax(120px,1fr) 118px 84px minmax(124px,1fr) 86px minmax(76px,100px) minmax(76px,.5fr) 74px minmax(72px,.8fr) 30px}
 /* Collections like the old DOS screen: Loan amt and Balance are plain right-aligned figures */
 .vb-r>.c.lam,.vb-r>.c.bal{justify-content:flex-end;padding:0 10px;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:0}
 .vb-r:not(.hd)>.c.lam,.vb-r:not(.hd)>.c.bal{font-size:14px}.vb-r.colap>.c.lnc .pickfld{font-size:14px;font-variant-numeric:tabular-nums;padding-left:6px;padding-right:4px}
 .vb-r>.c.bal{font-weight:600}.vb-r>.c.bal.neg{color:var(--bad)}
 .vb-r.fx.tot>.c.bal{font-weight:700}.vb-r.hd>.c.lam,.vb-r.hd>.c.bal{justify-content:flex-end}
-.vb-r.conar{grid-template-columns:24px minmax(0,1fr) 84px 32px}
+.vb-r.conar{grid-template-columns:36px minmax(0,1fr) 84px 32px}
 .vb-r>.c.due,.vb-r>.c.lnc,.vb-r>.c.md{min-width:0}
 .vb-r.hd>.c.due,.vb-r.fx>.c.due{padding:0 10px}
 .vb-r.fx.tot>.c.due{justify-content:flex-end;font-weight:700}
@@ -2644,3 +2644,12 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .dr-t input.dr-dx,.dr-t input.dr-dp{height:32px;border:1px solid var(--field);border-radius:8px;padding:0 8px;background:var(--card);color:var(--ink)}
 .dr-card{display:block;width:100%;text-align:left;margin-bottom:6px}
 .dr-bar select{width:auto !important;min-width:150px;height:32px;margin:0;flex:none}.dr-bar label{margin:0}.dr-bar .seg-g{flex:none}
+/* COLLECTIONS: THE CUSTOMER NAME BOLD (owner: "make party name bold like Due amount"), as the Amount; the empty "Customer" hint stays normal */
+.vb-r:is(.colap,.conar):not(.hd):not(.fx)>.c.pt .pickfld>span:first-child:not(.ph){font-weight:700}
+/* "NO" ALWAYS IN ONE LINE (owner: "align No properly even for all rows"): every line keeps the same room on the left for a mark
+   (Collections ⚠ / count / !, the book's repeat mark), so the numbers stand right-aligned in one column, mark or not */
+.vb-r:is(.colap,.conar,.lap):not(.hd)>.c.no{align-items:stretch;text-align:right;padding:0 4px 0 17px}
+.vb-r:is(.colap,.conar,.lap):not(.hd)>.c.no .vno{min-width:0;width:100%;text-align:right;padding:3px 3px}
+.vb-r:is(.colap,.conar,.lap) .c.no:has(.ln-marks) .vno{padding-left:3px}
+.vb-r:is(.colap,.conar,.lap).hd>.c.no{text-align:right;justify-content:center;align-items:stretch;padding:0 7px 0 17px}
+.vb-r:is(.colap,.conar) .ln-marks{left:2px}
