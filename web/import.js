@@ -11,7 +11,7 @@ import { dateBox } from "./datebox.js";
 // total; kept on each line as voucher_lines.old_link ('L:<no>' / 'C:<date>') so a later edit of that loan / day replaces them.
 // A file saved as a copy ("ACMAST (2).DBF") is left out, so two copies can never be mixed.
 // SITEMAS: CODE = the old site, PARENTCOMP = the site it is a branch of (a site with branches = Common company; "I" or empty
-// = a company on its own). New companies get the app's own codes: Common C1, its branches C1B1, C1B2 ... (old site order),
+// = a company on its own). New companies get a short code from their name (TANJORE → TANJ; see fromName; else C1, C1B1, I1 ...),
 // companies on their own I1, I2 ...; the old site code is kept in companies.old_code.
 // Old layout: ACBAL / LEDGER rows carry a SITE = the company. LEDGER: ACCODE = the cash / bank book, ACC = the other account,
 // TRTYPE 1 = the other account is debited (money paid out of the book), 2 = credited (money received).
@@ -309,12 +309,22 @@ export function makeImportPage(env) {
       if (!ui.a.error) {
         ui.year = ui.year || { start: ui.a.year.start || "", end: ui.a.year.end || "" };
         ui.a.groups.forEach(g => { if (!ui.charts[g.code]) ui.charts[g.code] = g.chart; });
-        // the app's own codes: C1 (Common), C1B1, C1B2 ... (its branches), I1 ... (on its own); skip codes already used
+        // SHORT CODES FROM THE NAME (owner: "Company make initial letters as company code"): one word = its first 4 letters
+        // (TANJORE → TANJ), two words = 2 letters of each (Main Office → MAOF), more = the first letter of each (up to 5);
+        // a code already used gets 2, 3 … (at most 6 characters); a name without letters keeps the old C1 / C1B1 / I1 codes
         const used = new Set((state.companies || []).map(c => String(c.code || "").toUpperCase()));
         Object.values(ui.map).forEach(m => used.add(m.code.toUpperCase()));
         const next = pre => { let n = 1; while (used.has(pre + n)) n++; used.add(pre + n); return pre + n; };
+        const fromName = name => {
+          const w = String(name || "").toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean); if (!w.length || !/[A-Z]/.test(w.join(""))) return "";
+          let c = w.length === 1 ? w[0].slice(0, 4) : w.length === 2 ? w[0].slice(0, 2) + w[1].slice(0, 2) : w.slice(0, 5).map(x => x[0]).join("");
+          c = c.slice(0, 5);
+          if (!used.has(c)) { used.add(c); return c; }
+          for (let n = 2; n < 100; n++) { const t = c.slice(0, 6 - String(n).length) + n; if (!used.has(t)) { used.add(t); return t; } }
+          return "";
+        };
         ui.a.sites.forEach(s => { if (ui.map[s.site]) return;
-          const code = s.type === "COMMON" ? next("C") : s.type === "BRANCH" ? next(ui.map[s.parentSite].code + "B") : next("I");
+          const code = fromName(s.name) || (s.type === "COMMON" ? next("C") : s.type === "BRANCH" ? next(ui.map[s.parentSite].code + "B") : next("I"));
           // importing again: the company made by the last import (same old site code) is chosen, so no second company is made
           const was = (state.companies || []).find(c => String(c.old_code || "") === s.site && c.company_type === s.type);
           ui.map[s.site] = { id: was ? was.id : "", name: s.name || "Company " + s.site, code, business: "ACCOUNTS" }; });
