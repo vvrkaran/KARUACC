@@ -49,8 +49,23 @@ const configured = !SUPABASE_URL.startsWith("PASTE") && !SUPABASE_ANON_KEY.start
 // its own limit (customers, accounts, a report) that comes back FULL is read on in pages of the same size and joined,
 // so a workspace with more than 1000 customers (or a long report) is never cut short. Only list reads: table GETs and
 // function calls (RPC) whose answer is a set of rows (Content-Range "0-999/*" = 1000 rows); never inserts / updates.
+// THE WORKSPACE BELONGS TO THE TAB (owner: "You do not have access to this company ... frequently, even working on
+// entries"; migration 127): the same login in two tabs / devices in different workspaces used to move the others too.
+// Every database request of this tab carries the tab's workspace (header x-finyx-ws, kept in sessionStorage, so a reload
+// stays); the database uses it when the login may work there, else the last workspace chosen. If a browser refused the
+// header (a network error with it), the tab stops sending it and works as before.
+let tabWs = null, tabWsOff = false;
+try { tabWs = sessionStorage.getItem("tabWs") || null; } catch (e) {}
+function setTabWs(id) { tabWs = id || null; try { if (tabWs) sessionStorage.setItem("tabWs", tabWs); else sessionStorage.removeItem("tabWs"); } catch (e) {} }
+async function wsFetch(input, init) {
+  const url = typeof input === "string" ? input : input.url;
+  if (!tabWs || tabWsOff || !/\/rest\/v1\//.test(url)) return fetch(input, init);
+  const hd = new Headers((init && init.headers) || {}); hd.set("x-finyx-ws", tabWs);
+  try { return await fetch(input, Object.assign({}, init, { headers: hd })); }
+  catch (e) { if (navigator.onLine === false) throw e; tabWsOff = true; console.warn("x-finyx-ws refused, sending without it", e); return fetch(input, init); }
+}
 async function fetchAllRows(input, init) {
-  const res = await fetch(input, init);
+  const res = await wsFetch(input, init);
   try {
     const url = typeof input === "string" ? input : input.url, method = ((init && init.method) || "GET").toUpperCase();
     if (!res.ok || !/\/rest\/v1\//.test(url)) return res;
@@ -67,7 +82,7 @@ async function fetchAllRows(input, init) {
     if (!Array.isArray(first) || first.length !== size) return res;
     let all = first, from = size;
     for (let guard = 0; guard < 200; guard++) {                               // at most 200 pages
-      const r = await fetch(url + (url.includes("?") ? "&" : "?") + "offset=" + from + "&limit=" + size, init);   // (a Range header is ignored by function calls)
+      const r = await wsFetch(url + (url.includes("?") ? "&" : "?") + "offset=" + from + "&limit=" + size, init);   // (a Range header is ignored by function calls)
       if (!r.ok) break;
       const page = await r.json();
       if (!Array.isArray(page) || !page.length) break;
@@ -134,6 +149,7 @@ const importPage = makeImportPage({ h, sb, state, render, niceError,
 async function switchWorkspace(id) {
   const { error } = id ? await sb.rpc("owner_enter", { p_ws: id }) : await sb.rpc("owner_leave");
   if (error) return toast(niceError(error));
+  setTabWs(null);
   state.ui = {}; state.company = null; state.companies = []; state.picking = false; state.dispLedgers = null; state.dispLedgersStarted = false;
   Object.keys(cache).forEach(k => delete cache[k]);
   state.page = id ? "dashboard" : "workspaces";
@@ -152,6 +168,7 @@ async function changeWorkspace(id) {
   }
   const { error } = await sb.rpc("switch_workspace", { p_ws: id });
   if (error) return toast(niceError(error));
+  setTabWs(null);
   document.querySelectorAll(".modal").forEach(m => m.remove());
   dropSettingsDrafts();
   state.ui = {}; state.company = null; state.companies = []; state.picking = false; state.dispLedgers = null; state.dispLedgersStarted = false;
@@ -1901,6 +1918,7 @@ window.addEventListener("online", () => setTimeout(backOnline, 1500));
 function signOut() {
   const n = agentColl.queue().length;
   if (n && !confirm(n + " receipt(s) on this phone are not sent yet. They stay on this phone and are sent when you sign in again here. Sign out?")) return;
+  setTabWs(null);
   sb.auth.signOut();
 }
 async function loadMe() {
@@ -1913,7 +1931,7 @@ async function loadMe() {
   state.ws = null;
   if (state.me.active) {
     const [w, lay] = await Promise.all([sb.rpc("my_workspace"), sb.rpc("ui_layout")]);
-    if (!w.error) state.ws = w.data;
+    if (!w.error) { state.ws = w.data; setTabWs(state.ws && state.ws.id); }
     state.layout = lay.error ? {} : lay.data || {};     // (database not updated yet: the standard layout)
     logSignin();
     if (state.ws && state.ws.acting) state.me.role = "admin";   // the owner sets up a customer's workspace as its administrator
