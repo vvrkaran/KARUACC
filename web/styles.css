@@ -2630,3 +2630,17 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .rmk.bad.mk-count,.rmk.bad.mk-dot{background:var(--bad)}
 .rmk.r2{left:17px}
 .ln-mark .rmk{position:static;transform:none;cursor:pointer}
+/* DUES RECONCILIATION (web/duesrecon.js) */
+.dr-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.dr-bar h2{margin:0 8px 0 0}
+.dr-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}.dr-who b{font-size:16px}
+.dr-note{margin:4px 2px}.dr-note.bad{color:var(--bad)}
+.dr-wrap{overflow:auto;max-height:calc(100vh - 210px);border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.dr-t{width:auto;min-width:720px}.dr-t thead th{position:sticky;top:0;background:var(--card);z-index:1}
+.dr-t td{padding:2px 6px;vertical-align:middle}.dr-t td.mk{width:14px;position:relative;padding:0}
+.dr-t td.mk .rmk{left:3px}
+.dr-t tr.per td{background:color-mix(in srgb,var(--tb,var(--accent)) 7%,transparent)}
+.dr-t tr.chg td{background:color-mix(in srgb,var(--warn,var(--accent)) 12%,transparent)}
+.dr-t .dtb{width:150px;height:32px}.dr-t .dr-dx{width:260px}.dr-t .dr-dp{width:200px}
+.dr-t input.dr-dx,.dr-t input.dr-dp{height:32px;border:1px solid var(--field);border-radius:8px;padding:0 8px;background:var(--card);color:var(--ink)}
+.dr-card{display:block;width:100%;text-align:left;margin-bottom:6px}
+.dr-bar select{width:auto !important;min-width:150px;height:32px;margin:0;flex:none}.dr-bar label{margin:0}.dr-bar .seg-g{flex:none}
