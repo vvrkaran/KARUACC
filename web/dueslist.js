@@ -56,6 +56,10 @@ export function makeDuesListPage(env) {
       if (ui.key !== key) return; ui.data = data || []; if (error) ui.err = niceError(error); if (state.view === "dueslist") render(); });
     // FOLLOW-UP STATUS of each loan (migration 145), as on the list's date, loaded alongside (the list does not wait for it)
     if (!ui.fu || force !== "quiet") ui.fu = null;
+    // PAST DUES (migration 146): the loans whose older dues still need follow-up, alongside
+    if (!ui.past || force !== "quiet") ui.past = null;
+    sb.rpc("dues_list_past", { p_company: co.id, p_from: ui.from, p_to: to }).then(({ data, error }) => {
+      if (ui.key !== key) return; ui.past = data || []; if (error) ui.err = niceError(error); if (state.view === "dueslist") render(); });
     sb.rpc("rpt_followup", { p_company: co.id, p_ason: asOn(ui) }).then(({ data }) => {
       if (ui.key !== key) return; ui.fu = new Map((data || []).map(x => [x.loan_id, x])); if (state.view === "dueslist") render(); });
   }
@@ -287,6 +291,67 @@ export function makeDuesListPage(env) {
     if (cur) draw();
   }
 
+  // ---------- PAST DUES (migration 146; owner: "we need something for past dues which qualify for follow-up with the
+  // current / future dues; the system pulls this, then the user can flag it, may remove with notes") ----------
+  // one row per loan: the dues dated more than the follow-up grace before the week still not covered (this week's receipts
+  // cover this week's due first, only the rest goes to the past dues); Promise (date + note) / Note / Remove (note;
+  // administrator / manager; it comes back by itself when the past dues grow) / Undo; Dues status / Ledger
+  const canRemove = () => ["admin", "manager"].includes(state.me && state.me.role) && state.company && state.company.company_type !== "BRANCH";
+  const pastWords = r => N(r.whole) >= 1 ? N(r.whole) + (N(r.whole) === 1 ? " due" : " dues") + (N(r.part) > 0 ? " + " + M(r.part) : "") : "part " + M(r.past_amt);
+  const markText = r => !r.mark ? "" : r.mark === "PROMISED" ? "Promised " + fDs(r.mark_on) + " · " + (r.mark_note || "") : r.mark === "REMOVED" ? "Removed · " + (r.mark_note || "") : "📝 " + (r.mark_note || "");
+  function openPast(ui, co, r) {
+    const back = document.activeElement; let el = null, mode = null, dt = r.mark_on || addDays(today(), 1);
+    const close = () => { if (el) el.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
+    const ta = h("textarea", { class: "fu-note", rows: 2, placeholder: "Note (needed)" }), err = h("div", { class: "err-s" });
+    const run = async (action) => {
+      const { error } = await sb.rpc("due_past_set", { p_company: co.id, p_loan: r.loan_id, p_action: action, p_date: action === "PROMISE" ? dt : null, p_note: ta.value, p_past: N(r.past_amt) });
+      if (error) { err.textContent = niceError(error); return; } close(); load(ui, co, "quiet"); };
+    const btn = (t, on, cls) => h("button", { class: "btn " + (cls || ""), onclick: on }, t);
+    const draw = () => {
+      const fu = ui.fu && ui.fu.get(r.loan_id), ft = fu ? fuText(fu) : null;
+      const body = h("div", { class: "fu-clr" },
+        ft && h("div", { class: "s" }, h("span", { class: "fu-st " + (FU[fu.code] || [, ""])[1] }, fuLabel(fu)), " ", ft.t, ft.todo ? h("b", { class: "fu-todo" }, " → " + ft.todo) : null),
+        r.mark && h("div", { class: "s dl-note" }, markText(r) + (r.mark_by ? " · " + r.mark_by : "")),
+        mode && [mode === "PROMISE" && h("div", { class: "row" }, h("label", { class: "s" }, "Promised on"), dateBox(h, { key: "dlp-dt", value: dt, onChange: v => { dt = v; } })),
+          ta, err, h("div", { class: "row" }, btn("Cancel", () => { mode = null; draw(); }, "sec"),
+            btn(mode === "PROMISE" ? "Save promise" : mode === "REMOVE" ? "Remove from the list" : "Save note", () => run(mode)))],
+        !mode && h("div", { class: "row" },
+          btn("Promise date", () => { mode = "PROMISE"; draw(); }), btn("Note", () => { mode = "NOTE"; draw(); }, "sec"),
+          canRemove() && btn("Remove (note)", () => { mode = "REMOVE"; draw(); }, "sec"),
+          r.mark && btn("Undo mark", () => run("UNDO"), "sec"),
+          btn("Dues status", () => { close(); loanLink(ui, co, r, "dues"); }, "sec"), btn("Ledger", () => { close(); loanLink(ui, co, r, "recs"); }, "sec")));
+      const n = popup(h, { title: "Past dues · " + r.customer, sub: "Loan of " + fD(r.loan_date) + " · " + M(r.loan_amount) + " · balance " + M(r.balance),
+        chips: [["Past dues", pastWords(r) + " · " + M(r.past_amt), "neg"], ["Since", fD(r.since)], ["Last paid", r.last_coll ? fD(r.last_coll) : "none"],
+          N(r.wk_due) > 0 && ["This week", M(r.wk_paid) + " of " + M(r.wk_due)]].filter(Boolean), body, onClose: close });
+      if (el) el.replaceWith(n); else document.body.append(n); el = n; if (mode) setTimeout(() => ta.focus(), 0); };
+    draw();
+  }
+  function pastPage(ui, co, top) {
+    const all = (ui.past || []).filter(r => !ui.line || (r.line_name || "(no line)") === ui.line);
+    const rs = all.filter(r => ui.pastRm ? r.removed : !r.removed);
+    if (!ui.past) return h("div", { class: "gd-page" }, top, h("div", { class: "card s" }, "Loading…"));
+    if (!rs.length) return h("div", { class: "gd-page" }, top, h("div", { class: "card s" }, ui.pastRm ? "No removed loans." : "No past dues to follow up for this week."));
+    const typ = r => r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D";
+    const cols = [{ t: "#", v: (r, n) => n === "" ? "" : String(n), k: false },
+      { t: "Customer", v: r => r.customer, cls: "nm" },
+      { t: "Follow-up", v: r => r._tot ? "" : fuCell(ui, r), val: r => { const x = ui.fu && ui.fu.get(r.loan_id); return x ? x.sev : 9; } },
+      { t: "Loan date", v: r => r._tot ? "" : h("span", {}, fDs(r.loan_date), h("small", { class: "dl-tag" }, " " + typ(r))), val: r => r.loan_date },
+      { t: "Past dues", num: true, tip: "Dues dated more than the follow-up grace before this week still not covered; this week's receipts first cover this week's due",
+        v: r => r._tot ? M(r.past_amt) : h("span", { class: "neg" }, M(r.past_amt), h("small", { class: "dl-tag" }, " " + pastWords(r))), val: r => N(r.past_amt),
+        drill: r => r._tot ? null : () => loanLink(ui, co, r, "dues"), dt: "the loan's dues status" },
+      { t: "Since", v: r => r._tot ? "" : r.since ? fDs(r.since) + " · " + Math.round((Date.parse(today()) - Date.parse(r.since)) / 864e5) + "d" : "", val: r => r.since },
+      { t: "Last paid", v: r => r._tot ? "" : r.last_coll ? fDs(r.last_coll) : "none", val: r => r.last_coll || "",
+        drill: r => r._tot ? null : () => loanLink(ui, co, r, "recs"), dt: "the loan's ledger (receipts)" },
+      { t: "This week", num: true, tip: "This week's due and what this week's receipts paid on it", v: r => r._tot ? "" : !N(r.wk_due) ? "–" :
+        N(r.wk_paid) >= N(r.wk_due) ? h("span", { class: "cp-ok" }, "✓ " + M(r.wk_due)) : N(r.wk_paid) > 0 ? M(r.wk_paid) + " of " + M(r.wk_due) : h("span", { class: "s" }, "due " + M(r.wk_due)) },
+      { t: "Balance", num: true, v: r => M(r.balance), val: r => N(r.balance) },
+      { t: "Mark", v: r => r._tot ? "" : h("span", { class: "s", title: r.mark_by ? "By " + r.mark_by : "" }, markText(r)), val: r => r.mark || "" }];
+    return h("div", { class: "gd-page" }, top, grid(h, ui.gst, { cols, rows: rs, rowKey: r => r.loan_id, freeze: 2, key: "dueslist-past",
+      title: "Past dues to follow up · week " + fDs(ui.from), onRow: r => openPast(ui, co, r), rowDt: "Promise / Note / Remove",
+      total: dd => [{ customer: dd.length + (dd.length === 1 ? " loan" : " loans"), past_amt: dd.reduce((a, r) => a + N(r.past_amt), 0), balance: dd.reduce((a, r) => a + N(r.balance), 0), _tot: true }],
+      help: "↑ ↓ choose · Enter (or a second click) = Promise date / Note / Remove (with a note) / Dues status / Ledger · on Past dues: the loan's dues; on Last paid: the receipts" }));
+  }
+
   // ---------- the list ----------
   function page() {
     const co = state.company, ui = U();
@@ -303,6 +368,10 @@ export function makeDuesListPage(env) {
       h("span", { class: "s" }, "– " + fDs(to)),
       h("button", { class: "mini", title: "Week after", onclick: () => setWeek(ui, addDays(ui.from, 7)) }, "›"),
       monday(today()) !== ui.from && h("button", { class: "mini", onclick: () => setWeek(ui, monday(today())) }, "This week"),
+      // THIS WEEK'S DUES | PAST DUES (migration 146)
+      h("span", { class: "seg-g" }, h("button", { class: "seg" + (ui.view !== "past" ? " on" : ""), onclick: () => { ui.view = "week"; render(); } }, "Week's dues"),
+        h("button", { class: "seg" + (ui.view === "past" ? " on" : ""), title: "Older dues still to follow up (Enter on a line: Promise / Note / Remove)", onclick: () => { ui.view = "past"; render(); } },
+          "Past dues" + (ui.past ? " (" + ui.past.filter(r => !r.removed).length + ")" : ""))),
       h("label", { class: "s" }, "Line"), h("select", { onchange: e => { ui.line = e.target.value; render(); } }, h("option", { value: "" }, "All lines"), lines.map(l => h("option", { value: l, selected: ui.line === l }, l))),
       h("label", { class: "s" }, "Show"), h("select", { onchange: e => { ui.show = e.target.value; render(); } },
         SHOW.map(([k, t]) => h("option", { value: k, selected: (SHOW.some(x => x[0] === ui.show) ? ui.show : "all") === k }, t + (ui.data && k !== "all" ? " (" + all.filter(r => showOk({ show: k }, r)).length + ")" : "")))),
@@ -312,7 +381,10 @@ export function makeDuesListPage(env) {
       h("button", { class: "mini", title: "Print the list as shown", onclick: () => printAsk(h) }, "Print"),
       can() && h("button", { class: "mini", title: "Alt+A", onclick: () => addOld(ui, co) }, "+ Add old dues")),
       // FILTER BAR TEXT ON ITS OWN SMALL LINE (owner: "the filter line keeps wrapping; any text, make it small in the next line")
-      ui.data && h("div", { class: "fb-note" }, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected · " + posted + " posted"));
+      ui.view === "past" && ui.past ? h("div", { class: "fb-note" }, ui.past.filter(r => !r.removed).length + " loans with past dues · " + M(ui.past.filter(r => !r.removed).reduce((a, r) => a + N(r.past_amt), 0)) + " · ",
+        h("button", { class: "mini" + (ui.pastRm ? " on" : ""), title: "Loans removed from the list (they come back by themselves when the past dues grow)", onclick: () => { ui.pastRm = !ui.pastRm; render(); } },
+          ui.pastRm ? "‹ Back to the list" : "Removed (" + ui.past.filter(r => r.removed).length + ")"))
+      : ui.data && h("div", { class: "fb-note" }, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected · " + posted + " posted"));
     // PRINT (owner: "how to print?"): the Print button prints the list as shown (this Line and Show choice, Full / Short);
     // on paper the bar is replaced by one heading line
     const showName = (SHOW.find(x => x[0] === ui.show) || SHOW[0])[1];
@@ -320,6 +392,7 @@ export function makeDuesListPage(env) {
       ui.line && h("span", {}, "Line " + ui.line), ui.show !== "all" && h("span", {}, showName), ui.data && h("span", {}, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected · " + posted + " posted"));
     bar.classList.add("noprint"); const top = [ptitle, bar];
     if (ui.err) return h("div", { class: "gd-page" }, top, h("div", { class: "err" }, ui.err));
+    if (ui.view === "past") return pastPage(ui, co, top);
     if (!ui.data) return h("div", { class: "gd-page" }, top, h("div", { class: "card s" }, "Loading…"));
     if (!rs.length) return h("div", { class: "gd-page" }, top, h("div", { class: "card s" }, all.length ? "Nothing to show with this choice." : "No dues expected in this week."));
     const pill = r => { const s = ST[r.state] || [r.state, ""]; return h("span", {}, h("span", { class: "dl-st " + s[1] }, s[0]), r.note ? h("small", { class: "dl-note", title: r.note }, " 📝 " + r.note) : null); };
@@ -346,7 +419,7 @@ export function makeDuesListPage(env) {
       { t: "Loan date", v: r => r._tot ? "" : h("span", { title: "Loan of " + fD(r.loan_date) }, fDs(r.loan_date), h("small", { class: "dl-tag" }, " " + typ(r))), val: r => r.loan_date },
       full && { t: "Due", v: r => r._tot ? "" : r.due_no + "/" + (r.n_dues || "?") + " · " + fDs(r.due_date), drill: r => r._tot ? null : () => loanLink(ui, co, r, "dues"), dt: "the loan's dues status" },
       // SMALL SHORT (migration 144): a tolerated short is in the overdue money but is NOT late: shown quiet "short 100"
-      full && { t: "Overdue", tip: "As on today: dues before this week still unpaid (receipts pay the oldest dues first, as in Loan detail)", num: true, v: r => r._tot ? M(r.overdue) : odCell(r), drill: r => r._tot ? null : () => loanLink(ui, co, r, "dues"), dt: "the loan's dues status", val: r => r.overdue },
+      full && { t: "Overdue", tip: "As on today: dues before this week still unpaid; this week's receipts first cover this week's due (migration 146), the rest the older dues", num: true, v: r => r._tot ? M(r.overdue) : odCell(r), drill: r => r._tot ? null : () => loanLink(ui, co, r, "dues"), dt: "the loan's dues status", val: r => r.overdue },
       full && { t: "Closing", v: r => r._tot ? "" : fDs(r.last_due), val: r => r.last_due },
       { t: "Balance", tip: "As on today, after every receipt · Enter or a second click: the loan's ledger (every receipt)", num: true, v: r => M(r.balance), val: r => r.balance,
         drill: r => r._tot ? null : () => loanLink(ui, co, r, "recs"), dt: "the loan's ledger (receipts)" },
