@@ -1340,6 +1340,7 @@ function usersPage() {
   const countFor = r => (ui.access || []).filter(x => x.user_id === r.user_id).length;
   const reload = () => { ui.rows = null; ui.started = false; render(); };
   return h("div", {}, h("div", { class: "row", style: "align-items:center;gap:8px;flex-wrap:wrap" }, h("h2", { class: "grow", style: "margin:0" }, "Users"),
+      adminWs().length ? h("button", { class: "btn sec", title: "A login of another workspace you administer also works here", onclick: () => addFromMyWs(ui, reload) }, "+ Add from my other workspaces") : null,
       h("button", { class: "btn", onclick: () => logins.newLogin(state.ws && state.ws.id, reload) }, "+ New login")),
     h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin:6px 0 10px" }, "Make a login for each person: a user name and / or mobile number and a first password (no email needed). Then give them a role and, except admins, their companies."),
     ui.error && h("div", { class: "err" }, ui.error),
@@ -1357,11 +1358,66 @@ function usersPage() {
           onclick: () => upd(r, { active: !r.active }) }, r.active ? "Switch off" : "Switch on"),
         h("button", { class: "btn sec", style: "width:130px", onclick: () => logins.changeName(r, reload) }, "Change name"),
         h("button", { class: "btn sec", style: "width:150px", onclick: () => logins.changeSignIn(r, reload) }, "Change sign-in"),
-        r.user_id !== state.me.user_id && h("button", { class: "btn sec", style: "width:150px", onclick: () => logins.resetPassword(r, reload) }, "Reset password"));
+        r.user_id !== state.me.user_id && h("button", { class: "btn sec", style: "width:150px", onclick: () => logins.resetPassword(r, reload) }, "Reset password"),
+        r.user_id !== state.me.user_id && adminWs().length ? h("button", { class: "btn sec", style: "width:150px", title: "Let this login also work in your other workspaces", onclick: () => wsAccessPop(r) }, "\u21C4 Workspaces") : null);
     })),
     membersCard(ui, reload),
     h("div", { class: "s pg-desc" }, "admin: everything, all companies · manager: masters and entries · agent: collections and entries · viewer: read only. Everyone except the admin works only in the companies you assign."),
     accessRecord(ui.log));
+}
+
+// WORKSPACE ADMIN SHARES HIS PEOPLE (owner: "workspace admin: 1. create user and 2. grant him access to the workspaces he is
+// admin of"; migration 138): the OTHER workspaces where the signed-in person is an administrator (my_workspace().list)
+const adminWs = () => myWsList().filter(w => w.role === "admin" && !(state.ws && w.id === state.ws.id));
+
+// one login of this workspace: each other workspace I administer, with his role there or "No access" (a change saves at once)
+async function wsAccessPop(r) {
+  const { data, error } = await sb.rpc("admin_user_ws", { p_user: r.user_id });
+  if (error) return toast(niceError(error));
+  const box = h("div", { class: "modal" }), close = () => box.remove(), who = r.name || logins.signInText(r);
+  const rows = (data || []).map(w => {
+    const sel = h("select", { style: "width:150px" }, [["", "No access"], ["admin", "admin"], ["manager", "manager"], ["agent", "agent"], ["viewer", "viewer"]]
+      .map(([v, t]) => h("option", { value: v, selected: (w.role || "") === v }, t)));
+    sel.addEventListener("change", async () => {
+      const { error } = await sb.rpc("admin_set_access", { p_user: r.user_id, p_ws: w.workspace_id, p_role: sel.value || null });
+      if (error) { sel.value = w.role || ""; return toast(niceError(error)); }
+      w.role = sel.value || null; toast(sel.value ? who + " can work in " + w.workspace + " as " + sel.value : who + " taken out of " + w.workspace);
+    });
+    return h("div", { class: "item" }, h("div", { class: "grow t" }, w.workspace), sel);
+  });
+  box.append(h("div", { class: "sheet", style: "max-width:480px" }, h("h2", {}, "Workspaces · " + who),
+    h("div", { class: "s", style: "margin:-4px 0 8px" }, "Your other workspaces where you are the administrator. " + who + " keeps one login and password and switches (\u21C4) between them. A change is saved at once and recorded in that workspace. Not admin: choose the companies there in Settings > Users."),
+    h("div", { class: "card" }, rows.length ? rows : h("div", { class: "s" }, "You administer no other workspace.")),
+    h("div", { class: "row", style: "margin-top:12px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: close }, "Close"))));
+  box.addEventListener("click", e => { if (e.target === box) close(); });
+  document.body.append(box); const f = box.querySelector("select"); if (f) f.focus();
+}
+
+// this workspace: bring in a login of another workspace I administer, with a role here
+async function addFromMyWs(ui, reload) {
+  const wss = adminWs(), here = new Set([...(ui.rows || []), ...(ui.members || [])].map(x => x.user_id));
+  const res = await Promise.all(wss.map(w => sb.rpc("admin_ws_logins", { p_ws: w.id }).then(x => ({ w, rows: (x.data || []).filter(u => !here.has(u.user_id)) }))));
+  const groups = res.filter(g => g.rows.length);
+  if (!groups.length) return toast("Everyone of your other workspaces already works here.");
+  const box = h("div", { class: "modal" }), close = () => box.remove(), msg = h("div");
+  const userSel = h("select", { size: "8", style: "height:auto;min-height:180px" }, groups.map(g => h("optgroup", { label: g.w.name },
+    g.rows.map(u => h("option", { value: u.user_id }, (u.name || logins.signInText(u)) + " · " + (logins.signInText(u) || "") + " · " + u.role + (u.active ? "" : " · switched off"))))));
+  userSel.selectedIndex = 0;
+  const roleSel = h("select", {}, ["admin", "manager", "agent", "viewer"].map(x => h("option", { value: x, selected: x === "manager" }, x)));
+  const save = async () => {
+    if (!userSel.value) { msg.replaceChildren(h("div", { class: "err" }, "Choose the login")); return userSel.focus(); }
+    const { error } = await sb.rpc("admin_set_access", { p_user: userSel.value, p_ws: state.ws.id, p_role: roleSel.value });
+    if (error) return msg.replaceChildren(h("div", { class: "err" }, niceError(error)));
+    close(); toast("Added to " + state.ws.name); reload();
+  };
+  userSel.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); roleSel.focus(); } });
+  roleSel.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); save(); } });
+  box.append(h("div", { class: "sheet", style: "max-width:520px" }, h("h2", {}, "Add from my other workspaces"),
+    h("div", { class: "s", style: "margin:-4px 0 8px" }, "People of the other workspaces you administer. They keep their own login and password and switch (\u21C4) to " + state.ws.name + "."),
+    h("label", {}, "Login"), userSel, h("label", {}, "Role in " + state.ws.name), roleSel, msg,
+    h("div", { class: "row", style: "margin-top:14px;justify-content:flex-end;gap:8px" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), h("button", { class: "btn", onclick: save }, "Add"))));
+  box.addEventListener("click", e => { if (e.target === box) close(); });
+  document.body.append(box); setTimeout(() => userSel.focus(), 0);
 }
 
 // Users: people who sign in with a login of ANOTHER workspace and also work here (the owner added them; migration 088).

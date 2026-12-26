@@ -417,6 +417,18 @@ Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial ye
     (problem), journal.js, ledgeredit.js, import.js (runWhy), bankimport.js; master forms focus the missing field.
   * CLEAN CLOSE: render() on a page change removes .modal.mf-modal / .modal.mpick; closeScreenForms() lets Alt+H / N / C /
     L / K / E and Ctrl+K work while a master form is open (they did nothing before); other pop-ups still stop the keys.
+- WORKSPACE ADMIN SHARES HIS PEOPLE (owner: "workspace admin: 1. create user (already: Settings > Users > + New login)
+  and 2. can grant him access to the workspaces he is admin of"; migration 138): before, only the service owner added a
+  login to another workspace. `admin_of_ws(ws)` = an active administrator there (own workspace with role admin, or an
+  active admin member; the service owner always). `admin_set_access(user, ws, role | null)` gives / changes / takes away
+  access, ONLY when the caller administers BOTH the target workspace AND the login's own workspace (an admin shares his
+  own people, never another workspace's logins), never his own access, never the login's own workspace; taking out also
+  drops his companies there and his cur_ws; recorded in that workspace's Activity log. `admin_user_ws(user)` = the other
+  workspaces the caller administers with the login's role there; `admin_ws_logins(ws)` = the logins of a workspace the
+  caller administers. Settings > Users (app.js adminWs from my_workspace().list role admin): each own login (not me) has
+  "⇄ Workspaces" (wsAccessPop: one drop-down per workspace, No access / roles, saved at once), and the title line
+  "+ Add from my other workspaces" (addFromMyWs: the people of those workspaces not here yet, then the role here). Both
+  only when the person administers another workspace.
 - LOGINS: ADD FROM ANOTHER WORKSPACE (owner: "in this workspace one login is not coming; from the other workspace I can
   assign him"; no migration): adding a login to a workspace was only possible from the login's OWN workspace ("+ Another
   workspace"); a workspace's Logins pop-up (Settings > Workspaces > Logins, logins.js ownerList) now has "+ Add from
