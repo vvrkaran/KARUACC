@@ -2756,3 +2756,25 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .card.cbar > .row > .cdl-strip{flex:0 1 auto;min-width:60px}.cbar > .row > select.cline{flex:0 1 140px}
 .card.cbar > .row > .grow{flex:1 1 0;min-width:0}
 .cbar-why{display:flex;justify-content:flex-end;min-height:0}.cbar-why .cwhy{max-width:none;font-size:12px;margin-top:2px}
+
+/* FOLLOW-UP (Loan reports > Follow-up, migration 145; followup.js): status chips and labels */
+.fu-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 6px}
+.fu-chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:2px 10px;font-size:12px;cursor:pointer}
+.fu-chip.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.fu-chip b{margin-left:2px}
+.fu-g{margin-left:auto;font-size:11px}
+.fu-st{display:inline-block;border-radius:10px;padding:0 7px;font-size:12px;font-weight:600;white-space:nowrap}
+.fu-red{background:var(--bad-soft);color:var(--bad)}
+.fu-org{background:var(--warn-soft);color:var(--warn)}
+.fu-yel{background:var(--warn-soft);color:var(--ink)}
+.fu-blu{background:var(--accent-soft);color:var(--accent-ink)}
+.fu-mut{background:var(--line-soft);color:var(--muted)}
+.fu-grn{background:var(--good-soft);color:var(--good)}
+.gd-t td.fu-txt,.lr-t td.fu-txt{white-space:normal;min-width:300px;max-width:560px;line-height:1.3}
+.gd-t td.fu-txt .fu-todo{display:block}
+.fu-todo{color:var(--accent-ink);font-weight:600}
+.fu-act{color:var(--accent);font-weight:600;white-space:nowrap;cursor:pointer}
+.fu-clr .fu-note{width:100%;box-sizing:border-box;margin:6px 0}
+.fu-clr .row{justify-content:flex-end;gap:8px}
+.lr-chk{flex-direction:row;align-items:center;gap:4px;font-size:12px}
+@media print{.fu-st{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
