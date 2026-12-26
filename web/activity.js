@@ -10,7 +10,7 @@
 // is a row in the log. TWO KINDS (owner, migration 080): money entries (loans, collections, Cash / Bank book, journals) are
 // NEVER cleared (purge leaves them and a trigger refuses deleting them); only the activity records go.
 import { periodQuick, dateBox } from "./datebox.js";
-import { nf, nfAcc, nfLoan } from "./display.js";
+import { nf, nfAcc, nfLoan, paidInOk } from "./display.js";
 
 export function makeActivityPage(env) {
   const { h, sb, state, render, niceError, toast } = env;
@@ -37,7 +37,7 @@ export function makeActivityPage(env) {
     if (r.area === "Cash book" || r.area === "Bank book") return (d.entries ?? 0) + " entries · In " + acc(d.in) + " · Out " + acc(d.out);
     if (r.area === "Collections") return (d.receipts ?? 0) + " receipts · " + money(d.total);
     // one collection line (migration 077): amount / paid in / narration, a change as old → new (the date is in the Item)
-    if (r.area === "Collection lines") return Object.entries(d).filter(([k]) => k !== "date").map(([k, x]) => {
+    if (r.area === "Collection lines") return Object.entries(d).filter(([k]) => k !== "date" && paidInOk(k)).map(([k, x]) => {
       const f = v => k === "amount" ? money(v) : val(v); return Array.isArray(x) ? k + ": " + f(x[0]) + " → " + f(x[1]) : k + " " + f(x); }).join(" · ");
     if (r.kind === "purge") return nf(d.records || 0, { count: true }) + (d.records === 1 ? " record" : " records") + " removed";
     if (r.area === "Journals") return (d.lines ?? 0) + " lines · " + acc(d.total);

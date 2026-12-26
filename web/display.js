@@ -583,3 +583,8 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
     onclick: () => { setTab = id; render(); } }, t, tabChg[id] ? h("span", { class: "set-dot", title: "Changes not applied" }, " •") : null)));
   return out;
 }
+
+// NO "PAID IN" ACCOUNT IN THE ACTIVITY (owner: "client wanted to remove CASH A/C in the activity log; check everywhere"):
+// a collection line's "paid in" (Cash / a bank book) shows only with Settings > Collections > Paid in = Multiple selection;
+// with Always Cash every line goes to Cash, so it says nothing (the record keeps it)
+export const paidInOk = k => k !== "paid in" || getDisplay().collpay === "multi";
