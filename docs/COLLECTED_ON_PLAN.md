@@ -106,7 +106,7 @@ List Master can be customised by adding some old dues too. Reschedule the dates 
 
 **Built (step 3a, migration 134):** the Dues list screen as above, with the table `due_list_marks` (one row per due:
 added, expect_on, status, cheque, note) in place of `due_alerts` below; states COLLECTED / PART / PHONE / POSTPONED are
-worked out. **Next (step 3b):** the list in the Collections entry screen (3.4), a row turning into a sheet line.
+worked out. **Built (step 3b, no migration):** the list in the Collections entry screen (3.4): the strip, F7 pop-up, a row (or all) turning into a sheet line; the row actions stay on the Dues list screen.
 
 ### 1.4 Part C: the DUE ALERT list (dues of the coming week)
 

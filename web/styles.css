@@ -2676,3 +2676,18 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 /* LOAN FORM: Loan date | Effective date on one line, Loan type alone under them at half width (loans.js ln2-type1) */
 .ln2-det .ln2-type1 > .row{max-width:calc(50% - 6px)}
 @media (max-width:760px){.ln2-det .ln2-type1 > .row{max-width:none}}
+/* COLLECTIONS: DUES THIS WEEK (step 3b, collections.js dlSheet) */
+.cdl-strip{white-space:nowrap;max-width:340px;overflow:hidden;text-overflow:ellipsis}
+.cdl-wrap{max-height:min(60vh,520px);overflow:auto}
+.cdl-t tr.sel td{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.cdl-t tbody tr{cursor:pointer}
+.cdl-foot{margin-top:8px;gap:8px}
+@media (max-width:760px){.cdl-strip{max-width:none;width:100%}}
+/* DUES LIST: Collected state, notes, the Add old dues filters (migration 137) */
+.dl-col{color:var(--accent);font-weight:600}
+.dl-note{color:var(--muted);font-size:11px;max-width:220px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.dl-addf{gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.dl-addf .dl-q{flex:1 1 220px}
+.dl-tick{font-size:13px;white-space:nowrap}
+@media print{.dl-note{max-width:none;white-space:normal}}
+@media print{.dl-ptitle{gap:14px;align-items:baseline;margin:0 0 6px;font-size:13px}.gd-t tr.gd-cur td{background:none!important}}

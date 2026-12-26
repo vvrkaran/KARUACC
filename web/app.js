@@ -39,7 +39,7 @@ import { askLeave, nav as leaveNav } from "./leave.js";
 import { initAmountHelp } from "./amtwords.js";
 import { toTamil, learnFrom, setLearnt, aiReady, tamilChoices, setAiStatus } from "./tamil.js";
 import { startLang } from "./lang.js";
-import { pickPop, textHas } from "./popup.js";   // the pick pop-up of every ✎ Edit   // Language English / தமிழ் (Settings > Just for you)   // Tamil names of customers, automatic (migration 098)
+import { pickPop, textHas, popup } from "./popup.js";   // the pick pop-up of every ✎ Edit   // Language English / தமிழ் (Settings > Just for you)   // Tamil names of customers, automatic (migration 098)
 // the workspace's learnt Tamil spellings (tamil_words), read once per sign-in / workspace
 let learntP = null;
 const loadLearnt = () => (learntP ||= sb.from("tamil_words").select("en,ta").then(({ data }) => setLearnt(data || []), () => {}));
@@ -269,28 +269,66 @@ function refreshPending(force) {
     if (JSON.stringify(state.agentPending) !== before) render(); });
 }
 setInterval(() => refreshPending(), 60000);
+// DUES ALERT (owner, Dues list: "I need alerts notification to act"): the 🔔 also counts the working company's dues TO ACT:
+// to collect (Open / Part posted) or Collected (a cheque) not posted yet, expected today or before, this week (Monday ..
+// today). LIGHT: one dues_list call (about 0.4 s on 1,500 loans) when the app opens or the company changes, then at most
+// every 30 minutes, and again after a Dues list action or a Collections save (window.refreshDuesAlert(true)).
+const isoDay = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const mondayOf = t => { const d = new Date(t + "T12:00:00"); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return isoDay(d); };
+let duesAt = 0, duesBusy = false, duesKey = "";
+const duesOk = () => { const p = PAGES.find(x => x.id === "dueslist");
+  return !!(state.session && state.company && !isBranch() && p && pageAllowed(p) && state.me && ["admin", "manager", "agent"].includes(state.me.role)); };
+function refreshDuesAlert(force) {
+  if (!duesOk()) return;
+  const co = state.company, t = isoDay(new Date()), k = co.id + "|" + t;
+  if (duesBusy || (!force && k === duesKey && Date.now() - duesAt < 1800000)) return;
+  duesBusy = true; duesAt = Date.now(); duesKey = k;
+  sb.rpc("dues_list", { p_company: co.id, p_from: mondayOf(t), p_to: t }).then(({ data, error }) => { duesBusy = false; if (error) return;
+    const rows = (data || []).filter(r => ["OPEN", "PART", "CHEQUE"].includes(r.state) && (r.expect_on || r.due_date) <= t);
+    const nx = { co: co.id, n: rows.length, chq: rows.filter(r => r.state === "CHEQUE").length };
+    const before = JSON.stringify(state.duesAlert || null); state.duesAlert = nx; if (JSON.stringify(nx) !== before) render(); });
+}
+window.refreshDuesAlert = refreshDuesAlert;
+setInterval(() => refreshDuesAlert(), 300000);
+const openDuesAct = () => { const t = isoDay(new Date());
+  state.ui.dueslist = Object.assign(state.ui.dueslist || { line: "", gst: {} }, { from: mondayOf(t), show: "act", data: null, key: "" }); state.page = "dueslist"; render(); };
+// the 🔔's items: collections to approve (administrator / manager) and dues to act; one item opens at once, both a small choice
+function alertInfo() {
+  const p = PAGES.find(x => x.id === "agentapprove"), boss = isBoss() && !!p && pageAllowed(p);
+  if (boss) refreshPending();
+  refreshDuesAlert();
+  const L = boss ? (state.agentPending || []) : [], na = L.reduce((t, x) => t + Number(x.n || 0), 0);
+  const d = duesOk() && state.duesAlert && state.duesAlert.co === state.company.id ? state.duesAlert : null, nd = d ? d.n : 0;
+  if (!boss && !d) return null;
+  const openAppr = () => { if (na && !L.some(x => state.company && x.company_id === state.company.id)) { const c = (state.companies || []).find(x => x.id === L[0].company_id); if (c) shellNav.switchCompany(c); }
+    state.page = "agentapprove"; render(); };
+  const dText = nd + " due" + (nd === 1 ? "" : "s") + " to act today" + (d && d.chq ? " (" + d.chq + " cheque" + (d.chq === 1 ? "" : "s") + " to post)" : "");
+  const aText = na + " collection(s) from agents waiting for approval" + (na ? ": " + L.map(x => x.code + " " + x.n).join(", ") : "");
+  const title = [na && aText, nd && dText].filter(Boolean).join(" · ") || (boss ? "No collections waiting for approval" : "No dues to act today");
+  const open = () => {
+    if (na && nd) { const el = popup(h, { title: "Alerts", onClose: () => el.remove(), body: h("div", { class: "cs-btns alert-ch" },
+        h("button", { class: "btn", onclick: () => { el.remove(); openAppr(); } }, "🔔 " + aText),
+        h("button", { class: "btn sec", onclick: () => { el.remove(); openDuesAct(); } }, "📋 " + dText)) });
+      document.body.append(el); setTimeout(() => { const b = el.querySelector(".alert-ch button"); if (b) b.focus(); }, 20); return; }
+    if (nd && !na) openDuesAct(); else if (boss) openAppr(); else openDuesAct();
+  };
+  return { n: na + nd, title, open, label: na && !nd ? " to approve" : nd && !na ? " to act" : "" };
+}
 // THE TOP BAR, OPTION A (topbar.js; laptop / tablet; the phone keeps its bar below in build())
 const topBar = makeTopBar({ h, sb, state, render, years, person: m => logins.person(m),
   goHome: () => goHome(), changeCompany: () => changeCompany(), newMenu: () => newMenu(), signOut: () => signOut(), updateApp: () => updateApp(),
   updateReady: () => updateReady, calcBtn: cls => calcBtn(cls), fsOn: () => fsOn(), fsToggle: () => fsToggle(),
   topMenus: () => rail.topMenus(), findItems: () => rail.findItems(), goItem: it => rail.goItem(it),
   // 🔔 for those who may approve agents' collections (always shown to them, a number when some wait)
-  pending: () => { const p = PAGES.find(x => x.id === "agentapprove"); if (!isBoss() || !p || !pageAllowed(p)) return null;
-    refreshPending(); const L = state.agentPending || [], n = L.reduce((t, x) => t + Number(x.n || 0), 0);
-    return { n, title: n + " collection(s) from agents waiting for approval: " + L.map(x => x.code + " " + x.n).join(", "),
-      open: () => { if (n && !L.some(x => state.company && x.company_id === state.company.id)) { const c = (state.companies || []).find(x => x.id === L[0].company_id); if (c) shellNav.switchCompany(c); }
-        state.page = "agentapprove"; render(); } }; },
+  // 🔔 alerts: agents' collections to approve and the dues to act (always shown to approvers, a number when some wait)
+  pending: () => alertInfo(),
   // Find's customers: Loan reports > Loan detail (a branch looks in its Common company's customers)
   custOk: () => { const p = PAGES.find(x => x.id === "loanrep"); return !!p && pageAllowed(p); },
   custCompany: () => isBranch() ? state.company.parent_id : state.company.id,
   openCustomer: c => { const l = (state.ui.loanrep ||= { tab: "detail" }); l.goCust = c.id; state.page = "loanrep"; render(); } });
 function pendBtn(cls) {
-  refreshPending();
-  const L = isBoss() ? (state.agentPending || []) : [], n = L.reduce((s, p) => s + Number(p.n || 0), 0);
-  if (!n) return null;
-  return h("button", { class: cls + " pend-btn", title: n + " collection(s) from agents waiting for approval: " + L.map(p => p.code + " " + p.n).join(", "),
-    onclick: () => { if (!L.some(p => state.company && p.company_id === state.company.id)) { const c = (state.companies || []).find(x => x.id === L[0].company_id); if (c) shellNav.switchCompany(c); }
-      state.page = "agentapprove"; render(); } }, "\uD83D\uDD14 " + n + (window.innerWidth >= 761 ? " to approve" : ""));
+  const a = alertInfo(); if (!a || !a.n) return null;
+  return h("button", { class: cls + " pend-btn", title: a.title, onclick: a.open }, "\uD83D\uDD14 " + a.n + (window.innerWidth >= 761 ? a.label : ""));
 }
 const agentColl = makeAgentColl({ h, sb, state, render, toast, niceError, picker, switchCompany: c => shellNav.switchCompany(c), refreshPending: () => refreshPending(true) });
 const backup = makeBackup({ h, sb, state, render, toast, niceError });   // Settings > Backup

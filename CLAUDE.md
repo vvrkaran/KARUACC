@@ -326,3 +326,35 @@ Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial ye
   loan's unpaid dues dated before the week), last_due (= Closing), balance (unpaid before the week), descr / pr_name of
   the due (loan_dues); dropped and made again (new return type). The total row counts a loan's overdue / balance once.
   Line / Phone / Note columns left the grid (the row popup and phone card still show phone / note). tbig 0.47 s a week.
+- DUES LIST IN COLLECTIONS ENTRY (step 3b of docs/COLLECTED_ON_PLAN.md; no migration): the Collections bar has the strip
+  "Dues this week: N to collect · M on the sheet · K done ›" (the sheet's posting date .. + 6 days, dues_list; fetched
+  AFTER the sheet is on screen and again after a save, the strip filled in place, no redraw; the Line choice narrows it).
+  Tap / F7 = the standard pop-up "Dues · <date> – <+6>" (chips To collect / To pay / On the sheet / Done; Expected ·
+  Customer · Line · Loan · Due · To pay · State · "→ Sheet"; to collect first, then on the sheet, then done; ↑ ↓, Enter =
+  put the marked due on the sheet, Alt+A / "Put all N on the sheet"). A due on the sheet = a line with its loan, amount =
+  what is left on the due, Collected on = the expected date kept inside the gap (the posting date with gap 0), a cheque
+  marked on the Dues list = "Chq no bank" in the narration; a loan already on the sheet is not added again; nothing is
+  saved until Save. Not collected / Reschedule / + Add old dues stay on the Dues list screen ("Open the Dues list ›",
+  only when the sheet is saved). The pop-up's keys are taken in the capture phase (collections.js dlKeyH) so Enter never
+  reaches the sheet cell behind it.
+- DUES LIST: PRINT, ALERTS, PART PAYMENT, NOTES, STATES (owner: "Dues list -> how to print? I need alerts notification to
+  act. How to handle part payment? How to add notes. Add dues -> search box, a filter check box like Include NPA (also
+  ensure not already in the dues list). Instead of done say Posted. Status will be Collected, Postponed, Marked NC,
+  Posted. Posted full fills the line"; migration 137). STATES (words; codes unchanged): Open, Part posted (PART),
+  Collected (CHEQUE; "Collected · phone" = PHONE), Postponed, Marked NC (NOT_COLLECTED), Posted (COLLECTED = the week's
+  saved Collections lines cover the due; it now comes FIRST in dues_list, so a cheque / NC row posted in full reads
+  Posted). "Show" is a list: All / To act (till today) / To collect / Collected / Postponed / Marked NC / Posted, with
+  counts; the summary "N to collect · ₹ · C collected · P posted". PART PAYMENT: dues_list.left_now = what is left after
+  the week's posted receipts; To pay shows it ("1,000 of 1,500"), the totals, the Collections → Sheet amount and the
+  row actions (Cheque collected / Not collected / "Postpone the rest") work on the rest. NOTES: "Text note" (T) on every
+  row = dues_list_set action NOTE (the state stays; empty clears); shown "📝 note" in the State cell, phone card, the
+  Collections pop-up. Postpone key is now P (was R). PRINT: a Print button (printAsk); on paper the bar is replaced by a
+  heading (company, week, Line, Show, the summary). + ADD OLD DUES: "Include NPA" (off by default, remembered on the
+  screen; the NPA look-up runs only when ticked) and "Show loans already on the list" (off: loans already on this
+  week's list are left out, "N already on the list not shown"); a due already on the list cannot be ticked. ALERT 🔔
+  (app.js alertInfo / refreshDuesAlert): for admin / manager / agent of a loan company, the 🔔 (top bar and focus bar)
+  also counts the working company's DUES TO ACT = Open / Part posted / Collected-not-posted, expected today or before,
+  Monday .. today (one dues_list call when the app opens or the company changes, then at most every 30 minutes, and
+  again after a Dues list action or a Collections save); a tap opens the Dues list on "To act (till today)", or, with
+  collections to approve too, a small choice. Popup focus fix: a CSS selector LIST takes the first match in page order,
+  so the form's first box is looked up first, then the actions, then ✕.
