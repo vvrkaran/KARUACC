@@ -36,7 +36,7 @@ export function makeLayout(env) {
   const full = lay => ({ menu: Object.fromEntries(pages().map(p => [p.id, groupOf(p, lay)])),
     order: sorted(pages(), lay).map(p => p.id),
     dash: dashIds(lay).filter(id => tabOptions().some(o => o.id === id)),
-    rail: env.rail().arrange(lay), pick: lay.pick || undefined });   // pick: the search box columns (Developer settings), kept as they are
+    rail: env.rail().explicit(env.rail().arrange(lay)), pick: lay.pick || undefined });   // pick: the search box columns (Developer settings), kept as they are
 
   // ---------- the screen ----------
   function page() {
@@ -81,16 +81,23 @@ export function makeLayout(env) {
     const NAME = { trans: "Entries", racc: "Reports \u203A Accounts", rloan: "Reports \u203A Loans", rext: "Reports \u203A Extra", set: "Settings", extra: "Extras" };
     const rMove = (g, i, step) => { const l = rl[g], j = i + step; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; render(); };
     const lblOf = k => (cat.get(k) || { label: k }).label;
-    const isLn = k => k === "-" || String(k).startsWith("-:");
+    // LINE OR NEW COLUMN (owner: "I don't want new column instead I need line; if I select under line, it is again showing
+    // Column; I should be able to place line or new column anywhere"; rail.js "-" / "|", migration 148): each marker says
+    // what it is, ⇆ turns a line into a new column and back; — adds a line, ‖ a new column under an item
+    const isLn = k => /^[-|](:|$)/.test(String(k)), isCol = k => String(k)[0] === "|";
+    const colG = g => g === "trans" || g === "set" || g === "extra";
+    const flip = (g, i) => { const k = rl[g][i]; rl[g][i] = (isCol(k) ? "-" : "|") + k.slice(1); render(); };
     const rItem = (g, k, i, newCol) => isLn(k)
       ? h("div", { class: "lay-it lay-ln" + (newCol ? " col" : "") }, h("span", { class: "nm" }, h("span", { class: "lay-rule" }), newCol ? "new column" : "line"),
-          h("button", { class: "mini", title: "Up", "aria-label": "Move the line up", onclick: () => rMove(g, i, -1) }, "\u25B2"),
-          h("button", { class: "mini", title: "Down", "aria-label": "Move the line down", onclick: () => rMove(g, i, 1) }, "\u25BC"),
-          h("button", { class: "mini", title: "Remove this line", "aria-label": "Remove the line", onclick: () => { rl[g].splice(i, 1); render(); } }, "\u2715"))
+          colG(g) && h("button", { class: "mini lay-flip", title: newCol ? "Make it a line (same column)" : "Make it a new column", "aria-label": newCol ? "Make it a line" : "Make it a new column", onclick: () => flip(g, i) }, newCol ? "\u21C6 make it a line" : "\u21C6 make it a column"),
+          h("button", { class: "mini", title: "Up", "aria-label": "Move it up", onclick: () => rMove(g, i, -1) }, "\u25B2"),
+          h("button", { class: "mini", title: "Down", "aria-label": "Move it down", onclick: () => rMove(g, i, 1) }, "\u25BC"),
+          h("button", { class: "mini", title: newCol ? "Remove this column break" : "Remove this line", "aria-label": "Remove it", onclick: () => { rl[g].splice(i, 1); render(); } }, "\u2715"))
       : h("div", { class: "lay-it" }, h("span", { class: "nm", title: lblOf(k) }, lblOf(k)),
           h("button", { class: "mini", title: "Up", "aria-label": "Move " + lblOf(k) + " up", onclick: () => rMove(g, i, -1) }, "\u25B2"),
           h("button", { class: "mini", title: "Down", "aria-label": "Move " + lblOf(k) + " down", onclick: () => rMove(g, i, 1) }, "\u25BC"),
-          h("button", { class: "mini", title: "Add a line under this one (a new section)", "aria-label": "Add a line under " + lblOf(k), onclick: () => { rl[g].splice(i + 1, 0, "-"); render(); } }, "\u2014"),
+          h("button", { class: "mini", title: "Add a line under this one (a new section, same column)", "aria-label": "Add a line under " + lblOf(k), onclick: () => { rl[g].splice(i + 1, 0, "-"); render(); } }, "\u2014"),
+          colG(g) && h("button", { class: "mini", title: "Start a new column under this one", "aria-label": "Start a new column under " + lblOf(k), onclick: () => { rl[g].splice(i + 1, 0, "|"); render(); } }, "\u2016"),
           h("select", { class: "mini lay-g", title: "Move to another list", "aria-label": "Move " + lblOf(k) + " to another list", onchange: e => { const t = e.target.value; if (!t) return; rl[g].splice(i, 1); rl[t].push(k); render(); } },
             h("option", { value: "", selected: true }, "\u21C4"), RM.filter(m => m.k !== g).map(m => h("option", { value: m.k }, "Move to " + NAME[m.k]))));
     // one list, with the headings the menu shows over its sections
@@ -100,7 +107,8 @@ export function makeLayout(env) {
     // ↺ = the standard heading again
     const named = g => g === "trans" || g === "set" || g === "extra";
     const setHead = (g, i, v, std) => { const l = rl[g], at = i > 0 && isLn(l[i - 1]) ? i - 1 : -1;   // the line just above the section
-      const val = v === null || v.trim() === (std || "") ? "-" : "-:" + v.trim().replace(/[<>"\\]/g, "").slice(0, 30);
+      const pre = at >= 0 && isCol(l[at]) ? "|" : "-";   // a heading keeps the marker a line or a new column
+      const val = v === null || v.trim() === (std || "") ? pre : pre + ":" + v.trim().replace(/[<>"\\]/g, "").slice(0, 30);
       if (at >= 0) l[at] = val; else if (val !== "-") l.splice(i, 0, val);
       render(); };
     const headBox = (g, i, inf) => { const cur = inf ? inf.head : "", std = inf ? inf.std : "", own = cur !== std;
@@ -110,19 +118,20 @@ export function makeLayout(env) {
         own ? h("button", { class: "mini", title: "Back to the standard heading" + (std ? " (" + std + ")" : " (none)"), "aria-label": "Standard heading", onclick: () => setHead(g, i, null, std) }, "\u21BA") : null); };
     const rList = g => { const keys = rl[g], info = R.layoutOf(g, keys), out = []; let sec = -1, prevLine = true, seen = false;
       keys.forEach((k, i) => {
-        if (isLn(k)) { if (seen) out.push(rItem(g, k, i, info[sec + 1] && info[sec + 1].newCol && !prevLine)); prevLine = true; return; }
+        if (isLn(k)) { if (seen) out.push(rItem(g, k, i, colG(g) && isCol(k))); prevLine = true; return; }
         if (prevLine) { sec++; const inf = info[sec];
           if (named(g)) out.push(headBox(g, i, inf)); else if (inf && inf.head) out.push(h("div", { class: "lay-sh" }, inf.head)); }
         seen = true; prevLine = false; out.push(rItem(g, k, i)); });
       return out.length ? out : [h("div", { class: "s lay-empty" }, g === "rext" ? "Empty: not in the menu until it has an item" : "\u2014")]; };
-    const addLn = g => h("button", { class: "mini lay-addln", onclick: () => { rl[g].push("-"); render(); } }, "+ Line at the end");
+    const addLn = g => h("div", { class: "lay-addrow" }, h("button", { class: "mini lay-addln", onclick: () => { rl[g].push("-"); render(); } }, "+ Line"),
+      colG(g) && h("button", { class: "mini lay-addln", onclick: () => { rl[g].push("|"); render(); } }, "+ New column"));
     const col = (t, g, extra) => h("div", { class: "lay-col" }, h("div", { class: "lay-gh" }, t), rList(g), addLn(g), extra || null);
     const fixedCol = (t, names, note, dev) => h("div", { class: "lay-col lay-fixed" + (dev ? " dev" : "") }, h("div", { class: "lay-gh" }, t, h("span", { class: "lay-only" }, dev ? "only you" : "fixed")),
       names.length ? names.map(n => h("div", { class: "lay-it" }, h("span", { class: "nm", title: n }, n))) : h("div", { class: "s lay-empty" }, "\u2014"),
       h("div", { class: "lay-tip" }, note));
     const devNames = d.order.filter(id => byId[id] && d.menu[id] === "dev" && byId[id].menu !== false).map(id => byId[id].label);
     const railCard = h("div", { class: "card lay-card" }, h("div", { class: "lay-h" }, h("b", {}, "Top menu (laptop)"),
-        h("span", { class: "s" }, "laid out as the menus at the top \u00B7 \u25B2 \u25BC order \u00B7 \u2014 a line under an item starts a new section \u00B7 \u21C4 moves it to another menu \u00B7 the top menu shows your changes at once; Save keeps them")),
+        h("span", { class: "s" }, "laid out as the menus at the top \u00B7 \u25B2 \u25BC order \u00B7 \u2014 a line under an item (same column) \u00B7 \u2016 a new column under an item \u00B7 \u21C6 turns a line into a column and back \u00B7 \u21C4 moves it to another menu \u00B7 the top menu shows your changes at once; Save keeps them")),
       h("div", { class: "lay-tm" },
         h("div", { class: "lay-blk" }, h("div", { class: "lay-bh" }, "\u270D Entries"), col("Entries", "trans")),
         h("div", { class: "lay-blk" }, h("div", { class: "lay-bh" }, "\u2699 Settings"), col("Settings", "set")),
@@ -131,7 +140,7 @@ export function makeLayout(env) {
       h("div", { class: "lay-blk lay-rep" }, h("div", { class: "lay-bh" }, "\uD83D\uDCCA Reports"),
         h("div", { class: "lay-tm4" }, col("\uD83D\uDCD2 Accounts", "racc"), col("\uD83D\uDCB0 Loans", "rloan"),
           fixedCol("\uD83C\uDFE2 Common", R.commonItems(), "Shows when the workspace has a Common company"), col("\uD83D\uDCC8 Extra", "rext"))),
-      h("div", { class: "lay-tip" }, "The top bar: Entries \u00B7 Reports \u00B7 Settings \u00B7 Extras, and \u2302 Home for the Dashboard. A long Entries list is shown in columns of up to 8. Each person sees only the items they may open; a line or heading with nothing under it is not drawn."));
+      h("div", { class: "lay-tip" }, "The top bar: Entries \u00B7 Reports \u00B7 Settings \u00B7 Extras, and \u2302 Home for the Dashboard. A new column starts only where you put one. Each person sees only the items they may open; a line or heading with nothing under it is not drawn."));
 
     // DASHBOARD TABS: in order, the first opens; + add any Work / Masters screen
     const opts = tabOptions();
