@@ -348,7 +348,7 @@ export function makeDuesListPage(env) {
         N(r.wk_paid) >= N(r.wk_due) ? h("span", { class: "cp-ok" }, "✓ " + M(r.wk_due)) : N(r.wk_paid) > 0 ? M(r.wk_paid) + " of " + M(r.wk_due) : h("span", { class: "s" }, "due " + M(r.wk_due)) },
       { t: "Balance", num: true, v: r => M(r.balance), val: r => N(r.balance) },
       { t: "Mark", v: r => r._tot ? "" : h("span", { class: "s", title: r.mark_by ? "By " + r.mark_by : "" }, markText(r)), val: r => r.mark || "" }];
-    return h("div", { class: "gd-page" }, top, grid(h, ui.gst, { cols, rows: rs, rowKey: r => r.loan_id, freeze: 2, key: "dueslist-past",
+    return h("div", { class: "gd-page" }, top, grid(h, ui.gst, { cols, rows: rs, rowKey: r => r.loan_id, freeze: 2, key: "dueslist-past", tcls: "dl-t",
       title: "Past dues to follow up · week " + fDs(ui.from), onRow: r => openPast(ui, co, r), rowDt: "Promise / Note / Remove",
       total: dd => [{ customer: dd.length + (dd.length === 1 ? " loan" : " loans"), past_amt: dd.reduce((a, r) => a + N(r.past_amt), 0), balance: dd.reduce((a, r) => a + N(r.balance), 0), _tot: true }],
       help: "↑ ↓ choose · Enter (or a second click) = Promise date / Note / Remove (with a note) / Dues status / Ledger · on Past dues: the loan's dues; on Last paid: the receipts" }));
@@ -369,15 +369,18 @@ export function makeDuesListPage(env) {
       dateBox(h, { key: "dl-from", value: ui.from, onChange: v => setWeek(ui, v) }),
       h("span", { class: "s" }, "– " + fDs(to)),
       h("button", { class: "mini", title: "Week after", onclick: () => setWeek(ui, addDays(ui.from, 7)) }, "›"),
-      monday(today()) !== ui.from && h("button", { class: "mini", onclick: () => setWeek(ui, monday(today())) }, "This week"),
+      // THIS WEEK / NEXT WEEK (owner: "add next week, with a proper default filter so that we can see all expected dues
+      // next week"): a tap goes to that week's dues with Show = All and every line
+      [["This week", monday(today())], ["Next week", addDays(monday(today()), 7)]].map(([t, d]) => h("button", { class: "mini" + (ui.from === d ? " on" : ""),
+        title: fD(d) + " – " + fD(addDays(d, 6)) + " · all expected dues", onclick: () => { ui.show = "all"; ui.line = ""; ui.view = "week"; ui.pastRm = false; setWeek(ui, d); } }, t)),
       // THIS WEEK'S DUES | PAST DUES (migration 146)
-      h("span", { class: "seg-g" }, h("button", { class: "seg" + (ui.view !== "past" ? " on" : ""), onclick: () => { ui.view = "week"; render(); } }, "Week's dues"),
+      h("span", { class: "seg-g" }, h("button", { class: "seg" + (ui.view !== "past" ? " on" : ""), onclick: () => { ui.view = "week"; render(); } }, "Dues"),
         h("button", { class: "seg" + (ui.view === "past" ? " on" : ""), title: "Older dues still to follow up (Enter on a line: Promise / Note / Remove)", onclick: () => { ui.view = "past"; render(); } },
           "Past dues" + (ui.past ? " (" + ui.past.filter(r => !r.removed).length + ")" : ""))),
       h("label", { class: "s" }, "Line"), h("select", { onchange: e => { ui.line = e.target.value; render(); } }, h("option", { value: "" }, "All lines"), lines.map(l => h("option", { value: l, selected: ui.line === l }, l))),
       h("label", { class: "s" }, "Show"), h("select", { onchange: e => { ui.show = e.target.value; render(); } },
         SHOW.map(([k, t]) => h("option", { value: k, selected: (SHOW.some(x => x[0] === ui.show) ? ui.show : "all") === k }, t + (ui.data && k !== "all" ? " (" + all.filter(r => showOk({ show: k }, r)).length + ")" : "")))),
-      h("label", { class: "s" }, "Format"), h("span", { class: "seg-g" }, [["full", "Full"], ["short", "Short"]].map(([k, t]) =>
+      h("span", { class: "seg-g", title: "Format: Full or Short columns" }, [["full", "Full"], ["short", "Short"]].map(([k, t]) =>
         h("button", { class: "seg" + (fmt() === k ? " on" : ""), onclick: () => { setFmt(k); render(); } }, t))),
       h("span", { class: "grow" }),
       h("button", { class: "mini", title: "Print the list as shown", onclick: () => printAsk(h) }, "Print"),
@@ -431,7 +434,7 @@ export function makeDuesListPage(env) {
           N(r.col_amt) ? M(r.col_amt) : "", h("small", { class: "dl-tag" + ((r.pays || []).some(p => p.status === "BOUNCED" || p.status === "HELD") ? " neg" : "") },
             " " + (r.pays || []).length + (N(r.col_amt) ? "" : (r.pays.length === 1 ? " payment" : " payments")) + (N(r.ready_amt) ? " · ready" : ""))), val: r => N(r.col_amt) },
       { t: "State", v: r => r._tot ? "" : pill(r), val: r => (ST[r.state] || [r.state])[0] }].filter(Boolean);
-    return h("div", { class: "gd-page" }, top, grid(h, ui.gst, { cols, rows: rs, rowKey: r => r.loan_id + ":" + r.due_no, freeze: 3, key: "dueslist-" + fmt(),
+    return h("div", { class: "gd-page" }, top, grid(h, ui.gst, { cols, rows: rs, rowKey: r => r.loan_id + ":" + r.due_no, freeze: 3, key: "dueslist-" + fmt(), tcls: "dl-t",
       title: "Dues " + fDs(ui.from) + " – " + fDs(to), onRow: r => openRow(ui, co, r), rowDt: "its actions",
       // a loan with several dues on the list counts its overdue / balance once in the total
       total: dd => { const once = new Map(dd.map(r => [r.loan_id, r]));

@@ -2778,3 +2778,10 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .fu-clr .row{justify-content:flex-end;gap:8px}
 .lr-chk{flex-direction:row;align-items:center;gap:4px;font-size:12px}
 @media print{.fu-st{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+/* DUES LIST SMALLER TEXT (owner: "make font small"): the week's and the past dues grid, about 12-13 px at normal size */
+.gd-t.dl-t td,.gd-t.dl-t th{font-size:.86em;padding-top:2px;padding-bottom:2px}
+.gd-t.dl-t .fu-st{font-size:11px;padding:0 6px}
+.gd-t.dl-t small,.gd-t.dl-t .dl-tag{font-size:.9em}
+.mini.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+
+.dl-bar .fb-row{column-gap:6px}
