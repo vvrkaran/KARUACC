@@ -10,6 +10,9 @@
 
 alter table loans add column if not exists eff_date date;
 update loans set eff_date = loan_date where eff_date is null;
+-- the update queues the loans activity trigger (deferred); run it now, or the ALTER TABLEs below are refused
+-- ("pending trigger events") when the migration runs as one transaction, as supabase db push does
+set constraints all immediate;
 
 create or replace function loans_eff_default() returns trigger language plpgsql as $$
 begin
