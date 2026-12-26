@@ -1,3 +1,4 @@
+import { gate } from "./leave.js";   // Save says why it cannot save
 import { textHas } from "./popup.js";   // search ignoring spaces / dots
 // RECONCILIATION (Work > Reconciliation; replaces "Ledger lines"; migrations 037 + 043).
 // Step 1, the summary: As on a date, or a Period From - To. The balance sheet split into Working Capital, the Rest of the
@@ -397,7 +398,9 @@ export function makeLedgerEditPage(env) {
               + ". Split them in the Cash / Bank book first, or that day cannot be saved.")
           : n ? n + " line(s) changed, not saved yet. Ctrl+S saves." : phone() ? "" : "Change particulars, Dr / Cr, narration or the bill of a Cash / Bank book line, then Save. Journals, loans and collections are read-only here."),
         n > 0 && h("button", { class: "btn sec", disabled: !!ui.saving, onclick: () => { ui.edits = {}; ui.error = ""; render(); } }, "Undo changes"),
-        h("button", { class: "btn", disabled: !n || bad || !!ui.saving || !edit, onclick: () => save(ui) }, ui.saving ? "Saving…" : "Save " + (n || ""))].filter(Boolean));
+        edit ? (b => (gate(b, () => bad ? [{ t: badText(ui) }] : stuck.length ? [{ t: "A Common day has other lines not split to the branches yet: split them in the Cash / Bank book first" }]
+            : !n ? [{ t: "Nothing changed yet: change a line first", soft: true }] : [], { busy: !!ui.saving }), b))(h("button", { class: "btn", onclick: () => save(ui) }, ui.saving ? "Saving…" : "Save " + (n || "")))
+          : h("button", { class: "btn", disabled: true }, "Save")].filter(Boolean));
     };
     paintFoot();
     const via = STEP[ui.via] ? ui.via : "sum";

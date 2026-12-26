@@ -2709,3 +2709,23 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .tm-fly[data-tmk="trans"] .tm-sec{font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:8px 6px 4px;padding:0;white-space:nowrap}
 .tm-fly[data-tmk="trans"] .tm-col > .tm-sec:first-of-type,.tm-fly[data-tmk="trans"] .tm-h:empty + .tm-sec{margin-top:2px}
 .tm-fly[data-tmk="trans"] .tm-h:empty{display:none}
+/* SAVE THAT EXPLAINS ITSELF (leave.js gate / showWhy): Save stays active; with something to fix it looks muted and says why */
+.btn.blk{opacity:.72}
+.btn.blk:hover,.btn.blk:focus{opacity:1}
+.why-chip{font-size:13px;font-weight:600;padding:3px 9px;border-radius:12px;align-self:center;white-space:nowrap}
+.why-chip.bad{background:var(--warn-soft);color:var(--bad,#b42318);cursor:pointer}
+.why-chip.ok{background:color-mix(in srgb,var(--good) 14%,var(--card));color:var(--good)}
+.why-chip.none{display:none}
+.why-pop{position:fixed;z-index:300;max-width:440px;min-width:240px;background:var(--card);border:2px solid var(--bad,#b42318);border-radius:10px;
+  box-shadow:0 10px 30px color-mix(in srgb,var(--ink) 25%,transparent);padding:10px 12px}
+.why-pop.soft{border-color:var(--line)}
+.why-h{display:block;font-size:15px;color:var(--bad,#b42318);margin-bottom:6px}.why-pop.soft .why-h{color:var(--ink)}
+.why-l{display:flex;flex-direction:column;gap:2px;max-height:50vh;overflow:auto}
+.why-i{font-size:14px;text-align:left;padding:4px 6px;border-radius:6px;background:none;border:0;color:var(--ink);font:inherit}
+.why-i.go{cursor:pointer;text-decoration:underline;text-decoration-color:var(--line)}
+.why-i.go:hover,.why-i.go:focus{background:var(--accent-soft);outline:none}
+/* "Press Esc again for Home" (app.js escTwice) */
+.esc-hint{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:400;background:var(--ink);color:var(--card);padding:8px 16px;border-radius:18px;font-size:14px;font-weight:600;box-shadow:0 6px 20px color-mix(in srgb,var(--ink) 30%,transparent);pointer-events:none}
+.fw-mode{margin-left:4px}
+/* the master screens (laptop): ✎ Edit is in the pop-up's title line, so the page's own button behind it is hidden (Alt+E still presses it) */
+@media (min-width:761px){.gd-slim > .mf-edit{display:none}}

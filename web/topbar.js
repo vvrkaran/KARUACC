@@ -127,7 +127,7 @@ export function makeTopBar(env) {
     document.body.append(box); document.addEventListener("keydown", onKey, true); paint(); inp.focus();
   }
   document.addEventListener("keydown", e => {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "k" || e.key === "K") && state.me && state.company && window.innerWidth >= 761 && !document.querySelector(".modal")) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "k" || e.key === "K") && state.me && state.company && window.innerWidth >= 761 && (!document.querySelector(".modal") || (window.closeScreenForms && window.closeScreenForms()))) {
       e.preventDefault(); openFind(); }
   });
 
