@@ -26,6 +26,14 @@ export function makeLoansPage(env) {
   const { h, sb, state, render, toast, niceError, years } = env;
 
   // ---------- helpers ----------
+  // the Pr.Names typed before in this workspace (migration 128 due_pr_names), read once when a dues list with the boxes is
+  // first drawn (then every 10 minutes), plus those typed on this screen; offered by the Pr.Name box (a datalist)
+  let prNames = null, prAt = 0, prBusy = false;
+  const loadPrNames = () => { if (prBusy || (prNames && Date.now() - prAt < 600000)) return; prBusy = true;
+    sb.rpc("due_pr_names").then(({ data, error }) => { prBusy = false; prAt = Date.now();
+      prNames = error ? (prNames || []) : (data || []).map(x => typeof x === "string" ? x : x.due_pr_names).filter(Boolean); render(); }); };
+  const prList = () => { const f = state.ui.loans && state.ui.loans.form, typed = f && f.rowsE ? f.rowsE.map(r => (r.pr || "").trim()).filter(Boolean) : [];
+    return h("datalist", { id: "ln2-prnames" }, [...new Set((prNames || []).concat(typed))].map(n => h("option", { value: n }))); };
   const pad = n => String(n).padStart(2, "0");
   const iso = d => d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate());
   const parse = s => { const [y, m, d] = String(s).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
@@ -291,7 +299,7 @@ export function makeLoansPage(env) {
     // an imported loan may lack the first due / number of dues: take them from its dues, so Regenerate works
     first: l.first_due || (l.dues[0] && l.dues[0].due_date) || null, firstTouched: true, mode: l.frequency === "MONTHLY" ? "month" : "days", every: l.every_days || 7,
     amount: Math.round(l.loan_amount), interest: Math.round(l.interest), documents: Math.round(l.documents), n: l.n_dues || l.dues.length,
-    edited: true, rowsE: l.dues.map(d => ({ date: d.due_date, amt: Math.round(d.amount) })),
+    edited: true, rowsE: l.dues.map(d => ({ date: d.due_date, amt: Math.round(d.amount), desc: d.descr || "", pr: d.pr_name || "" })),
     payEdited: l.payouts.length > 0, pays: l.payouts.map(p => ({ ledger: p.ledger_id, amt: Math.round(p.amount), ref: p.ref || "" })),
     pcts: Object.fromEntries(l.shares.map(s => [s.company_id, Number(s.pct)])), narration: l.narration || "",
     // the saved branch AMOUNTS are what counts (owner: old loans split by amount, e.g. 50,000 / 25,000 = 66.67% / 33.33% would
@@ -351,7 +359,7 @@ export function makeLoansPage(env) {
     const yc = years.check(co, f.date);
     // an EDIT dated before the current financial year is saved with no accounts posting (owner; save_loan_edit, migration 052)
     const curY = years.currentYear(co.id), oldYear = !!(f.id && curY && f.date < curY.start_date);
-    const badDue = rows0.some((r, i) => !r.date || !r.amt || r.date < f.date || (i && r.date <= rows0[i - 1].date));
+    const badDue = rows0.some((r, i) => !r.date || !r.amt || r.date < f.date || (i && r.date < rows0[i - 1].date));
     const badPay = pays0.some(p => !p.ledger || !p.amt);
     const problem = !f.party ? "Choose the customer" : !f.amount ? "Enter the loan amount" : net <= 0 ? "Interest + documents too high" :
       !cnt ? "Enter the number of dues" : cnt > 100 ? "Too many dues" : diff !== 0 ? "Dues do not match loan" : badDue ? "Check the due dates" :
@@ -456,31 +464,46 @@ export function makeLoansPage(env) {
       cnt === 0 && h("div", { class: "s", style: "padding:12px" }, "Enter the loan amount and the number of dues."),
       // laptop / tablet: short columns side by side (fitLoan sets f.dcols so the dues fit without scrolling); phone: one list
       (() => { const page = rows0.slice(pg * PS, pg * PS + PS), nc = L === "phone" ? 1 : Math.max(1, Math.min(f.dcols || 1, page.length || 1)), per = Math.ceil(page.length / nc) || 1;
-        const head = () => h("div", { class: "ln2-dh" }, h("span", { class: "c-no" }, "No"), h("span", { class: "c-day" }, "Day"), h("span", { class: L === "phone" ? "grow" : "c-dt" }, "Due date"), h("span", { class: "c-amt" }, "Amount"), h("span", { class: "c-act" }));
+        // DESC / PR.NAME (owner: "Dues - edits -> add 2 more columns Desc (normal), Pr.Name (load previous typed)"; migration 128):
+        // two text boxes per due while the dues are being changed (✎ Change dues; the phone always); the locked list shows a
+        // ✎ mark with the texts as its tip. SAME DATE (owner: "dues can be on the same dates (due no is unique) with some
+        // indicator"): a due dated the same day as the one before is allowed and marked "=" (tip "Same date as due N").
+        const xtra = !wideL || f.duesEdit;
+        if (xtra) loadPrNames();
+        const head = () => h("div", { class: "ln2-dh" }, h("span", { class: "c-no" }, "No"), h("span", { class: "c-day" }, "Day"), h("span", { class: L === "phone" ? "grow" : "c-dt" }, "Due date"), h("span", { class: "c-amt" }, "Amount"),
+          xtra && h("span", { class: "c-dx" }, "Desc"), xtra && h("span", { class: "c-dp" }, "Pr.Name"), h("span", { class: "c-act" }));
+        const same = i => i > 0 && rows0[i].date && rows0[i].date === rows0[i - 1].date;
+        const noCell = i => h("span", { class: "c-no" + (same(i) ? " same" : ""), title: same(i) ? "Same date as due " + i : null }, String(i + 1), same(i) && h("b", { class: "ln2-same" }, "="));
+        const badRow = (r, i) => !r.date || !r.amt || r.date < f.date || (i && r.date < rows0[i - 1].date);
+        const txtMark = r => (r.desc || r.pr) ? h("span", { class: "ln2-dtxt", title: [r.desc, r.pr && "Pr.Name: " + r.pr].filter(Boolean).join(" · ") }, "✎") : null;
+        const txtIn = (i, r, key, cls, label, max) => h("input", { class: cls + " ln2-dx", "data-k": key + i, "aria-label": label + " " + (i + 1), maxlength: max, value: r[key === "dx" ? "desc" : "pr"] || "", disabled: !post,
+          list: key === "dp" ? "ln2-prnames" : null, autocomplete: "off",
+          onchange: e => setRows(rows0.map((x, k) => k === i ? { ...x, [key === "dx" ? "desc" : "pr"]: e.target.value } : x)) });
         const rowsOf = k => page.slice(k * per, k * per + per).map((r, j) => {
         const i = pg * PS + k * per + j;
         // DUES LOCKED (owner: "dues usually 90% the user won't edit, so those boxes need no focus"; chose "Dues locked view"):
         // laptop / tablet show the dues as plain text until "✎ Change dues" (F2)
-        if (wideL && !f.duesEdit) return h("div", { class: "ln2-dr ro" + ((!r.date || !r.amt || r.date < f.date || (i && r.date <= rows0[i - 1].date)) ? " bad" : "") },
-          h("span", { class: "c-no" }, String(i + 1)), h("span", { class: "c-day" }, r.date ? dayName(r.date) : ""),
-          h("span", { class: "c-dt" }, dmy(r.date)), h("span", { class: "c-amt" }, nfLoan(r.amt)), h("span", { class: "c-act" }));
-        return h("div", { class: "ln2-dr" + ((!r.date || !r.amt || r.date < f.date || (i && r.date <= rows0[i - 1].date)) ? " bad" : "") },
-          h("span", { class: "c-no" }, String(i + 1)), h("span", { class: "c-day" }, r.date ? dayName(r.date) : ""),
+        if (wideL && !f.duesEdit) return h("div", { class: "ln2-dr ro" + (badRow(r, i) ? " bad" : "") + (same(i) ? " same" : "") },
+          noCell(i), h("span", { class: "c-day" }, r.date ? dayName(r.date) : ""),
+          h("span", { class: "c-dt" }, dmy(r.date)), h("span", { class: "c-amt" }, nfLoan(r.amt)), h("span", { class: "c-act" }, txtMark(r)));
+        return h("div", { class: "ln2-dr" + (badRow(r, i) ? " bad" : "") + (same(i) ? " same" : "") },
+          noCell(i), h("span", { class: "c-day" }, r.date ? dayName(r.date) : ""),
           dateBox(h, { key: "dd" + i, cls: L === "phone" ? "grow" : "", value: r.date, disabled: !post, label: "Due date " + (i + 1), onEnter: () => goNext("dd" + i),
             // due 1 sets the first due date (there is no separate box, owner): every later due moves with it, same spacing;
             // any other due changes on its own (a holiday)
-            onChange: d => i === 0 ? (f.edited ? set({ first: d, firstTouched: true, rowsE: rows0.map((x, k) => ({ date: stepDate(d, k, f), amt: x.amt })) })
+            onChange: d => i === 0 ? (f.edited ? set({ first: d, firstTouched: true, rowsE: rows0.map((x, k) => ({ ...x, date: stepDate(d, k, f) })) })
               : set({ first: d, firstTouched: true }))
-              : setRows(rows0.map((x, k) => k === i ? { date: d, amt: x.amt } : x)) }),
+              : setRows(rows0.map((x, k) => k === i ? { ...x, date: d } : x)) }),
           h("input", { class: "c-amt", "data-k": "da" + i, inputmode: "numeric", "aria-label": "Due amount", value: String(r.amt), disabled: !post,
-            onchange: e => setRows(rows0.map((x, k) => k === i ? { date: x.date, amt: num(e.target.value) } : x)) }),
+            onchange: e => setRows(rows0.map((x, k) => k === i ? { ...x, amt: num(e.target.value) } : x)) }),
+          xtra && txtIn(i, r, "dx", "c-dx", "Desc", 100), xtra && txtIn(i, r, "dp", "c-dp", "Pr.Name", 60),
           h("span", { class: "c-act" }, rowMenu("d" + i,
             () => { f.menu = ""; setRows(rows0.slice(0, i + 1).concat([{ date: stepDate(r.date, 1, f), amt: Math.max(0, diff) }], rows0.slice(i + 1))); },
             () => { const snap = { edited: f.edited, rowsE: f.rowsE }; f.menu = ""; setRows(rows0.filter((x, k) => k !== i));
               toast("Due " + (i + 1) + " deleted", () => { Object.assign(f, snap); state.toast = null; render(); }); })));
       });
-        if (L === "phone") return [head(), rowsOf(0)];
-        return h("div", { class: "ln2-dcols" + (f.dfit ? " d" + f.dfit : "") }, Array.from({ length: Math.ceil(page.length / per) || 1 }, (_, k) => h("div", { class: "ln2-dcol" }, head(), rowsOf(k)))); })(),
+        if (L === "phone") return [prList(), head(), rowsOf(0)];
+        return h("div", { class: "ln2-dcols" + (f.dfit ? " d" + f.dfit : "") + (xtra ? " dx" : "") }, prList(), Array.from({ length: Math.ceil(page.length / per) || 1 }, (_, k) => h("div", { class: "ln2-dcol" }, head(), rowsOf(k)))); })(),
       pages > 1 && h("div", { class: "ln2-pager" },
         h("button", { class: "btn sec", disabled: pg === 0, onclick: () => set({ pg: pg - 1 }) }, "Prev"),
         h("span", { class: "s" }, (pg * PS + 1) + " to " + Math.min(cnt, pg * PS + PS) + " of " + cnt),
@@ -749,7 +772,7 @@ export function makeLoansPage(env) {
       const body = { party_id: f.party, loan_date: f.date, frequency: f.mode === "month" ? "MONTHLY" : "DAYS", every_days: f.mode === "month" ? null : f.every,
         n_dues: cnt, first_due: rows0[0].date, loan_amount: f.amount, interest: f.interest, documents: f.documents, narration: f.narration,
         mediator_name: showMed ? f.medName.trim() : "", mediator_amount: showMed ? f.medAmt : 0,
-        dues: rows0.map(r => ({ due_date: r.date, amount: r.amt })),
+        dues: rows0.map(r => ({ due_date: r.date, amount: r.amt, descr: (r.desc || "").trim() || null, pr_name: (r.pr || "").trim() || null })),
         payouts: pays0.map(p => ({ ledger_id: p.ledger, amount: p.amt, ref: p.ref })),
         shares: branches.map((b, i) => ({ company_id: b.id, pct: pctList[i], loan_amount: shA[i], interest: shI[i], documents: shD[i], mediator: showMed ? shM[i] : 0 })).filter(s => s.pct > 0) };
       const { data, error } = await sb.rpc(f.id ? "save_loan_edit" : "save_loan", { p_company: co.id, p_id: f.id, p_loan: body, p_version: f.version });
@@ -990,10 +1013,14 @@ export function makeLoansPage(env) {
   // Enter = the next field, in the form's order (Loan date, Loan type, Customer, amounts, Mediator,
   // Number of dues, Narration, then the DUES (owner: "Narration: Enter -> focus to Dues"), then Save); Up = the field before. `from` = a data-k / data-dk name or an element
   const FIELDS = ".ln2 .ln2-det .dtb-in:not([disabled]), .ln2 .ln2-det button.ln2-party:not([disabled]), .ln2 .ln2-det select:not([disabled]), "
-    + ".ln2 .ln2-det input:not([type=date]):not(.dtb-in):not(.dtb-native):not([disabled]), .ln2 .ln2-body .dtb-in:not([disabled]), .ln2 .ln2-body input:not([type=date]):not(.dtb-in):not(.dtb-native):not([disabled])";
+    + ".ln2 .ln2-det input:not([type=date]):not(.dtb-in):not(.dtb-native):not([disabled]), .ln2 .ln2-body .dtb-in:not([disabled]), .ln2 .ln2-body input:not([type=date]):not(.dtb-in):not(.dtb-native):not(.ln2-dx):not([disabled])";
   function goNext(from) {
     const el = typeof from === "string" ? document.querySelector('.ln2 [data-k="' + from + '"], .ln2 .dtb-in[data-dk="' + from + '"]') : from;
     if (!el) return;
+    // Desc -> Pr.Name -> the next due (as Enter on the amount)
+    if (el.classList && el.classList.contains("ln2-dx")) { const k = el.dataset.k, i = k.slice(2);
+      if (k.startsWith("dx")) { const p = document.querySelector('.ln2 [data-k="dp' + i + '"]'); if (p) { p.focus(); p.select(); return; } }
+      goNext("da" + i); return; }
     const toSave = () => { const s = document.querySelector(".ln2-save:not([disabled])"); if (s) s.focus(); };   // the end: Save (Enter saves)
     if (el.dataset.k === "nar") {   // on to the first due (the Dues tab opens); no dues: Save
       const ui = state.ui.loans, f = ui && ui.form;
@@ -1075,7 +1102,7 @@ export function makeLoansPage(env) {
     // the pane's size WITH its scroll bar (offsetWidth / offsetHeight): clientWidth changes when the scroll bar comes and goes,
     // which made "a new size" -> back to 1 column -> scroll bar -> 2 columns -> no scroll bar -> ... for ever (owner: "loan
     // entries near the dues are flickering continuously till we press Esc", a 20-due weekly loan)
-    const sizeKey = n + ":" + Math.round(body.offsetWidth) + "x" + Math.round(body.offsetHeight);
+    const sizeKey = n + ":" + Math.round(body.offsetWidth) + "x" + Math.round(body.offsetHeight) + (f.duesEdit ? ":e" : "");
     // and never more than 8 fitting redraws in a row (a safety stop: a layout that cannot settle stays as it is)
     const now = Date.now(); if (now - (fitLoan.t0 || 0) > 1500) { fitLoan.t0 = now; fitLoan.n = 0; }
     const again = () => { if (++fitLoan.n <= 8) render(); };

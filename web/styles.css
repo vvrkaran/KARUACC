@@ -2575,3 +2575,19 @@ html[data-tbhead="dark"] :is(.ln2-dh,.ln2-shh){background:color-mix(in srgb,var(
 .co-cash.neg{color:var(--bad)}
 .co-fig{text-align:right;font-size:13px;line-height:1.35;margin-left:10px;flex:0 0 auto}
 .co-fig small{color:var(--muted)}
+/* LOAN DUES DESC / PR.NAME AND THE SAME DATE (migration 128) */
+.ln2-dcols.dx .ln2-dcol{width:500px}
+.ln2-dcol .c-dx{width:118px;flex:none}.ln2-dcol .c-dp{width:96px;flex:none}
+.ln2-dcol input.c-dx,.ln2-dcol input.c-dp{height:28px;font-size:13px;padding:0 5px;min-width:0}
+.ln2-dcols.d1 input.c-dx,.ln2-dcols.d1 input.c-dp,.ln2-dcols.d2 input.c-dx,.ln2-dcols.d2 input.c-dp{height:24px;font-size:12px}
+.ln2-dcols.d3 input.c-dx,.ln2-dcols.d3 input.c-dp{height:21px;font-size:12px}
+.ln2-dcols.dx.d2 .ln2-dcol,.ln2-dcols.dx.d3 .ln2-dcol{width:430px}
+.ln2-dr input.c-dx,.ln2-dr input.c-dp{flex:1 1 90px;min-width:0}
+.ln2-dcol .ln2-dr input.c-dx,.ln2-dcol .ln2-dr input.c-dp{flex:none}
+.ln2-dr.same{background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.ln2-same{color:var(--accent);font-size:11px;margin-left:1px}
+.ln2-dtxt{color:var(--accent);font-size:12px;cursor:help}
+.ln2-dcol .c-no{flex:none;width:26px;white-space:nowrap;overflow:visible}
+.ln2-dcol .c-day,.ln2-dcol .c-amt,.ln2-dcol .c-act{flex:none}
+.ln2-dcol .ln2-dh .c-dx,.ln2-dcol .ln2-dh .c-dp{padding-left:2px}
+@media (max-width:760px){.ln2-dr{flex-wrap:wrap}.ln2-dr input.c-dx,.ln2-dr input.c-dp{flex:1 1 40%;height:32px;margin-left:44px}.ln2-dr input.c-dp{margin-left:0}.ln2-dh .c-dx,.ln2-dh .c-dp{display:none}}
