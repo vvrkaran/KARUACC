@@ -12,6 +12,7 @@ import { grid } from "./grid.js";
 import { dateBox } from "./datebox.js";
 import { popup, textHas } from "./popup.js";
 import { loanPop } from "./loanpop.js";   // the loan's dues status / receipts pop-up (as Loan reports)
+import { FU, fuLabel, fuText } from "./followup.js";   // the follow-up analyser (migration 145)
 import { printAsk } from "./print.js";
 
 export function makeDuesListPage(env) {
@@ -53,7 +54,14 @@ export function makeDuesListPage(env) {
     ui.key = key; if (!ui.data || force !== "quiet") ui.data = null; ui.err = "";
     sb.rpc("dues_list", { p_company: co.id, p_from: ui.from, p_to: to }).then(({ data, error }) => {
       if (ui.key !== key) return; ui.data = data || []; if (error) ui.err = niceError(error); if (state.view === "dueslist") render(); });
+    // FOLLOW-UP STATUS of each loan (migration 145), as on the list's date, loaded alongside (the list does not wait for it)
+    if (!ui.fu || force !== "quiet") ui.fu = null;
+    sb.rpc("rpt_followup", { p_company: co.id, p_ason: asOn(ui) }).then(({ data }) => {
+      if (ui.key !== key) return; ui.fu = new Map((data || []).map(x => [x.loan_id, x])); if (state.view === "dueslist") render(); });
   }
+  // the loan's follow-up status: a coloured label, its suggested text as the tip
+  const fuCell = (ui, r) => { const x = ui.fu && ui.fu.get(r.loan_id); if (!x) return ui.fu ? "" : "…";
+    const t = fuText(x); return h("span", { class: "fu-st " + (FU[x.code] || [, ""])[1], title: t.t + (t.todo ? " → " + t.todo : "") }, fuLabel(x)); };
   const setWeek = (ui, f) => { ui.from = f; ui.data = null; render(); };
 
   // ---------- one row's actions (standard pop-up) ----------
@@ -324,6 +332,7 @@ export function makeDuesListPage(env) {
       h("div", { class: "row" }, h("b", {}, r.customer), h("span", { class: "grow" }), pill(r)),
       h("div", { class: "s" }, exp(r), " · due " + r.due_no + "/" + (r.n_dues || "?") + " · " + M(left(r)) + (r.state === "PART" ? " left of " + M(r.to_pay) : "")),
       r.note && h("div", { class: "s dl-note" }, "📝 " + r.note),
+      ui.fu && ui.fu.get(r.loan_id) && N(ui.fu.get(r.loan_id).sev) <= 5 && h("div", { class: "s" }, fuCell(ui, r), " ", fuText(ui.fu.get(r.loan_id)).todo),
       h("div", { class: "s" }, "Loan " + M(r.loan_amount) + " of " + fDs(r.loan_date) + " · Bal " + M(r.balance) + (fmt() === "full" && N(r.overdue) > 0 ? " · Overdue " + M(r.overdue) : "")),
       (r.descr || r.pr_name) && h("div", { class: "s" }, [r.descr, r.pr_name].filter(Boolean).join(" · ")))));
     // FORMAT (owner): Full = Expected, Customer, Loan amt, Loan date, Due, Overdue, Closing, Balance, Desc, Pr.Name, To pay;
@@ -332,6 +341,7 @@ export function makeDuesListPage(env) {
     const full = fmt() === "full", typ = r => r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D";
     const cols = [{ t: "#", v: (r, n) => n === "" ? "" : String(n), k: false },
       { t: "Expected", v: r => r._tot ? "" : exp(r), val: r => shown(r) }, { t: "Customer", v: r => r.customer, cls: "nm" },
+      { t: "Follow-up", tip: "The loan's real status (Loan reports > Follow-up): a due counts as behind some days after its date (Settings > Loans); the tip says what to do", v: r => r._tot ? "" : fuCell(ui, r), val: r => { const x = ui.fu && ui.fu.get(r.loan_id); return x ? x.sev : 9; } },
       { t: "Loan amt", num: true, v: r => r._tot ? "" : M(r.loan_amount), val: r => r.loan_amount },
       { t: "Loan date", v: r => r._tot ? "" : h("span", { title: "Loan of " + fD(r.loan_date) }, fDs(r.loan_date), h("small", { class: "dl-tag" }, " " + typ(r))), val: r => r.loan_date },
       full && { t: "Due", v: r => r._tot ? "" : r.due_no + "/" + (r.n_dues || "?") + " · " + fDs(r.due_date), drill: r => r._tot ? null : () => loanLink(ui, co, r, "dues"), dt: "the loan's dues status" },

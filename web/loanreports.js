@@ -17,6 +17,7 @@ import { popup, textHas } from "./popup.js";
 import { loanPop as loanPopUp } from "./loanpop.js";   // the dues / receipts pop-up of one loan              // the standard pop-up
 import { printAsk } from "./print.js";
 import { repSwitch } from "./repswitch.js";
+import { FU, FU_GROUPS, fuGroupOk, fuLabel, fuText } from "./followup.js";   // the follow-up analyser's words (migration 145)
 // a collection's MODE (collections.pay_mode) in words; CHEQUE is called "Bank" (owner)
 const MODE_TXT = { CASH: "Col Ac", RTGS: "RTGS", CHEQUE: "Bank", GPAY: "GPay" };   // only Bank / Col Ac are used now (migration 131)
 const modeName = m => MODE_TXT[m] || m || "";
@@ -26,7 +27,7 @@ const byAt = c => { if (!c || (!c.by && !c.at)) return ""; const t = c.at ? new 
   return [c.by || "?", t && !isNaN(t) ? z(t.getDate()) + "/" + z(t.getMonth() + 1) + "/" + String(t.getFullYear()).slice(2) + " " + z(t.getHours()) + ":" + z(t.getMinutes()) : ""].filter(Boolean).join(" · "); };   // the report title = the switcher to every report          // Print: leave out private details (rates, activity)
 export function makeLoanReportsPage(env) {
   const { h, sb, state, render, niceError, picker } = env;
-  const TABS = [["status", "Loan status"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["ledger", "Loan ledger"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
+  const TABS = [["status", "Loan status"], ["follow", "Follow-up"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["ledger", "Loan ledger"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
   const pad = n => String(n).padStart(2, "0");
   const isoOf = d => d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate());
   const P = s => { const [y, m, d] = String(s).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
@@ -188,6 +189,8 @@ export function makeLoanReportsPage(env) {
     const statusTabs = ["status", "lines", "npl", "closed", "detail", "ledger", "forecast"];
     if (statusTabs.includes(ui.tab)) need.push(["st", "rpt_loan_status", { p_company: co.id, p_ason: ui.ason }]);
     if (["status", "lines", "npl", "forecast", "detail", "ledger"].includes(ui.tab)) need.push(["np", "rpt_loan_npa", { p_company: co.id, p_ason: ui.ason }]);
+    // FOLLOW-UP (migration 145): every running loan's real follow-up status as on the date (one call)
+    if (ui.tab === "follow") need.push(["fu", "rpt_followup", { p_company: co.id, p_ason: ui.ason }]);
     if (ui.tab === "coll") need.push(["np", "rpt_loan_npa", { p_company: co.id, p_ason: ui.cto < ui.cfrom ? ui.cfrom : ui.cto }]);
     if (ui.tab === "detail" && ui.loan) need.push(["nh", "loan_npa_history", { p_loan: ui.loan }]);
     if (ui.tab === "forecast") need.push(["fc", "rpt_loan_forecast", { p_company: co.id, p_ason: ui.ason, p_to: ui.fto < ui.ason ? ui.ason : ui.fto, p_step: ui.step }]);
@@ -244,6 +247,13 @@ export function makeLoanReportsPage(env) {
       periodQuick(h, ui.cfrom, ui.cto, (f, t) => { ui.sumList = null; ui.cfrom = f; set("cto", t); }),
       lab("Totals by", sel(ui.sby, [["day", "Day"], ["week", "Week"], ["month", "Month"], ["cust", "Customer"]], v => { ui.sumList = null; set("sby", v); })), lineSel());
     if (ui.tab === "closed") ctl.push(lineSel());
+    if (ui.tab === "follow") {
+      const fl = [...new Set(((ui.data.fu && ui.data.fu.rows) || []).map(lineOf))].sort((a, b) => (a === NOLINE) - (b === NOLINE) || a.localeCompare(b));
+      ctl.push(lab("Line", sel(ui.line, [["", "All lines"], ...fl.map(l => [l, l])], v => set("line", v))),
+        lab("Show", sel(ui.fug || "follow", FU_GROUPS, v => set("fug", v))),
+        h("label", { class: "lr-f lr-chk", title: "Loans cleared from the list (a glitch); they come back by themselves when they get worse" },
+          h("input", { type: "checkbox", checked: !!ui.fucl, onchange: e => set("fucl", e.target.checked) }), " Cleared only"));
+    }
     if (ui.tab === "detail" || ui.tab === "ledger") {   // the Loan ledger chooses the same way
       // CUSTOMER FIRST, then the loan (owner): one loan is taken at once, several open the loan list
       const cur = ui.loan && st.find(r => r.loan_id === ui.loan);
@@ -275,7 +285,7 @@ export function makeLoanReportsPage(env) {
           picker.pickerField({ items: custItems, value: ui.cust || "", placeholder: st.length ? "Choose the customer..." : "Loading...", title: "Customer", disabled: !st.length, onPick: pickCust })),
         h("div", { class: "lr-f grow", style: "min-width:180px" }, h("label", {}, "Loan"), loanFld));
     }
-    if (["status", "npl", "closed", "coll"].includes(ui.tab)) ctl.push(h("div", { class: "lr-f" }, h("label", {}, "Search"),
+    if (["status", "follow", "npl", "closed", "coll"].includes(ui.tab)) ctl.push(h("div", { class: "lr-f" }, h("label", {}, "Search"),
       h("input", { class: "lr-q", value: ui.q, placeholder: "Customer", "data-k": "lr-q", oninput: e => { ui.q = e.target.value; clearTimeout(ui.t); ui.t = setTimeout(render, 300); } })));
 
     const qOk = r => { const w = ui.q.trim().toLowerCase().split(/\s+/).filter(Boolean); if (!w.length) return true;
@@ -299,6 +309,7 @@ export function makeLoanReportsPage(env) {
     if (ui.err) body = h("div", { class: "err" }, ui.err);
     else if (ui.tab === "status") body = wait("st") || wait("np") ? loadingEl() : [ui.lv === "live" && strip(st),
       statusView(ui, st.filter(r => lnOk(r) && qOk(r) && (ui.lv === "all" || (ui.lv === "npa") === isNpa(r))), openLoan, ratesOf(ui))];
+    else if (ui.tab === "follow") body = wait("fu") ? loadingEl() : followView(ui, ((ui.data.fu && ui.data.fu.rows) || []).filter(r => lnOk(r) && qOk(r)), openLoan);
     else if (ui.tab === "lines") body = wait("st") || wait("np") ? loadingEl() : [strip(st), linesView(ui, st, l => go("status", { line: l, show: "run", cond: "all", lv: "live" }))];
     else if (ui.tab === "forecast" && ui.fcList) body = wait("fl") || wait("st") || wait("np") ? loadingEl() : dueListView(ui, (ui.data.fl.rows || []).filter(r => lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)), openLoan,
       st.filter(r => N(r.balance) > 0 && isNpa(r) && lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)));
@@ -847,6 +858,53 @@ export function makeLoanReportsPage(env) {
       { t: "Collections", num: true, v: r => lnk(r.cn, r.ca, "coll", r.k) }],
       rows, [tot]),
       h("div", { class: "s lr-note noprint" }, "Loans given by loan date; collections by receipt date. Tap an amount for the loans or the collections; a loan opens its Loan detail."));
+  }
+
+  // ---------- FOLLOW-UP (migration 145; web/followup.js the words) ----------
+  // every running loan's REAL follow-up status: the dues whose date + the grace (Settings, default 6 days) has passed
+  // against what came, worst first; chips count each kind (a tap shows it); Enter / a second click on a line = Loan detail,
+  // on Behind = the dues pop-up, on Last paid = the receipts; administrator / manager: "Clear" takes a glitch off the list
+  // (a note), "Put back" undoes it
+  function followView(ui, rows, openLoan) {
+    const canClr = state.me && ["admin", "manager"].includes(state.me.role) && state.company.company_type !== "BRANCH";
+    const g = ui.fug || "follow", live = rows.filter(r => !r.cleared), cl = rows.filter(r => r.cleared);
+    const shown = (ui.fucl ? cl : live).filter(r => fuGroupOk(g, r));
+    const cnt = k => live.filter(r => fuGroupOk(k, r)).length;
+    const grace = rows.length ? N(rows[0].grace) : 6;
+    const chips = h("div", { class: "fu-chips noprint" }, FU_GROUPS.filter(([k]) => k === "all" || k === "follow" || cnt(k)).map(([k, t]) =>
+        h("button", { class: "fu-chip" + (g === k && !ui.fucl ? " on" : ""), onclick: () => { ui.fucl = false; ui.fug = k; render(); } }, t + " ", h("b", {}, String(cnt(k))))),
+      cl.length ? h("button", { class: "fu-chip" + (ui.fucl ? " on" : ""), onclick: () => { ui.fucl = !ui.fucl; render(); } }, "Cleared ", h("b", {}, String(cl.length))) : null,
+      h("span", { class: "s fu-g" }, "Real dues: a due counts once " + grace + " days after its date (Settings > Loans)"));
+    const refetch = () => { ui.data.fu = null; render(); };
+    const clearPop = r => {
+      const ta = h("textarea", { class: "fu-note", rows: 2, placeholder: "Why (e.g. paid to the office, to be entered; wrong due date)" }), err = h("div", { class: "err-s" });
+      let el = null; const close = () => { if (el) el.remove(); };
+      const ok = async () => { const { error } = await sb.rpc("followup_clear", { p_company: state.company.id, p_loan: r.loan_id, p_code: r.code, p_behind: N(r.behind), p_note: ta.value });
+        if (error) { err.textContent = niceError(error); return; } close(); refetch(); };
+      el = popup(h, { title: "Clear from follow-up · " + r.customer, sub: fuLabel(r) + " · " + fuText(r).t, onClose: close,
+        body: h("div", { class: "fu-clr" }, h("div", { class: "s" }, "It stays off the list while it is the same and gets no further behind; it comes back by itself when it gets worse."), ta, err,
+          h("div", { class: "row" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), h("button", { class: "btn", onclick: ok }, "Clear"))) });
+      document.body.append(el); ta.focus(); };
+    const putBack = async r => { const { error } = await sb.rpc("followup_unclear", { p_company: state.company.id, p_loan: r.loan_id }); if (error) { window.alert(niceError(error)); return; } refetch(); };
+    if (!rows.length) return empty("No running loans as on this date.");
+    const cols = [
+      { t: "Status", v: r => h("span", { class: "fu-st " + (FU[r.code] || [, ""])[1] }, fuLabel(r)) },
+      { t: "Customer", v: r => [cust(r), r.npa ? h("small", { class: "neg" }, " NPA") : null], cls: "nm" },
+      { t: "Line", v: r => lineOf(r), ph: false },
+      { t: "Phone", v: r => r.phone ? h("a", { href: "tel:" + r.phone, onclick: e => e.stopPropagation() }, r.phone) : "", ph: false },
+      { t: "What happened · what to do", v: r => { const x = fuText(r); return [h("span", {}, x.t), x.todo ? h("small", { class: "fu-todo" }, " → " + x.todo) : null]; }, cls: "fu-txt" },
+      { t: "Behind", num: true, v: r => N(r.behind) ? M(r.behind) : "", cls: r => N(r.sev) <= 3 ? "bad" : "", drill: r => () => loanPop(ui, "dues", r), dt: "the loan's dues" },
+      { t: "Since", v: r => fDs(r.since), ph: false },
+      { t: "Last paid", v: r => r.last_coll ? fDs(r.last_coll) + " · " + N(r.days_quiet) + "d" : "none", ph: false, drill: r => () => loanPop(ui, "recs", r), dt: "the receipts" },
+      { t: "Next due", v: r => r.next_due ? fDs(r.next_due) : "", ph: false },
+      ...(ui.fucl ? [{ t: "Cleared", v: r => (r.cl_note || "") + (r.cl_by ? " · " + r.cl_by : "") + (r.cl_at ? " · " + fDs(String(r.cl_at).slice(0, 10)) : ""), ph: false }] : []),
+      ...(canClr ? [{ t: "", v: r => h("span", { class: "fu-act" }, ui.fucl ? "↩ Put back" : "✓ Clear"), ph: false,
+        drill: r => () => (ui.fucl ? putBack(r) : clearPop(r)), dt: ui.fucl ? "put it back on the list" : "clear it from the list (a glitch)" }] : [])];
+    // the total row has no loan: only its Customer (count) and Behind cells
+    cols.forEach(c => { const v = c.v; c.v = r => r.loan_id ? v(r) : c.t === "Customer" ? r.customer : c.t === "Behind" ? M(r.behind) : "";
+      if (c.drill) { const d = c.drill; c.drill = r => (r.loan_id ? d(r) : null); } });
+    return h("div", {}, chips, shown.length ? table(cols, shown.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })),
+      [{ customer: shown.length + " loans", behind: sum(shown, "behind") }]) : empty(ui.fucl ? "No cleared loans." : "Nothing in this group."));
   }
 
   // ---------- Closed loans (DOS CLOSED LOANS - STATUS REPORT) ----------
