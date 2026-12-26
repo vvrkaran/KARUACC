@@ -11,6 +11,7 @@ import { nfLoan, getDisplay } from "./display.js";
 import { grid } from "./grid.js";
 import { dateBox } from "./datebox.js";
 import { popup, textHas } from "./popup.js";
+import { loanPop } from "./loanpop.js";   // the loan's dues status / receipts pop-up (as Loan reports)
 import { printAsk } from "./print.js";
 
 export function makeDuesListPage(env) {
@@ -57,6 +58,11 @@ export function makeDuesListPage(env) {
 
   // ---------- one row's actions (standard pop-up) ----------
   let pop = null;
+  // LOAN LINKS (owner: "Loan ledger / Loan dues status popup link for each loan"): the loan's DUES STATUS (each due, paid,
+  // paid on, late) and its LEDGER (every receipt), the Loan reports pop-ups, as on the list's date (today, or the week's end
+  // for a later week: the same as-on as Overdue / Balance); one rpt_loan_detail call per opening, nothing loaded before
+  const asOn = ui => { const e = addDays(ui.from, 6), t = today(); return e > t ? e : t; };
+  const loanLink = (ui, co, r, kind) => loanPop(env, kind, r, asOn(ui), co.id);
   // ---------- DUES LIST PAYMENTS (migration 142): the pre-collection sheet; nothing posts from here ----------
   // a due's payments (cheques / RTGS / cash) and their state; Cleared ones are LOADED by the Collections screen's
   // "Dues this week" strip, which posts them on Save; a payment on a saved sheet reads Posted
@@ -152,6 +158,7 @@ export function makeDuesListPage(env) {
       // NOTES (owner: "how to add notes"): on every row, whatever its state
       b.push(btn("Text note", "T", () => { v.note = r.note || ""; mode = "note"; draw(); }, "sec"));
       b.push(btn("A payment", "A", () => openPay(null), "sec"));
+      b.push(btn("Dues status", "D", () => { closePop(); loanLink(ui, co, r, "dues"); }, "sec"), btn("Ledger", "L", () => { closePop(); loanLink(ui, co, r, "recs"); }, "sec"));
       const sumBy = st => pays.filter(st).reduce((a, x) => a + N(x.amount), 0);
       const payBox = pays.length > 0 && h("div", { class: "dl-pays" },
         h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "Payment"), h("th", { class: "n" }, "Amount"), h("th", {}, "Status"), h("th", {}, "Note"))),
@@ -179,7 +186,7 @@ export function makeDuesListPage(env) {
       if (!el.isConnected) document.body.append(el);
       el.addEventListener("keydown", e => { if (mode || e.ctrlKey || e.altKey || e.metaKey || !can()) return;
         const k = e.key.toLowerCase(), hit = [...el.querySelectorAll(".dl-acts button")].find(x => x.textContent.toLowerCase().startsWith(k === "u" ? "undo" : k) || (k === "u" && /^take/i.test(x.textContent)));
-        if (hit && "cnptua".includes(k)) { e.preventDefault(); hit.click(); } });
+        if (hit && "cnptuadl".includes(k)) { e.preventDefault(); hit.click(); } });
       // the form's first box, else the first action, else ✕ (a selector LIST would take the first in page order: the ✕)
       setTimeout(() => { const f = el.querySelector(".dl-form input") || el.querySelector(".dl-acts button") || el.querySelector(".cp-hd button"); if (f) f.focus(); }, 20);
     };
@@ -277,7 +284,7 @@ export function makeDuesListPage(env) {
     const lines = [...new Set(all.map(r => r.line_name || "(no line)"))].sort();
     const rs = all.filter(r => (!ui.line || (r.line_name || "(no line)") === ui.line) && showOk(ui, r));
     const open = all.filter(isOpen), colN = all.filter(isCol).length, posted = all.filter(r => r.state === "COLLECTED").length;
-    const bar = h("div", { class: "card gd-fb dr-bar dl-bar" },
+    const bar = h("div", { class: "card gd-fb dr-bar dl-bar" }, h("div", { class: "fb-row" },
       h("h2", {}, "Dues list"),
       h("button", { class: "mini", title: "Week before", onclick: () => setWeek(ui, addDays(ui.from, -7)) }, "‹"),
       dateBox(h, { key: "dl-from", value: ui.from, onChange: v => setWeek(ui, v) }),
@@ -290,9 +297,10 @@ export function makeDuesListPage(env) {
       h("label", { class: "s" }, "Format"), h("span", { class: "seg-g" }, [["full", "Full"], ["short", "Short"]].map(([k, t]) =>
         h("button", { class: "seg" + (fmt() === k ? " on" : ""), onclick: () => { setFmt(k); render(); } }, t))),
       h("span", { class: "grow" }),
-      ui.data && h("span", { class: "s dl-sum" }, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected · " + posted + " posted"),
       h("button", { class: "mini", title: "Print the list as shown", onclick: () => printAsk(h) }, "Print"),
-      can() && h("button", { class: "btn sec", title: "Alt+A", onclick: () => addOld(ui, co) }, "+ Add old dues"));
+      can() && h("button", { class: "mini", title: "Alt+A", onclick: () => addOld(ui, co) }, "+ Add old dues")),
+      // FILTER BAR TEXT ON ITS OWN SMALL LINE (owner: "the filter line keeps wrapping; any text, make it small in the next line")
+      ui.data && h("div", { class: "fb-note" }, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected · " + posted + " posted"));
     // PRINT (owner: "how to print?"): the Print button prints the list as shown (this Line and Show choice, Full / Short);
     // on paper the bar is replaced by one heading line
     const showName = (SHOW.find(x => x[0] === ui.show) || SHOW[0])[1];
@@ -322,10 +330,11 @@ export function makeDuesListPage(env) {
       { t: "Expected", v: r => r._tot ? "" : exp(r), val: r => shown(r) }, { t: "Customer", v: r => r.customer, cls: "nm" },
       { t: "Loan amt", num: true, v: r => r._tot ? "" : M(r.loan_amount), val: r => r.loan_amount },
       { t: "Loan date", v: r => r._tot ? "" : h("span", { title: "Loan of " + fD(r.loan_date) }, fDs(r.loan_date), h("small", { class: "dl-tag" }, " " + typ(r))), val: r => r.loan_date },
-      full && { t: "Due", v: r => r._tot ? "" : r.due_no + "/" + (r.n_dues || "?") + " · " + fDs(r.due_date) },
-      full && { t: "Overdue", tip: "As on today: dues before this week still unpaid (receipts pay the oldest dues first, as in Loan detail)", num: true, v: r => r._tot ? M(r.overdue) : N(r.overdue) > 0 ? h("span", { class: "neg" }, M(r.overdue)) : "", val: r => r.overdue },
+      full && { t: "Due", v: r => r._tot ? "" : r.due_no + "/" + (r.n_dues || "?") + " · " + fDs(r.due_date), drill: r => r._tot ? null : () => loanLink(ui, co, r, "dues"), dt: "the loan's dues status" },
+      full && { t: "Overdue", tip: "As on today: dues before this week still unpaid (receipts pay the oldest dues first, as in Loan detail)", num: true, v: r => r._tot ? M(r.overdue) : N(r.overdue) > 0 ? h("span", { class: "neg" }, M(r.overdue)) : "", drill: r => r._tot ? null : () => loanLink(ui, co, r, "dues"), dt: "the loan's dues status", val: r => r.overdue },
       full && { t: "Closing", v: r => r._tot ? "" : fDs(r.last_due), val: r => r.last_due },
-      { t: "Balance", tip: "As on today, after every receipt", num: true, v: r => M(r.balance), val: r => r.balance },
+      { t: "Balance", tip: "As on today, after every receipt · Enter or a second click: the loan's ledger (every receipt)", num: true, v: r => M(r.balance), val: r => r.balance,
+        drill: r => r._tot ? null : () => loanLink(ui, co, r, "recs"), dt: "the loan's ledger (receipts)" },
       { t: "Desc", v: r => r._tot ? "" : r.descr || "" }, { t: "Pr.Name", v: r => r._tot ? "" : r.pr_name || "" },
       { t: "To pay", tip: "Still to pay on this due; only a receipt that reached this due (after the older ones) counts", num: true, v: payCell, val: r => left(r) }, { t: "Col. amt", tip: "Payments cleared / received on the Dues list (a row's pop-up: A payment); Collections loads them", num: true,
         v: r => r._tot ? (N(r.col_amt) ? M(r.col_amt) : "") : !(r.pays || []).length ? "" : h("span", { title: (r.pays || []).map(p => PMODE[p.mode] + (p.cheque_no ? " " + p.cheque_no : "") + " " + M(p.amount) + " · " + pst(p)).join("\n") },
@@ -338,7 +347,7 @@ export function makeDuesListPage(env) {
       total: dd => { const once = new Map(dd.map(r => [r.loan_id, r]));
         return [{ customer: dd.length + (dd.length === 1 ? " due" : " dues"), to_pay: dd.reduce((a, r) => a + left(r), 0), col_amt: dd.reduce((a, r) => a + N(r.col_amt), 0),
           overdue: [...once.values()].reduce((a, r) => a + N(r.overdue), 0), balance: [...once.values()].reduce((a, r) => a + N(r.balance), 0), _tot: true }]; },
-      help: "↑ ↓ choose · Enter (or a second click) = Cheque collected (C) / Not collected (N) / Postpone (P) / Text note (T) / A payment (A) / Undo (U) · Alt+A add old dues" }));
+      help: "↑ ↓ choose · Enter (or a second click) = Cheque collected (C) / Not collected (N) / Postpone (P) / Text note (T) / A payment (A) / Dues status (D) / Ledger (L) / Undo (U) · on Due / Overdue: the loan's dues status · on Balance: its ledger · Alt+A add old dues" }));
   }
   page.refresh = () => { const ui = U(); ui.key = ""; };
   // Alt+A = + Add old dues (only while this screen shows and no pop-up is open)

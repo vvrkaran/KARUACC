@@ -13,7 +13,8 @@ import { dateBox, periodQuick } from "./datebox.js";
 import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
 import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay, paiseSwitch } from "./display.js";   // figures: Settings > Figures
 import { grid, filterBar, coCtx } from "./grid.js";     // the standard report grid (TBrowse) and filter bar
-import { popup, textHas } from "./popup.js";              // the standard pop-up
+import { popup, textHas } from "./popup.js";
+import { loanPop as loanPopUp } from "./loanpop.js";   // the dues / receipts pop-up of one loan              // the standard pop-up
 import { printAsk } from "./print.js";
 import { repSwitch } from "./repswitch.js";
 // a collection's MODE (collections.pay_mode) in words; CHEQUE is called "Bank" (owner)
@@ -95,7 +96,8 @@ export function makeLoanReportsPage(env) {
     return m; };
   // LOG of a collection line (owner: "in the Loan ledger add a column log"): who entered it and when, "changed by X" from the
   // loan's activity (that day's last change)
-  const logOf = (c, BY) => { const b = BY && c.coll_date ? BY.get(String(c.coll_date).slice(0, 10)) : null, w = byAt(c) || (b && b.first) || "";
+  // (the activity is kept by the POSTING date: posted_on, migration 143)
+  const logOf = (c, BY) => { const pd = c.posted_on || c.coll_date, b = BY && pd ? BY.get(String(pd).slice(0, 10)) : null, w = byAt(c) || (b && b.first) || "";
     return w || (b && b.changed) ? h("span", { class: "lr-by" }, w + (b && b.changed ? (w ? " · " : "") + "changed by " + b.who : "")) : ""; };
   // the LOAN line's log (owner, Loan ledger: "log missing" on the loan line): who entered / imported the loan and when,
   // "changed by X" for the latest change (the loan's activity, newest first)
@@ -487,40 +489,8 @@ export function makeLoanReportsPage(env) {
   }
   const statusHelp = full => ("Keys: ↑ ↓ ← → move · PgUp / PgDn a page · Ctrl+Home / Ctrl+End first / last line · type (or use 🔍 Find) to go to a line by the cursor's column, Enter = the next one · Ctrl+F = a search box under each heading (keeps only the lines that match) · Enter (or click the marked cell again) opens: Customer / Loan = Loan detail, Due / Pending / Last due = Dues, Paid / Balance = Receipts. "
         + "Dues are paid oldest first. Pending = dues up to the date not yet paid." + (full ? " Rate = effective interest: as given → now (red when lower)." : ""));
-  // THE DUES / RECEIPTS POP-UP of one loan (popup.js standard, as on the Collections screen's F3 / F4), as on the report date
-  function loanPop(ui, kind, r) {
-    const back = document.activeElement, co = state.company, ason = ui.ason;
-    let el = null, gone = false;
-    const close = () => { gone = true; if (el) el.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
-    const F = n => nfLoan(N(n)), sd = x => fDs(x);
-    const sub = "Loan Date: " + fD(r.loan_date) + " · " + F(r.loan_amount) + " · " + typeOf(r) + " · as on " + fD(ason);
-    const title = (kind === "dues" ? "Dues" : "Receipts") + " · " + r.customer;
-    const show = o => { if (gone) return; const n = popup(h, { title, sub, onClose: close, ...o }); if (el) el.replaceWith(n); else document.body.append(n); el = n;
-      const x = n.querySelector(".cp-hd button"); if (x) x.focus({ preventScroll: true }); };
-    show({ body: h("div", { class: "s" }, "Loading...") });
-    sb.rpc("rpt_loan_detail", { p_loan: r.loan_id, p_ason: ason, p_company: co.id }).then(({ data, error }) => {
-      if (error) return show({ body: h("div", { class: "err" }, niceError(error)) });
-      const d = data || {};
-      if (kind === "dues") {
-        const ds = d.dues || [], paidN = ds.filter(x => N(x.paid) >= N(x.amount)).length, od = ds.filter(x => x.due_date <= ason && N(x.paid) < N(x.amount));
-        const odAmt = od.reduce((a, x) => a + N(x.amount) - N(x.paid), 0), tt = sum(ds, "amount"), pd = sum(ds, "paid");
-        const stTxt = x => { if (N(x.paid) >= N(x.amount)) { const late = x.paid_on ? days(x.due_date, x.paid_on) : 0;
-            return [h("span", { class: "cp-ok" }, "✓ " + fDm(x.paid_on)), late > 0 ? h("span", { class: "s" }, " +" + late + "d") : null]; }
-          if (x.due_date <= ason) return h("span", { class: "neg" }, (N(x.paid) ? "Part · " : "") + days(x.due_date, ason) + "d late");
-          return h("span", { class: "s" }, N(x.paid) ? "Part paid" : "–"); };
-        show({ chips: [["Paid", paidN + "/" + ds.length], odAmt > 0 && ["Overdue", F(odAmt) + " (" + od.length + ")", "neg"], ["Balance", F(tt - pd)]],
-          cols: [{ t: "No" }, { t: "Date" }, { t: "Due", n: true }, { t: "Paid", n: true }, { t: "" }],
-          rows: ds.map(x => ({ cls: N(x.paid) >= N(x.amount) ? "done" : x.due_date <= ason ? "late" : "", cells: [x.due_no, sd(x.due_date), F(x.amount), N(x.paid) ? F(x.paid) : "", stTxt(x)] })),
-          foot: ["", "Total", F(tt), F(pd), ""], empty: "No dues." });
-      } else {
-        const cs = d.collections || [], tt = sum(cs, "amount");
-        show({ chips: [["Receipts", String(cs.length)], ["Collected", F(tt)], ["Balance", F(N(r.loan_amount) - tt)]],
-          cols: [{ t: "Date" }, { t: "Sl.No", cls: "cp-sl" }, { t: "Amount", n: true }, { t: "Mode" }, { t: "Narration" }], wide: true,
-          rows: cs.map(x => ({ cells: [sd(x.coll_date), x.line_no == null ? "" : String(x.line_no), F(x.amount), modeName(x.mode) || x.book || "", x.narration || ""] })),
-          foot: [cs.length + (cs.length === 1 ? " receipt" : " receipts"), "", F(tt), "", ""], empty: "No receipts yet." });
-      }
-    });
-  }
+  // THE DUES / RECEIPTS POP-UP of one loan: web/loanpop.js (shared with the Dues list), as on the report date
+  const loanPop = (ui, kind, r) => loanPopUp(env, kind, r, ui.ason, state.company.id);
 
   // ---------- Line balances ----------
   function linesView(ui, st, openLine) {
@@ -757,7 +727,11 @@ export function makeLoanReportsPage(env) {
           .concat(collRows.slice().sort((a, b) => a.coll_date < b.coll_date ? -1 : a.coll_date > b.coll_date ? 1 : N(a.line_no) - N(b.line_no))
             .map(c => Object.assign({}, c, { desc: [c.mode ? modeName(c.mode) : (c.book || ""), c.narration || ""].filter(Boolean).join(" · "), rec: N(c.amount), bal: (run -= N(c.amount)) })));
         const hasLog = !!BY || d.collections.some(r => r.by || r.at);
-        return table([{ t: "Date", v: r => r._k ? r.coll_date : fDs(r.coll_date) }, { t: "Sl.No", v: r => r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" },
+        // POSTED (owner: "add posting date"; migration 143): Date = the day the money came (collected on), Posted = the
+        // Collections sheet's date (into the accounts); Sl.No is that sheet's line
+        return table([{ t: "Date", tip: "Collected on: the day the money came", v: r => r._k ? r.coll_date : fDs(r.coll_date) },
+          { t: "Posted", tip: "The Collections sheet's date: when it went into the accounts", v: r => r._k || !r.posted_on ? "" : h("span", { class: r.posted_on !== r.coll_date ? "" : "s" }, fDs(r.posted_on)) },
+          { t: "Sl.No", v: r => r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" },
           { t: "Particulars", v: r => r.desc || "" },
           { t: "Loan", num: true, v: r => r.loan == null ? "" : M(r.loan) }, { t: "Receipt", num: true, v: r => r.rec == null ? "" : M(r.rec) },
           { t: "Balance", num: true, v: r => r.bal == null ? "" : r._k ? h("b", { class: r.bal < 0 ? "bad" : "" }, M(r.bal)) : M(r.bal) },

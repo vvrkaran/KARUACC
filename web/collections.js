@@ -648,10 +648,10 @@ export function makeCollectionsPage(env) {
         const cs = d.collections || [], tot = cs.reduce((a, x) => a + +x.amount, 0);
         body = [h("div", { class: "cp-chips" }, h("span", {}, "Receipts ", h("b", {}, String(cs.length))), h("span", {}, "Collected ", h("b", {}, fig(tot))),
             h("span", {}, "Balance ", h("b", {}, fig(+lo.loan_amount - tot)))),
-          cs.length ? h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "Date"), h("th", { class: "cp-sl" }, "Sl.No"), h("th", { class: "n" }, "Amount"), h("th", {}, "Mode"), multi && h("th", {}, "Paid in"), wasWide && h("th", {}, "Narration"))),
-            h("tbody", {}, cs.map(x => h("tr", { class: x.coll_date === ui.date ? "today" : "" }, h("td", {}, fmtD(x.coll_date)), h("td", { class: "cp-sl" }, x.line_no == null ? "" : String(x.line_no)), h("td", { class: "n" }, fig(+x.amount)),
+          cs.length ? h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", { title: "Collected on: the day the money came" }, "Date"), h("th", { title: "The Collections sheet's date (into the accounts)" }, "Posted"), h("th", { class: "cp-sl" }, "Sl.No"), h("th", { class: "n" }, "Amount"), h("th", {}, "Mode"), multi && h("th", {}, "Paid in"), wasWide && h("th", {}, "Narration"))),
+            h("tbody", {}, cs.map(x => h("tr", { class: (x.posted_on || x.coll_date) === ui.date ? "today" : "" }, h("td", {}, fmtD(x.coll_date)), h("td", {}, x.posted_on ? fmtD(x.posted_on) : ""), h("td", { class: "cp-sl" }, x.line_no == null ? "" : String(x.line_no)), h("td", { class: "n" }, fig(+x.amount)),
               h("td", {}, pmName(x.mode || "CASH")), multi && h("td", {}, x.book || ""), wasWide && h("td", { class: "cp-na" }, x.narration || "")))),
-            h("tfoot", {}, h("tr", {}, h("td", {}, cs.length + (cs.length === 1 ? " receipt" : " receipts")), h("td", {}, ""), h("td", { class: "n" }, fig(tot)), h("td", {}, ""), multi && h("td", {}, ""), wasWide && h("td", {}, ""))))
+            h("tfoot", {}, h("tr", {}, h("td", {}, cs.length + (cs.length === 1 ? " receipt" : " receipts")), h("td", {}, ""), h("td", {}, ""), h("td", { class: "n" }, fig(tot)), h("td", {}, ""), multi && h("td", {}, ""), wasWide && h("td", {}, ""))))
             : h("div", { class: "s" }, "No receipts yet.")];
       }
       return popup(h, { title, onClose: close, esc: false,   // Esc / F3 / F4: this screen's own keys
@@ -848,9 +848,12 @@ export function makeCollectionsPage(env) {
             h("option", { value: "" }, "All lines"), ui.lineList.map(x => h("option", { value: x.id, selected: ui.lineF === x.id }, x.name))),
           ready && h("button", { class: "mini cdl-strip", title: "Dues of " + fD(ui.date) + " – " + fD(addDays(ui.date, 6)) + " (F7)", onclick: openDL }, (ui.dlEl = h("span", {}, dlText()))),
           slim && [h("span", { class: "grow" }), keysButton(h, ui, render, "Collections - keys", COLL_KEYS),
-            post && whyEl(), post ? footButtons(h, { canSave: canSave(), why, saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
+            post ? footButtons(h, { canSave: canSave(), why, saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
               saveText: real().length === 0 && ui.ctx && ui.ctx.version > 0 ? "Delete this day's collections" : WORDS.save })
               : h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close)]),
+        // SAVE NEVER MOVES (owner: "always the Save button to be fixed, it is moving here and there"): the bar is ONE row that
+        // never wraps (the Dues strip and the Line box shrink first); why Save is off goes on a small line under the bar
+        slim && post && h("div", { class: "cbar-why" }, whyEl()),
         outsideYear && h("div", { class: "err" }, yc.msg),
         !outsideYear && yc.y && yc.y.status !== "OPEN" && h("div", { class: "warn" }, "Financial year " + yc.y.label + " is being closed. Entries here are adjustments."),
         !outsideYear && ui.date > todayISO() && h("div", { class: "warn" }, "Post-dated collection (the date is in the future)."),

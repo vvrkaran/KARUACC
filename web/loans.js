@@ -886,21 +886,21 @@ export function makeLoansPage(env) {
       const H = st.hist, L = st.data.loan || {};
       const day = new Map(); if (H) for (const r of H) { if (r.area !== "Collection lines" || !r.detail || !r.detail.date) continue;   // newest first
         const k = String(r.detail.date).slice(0, 10), e = day.get(k) || {}; if (r.kind === "add" || r.kind === "import") e.first = r.person; if (r.kind === "change" && !e.who) e.who = r.person; day.set(k, e); }
-      const logC = c => { const b = day.get(String(c.coll_date).slice(0, 10)), w = (c.by || c.at) ? at(c.by, c.at) : (b && b.first) || ""; return w + (b && b.who ? (w ? " · " : "") + "changed by " + b.who : ""); };
+      const logC = c => { const b = day.get(String(c.posted_on || c.coll_date).slice(0, 10)), w = (c.by || c.at) ? at(c.by, c.at) : (b && b.first) || ""; return w + (b && b.who ? (w ? " · " : "") + "changed by " + b.who : ""); };
       const logL = () => { if (!H) return ""; const ls = H.filter(r => r.area === "Loans"), fi = ls.filter(r => r.kind === "add" || r.kind === "import").pop(), ch = ls.find(r => r.kind === "change");
         const w = fi ? at(fi.person, fi.at) + (fi.kind === "import" ? " · imported" : "") : ""; return w + (ch ? (w ? " · " : "") + "changed by " + ch.person : ""); };
       const amt = Number(L.loan_amount != null ? L.loan_amount : f.amount) || 0; let run = amt;
       const rows = cs.slice().sort((a, b) => a.coll_date < b.coll_date ? -1 : a.coll_date > b.coll_date ? 1 : (+a.line_no || 0) - (+b.line_no || 0));
       const showLog = !!H || cs.some(c => c.by || c.at);
       return h("div", { class: "ln2-ledw" }, h("table", { class: "cp-t ln2-led" },
-        h("thead", {}, h("tr", {}, h("th", {}, "Date"), h("th", {}, "Sl.No"), h("th", {}, "Particulars"), h("th", { class: "n" }, "Loan"), h("th", { class: "n" }, "Receipt"), h("th", { class: "n" }, "Balance"), showLog && h("th", {}, "Log"))),
+        h("thead", {}, h("tr", {}, h("th", { title: "Collected on: the day the money came" }, "Date"), h("th", { title: "The Collections sheet's date: when it went into the accounts (migration 143)" }, "Posted"), h("th", {}, "Sl.No"), h("th", {}, "Particulars"), h("th", { class: "n" }, "Loan"), h("th", { class: "n" }, "Receipt"), h("th", { class: "n" }, "Balance"), showLog && h("th", {}, "Log"))),
         h("tbody", {},
-          h("tr", {}, h("td", {}, sd(L.loan_date || f.date)), h("td", {}, ""), h("td", {}, "Loan" + (L.narration ? " · " + L.narration : "")), h("td", { class: "n" }, F(amt)), h("td", {}, ""), h("td", { class: "n" }, F(amt)), showLog && h("td", { class: "ln2-log" }, logL())),
+          h("tr", {}, h("td", {}, sd(L.loan_date || f.date)), h("td", {}, ""), h("td", {}, ""), h("td", {}, "Loan" + (L.narration ? " · " + L.narration : "")), h("td", { class: "n" }, F(amt)), h("td", {}, ""), h("td", { class: "n" }, F(amt)), showLog && h("td", { class: "ln2-log" }, logL())),
           rows.map(c => { run -= Number(c.amount) || 0;
-            return h("tr", {}, h("td", {}, sd(c.coll_date)), h("td", {}, c.line_no == null ? "" : String(c.line_no)),
+            return h("tr", {}, h("td", {}, sd(c.coll_date)), h("td", { class: c.posted_on && c.posted_on !== c.coll_date ? "" : "s" }, c.posted_on ? sd(c.posted_on) : ""), h("td", {}, c.line_no == null ? "" : String(c.line_no)),
               h("td", {}, [MODE_TXT[c.mode] || c.mode || c.book || "", c.narration || ""].filter(Boolean).join(" · ")),
               h("td", {}, ""), h("td", { class: "n" }, F(c.amount)), h("td", { class: "n" + (run < 0 ? " neg" : "") }, F(run)), showLog && h("td", { class: "ln2-log" }, logC(c))); })),
-        h("tfoot", {}, h("tr", {}, h("td", {}, cs.length + (cs.length === 1 ? " receipt" : " receipts")), h("td", {}, ""), h("td", {}, ""), h("td", { class: "n" }, F(amt)), h("td", { class: "n" }, F(coll)),
+        h("tfoot", {}, h("tr", {}, h("td", {}, cs.length + (cs.length === 1 ? " receipt" : " receipts")), h("td", {}, ""), h("td", {}, ""), h("td", {}, ""), h("td", { class: "n" }, F(amt)), h("td", { class: "n" }, F(coll)),
           h("td", { class: "n" + (amt - coll < 0 ? " neg" : "") }, F(amt - coll)), showLog && h("td", {}, "")))));
     };
     const statusBody = () => {
