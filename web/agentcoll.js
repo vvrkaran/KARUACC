@@ -12,7 +12,7 @@
 import { dateBox } from "./datebox.js";
 import { nfLoan } from "./display.js";
 
-const MODES = [["CASH", "Cash"], ["GPAY", "GPay"], ["CHEQUE", "Bank"], ["RTGS", "RTGS"]];
+const MODES = [["CHEQUE", "Bank"], ["CASH", "Col Ac"]];   // owner: only Bank (default) and Col Ac (= the Cash mode); migration 131
 const modeName = m => (MODES.find(x => x[0] === m) || [m, m])[1];
 const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const fmtD = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(2, 4) : "";
@@ -77,7 +77,7 @@ export function makeAgentColl(env) {
     const co = state.company;
     const ui = (state.ui.agentcoll ||= { date: today(), list: null, loans: null, st: null, f: null, coId: null });
     if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, list: null, loans: null, st: null, f: null, off: false, listOld: null });
-    ui.f ||= { pm: "CASH" };
+    ui.f ||= { pm: "CHEQUE" };   // Bank is the default mode (owner)
     const f = ui.f;
     if (!ui.loans && !ui.loadingL && !ui.noPack) loadLoans(ui, co);
     if (!ui.list && !ui.loadingList && !ui.listWait) loadList(ui);

@@ -860,7 +860,7 @@ export function makeLoansPage(env) {
     // LOAN LEDGER IN THE STATUS TAB (owner: "make it the same as Loan detail: Mode / Log etc"): the loan, then each receipt
     // (Sl.No, Mode and narration, Receipt, running Balance) and the Log (who entered it and when, "changed by X";
     // administrator / manager, from rpt_loan_history), like Loan reports > Loan detail
-    const MODE_TXT = { CASH: "Cash", RTGS: "RTGS", CHEQUE: "Bank", GPAY: "GPay" };
+    const MODE_TXT = { CASH: "Col Ac", RTGS: "RTGS", CHEQUE: "Bank", GPAY: "GPay" };
     const ledgerTable = (st, cs, coll) => {
       const F = n => nfLoan(Number(n) || 0), sd = x => String(x || "").slice(8, 10) + "/" + String(x || "").slice(5, 7) + "/" + String(x || "").slice(2, 4), z = n => String(n).padStart(2, "0");
       const at = (by, t) => { const d = t ? new Date(t) : null; return [by || "", d && !isNaN(d) ? z(d.getDate()) + "/" + z(d.getMonth() + 1) + "/" + String(d.getFullYear()).slice(2) + " " + z(d.getHours()) + ":" + z(d.getMinutes()) : ""].filter(Boolean).join(" · "); };
