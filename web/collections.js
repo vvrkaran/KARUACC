@@ -708,6 +708,7 @@ export function makeCollectionsPage(env) {
       if (isWide() && ui.lines.length) { ui.lines.push(newLine(ui.cashId)); ui.refocus = { i: ui.lines.length - 1, c: "cu" }; }
       if (andClose === true) closeScreen(); else render();
       toast(lines.length ? "Collections saved" : "Collections of the day deleted");
+      if (window.refreshDuesAlert) window.refreshDuesAlert(true);   // the 🔔 dues to act
       staleCustCounts(sb, co);   // a loan may have closed: the customer pop-ups' counts are read again in the background
     };
 
@@ -725,8 +726,8 @@ export function makeCollectionsPage(env) {
     const dlRows = () => ((ui.dlw && ui.dlw.rows) || []).filter(dlLine);
     const dlToGet = r => !DL_DONE[r.state] && r.state !== "POSTPONED";
     const dlText = () => { if (!ui.dlw || !ui.dlw.rows) return "Dues this week …";
-      const rs = dlRows(), want = rs.filter(dlToGet), on = want.filter(r => dlOnSheet(r) >= 0).length, done = rs.filter(r => DL_DONE[r.state]).length;
-      return "Dues this week: " + (want.length - on) + " to collect" + (on ? " · " + on + " on the sheet" : "") + " · " + done + " done ›"; };
+      const rs = dlRows(), want = rs.filter(dlToGet), on = want.filter(r => dlOnSheet(r) >= 0).length, done = rs.filter(r => r.state === "COLLECTED").length;
+      return "Dues this week: " + (want.length - on) + " to collect" + (on ? " · " + on + " on the sheet" : "") + " · " + done + " posted ›"; };
     if (ready && (!ui.dlw || ui.dlw.key !== dlKey)) {
       const w = ui.dlw = { key: dlKey, rows: null, err: "" };
       sb.rpc("dues_list", { p_company: co.id, p_from: ui.date, p_to: addDays(ui.date, 6) }).then(({ data, error }) => {
@@ -743,7 +744,7 @@ export function makeCollectionsPage(env) {
         if (!lo) { if (!quiet) toast("This loan is not open for collections"); continue; }
         const on = dlOnSheet(r); if (on >= 0) { if (!quiet) toast("Already on the sheet: line " + (on + 1)); continue; }
         let c = dlExp(r); if (!showCo || c < ui.date) c = ui.date; if (c > coMax) c = coMax;
-        const l = Object.assign(newLine(ui.cashId), { co: c, party: lo.party_id, loan: r.loan_id, amt: String(Math.round(Number(r.to_pay) || 0)),
+        const l = Object.assign(newLine(ui.cashId), { co: c, party: lo.party_id, loan: r.loan_id, amt: String(Math.round(Number(r.left_now == null ? r.to_pay : r.left_now) || 0)),   // a part posted due: the rest
           nar: r.state === "CHEQUE" && r.cheque_no ? "Chq " + r.cheque_no + (r.cheque_bank ? " " + r.cheque_bank : "") : "" });
         const b = ui.lines.findIndex(isBlank); if (b >= 0) ui.lines.splice(b, 1, l); else ui.lines.push(l);
         add.push(r.loan_id);
@@ -769,21 +770,21 @@ export function makeCollectionsPage(env) {
         if (e.altKey && (e.key || "").toLowerCase() === "a") { e.preventDefault(); putAll(); return true; }
         return false;
       };
-      const ST_DL = { OPEN: "Open", PART: "Part paid", COLLECTED: "Collected", PHONE: "Phone", CHEQUE: "Cheque", NOT_COLLECTED: "Not collected", POSTPONED: "Postponed" };
-      const toPay = free.reduce((a, r) => a + Number(r.to_pay || 0), 0);
+      const ST_DL = { OPEN: "Open", PART: "Part posted", COLLECTED: "Posted", PHONE: "Collected · phone", CHEQUE: "Collected", NOT_COLLECTED: "Marked NC", POSTPONED: "Postponed" };   // the Dues list's words
+      const lft = r => Number(r.left_now == null ? r.to_pay : r.left_now) || 0, toPay = free.reduce((a, r) => a + lft(r), 0);
       const lnName = ui.lineF && ((ui.lineList || []).find(x => x.id === ui.lineF) || {}).name;
       const st = r => { const on = dlOnSheet(r);
         if (on >= 0 && !DL_DONE[r.state]) return h("span", { class: "cp-ok" }, "On the sheet · line " + (on + 1));
         return h("span", { class: r.state === "NOT_COLLECTED" ? "neg" : DL_DONE[r.state] ? "cp-ok" : "s" }, ST_DL[r.state] || r.state); };
       const body = w.err ? h("div", { class: "err" }, w.err) : !w.rows ? h("div", { class: "s" }, "Loading...") : [
         h("div", { class: "cp-chips" }, h("span", {}, "To collect ", h("b", {}, String(free.length))), h("span", {}, "To pay ", h("b", {}, fig(toPay))),
-          h("span", {}, "On the sheet ", h("b", {}, String(rows.filter(r => rank(r) === 1).length))), h("span", {}, "Done ", h("b", {}, String(rows.filter(r => DL_DONE[r.state]).length)))),
+          h("span", {}, "On the sheet ", h("b", {}, String(rows.filter(r => rank(r) === 1).length))), h("span", {}, "Posted ", h("b", {}, String(rows.filter(r => r.state === "COLLECTED").length)))),
         rows.length ? h("div", { class: "cdl-wrap" }, h("table", { class: "cp-t cdl-t" },
           h("thead", {}, h("tr", {}, h("th", {}, "Expected"), h("th", {}, "Customer"), wasWide && h("th", {}, "Line"), wasWide && h("th", {}, "Loan"), h("th", {}, "Due"), h("th", { class: "n" }, "To pay"), h("th", {}, "State"), h("th", {}, ""))),
           h("tbody", {}, rows.map((r, k) => h("tr", { class: [k === ui.dlI ? "sel" : "", rank(r) ? "done" : ""].join(" ").trim() || null, onclick: () => { ui.dlI = k; render(); } },
             h("td", {}, shortD(dlExp(r)) + (r.expect_on && r.expect_on !== r.due_date ? " ↻" : r.carried ? " ⟲" : "")), h("td", {}, r.customer || ""),
             wasWide && h("td", {}, r.line_name || ""), wasWide && h("td", {}, d6(r.loan_date) + " " + (r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D")),
-            h("td", {}, r.due_no + "/" + (r.n_dues || "?")), h("td", { class: "n" }, fig(Number(r.to_pay))), h("td", {}, st(r)),
+            h("td", {}, r.due_no + "/" + (r.n_dues || "?")), h("td", { class: "n" }, fig(lft(r))), h("td", {}, st(r), r.note ? h("small", { class: "s", title: r.note }, " 📝") : null),
             h("td", {}, rank(r) === 0 && post && h("button", { class: "mini", title: "Put it on the sheet (Enter)", onclick: e => { e.stopPropagation(); toSheet([r]); } }, "→ Sheet"))))))) : h("div", { class: "s" }, "No dues this week" + (lnName ? " on " + lnName : "") + ".")];
       return popup(h, { title: "Dues · " + fD(ui.date) + " – " + fD(addDays(ui.date, 6)), wide: true, esc: false, onClose: close,
         sub: (lnName ? "Line " + lnName + " · " : "") + "Enter or → Sheet = a line with what is left on the due" + (showCo ? ", collected on the expected date" : "") + " · nothing is saved until Save",

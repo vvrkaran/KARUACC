@@ -23,7 +23,7 @@ export function makeTopBar(env) {
   // 🔔: administrators / managers who may approve collections; the number of agents' collections waiting
   function bell() {
     const p = env.pending(); if (!p) return null;
-    return h("button", { class: "disp-btn tb-ic tb-bell" + (p.n ? " on" : ""), title: p.n ? p.title : "No collections waiting for approval", "aria-label": p.n ? p.n + " to approve" : "Approvals", onclick: p.open },
+    return h("button", { class: "disp-btn tb-ic tb-bell" + (p.n ? " on" : ""), title: p.title, "aria-label": p.n ? p.n + " alerts" : "Alerts", onclick: p.open },
       "\uD83D\uDD14", p.n ? h("i", { class: "tb-badge" }, String(p.n)) : null);
   }
 
