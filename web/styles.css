@@ -2630,3 +2630,5 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .rmk.bad.mk-count,.rmk.bad.mk-dot{background:var(--bad)}
 .rmk.r2{left:17px}
 .ln-mark .rmk{position:static;transform:none;cursor:pointer}
+/* COLLECTIONS: THE CUSTOMER NAME BOLD (owner: "make party name bold like Due amount"), as the Amount; the empty "Customer" hint stays normal */
+.vb-r:is(.colap,.conar):not(.hd):not(.fx)>.c.pt .pickfld>span:first-child:not(.ph){font-weight:700}
