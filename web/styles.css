@@ -2695,3 +2695,17 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .tb-umv{padding:6px 12px 4px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);margin-top:4px}
 .app-ver{font-size:12px;color:var(--muted);text-align:center;margin-top:10px}
 .disp-btn ~ .app-ver{margin:0 6px;align-self:center}
+/* MENU & DASHBOARD laid out as the laptop top menu (layout.js): Entries · Settings · Extras, then Reports' four lists */
+.lay-tm{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.lay-tm4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.lay-blk{display:flex;flex-direction:column;gap:6px;min-width:0}.lay-rep{margin-top:8px}
+.lay-bh{font-weight:700;font-size:14px;padding:2px 2px 0}
+.lay-blk > .lay-col > .lay-gh{display:none}.lay-rep .lay-col > .lay-gh,.lay-blk > .lay-fixed > .lay-gh{display:block}
+.lay-sh{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:5px 0 1px}
+.lay-ln.col .nm{color:var(--accent);font-weight:600}
+.lay-fixed{background:var(--bg)}.lay-fixed.dev{background:var(--warn-soft)}
+@media (max-width:760px){.lay-tm,.lay-tm4{grid-template-columns:1fr}}
+/* the Entries menu's section headings look like the column headings of Settings / Extras (uniform) */
+.tm-fly[data-tmk="trans"] .tm-sec{font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:8px 6px 4px;padding:0;white-space:nowrap}
+.tm-fly[data-tmk="trans"] .tm-col > .tm-sec:first-of-type,.tm-fly[data-tmk="trans"] .tm-h:empty + .tm-sec{margin-top:2px}
+.tm-fly[data-tmk="trans"] .tm-h:empty{display:none}
