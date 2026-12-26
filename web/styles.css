@@ -2653,3 +2653,6 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .vb-r:is(.colap,.conar,.lap) .c.no:has(.ln-marks) .vno{padding-left:3px}
 .vb-r:is(.colap,.conar,.lap).hd>.c.no{text-align:right;justify-content:center;align-items:stretch;padding:0 7px 0 17px}
 .vb-r:is(.colap,.conar) .ln-marks{left:2px}
+/* COLLECTIONS SAVE CHECK (collections.js confirmSave): the standard pop-up with the marked lines and two buttons */
+.cs-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}.cs-btns .btn{height:34px}
+.cs-mk .rmk{position:static;transform:none;display:inline-block}
