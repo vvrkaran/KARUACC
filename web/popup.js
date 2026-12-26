@@ -7,7 +7,7 @@
 //   table  compact rows, figures right-aligned, a Total row in bold; row classes: done (muted), late (red), today (shaded)
 //   note   an optional small line under it
 // popup(h, { title, sub, chips: [[label, value, "neg"?]], cols: [{ t, n?, cls? }], rows: [{ cls?, cells: [...] }],
-//            foot: [...cells] , empty, note, body, onClose, esc = true, wide })
+//            foot: [...cells] , empty, note, body, onClose, esc = true, wide, cls (extra sheet class) })
 // `body` replaces chips / table when the content is something else (loading text, an error).
 // SEARCH THAT IGNORES SPACES AND DOTS (owner: "in every search: V M Builders - VM not searching"): every word typed must
 // be in the text, either as typed or with the spaces / dots / dashes of both left out ("vm" finds "V M Builders",
@@ -34,7 +34,7 @@ export function popup(h, o) {
   const chips = o.chips && o.chips.length && h("div", { class: "cp-chips" },
     o.chips.filter(Boolean).map(([l, v, cls]) => h("span", { class: cls || null }, l + " ", h("b", {}, v))));
   const el = h("div", { class: "modal", onclick: e => { if (e.target === e.currentTarget) close(); } },
-    h("div", { class: "sheet cpop" + (o.wide ? " wide" : "") },
+    h("div", { class: "sheet cpop" + (o.wide ? " wide" : "") + (o.cls ? " " + o.cls : "") },
       h("div", { class: "cp-hd" }, h("b", {}, o.title), h("span", { class: "grow" }), h("button", { class: "mini", onclick: close, title: "Close (Esc)" }, "✕")),
       o.sub && h("div", { class: "s cp-sub" }, o.sub),
       o.body || [chips, table],

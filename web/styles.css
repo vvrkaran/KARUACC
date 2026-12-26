@@ -2806,3 +2806,13 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 
 .ln2-two>.ln2-det.t3 .ln2-type1>.row{max-width:none}
 .ln2 .ln2-two:has(>.ln2-det.t3),.ln2.web .ln2-two:has(>.ln2-det.t3),.ln2.tablet .ln2-two:has(>.ln2-det.t3){grid-template-columns:minmax(360px,440px) minmax(0,1fr)}
+/* DUES LIST POP-UPS, BUTTONS AT THE BOTTOM (owner: "double click straight go to cheque some times ... make pop up some other
+   way so it won't click directly; move to the bottom by making bit bigger"): a taller, wider sheet; the details on top,
+   the action buttons pushed to its foot, away from the row that was double-clicked (dueslist.js dl-big / dl-pb / fu-acts) */
+.sheet.cpop.dl-big{width:min(760px,94vw);min-height:min(400px,82vh);user-select:none;display:flex;flex-direction:column}
+.sheet.cpop.dl-big>.dl-pb,.sheet.cpop.dl-big>.fu-clr{flex:1;display:flex;flex-direction:column;gap:8px}
+.cpop.dl-big .dl-pin{display:contents}
+.cpop.dl-big .dl-pb .dl-acts{order:99;margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
+.cpop.dl-big .dl-pb .dl-pnote{order:98}
+.cpop.dl-big .fu-clr .fu-acts{margin-top:auto;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap;gap:8px}
+
