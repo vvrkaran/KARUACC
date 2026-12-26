@@ -276,7 +276,7 @@ export function makeReportsPage(env) {
         const a = Number(r.amount); if (r.to) tdr += a; else tcr += a;
         lines.push(h("div", { class: "dbk-r ent" },
           h("span", { class: "dt" }, i === 0 ? fmtD(d.date) : ""),
-          h("span", { class: "pt" }, h("span", { class: "nm" }, (r.to ? "To " : "By ") + r.name), r.narration && h("span", { class: "nr" }, r.narration)),
+          h("span", { class: "pt" }, h("span", { class: "nm" }, (r.to ? "To " : "By ") + r.name), r.narration && h("span", { class: "nr" + (r.loan ? " lo" : "") }, r.narration)),
           ...amtCells(r.to ? moneyZ(a) : "", r.to ? "" : moneyZ(a))));
       });
       last = tcr - tdr;   // Cash at the end of this day = the next day's Opening Balance
@@ -305,7 +305,7 @@ export function makeReportsPage(env) {
     const body = d.rows.map(r => { bal = r2(bal + Number(r.dr) - Number(r.cr));
       return h("div", { class: "lg-r ent" }, h("span", { class: "dt" }, fmtD(r.date)),
         (() => { const L = ledgerLine(r); return h("span", { class: "ds" }, L.main, L.tag && h("span", { class: "vtag" }, L.tag),
-          r.narration && h("span", { class: "s rp-nr", style: "display:block" }, r.narration)); })(),
+          r.narration && h("span", { class: "s rp-nr" + (r.type === "loan" ? " lo" : ""), style: "display:block" }, r.narration)); })(),
         h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr)),
         h("span", { class: "am n " + (Number(r.dr) ? "dr" : "cr") }, (Number(r.dr) ? rpWords().dr + " " + moneyZ(r.dr) : rpWords().cr + " " + moneyZ(r.cr))),
         h("span", { class: "am bl" }, drcr(bal))); });
@@ -403,7 +403,7 @@ export function makeReportsPage(env) {
     const W = rpWords();
     let bal = Number(d.opening);
     const rows = [{ k: "op", name: "Opening balance", bal: Number(d.opening) }].concat(d.rows.map((r, i) => { bal = r2(bal + Number(r.dr) - Number(r.cr));
-      const L = ledgerLine(r); return { k: "e" + i, date: r.date, name: L.main, tag: L.tag, nr: r.narration, dr: Number(r.dr), cr: Number(r.cr), bal }; }));
+      const L = ledgerLine(r); return { k: "e" + i, date: r.date, name: L.main, tag: L.tag, nr: r.narration, lo: r.type === "loan", dr: Number(r.dr), cr: Number(r.cr), bal }; }));
     const sum = (list, k) => r2(list.reduce((a, r) => a + (r[k] || 0), 0));
     const total = (dd, filtered) => { const a = dd.filter(r => r.k !== "op");
       const t = [{ name: filtered ? a.length + " of " + (rows.length - 1) + " found" : "Period total", dr: filtered ? sum(a, "dr") : Number(d.dr), cr: filtered ? sum(a, "cr") : Number(d.cr), z: true }];
@@ -411,7 +411,7 @@ export function makeReportsPage(env) {
       return t; };
     const am = k => r => r[k] == null ? "" : r.z ? moneyZ(r[k]) : money(r[k]);
     const cols = [{ t: "Date", v: r => fmtD(r.date), txt: r => fmtD(r.date) },
-      { t: "Particulars", v: r => r.k === "op" ? h("b", {}, r.name) : [r.name, r.tag ? h("span", { class: "vtag" }, r.tag) : null, r.nr ? h("div", { class: "s rp-nr" }, r.nr) : null],
+      { t: "Particulars", v: r => r.k === "op" ? h("b", {}, r.name) : [r.name, r.tag ? h("span", { class: "vtag" }, r.tag) : null, r.nr ? h("div", { class: "s rp-nr" + (r.lo ? " lo" : "") }, r.nr) : null],
         txt: r => [r.name, r.tag, r.nr].filter(Boolean).join(" "), cls: "nm" },
       ...dcPair({ t: W.dr, num: true, v: am("dr"), val: r => r.dr }, { t: W.cr, num: true, v: am("cr"), val: r => r.cr }),   // Settings > Dr / Cr columns
       { t: "Balance", num: true, v: r => r.bal == null ? "" : drcr(r.bal), val: r => r.bal }];
@@ -430,7 +430,7 @@ export function makeReportsPage(env) {
       const o = { k: di + "o", date: d.date, name: "Opening Balance", dr: op < 0 ? -op : null, cr: op >= 0 ? op : null, op: true };
       all.push(o); lay.push({ r: o });
       (d.rows || []).forEach((r, i) => { const a = Number(r.amount); if (r.to) tdr += a; else tcr += a;
-        const x = { k: di + "-" + i, date: d.date, first: i === 0, name: (r.to ? "To " : "By ") + r.name, nr: r.narration, dr: r.to ? a : null, cr: r.to ? null : a };
+        const x = { k: di + "-" + i, date: d.date, first: i === 0, name: (r.to ? "To " : "By ") + r.name, nr: r.narration, loan: !!r.loan, dr: r.to ? a : null, cr: r.to ? null : a };
         all.push(x); lay.push({ r: x }); });
       last = tcr - tdr;
       lay.push({ tot: true, r: { name: "Day total · " + fmtD(d.date), dr: tdr, cr: tcr } });
@@ -440,7 +440,7 @@ export function makeReportsPage(env) {
       ? { name: dd.length + " of " + all.length + " found", dr: dd.filter(r => !r.op).reduce((a, r) => a + (r.dr || 0), 0), cr: dd.filter(r => !r.op).reduce((a, r) => a + (r.cr || 0), 0) }
       : { name: "Closing Balance", dr: last < 0 ? -last : null, cr: last >= 0 ? last : null };
     const cols = [{ t: "Date", v: r => r.first ? fmtD(r.date) : "", txt: r => fmtD(r.date) },   // the date on the day's first entry (DOS)
-      { t: "Particulars", v: r => r.op ? h("i", {}, r.name) : [r.name, r.nr ? h("div", { class: "s rp-nr" }, r.nr) : null], txt: r => [r.name, r.nr].filter(Boolean).join(" "), cls: "nm" },
+      { t: "Particulars", v: r => r.op ? h("i", {}, r.name) : [r.name, r.nr ? h("div", { class: "s rp-nr" + (r.loan ? " lo" : "") }, r.nr) : null], txt: r => [r.name, r.nr].filter(Boolean).join(" "), cls: "nm" },
       { t: HD.l, num: true, v: r => r.dr == null ? "" : moneyZ(r.dr), val: r => r.dr },
       { t: HD.r, num: true, v: r => r.cr == null ? "" : moneyZ(r.cr), val: r => r.cr }];
     return [grid(h, gst(ui, "db"), { key: "rp-db", ctx: coCtx(state.company, ["A/C", data && data.cash]), cols, rows: all, layout, total, freeze: 1, title, tcls: "rp-gt", rowKey: r => r.k, help: HELP }),

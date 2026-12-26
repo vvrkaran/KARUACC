@@ -1,4 +1,4 @@
-import { dcWords, nf, nfLoan } from "./display.js";
+import { dcWords, nf, nfLoan, markEl } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
 import { effPM, pmText } from "./rate.js";   // effective interest per month (IRR)
 import { askLeave, footButtons, WORDS, nav as leaveNav } from "./leave.js";
@@ -473,8 +473,12 @@ export function makeLoansPage(env) {
         if (!wideL || f.duesEdit) loadPrNames();
         const head = () => h("div", { class: "ln2-dh" }, h("span", { class: "c-no" }, "No"), h("span", { class: "c-day" }, "Day"), h("span", { class: L === "phone" ? "grow" : "c-dt" }, "Due date"), h("span", { class: "c-amt" }, "Amount"),
           xtra && h("span", { class: "c-dx" }, "Desc"), xtra && h("span", { class: "c-dp" }, "Pr.Name"), h("span", { class: "c-act" }));
-        const same = i => i > 0 && rows0[i].date && rows0[i].date === rows0[i - 1].date;
-        const noCell = i => h("span", { class: "c-no" + (same(i) ? " same" : ""), title: same(i) ? "Same date as due " + i : null }, String(i + 1), same(i) && h("b", { class: "ln2-same" }, "="));
+        // MARK COLUMN (owner: "in any grid give a column to show indicators; instead of = suggest some other way", chose a
+        // coloured dot; the symbol is Settings > Marks on entry lines "mkdate"): a due sharing its date with another due gets
+        // the mark at the row's left edge, the tip names the other dues
+        const sameAs = i => rows0[i].date ? rows0.map((x, j) => j !== i && x.date === rows0[i].date ? j + 1 : 0).filter(Boolean) : [];
+        const same = i => sameAs(i).length > 0;
+        const noCell = i => h("span", { class: "c-no" + (same(i) ? " same" : "") }, same(i) && markEl(h, "mkdate", sameAs(i).length + 1, "Same date as due " + sameAs(i).join(", ")), String(i + 1));
         const badRow = (r, i) => !r.date || !r.amt || r.date < f.date || (i && r.date < rows0[i - 1].date);
         const txtIn = (i, r, key, cls, label, max) => h("input", { class: cls + " ln2-dx", "data-k": key + i, "aria-label": label + " " + (i + 1), maxlength: max, value: r[key === "dx" ? "desc" : "pr"] || "", disabled: !post,
           list: key === "dp" ? "ln2-prnames" : null, autocomplete: "off",

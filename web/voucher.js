@@ -11,7 +11,7 @@
 // the Split cell or a tap on ⑂ opens the split: branch, the branch's A/C head (a new row / the rows below follow the head above),
 // amount; the split must add up to the line). Save writes each split as a line in that branch's same book (Cash or that bank); there those lines
 // show read only ("From the Common company"). Imported loan / collection lines (old_link) need no split.
-import { getDisplay, bookWords, payFirst, nf } from "./display.js";
+import { getDisplay, bookWords, payFirst, nf, markEl } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
 import { askLeave, footButtons, WORDS } from "./leave.js";
 export function makeVoucherPage(env) {
@@ -550,16 +550,21 @@ export function makeVoucherPage(env) {
         "aria-label": (inn ? W.rcptL : W.payL) + ", tap to change" }, wasWide ? (inn ? W.rcpt : W.pay) : (inn ? W.rcptS : W.payS));
       // the other amount column: empty; tapping it switches the line to that side
       // the other amount column stays empty and closed: only the switch (column 2) moves a line between the columns
+      // MARK COLUMN (owner: "in any grid give a column to show indicators"; Settings > Marks "mkbook"): a mark at the row's left edge when another line of
+      // the day has the same A/C head, side and amount (a possible double entry; allowed, just look again)
+      const dupMark = k => { const a = ui.lines[k]; if (!a.ledger || !(Number(a.amt) > 0)) return null;
+        const o = ui.lines.map((x, j) => j !== k && x.ledger === a.ledger && x.dir === a.dir && Number(x.amt) === Number(a.amt) ? j + 1 : 0).filter(Boolean);
+        return o.length ? markEl(h, "mkbook", o.length + 1, "Same A/C head and amount as line " + o.join(", ") + " – entered twice?") : null; };
       const empty = h("span", { class: "vother", "aria-hidden": "true" });
       const drC = C("dr", inn ? amtI : empty), crC = C("cr", inn ? empty : amtI);
       let row;
       if (wasWide) {
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
-          C("no", noBtn(i)), C("ty", tyB), C("pt", ptCell(l, i)), amts(drC, crC, cvCol && splitCell(l, i)), C("na", narInp(l)), C("bl", billBtn(l)), C("mn", rowMenu(i)));
+          C("no", dupMark(i), noBtn(i)), C("ty", tyB), C("pt", ptCell(l, i)), amts(drC, crC, cvCol && splitCell(l, i)), C("na", narInp(l)), C("bl", billBtn(l)), C("mn", rowMenu(i)));
       } else {
         // phone: narration and bill live in the … column (marks show they are there)
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
-          C("no", String(i + 1)), C("ty", tyB), C("pt", ptCell(l, i)), amts(drC, crC),
+          C("no", dupMark(i), String(i + 1)), C("ty", tyB), C("pt", ptCell(l, i)), amts(drC, crC),
           C("mn", rowMenu(i), (l.nar.trim() || l.bill || l.up) && h("span", { class: "vmarks", "aria-hidden": "true" }, l.nar.trim() && "✎", l.up ? "…" : l.bill && "📎")));
       }
       row.classList.toggle("bad", lineBad(l));
