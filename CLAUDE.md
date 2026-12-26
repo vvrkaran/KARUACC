@@ -429,3 +429,9 @@ Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial ye
   "⇄ Workspaces" (wsAccessPop: one drop-down per workspace, No access / roles, saved at once), and the title line
   "+ Add from my other workspaces" (addFromMyWs: the people of those workspaces not here yet, then the role here). Both
   only when the person administers another workspace.
+- LOGINS: ADD FROM ANOTHER WORKSPACE (owner: "in this workspace one login is not coming; from the other workspace I can
+  assign him"; no migration): adding a login to a workspace was only possible from the login's OWN workspace ("+ Another
+  workspace"); a workspace's Logins pop-up (Settings > Workspaces > Logins, logins.js ownerList) now has "+ Add from
+  another workspace" (addFromOther): the logins of every other workspace (owner_logins per workspace, read together),
+  grouped by their own workspace, minus those already members (owner_ws_members); choose one + the role here
+  (owner_add_member); ↑ ↓ / Enter → role, Enter = Add.

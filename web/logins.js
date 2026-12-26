@@ -187,12 +187,49 @@ export function makeLogins({ h, sb, toast, niceError }) {
     };
     box.append(h("div", { class: "sheet", style: "max-height:90vh;overflow:auto;max-width:640px" },
       h("div", { class: "row", style: "align-items:center;gap:8px" }, h("h2", { class: "grow", style: "margin:0" }, "Logins · " + ws.name),
+        h("button", { class: "btn sec", title: "Let a login of another workspace also work here", onclick: () => addFromOther(ws, load) }, "+ Add from another workspace"),
         h("button", { class: "btn", onclick: () => newLogin(ws.id, load, ws.name) }, "+ New login")),
       h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin:6px 0 10px" }, "Making a login, changing a sign-in and resetting a password are recorded; the customer's administrator can see it."),
       list,
       h("div", { class: "row", style: "margin-top:12px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: close }, "Close"))));
     box.addEventListener("click", e => { if (e.target === box) close(); });
     document.body.append(box); load();
+  }
+
+  // THE OTHER WAY ROUND (owner: "in this workspace one login is not coming; from the other workspace I can assign him"): in a
+  // workspace's Logins, "+ Add from another workspace" lists the logins of every OTHER workspace (owner_logins of each, read
+  // together; the ones already in this workspace are left out), grouped by their own workspace; choose one and the role here
+  // (owner_add_member, migration 088; recorded in this workspace's Activity log)
+  async function addFromOther(ws, onDone) {
+    const { data: wss, error } = await sb.rpc("owner_workspaces");
+    if (error) return toast(niceError(error));
+    const others = (wss || []).filter(w => w.id !== ws.id);
+    if (!others.length) return toast("There is no other workspace yet.");
+    const [lists, here] = await Promise.all([Promise.all(others.map(w => sb.rpc("owner_logins", { p_ws: w.id }).then(x => ({ w, rows: x.data || [] })))),
+      sb.rpc("owner_ws_members", { p_ws: ws.id })]);
+    const inHere = new Set((here.data || []).map(m => m.user_id));
+    const groups = lists.map(g => ({ w: g.w, rows: g.rows.filter(r => !inHere.has(r.user_id)) })).filter(g => g.rows.length);
+    if (!groups.length) return toast("Every login of the other workspaces already works in " + ws.name + ".");
+    const box = h("div", { class: "modal" }), close = () => box.remove(), msg = h("div");
+    const userSel = h("select", { size: "8", style: "height:auto;min-height:180px" }, groups.map(g => h("optgroup", { label: g.w.name + (g.w.active === false ? " (switched off)" : "") },
+      g.rows.map(r => h("option", { value: r.user_id }, (r.name || signInText(r)) + " · " + (signInText(r) || "") + " · " + r.role + (r.active ? "" : " · not active"))))));
+    userSel.selectedIndex = 0;
+    const roleSel = h("select", {}, ["admin", "manager", "agent", "viewer"].map(x => h("option", { value: x, selected: x === "manager" }, x)));
+    const save = async () => {
+      if (!userSel.value) { msg.replaceChildren(h("div", { class: "err" }, "Choose the login")); userSel.focus(); return; }
+      const { error } = await sb.rpc("owner_add_member", { p_user: userSel.value, p_ws: ws.id, p_role: roleSel.value });
+      if (error) { msg.replaceChildren(h("div", { class: "err" }, niceError(error))); return; }
+      close(); toast("Added to " + ws.name); onDone && onDone();
+    };
+    userSel.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); roleSel.focus(); } });
+    roleSel.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); save(); } });
+    box.append(h("div", { class: "sheet", style: "max-width:520px" }, h("h2", {}, "Add to " + ws.name + " from another workspace"),
+      h("div", { class: "s", style: "margin:-4px 0 8px" }, "The person keeps their own login and password, and can switch (\u21C4) to " + ws.name + ". Not admin: its administrator then chooses the companies in Settings > Users."),
+      h("label", {}, "Login (by their own workspace)"), userSel, h("label", {}, "Role in " + ws.name), roleSel, msg,
+      h("div", { class: "row", style: "margin-top:14px;justify-content:flex-end;gap:8px" },
+        h("button", { class: "btn sec", onclick: close }, "Cancel"), h("button", { class: "btn", onclick: save }, "Add"))));
+    box.addEventListener("click", e => { if (e.target === box) close(); });
+    document.body.append(box); setTimeout(() => userSel.focus(), 0);
   }
 
   // the owner: let a login also work in another workspace (migration 088): the workspace and its role there
