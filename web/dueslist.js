@@ -336,7 +336,7 @@ export function makeDuesListPage(env) {
       { t: "Customer", v: r => r.customer, cls: "nm" },
       { t: "Follow-up", v: r => r._tot ? "" : fuCell(ui, r), val: r => { const x = ui.fu && ui.fu.get(r.loan_id); return x ? x.sev : 9; } },
       { t: "Loan date", v: r => r._tot ? "" : h("span", {}, fDs(r.loan_date), h("small", { class: "dl-tag" }, " " + typ(r))), val: r => r.loan_date },
-      { t: "Past dues", num: true, tip: "Dues dated more than the follow-up grace before this week still not covered; this week's receipts first cover this week's due",
+      { t: "Past dues", num: true, tip: "Dues dated more than the follow-up grace before this week still not paid" + (getDisplay().duewk === "week" ? "; this week's receipts first pay this week's due" : " (oldest first, as Loan detail)"),
         v: r => r._tot ? M(r.past_amt) : h("span", { class: "neg" }, M(r.past_amt), h("small", { class: "dl-tag" }, " " + pastWords(r))), val: r => N(r.past_amt),
         drill: r => r._tot ? null : () => loanLink(ui, co, r, "dues"), dt: "the loan's dues status" },
       { t: "Since", v: r => r._tot ? "" : r.since ? fDs(r.since) + " · " + Math.round((Date.parse(today()) - Date.parse(r.since)) / 864e5) + "d" : "", val: r => r.since },
@@ -419,7 +419,7 @@ export function makeDuesListPage(env) {
       { t: "Loan date", v: r => r._tot ? "" : h("span", { title: "Loan of " + fD(r.loan_date) }, fDs(r.loan_date), h("small", { class: "dl-tag" }, " " + typ(r))), val: r => r.loan_date },
       full && { t: "Due", v: r => r._tot ? "" : r.due_no + "/" + (r.n_dues || "?") + " · " + fDs(r.due_date), drill: r => r._tot ? null : () => loanLink(ui, co, r, "dues"), dt: "the loan's dues status" },
       // SMALL SHORT (migration 144): a tolerated short is in the overdue money but is NOT late: shown quiet "short 100"
-      full && { t: "Overdue", tip: "As on today: dues before this week still unpaid; this week's receipts first cover this week's due (migration 146), the rest the older dues", num: true, v: r => r._tot ? M(r.overdue) : odCell(r), drill: r => r._tot ? null : () => loanLink(ui, co, r, "dues"), dt: "the loan's dues status", val: r => r.overdue },
+      full && { t: "Overdue", tip: getDisplay().duewk === "week" ? "As on today: dues before this week still unpaid; this week's receipts first pay this week's due, the rest the older dues (Settings > Loans)" : "As on today: dues before this week still unpaid (receipts pay the oldest dues first, as in Loan detail)", num: true, v: r => r._tot ? M(r.overdue) : odCell(r), drill: r => r._tot ? null : () => loanLink(ui, co, r, "dues"), dt: "the loan's dues status", val: r => r.overdue },
       full && { t: "Closing", v: r => r._tot ? "" : fDs(r.last_due), val: r => r.last_due },
       { t: "Balance", tip: "As on today, after every receipt · Enter or a second click: the loan's ledger (every receipt)", num: true, v: r => M(r.balance), val: r => r.balance,
         drill: r => r._tot ? null : () => loanLink(ui, co, r, "recs"), dt: "the loan's ledger (receipts)" },

@@ -2,7 +2,8 @@
 -- the due date. But we need something for PAST dues (which qualify for follow-up with the current / future dues). The system
 -- pulls this, then the user can flag it further, may remove with notes. Also the nature of due adjustments may impact this
 -- list adversely (the current payment going to an old due; in reality he is paying at least)").
---   1. dues_list: THIS WEEK'S RECEIPTS PAY THIS WEEK'S DUES FIRST. A due of the week is Posted when the money received in
+--   0. SWITCH App setting duewk: old (DEFAULT, nothing changes) / week (1. below). Loan detail stays oldest first.
+--   1. dues_list (only with duewk = week): THIS WEEK'S RECEIPTS PAY THIS WEEK'S DUES FIRST. A due of the week is Posted when the money received in
 --      the week covers it (Part posted when some), although the books put that money on the oldest due; Overdue then shows
 --      the older dues still really unpaid. Nothing in the accounts, Loan detail or the balance changes.
 --   2. dues_list_past(company, from, to): per running loan the PAST DUES = dues dated more than the follow-up grace (App
@@ -12,6 +13,24 @@
 --      the past dues are not more than when it was removed: it comes back by itself when they grow), PROMISED (a date and a
 --      note), NOTE. due_past_set(company, loan, action REMOVE / PROMISE / NOTE / UNDO, date, note, past) writes it
 --      (REMOVE administrator / manager; the rest also an agent; a note always), Activity log area 'Dues list'.
+
+create or replace function app_setting_keys() returns text[]
+language sql immutable as $$
+  select array['books', 'words', 'groups', 'start', 'runbal', 'tbcols', 'calday', 'calacc', 'calaccName', 'neg', 'bookcols', 'dashstmts', 'calstyle', 'grpdrill',
+               'figs', 'paise', 'units', 'npa_days', 'colllay', 'screen', 'prsize', 'prweight', 'font', 'collod',
+               'collpay', 'colltot', 'thou', 'dashfirst', 'calopen', 'tblook', 'tbrow', 'railstyle', 'raillbl', 'focustop',
+               'tbcolor', 'tbhead', 'tbcursor', 'tbtotal', 'tbbar', 'tbframe', 'dcorder', 'bsside', 'plside', 'lang', 'backclr',
+               'mkdate', 'mkdup', 'mkover', 'mkbook', 'nrbold', 'nrsize', 'collgap', 'ppdays', 'shortpct', 'shortcap', 'fugrace', 'duewk']
+$$;
+-- SWITCH (owner: "keep the old loan details as it is; put some flag to switch to this new logic"): App setting `duewk`
+-- old (DEFAULT: as before, every receipt pays the OLDEST due first, also in the Dues list) / week (the Dues list counts
+-- the week's receipts against the week's dues first). Loan detail, Loan reports and the accounts are oldest first always.
+create or replace function due_wk(p_company uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select w.app_settings->>'duewk' = 'week' from companies c join workspaces w on w.id = c.workspace_id where c.id = p_company), false)
+$$;
+revoke all on function due_wk(uuid) from public;
+revoke all on function due_wk(uuid) from authenticated;
 
 drop function if exists dues_list(uuid, date, date);
 create or replace function dues_list(p_company uuid, p_from date, p_to date)
@@ -65,7 +84,7 @@ begin
   -- he is paying at least"): the money received in the week covers the week's dues of the loan (oldest of them first);
   -- only the rest goes to the older dues (they show in the Past dues list). The books still pay the oldest due first.
   wk as (select c.loan_id, sum(c.amount) amt from loan_rpt_colls(p_company, greatest(current_date, p_to)) c
-          where c.coll_date between p_from and p_to group by c.loan_id),
+          where c.coll_date between p_from and p_to and due_wk(p_company) group by c.loan_id),
   cv as (select cv0.*,
                 case when cv0.due_date between p_from and p_to then
                   least(greatest(0, cv0.amount - cv0.paid), greatest(0, coalesce(wk.amt, 0) - coalesce(sum(case when cv0.due_date between p_from and p_to then greatest(0, cv0.amount - cv0.paid) else 0 end)
@@ -123,7 +142,7 @@ returns table(loan_id uuid, customer text, phone text, line_name text, loan_date
               last_coll date, wk_due numeric, wk_paid numeric, balance numeric, last_due date,
               mark text, mark_on date, mark_note text, mark_by text, mark_at timestamptz, removed boolean)
 language plpgsql stable security definer set search_path = public as $$
-declare gr integer := fu_grace(p_company); cut date; pct numeric; cap numeric;
+declare gr integer := fu_grace(p_company); wkf boolean := due_wk(p_company); cut date; pct numeric; cap numeric;
 begin
   perform 1 from report_companies(p_company, false);     -- access check
   if p_from is null or p_to is null then raise exception 'Enter the dates'; end if;
@@ -146,7 +165,8 @@ begin
   x as (select lo.*, ds.due_amt, ds.last_due, ds.d_old, ds.d_wk, coalesce(cs.tot, 0) tot, cs.last,
                coalesce(cs.r_wk, 0) r_wk,
                -- the money that covered the past dues: before the week, the week's beyond its dues, after the week
-               coalesce(cs.r_before, 0) + greatest(0, coalesce(cs.r_wk, 0) - ds.d_wk) + coalesce(cs.r_after, 0) cover
+               -- (switch old: every receipt covers the oldest dues first, as Loan detail)
+               case when wkf then coalesce(cs.r_before, 0) + greatest(0, coalesce(cs.r_wk, 0) - ds.d_wk) + coalesce(cs.r_after, 0) else coalesce(cs.tot, 0) end cover
           from lo join ds on ds.loan_id = lo.id left join cs on cs.loan_id = lo.id
          where lo.loan_amount - coalesce(cs.tot, 0) > 0),
   y as (select x.*, greatest(0, x.d_old - x.cover) past,
