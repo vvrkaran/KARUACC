@@ -1,4 +1,4 @@
-import { dcWords, nf, nfLoan, markEl } from "./display.js";
+import { dcWords, nf, nfLoan, markEl, getDisplay } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
 import { effPM, pmText } from "./rate.js";   // effective interest per month (IRR)
 import { askLeave, footButtons, WORDS, nav as leaveNav } from "./leave.js";
@@ -291,11 +291,11 @@ export function makeLoansPage(env) {
 
   function blankForm() {
     const date = todayISO();
-    return { id: null, version: 0, loanNo: null, party: "", date, first: addDays(date, 7), firstTouched: false, mode: "days", every: 7,
+    return { id: null, version: 0, loanNo: null, party: "", date, eff: null, first: addDays(date, 7), firstTouched: false, mode: "days", every: 7,
       amount: 0, interest: 0, documents: 0, n: 0, edited: false, rowsE: [], payEdited: false, pays: [], pcts: {}, shMode: "amt", shAmts: {}, shParts: {}, narration: "", medName: "", medAmt: 0,
       step: 0, tab: "dues", pg: 0, menu: "", sched: false, saving: false, err: "", dirty: false };
   }
-  const fromSaved = l => ({ ...blankForm(), id: l.id, version: l.version, loanNo: l.loan_no, party: l.party_id, date: l.loan_date,
+  const fromSaved = l => ({ ...blankForm(), id: l.id, version: l.version, loanNo: l.loan_no, party: l.party_id, date: l.loan_date, eff: l.eff_date && l.eff_date !== l.loan_date ? l.eff_date : null,
     // an imported loan may lack the first due / number of dues: take them from its dues, so Regenerate works
     first: l.first_due || (l.dues[0] && l.dues[0].due_date) || null, firstTouched: true, mode: l.frequency === "MONTHLY" ? "month" : "days", every: l.every_days || 7,
     amount: Math.round(l.loan_amount), interest: Math.round(l.interest), documents: Math.round(l.documents), n: l.n_dues || l.dues.length,
@@ -355,14 +355,20 @@ export function makeLoansPage(env) {
       sumOf(shM) !== f.medAmt ? "Mediator split " + (sumOf(shM) < f.medAmt ? R(f.medAmt - sumOf(shM)) + " left" : R(sumOf(shM) - f.medAmt) + " too much") :
       (k => k >= 0 ? branches[k].code + ": interest + documents must be below its loan" : "")(shA.findIndex((a, i) => a > 0 && a - shI[i] - shD[i] <= 0));
     const okShare = !branches.length || (byAmt ? sumA === f.amount && sumA > 0 : sumP === 100) && !partBad;
-    const effText = pmText(effPM(net, f.date, rows0));
+    // EFFECTIVE DATE (owner: "loans also have an effective date like Collections: the loan date is raised on Monday; the
+    // same 6-day rule; dues generated from the effective date"; migration 135): the day the money was given, from the loan
+    // date to Settings > Collections > Collected on days after it (never before); f.eff null = the loan date. The dues
+    // start from it, the rate counts from it; the accounts post on the loan date.
+    const effGap = Number(getDisplay().collgap) || 0, base = f.eff || f.date, showEff = effGap > 0 || !!f.eff;
+    const effBad = !!f.eff && (f.eff < f.date || f.eff > addDays(f.date, effGap));
+    const effText = pmText(effPM(net, base, rows0));
     const yc = years.check(co, f.date);
     // an EDIT dated before the current financial year is saved with no accounts posting (owner; save_loan_edit, migration 052)
     const curY = years.currentYear(co.id), oldYear = !!(f.id && curY && f.date < curY.start_date);
-    const badDue = rows0.some((r, i) => !r.date || !r.amt || r.date < f.date || (i && r.date < rows0[i - 1].date));
+    const badDue = rows0.some((r, i) => !r.date || !r.amt || r.date < base || (i && r.date < rows0[i - 1].date));
     const badPay = pays0.some(p => !p.ledger || !p.amt);
     const problem = !f.party ? "Choose the customer" : !f.amount ? "Enter the loan amount" : net <= 0 ? "Interest + documents too high" :
-      !cnt ? "Enter the number of dues" : cnt > 100 ? "Too many dues" : diff !== 0 ? "Dues do not match loan" : badDue ? "Check the due dates" :
+      !cnt ? "Enter the number of dues" : cnt > 100 ? "Too many dues" : diff !== 0 ? "Dues do not match loan" : effBad ? (effGap ? "Effective date: " + fmtD(f.date) + " to " + fmtD(addDays(f.date, effGap)) : "Effective date must be the loan date") : badDue ? "Check the due dates" :
       !okShare ? "Shares not matching" : badPay ? "Choose the payout account" : payDiff !== 0 ? "Payout does not match net" : yc.msg && !oldYear ? "Date outside the year" : "";
     const bad = !!problem;
     const dueHead = cnt + " dues · total " + R(total);
@@ -428,7 +434,7 @@ export function makeLoansPage(env) {
     };
 
     // repeat
-    const setRepeat = patch => { const g = { ...f, ...patch }; set({ ...patch, edited: false, first: f.firstTouched ? f.first : (g.mode === "month" ? addMonths(f.date, 1) : addDays(f.date, g.every)) }); };
+    const setRepeat = patch => { const g = { ...f, ...patch }; set({ ...patch, edited: false, first: f.firstTouched ? f.first : (g.mode === "month" ? addMonths(base, 1) : addDays(base, g.every)) }); };
     // Loan type: Weekly / 10 days / 15 days / Monthly, or every N days (1-365)
     const typeVal = f.mode === "month" ? "month" : !f.otherDays && [7, 10, 15].includes(f.every) ? "d" + f.every : "other";
     const typeSel = () => h("select", { "data-k": "type", disabled: !post, onchange: e => {
@@ -444,7 +450,15 @@ export function makeLoansPage(env) {
     const everyIn = () => h("input", { "data-k": "every", class: "ln2-every", inputmode: "numeric", "aria-label": "Days between dues", disabled: !post,
       value: f.mode === "days" ? String(f.every) : "", onchange: e => setRepeat({ mode: "days", every: Math.min(365, Math.max(1, num(e.target.value))) }) });
     const dateIn = () => dateBox(h, { key: "date", value: f.date, disabled: !post, label: "Loan date", onEnter: () => goNext("date"), onChange: d =>
-      set({ date: d, first: f.firstTouched ? f.first : (f.mode === "month" ? addMonths(d, 1) : addDays(d, f.every)) }) });
+      { const e = f.eff && f.eff > d && f.eff <= addDays(d, effGap) ? f.eff : null, b = e || d;   // an effective date out of the new range goes back to the loan date
+        set({ date: d, eff: e, first: f.firstTouched ? f.first : (f.mode === "month" ? addMonths(b, 1) : addDays(b, f.every)) }); } });
+    // a changed EFFECTIVE DATE moves every due by the same number of days (a new loan: the first due follows it)
+    const effIn = () => dateBox(h, { key: "eff", value: base, disabled: !post, label: "Effective date", onEnter: () => goNext("eff"), onChange: d => {
+      const dd = Math.round((Date.parse(d) - Date.parse(base)) / 864e5); if (!dd) return;
+      const patch = { eff: d === f.date ? null : d };
+      if (!f.firstTouched) patch.first = f.mode === "month" ? addMonths(d, 1) : addDays(d, f.every);
+      else { patch.first = f.first ? addDays(f.first, dd) : f.first; if (f.edited) patch.rowsE = f.rowsE.map(x => ({ ...x, date: x.date ? addDays(x.date, dd) : x.date })); }
+      set(patch); } });
 
     // amounts
     const amtIn = () => numIn("amount", f.amount, v => set({ amount: v }));
@@ -774,7 +788,7 @@ export function makeLoansPage(env) {
     async function save(andClose) {
       if (bad || f.saving || !post) return;
       f.saving = true; f.err = ""; render();
-      const body = { party_id: f.party, loan_date: f.date, frequency: f.mode === "month" ? "MONTHLY" : "DAYS", every_days: f.mode === "month" ? null : f.every,
+      const body = { party_id: f.party, loan_date: f.date, eff_date: f.eff || f.date, frequency: f.mode === "month" ? "MONTHLY" : "DAYS", every_days: f.mode === "month" ? null : f.every,
         n_dues: cnt, first_due: rows0[0].date, loan_amount: f.amount, interest: f.interest, documents: f.documents, narration: f.narration,
         mediator_name: showMed ? f.medName.trim() : "", mediator_amount: showMed ? f.medAmt : 0,
         dues: rows0.map(r => ({ due_date: r.date, amount: r.amt, descr: (r.desc || "").trim() || null, pr_name: (r.pr || "").trim() || null })),
@@ -840,7 +854,8 @@ export function makeLoansPage(env) {
     // the loan details: always these fields, in this order (laptop / tablet: one block on top; phone: step 1)
     const details = () => h("div", { class: "card ln2-det" + (f.tight ? " t" + f.tight : "") },
       lbl("Loan date", dateIn()),
-      h("div", { class: "ln2-lbl ln2-typec" }, "Loan type", typeIn()),   // always half width beside Loan date (owner: with "every N days" it took the whole row and Loan amount jumped up beside the date)
+      h("div", { class: "ln2-lbl ln2-typec" }, "Loan type", typeIn()),
+      showEff && h("div", { class: "ln2-lbl" + (effBad ? " ln2-bad" : ""), title: "The day the money was given: " + fmtD(f.date) + " to " + fmtD(addDays(f.date, effGap)) + ". The dues start from it; the accounts post on the loan date." }, "Effective date", effIn()),   // always half width beside Loan date (owner: with "every N days" it took the whole row and Loan amount jumped up beside the date)
       h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Customer"), partyBtn(), runNote()),
       lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()),
       showMed && medIn(), showMed && medAmtIn(),
@@ -1003,7 +1018,7 @@ export function makeLoansPage(env) {
       sk === "pay" && [h("div", { class: "ln2-blue box" }, "Net payout ", h("b", {}, R(net)), ". Default is full cash. Split it across accounts if needed."),
         status(payDiff === 0, payDiffText), h("div", { class: "card ln2-panel" }, payBody()), payTools()],
       sk === "review" && [
-        h("div", { class: "card" }, rowKV("Customer", party ? party.name : "-"), rowKV("Loan date", fmtD(f.date)), rowKV("Loan", R(f.amount)), rowKV("Repeat", repeatText(f)),
+        h("div", { class: "card" }, rowKV("Customer", party ? party.name : "-"), rowKV("Loan date", fmtD(f.date)), f.eff && rowKV("Effective date", fmtD(f.eff)), rowKV("Loan", R(f.amount)), rowKV("Repeat", repeatText(f)),
           rowKV("Dues", dueHead), rowKV("Net payout", R(net)), rowKV("Paid by", payHead), rowKV("Eff. interest", effText),
           branches.length > 0 && rowKV("Shared with", branches.filter((b, i) => pctList[i] > 0).length + " branches")),
         h("div", { class: "card" }, h("b", {}, "Accounting entries on save"), accBody()), delBtn()],

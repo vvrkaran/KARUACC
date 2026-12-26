@@ -487,8 +487,8 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       row("Totals at the bottom", "colltot", [["line", "Line totals", "The total row shows the totals of each Line (collection route); tap or F6 for the full list."],
         ["mode", "Mode totals", "The total row shows the totals of each Mode: Bank / Col Ac; tap or F6 for the full list."]]),
       row("Collected on", "collgap", [...new Set(["0", "6", d.collgap])].sort((a, b) => a - b).map(n => n === "0"
-        ? ["0", "Same as posting date", "No Coll. on column: every collection is collected on the date of the sheet (the posting date)."]
-        : [n, "Up to " + n + " days after", "A Coll. on column: each line keeps the day the money came, from the posting date (the sheet) to " + n + " days after it (never before). The loan reports (days late, NPA, rates) go by it; the accounts post on the sheet date."]))),
+        ? ["0", "Same as posting date", "No Coll. on column: every collection is collected on the date of the sheet (the posting date); loans have no Effective date box (it is the loan date)."]
+        : [n, "Up to " + n + " days after", "A Coll. on column: each line keeps the day the money came, from the posting date (the sheet) to " + n + " days after it (never before). The loan reports (days late, NPA, rates) go by it; the accounts post on the sheet date. Loans get an Effective date with the same rule: the dues start from it."]))),
     (FONTS.forEach(f => loadFont(f[0])), null),   // each choice shows in its own font
     card("Font", "Every screen and print, the whole workspace",
       row("Font style", "font", FONTS.map(([id, label, , , desc]) => [id, label, desc])),
