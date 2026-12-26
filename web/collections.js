@@ -634,8 +634,32 @@ export function makeCollectionsPage(env) {
       }
       closeScreen();
     };
+    // SAVE CHECK (owner: "while saving collections give a summary for the indicators -> after confirmation -> Save; make it a
+    // sleek alert"): when lines carry a mark (the same loan twice, more than due / over the balance) Save first shows ONE small
+    // sheet listing them (the marks as set in Settings); "Save anyway" (Enter) saves, "Go back" (Esc) returns to the line
+    const checkList = () => { const out = []; real().forEach(l => { const i = ui.lines.indexOf(l), dp = dupOf(i), ov = overOf(i), p = partyOf(l.party) || {};
+      if (dp.length) out.push({ i, kind: "dup", p, l, txt: "Same loan as line " + dp.join(", ") });
+      if (ov) out.push({ i, kind: ov.overBal ? "bal" : "over", p, l, txt: ov.overBal ? "Over the loan balance by " + fig(-ov.d.after) : "More than due: due " + fig(ov.due) + ", " + fig(ov.extra) + " extra" }); });
+      return out; };
+    const confirmSave = list => new Promise(res => {
+      const back = document.activeElement; let el = null;
+      const done = v => { if (el) el.remove(); document.removeEventListener("keydown", key, true); if (!v && back && back.isConnected) back.focus({ preventScroll: true }); res(v); };
+      const key = e => { if (!el || !el.isConnected) return; if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); done(true); } };
+      const n = k => list.filter(x => k.includes(x.kind)).length;
+      const mk = x => markEl(h, x.kind === "dup" ? "mkdup" : "mkover", x.kind === "dup" ? dupOf(x.i).length + 1 : 1, null, x.kind !== "over" ? "bad" : "") || "";
+      el = popup(h, { title: "Check before saving · " + fD(ui.date),
+        sub: list.length + (list.length === 1 ? " line needs a look" : " lines need a look") + ". They are allowed; save only if they are right.",
+        chips: [n(["dup"]) && ["Same loan twice", String(n(["dup"])), "neg"], n(["over"]) && ["More than due", String(n(["over"]))], n(["bal"]) && ["Over the balance", String(n(["bal"])), "neg"]].filter(Boolean),
+        cols: [{ t: "" }, { t: "Line", n: true }, { t: "Customer" }, { t: "Amount", n: true }, { t: "Check" }],
+        rows: list.map(x => ({ cls: x.kind === "over" ? null : "late", cells: [h("span", { class: "cs-mk" }, mk(x)), String(x.i + 1), x.p.name || "?", fig(num(x.l.amt)), x.txt] })),
+        note: h("div", { class: "cs-btns" }, h("button", { class: "btn sec", onclick: () => done(false) }, "Go back (Esc)"), h("button", { class: "btn", onclick: () => done(true) }, "Save anyway (Enter)")),
+        onClose: () => done(false) });
+      document.body.append(el); setTimeout(() => { document.addEventListener("keydown", key, true); const b = el.querySelector(".cs-btns .btn:not(.sec)"); if (b) b.focus(); }, 0);
+    });
     const save = async andClose => {
       if (!canSave()) return;
+      const issues = checkList();
+      if (issues.length && !(await confirmSave(issues))) return;
       ui.saving = true; ui.error = ""; refresh();
       const lines = real().map(l => ({ loan_id: l.loan, party_id: l.party, amount: num(l.amt), ledger_id: l.mode, pay_mode: l.pm || "CASH", narration: l.nar.trim() || null }));
       const { data, error } = await sb.rpc("save_collections_day", { p_company: co.id, p_date: ui.date, p_lines: lines, p_version: ui.ctx.version });
