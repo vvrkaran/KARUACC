@@ -57,6 +57,17 @@ export function makeDuesListPage(env) {
 
   // ---------- one row's actions (standard pop-up) ----------
   let pop = null;
+  // ---------- DUES LIST PAYMENTS (migration 142): the pre-collection sheet; nothing posts from here ----------
+  // a due's payments (cheques / RTGS / cash) and their state; Cleared ones are LOADED by the Collections screen's
+  // "Dues this week" strip, which posts them on Save; a payment on a saved sheet reads Posted
+  const PST = { EXPECTED: "Expected", IN_HAND: "In hand", PRESENTED: "Presented", CLEARED: "Cleared", HELD: "Held – client asked", BOUNCED: "Bounced", RETURNED: "Returned to client" };
+  const PMODE = { CHEQUE: "Cheque", RTGS: "RTGS", CASH: "Cash" };
+  const pst = p => p.posted_on ? "Posted " + fDs(p.posted_on) : p.status === "CLEARED" && p.mode !== "CHEQUE" ? "Received" : PST[p.status] || p.status;
+  const pcls = p => p.posted_on || p.status === "CLEARED" ? "cp-ok" : p.status === "BOUNCED" || p.status === "HELD" ? "neg" : p.status === "RETURNED" ? "s" : null;
+  const live = p => p.status !== "BOUNCED" && p.status !== "RETURNED";   // still counted towards the due
+  let bankList = null;   // bank books for "Presented into", read once per visit, only when a payment form opens
+  const banks = async () => { if (bankList) return bankList;
+    const { data } = await sb.from("ledger_accounts").select("id,name").eq("kind", "Bank").eq("active", true).order("name"); bankList = data || []; return bankList; };
   const closePop = () => { if (pop) { pop.el.remove(); const b = pop.back; pop = null; if (b && b.isConnected) b.focus({ preventScroll: true }); } };
   async function act(ui, co, r, action, args, msg) {
     const { error } = await sb.rpc("dues_list_set", { p_company: co.id, p_loan: r.loan_id, p_due_no: r.due_no, p_action: action,
@@ -67,7 +78,25 @@ export function makeDuesListPage(env) {
   function openRow(ui, co, r) {
     closePop();
     const back = document.activeElement, st = ST[r.state] || [r.state, ""];
-    let mode = null;   // null = the action buttons; "chq" / "nc" / "pp" = its small form
+    let mode = null;   // null = the action buttons; "chq" / "nc" / "pp" / "pay" = its small form
+    const pays = r.pays || [];
+    let pv = null;     // the payment being typed (mode "pay")
+    const openPay = async p => {
+      const sumLive = pays.filter(live).reduce((a, x) => a + N(x.amount), 0);
+      pv = p ? { id: p.id, mode: p.mode, chq: p.cheque_no || "", bank: p.bank || "", amount: String(N(p.amount)), status: p.status, date: p.status_on || "", ledger: p.ledger_id || "", note: p.note || "", posted: p.posted_on }
+        : { id: null, mode: "CHEQUE", chq: pays.length ? "" : r.descr || "", bank: "", amount: String(Math.max(0, Math.round(N(r.to_pay) - sumLive)) || ""), status: "EXPECTED", date: "", ledger: "", note: "" };
+      mode = "pay"; await banks(); draw(); };
+    const savePay = async () => {
+      const { error } = await sb.rpc("due_pay_save", { p_company: co.id, p_id: pv.id, p_loan: r.loan_id, p_due_no: r.due_no, p_mode: pv.mode, p_cheque_no: pv.chq || null, p_bank: pv.bank || null,
+        p_amount: Math.round(N(String(pv.amount).replace(/,/g, ""))), p_status: pv.status, p_date: pv.date || null, p_ledger: pv.status === "PRESENTED" || pv.status === "CLEARED" ? pv.ledger || null : null, p_note: pv.note || null });
+      if (error) { errEl.textContent = niceError(error); return; }
+      closePop(); if (toast) toast("Payment saved: " + r.customer + (pv.status === "CLEARED" ? " · ready for Collections" : "")); load(ui, co, "quiet");
+    };
+    const delPay = async () => {
+      const { error } = await sb.rpc("due_pay_delete", { p_company: co.id, p_id: pv.id });
+      if (error) { errEl.textContent = niceError(error); return; }
+      closePop(); if (toast) toast("Payment removed: " + r.customer); load(ui, co, "quiet");
+    };
     const v = { chq: r.cheque_no || "", bank: r.cheque_bank || "", note: "", date: r.expect_on && r.expect_on > shown(r) ? r.expect_on : addDays(shown(r) < ui.from ? ui.from : shown(r), 7) };
     const errEl = h("div", { class: "err-s" });
     // POSTPONE RULES (migration 141): a note is needed; an agent may move the due at most N days after its due date
@@ -83,10 +112,28 @@ export function makeDuesListPage(env) {
       else if (mode === "pp") { if (!v.note.trim()) { errEl.textContent = "Type a note: what the customer said and agreed (needed to postpone)"; const n = pop && pop.el.querySelector(".dl-form input:not(.dtb-in)"); if (n) n.focus(); return; }
         act(ui, co, r, "POSTPONE", v, "Postponed to " + fD(v.date) + ": " + r.customer); }
       else if (mode === "note") act(ui, co, r, "NOTE", v, (v.note.trim() ? "Note saved: " : "Note cleared: ") + r.customer);
+      else if (mode === "pay") savePay();
     };
     const btn = (t, k, f, cls) => h("button", { class: "btn" + (cls ? " " + cls : ""), title: "Key " + k, onclick: f }, h("u", {}, t.slice(0, 1)), t.slice(1));
     const body = () => {
       if (!can()) return h("div", { class: "s" }, "You can see this list; your role cannot change it.");
+      if (mode === "pay") {
+        const pin = (k, ph, max, x) => h("input", Object.assign({ value: pv[k], placeholder: ph, maxlength: max, oninput: e => { pv[k] = e.target.value; },
+          onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); go(); } } }, x || {}));
+        const sel = (k, opts, redraw) => h("select", { onchange: e => { pv[k] = e.target.value; if (redraw) draw(); } }, opts.map(([val, t]) => h("option", { value: val, selected: pv[k] === val }, t)));
+        const sts = Object.keys(PST).filter(k => pv.mode === "CHEQUE" || k === "EXPECTED" || k === "CLEARED").map(k => [k, k === "CLEARED" && pv.mode !== "CHEQUE" ? "Received" : PST[k]]);
+        const dl = { PRESENTED: "Presented on", CLEARED: pv.mode === "CHEQUE" ? "Cleared on" : "Received on", HELD: "Client promised by", BOUNCED: "Bounced on", RETURNED: "Returned on", IN_HAND: "Received on" }[pv.status];
+        const form = [field("Mode", sel("mode", Object.entries(PMODE), true)), pv.mode === "CHEQUE" && field("Cheque no", pin("chq", "Cheque number", 30)),
+          pv.mode !== "CASH" && field("Bank", pin("bank", "Customer's bank", 60)), field("Amount", pin("amount", "Amount", 14, { inputmode: "numeric", class: "amt" })),
+          field("Status", sel("status", sts, true)), dl && field(dl, dateBox(h, { key: "dl-pd", value: pv.date || "", self: true, onChange: d => { pv.date = d; }, onEnter: () => go() })),
+          (pv.status === "PRESENTED" || pv.status === "CLEARED") && pv.mode !== "CASH" && bankList.length > 0 && field("Into our bank book", sel("ledger", [["", "—"]].concat(bankList.map(b => [b.id, b.name])))),
+          field(pv.status === "HELD" ? "Note (needed)" : "Note", pin("note", pv.status === "HELD" ? "Why held, what the client promised" : "Note (optional)", 200))];
+        return h("div", {}, h("div", { class: "dl-form" }, form), errEl,
+          pv.posted && h("div", { class: "s" }, "Posted in the Collections of " + fD(pv.posted) + ": only the cheque no, bank, date and note can change here."),
+          h("div", { class: "s" }, "Cleared / Received payments are loaded on the Collections screen (Dues this week); nothing is posted until that sheet is saved."),
+          h("div", { class: "cs-btns" }, h("button", { class: "btn sec", onclick: () => { mode = null; draw(); } }, "Back"),
+            pv.id && !pv.posted && h("button", { class: "btn sec", onclick: delPay }, "Remove"), h("button", { class: "btn", onclick: go }, "Save payment")));
+      }
       if (mode) {
         const form = mode === "chq" ? [field("Cheque no", inp("chq", "Cheque number", 30)), field("Bank", inp("bank", "Bank", 60)), field("Note", inp("note", "Note (optional)", 200))]
           : mode === "nc" ? [field("Note", inp("note", "Why (optional)", 200))]
@@ -104,7 +151,16 @@ export function makeDuesListPage(env) {
       else if (r.added || r.expect_on) b.push(btn(r.added ? "Take off the list" : "Undo postpone", "U", () => act(ui, co, r, "UNDO", {}, (r.added ? "Taken off: " : "Postpone undone: ") + r.customer), "sec"));
       // NOTES (owner: "how to add notes"): on every row, whatever its state
       b.push(btn("Text note", "T", () => { v.note = r.note || ""; mode = "note"; draw(); }, "sec"));
-      return h("div", {}, h("div", { class: "cs-btns dl-acts" }, b), errEl,
+      b.push(btn("A payment", "A", () => openPay(null), "sec"));
+      const sumBy = st => pays.filter(st).reduce((a, x) => a + N(x.amount), 0);
+      const payBox = pays.length > 0 && h("div", { class: "dl-pays" },
+        h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "Payment"), h("th", { class: "n" }, "Amount"), h("th", {}, "Status"), h("th", {}, "Note"))),
+          h("tbody", {}, pays.map(p => h("tr", { class: !live(p) ? "done" : null, style: "cursor:pointer", title: "Change it", onclick: () => openPay(p) },
+            h("td", {}, PMODE[p.mode] + (p.cheque_no ? " " + p.cheque_no : "") + (p.bank ? " · " + p.bank : "")), h("td", { class: "n" }, M(p.amount)),
+            h("td", {}, h("span", { class: pcls(p) }, pst(p) + (p.status_on && !p.posted_on && p.status !== "EXPECTED" ? " " + fDs(p.status_on) : "") + (p.bounces > 0 && p.status !== "BOUNCED" ? " · bounced " + p.bounces + "×" : ""))),
+            h("td", {}, p.note || "")))),
+          h("tfoot", {}, h("tr", {}, h("td", {}, "Cleared"), h("td", { class: "n" }, M(sumBy(p => p.status === "CLEARED"))), h("td", { colspan: 2 }, "of " + M(r.to_pay) + (sumBy(live) < N(r.to_pay) ? " · not covered " + M(N(r.to_pay) - sumBy(live)) : ""))))));
+      return h("div", {}, h("div", { class: "cs-btns dl-acts" }, b), payBox, errEl,
         r.state === "PHONE" && h("div", { class: "s" }, "A phone receipt of this loan is in this week; it reads Posted once approved."),
         r.state === "COLLECTED" && h("div", { class: "s" }, "Posted: the saved Collections cover this due."));
     };
@@ -112,7 +168,7 @@ export function makeDuesListPage(env) {
       r.carried && !r.nc_on && "Carried from " + fD(shown(r)) + " (not done yet).", r.pp_count > 0 && "Postponed " + r.pp_count + (r.pp_count === 1 ? " time." : " times."), r.expect_on && r.expect_on !== r.due_date && "Due date " + fD(r.due_date) + "; expected " + fD(r.expect_on) + " (agreed).",
       r.cheque_no && "Cheque " + r.cheque_no + (r.cheque_bank ? " · " + r.cheque_bank : ""), r.note && "Note: " + r.note, r.by_name && "Last change by " + r.by_name].filter(Boolean).join(" ");
     const draw = () => {
-      const el = popup(h, { title: "Due " + r.due_no + "/" + (r.n_dues || "?") + " · " + r.customer,
+      const el = popup(h, { wide: pays.length > 0 || mode === "pay", title: "Due " + r.due_no + "/" + (r.n_dues || "?") + " · " + r.customer,
         sub: "Loan of " + fD(r.loan_date) + " · " + M(r.loan_amount) + " · " + rep6(r).split(" ")[1] + (r.line_name ? " · " + r.line_name : "") + (r.phone ? " · " + r.phone : ""),
         // the key figures in the standard chip line (popup.js draws o.chips only without a body)
         body: h("div", {}, h("div", { class: "cp-chips" }, [["Expected", fD(shown(r)) + " " + dayName(shown(r))], ["Due", M(r.to_pay)], ["State", st[0], r.state === "NOT_COLLECTED" ? "neg" : null],
@@ -123,7 +179,7 @@ export function makeDuesListPage(env) {
       if (!el.isConnected) document.body.append(el);
       el.addEventListener("keydown", e => { if (mode || e.ctrlKey || e.altKey || e.metaKey || !can()) return;
         const k = e.key.toLowerCase(), hit = [...el.querySelectorAll(".dl-acts button")].find(x => x.textContent.toLowerCase().startsWith(k === "u" ? "undo" : k) || (k === "u" && /^take/i.test(x.textContent)));
-        if (hit && "cnptu".includes(k)) { e.preventDefault(); hit.click(); } });
+        if (hit && "cnptua".includes(k)) { e.preventDefault(); hit.click(); } });
       // the form's first box, else the first action, else ✕ (a selector LIST would take the first in page order: the ✕)
       setTimeout(() => { const f = el.querySelector(".dl-form input") || el.querySelector(".dl-acts button") || el.querySelector(".cp-hd button"); if (f) f.focus(); }, 20);
     };
@@ -271,14 +327,18 @@ export function makeDuesListPage(env) {
       full && { t: "Closing", v: r => r._tot ? "" : fDs(r.last_due), val: r => r.last_due },
       { t: "Balance", tip: "As on today, after every receipt", num: true, v: r => M(r.balance), val: r => r.balance },
       { t: "Desc", v: r => r._tot ? "" : r.descr || "" }, { t: "Pr.Name", v: r => r._tot ? "" : r.pr_name || "" },
-      { t: "To pay", tip: "Still to pay on this due; only a receipt that reached this due (after the older ones) counts", num: true, v: payCell, val: r => left(r) }, { t: "State", v: r => r._tot ? "" : pill(r), val: r => (ST[r.state] || [r.state])[0] }].filter(Boolean);
+      { t: "To pay", tip: "Still to pay on this due; only a receipt that reached this due (after the older ones) counts", num: true, v: payCell, val: r => left(r) }, { t: "Col. amt", tip: "Payments cleared / received on the Dues list (a row's pop-up: A payment); Collections loads them", num: true,
+        v: r => r._tot ? (N(r.col_amt) ? M(r.col_amt) : "") : !(r.pays || []).length ? "" : h("span", { title: (r.pays || []).map(p => PMODE[p.mode] + (p.cheque_no ? " " + p.cheque_no : "") + " " + M(p.amount) + " · " + pst(p)).join("\n") },
+          N(r.col_amt) ? M(r.col_amt) : "", h("small", { class: "dl-tag" + ((r.pays || []).some(p => p.status === "BOUNCED" || p.status === "HELD") ? " neg" : "") },
+            " " + (r.pays || []).length + (N(r.col_amt) ? "" : (r.pays.length === 1 ? " payment" : " payments")) + (N(r.ready_amt) ? " · ready" : ""))), val: r => N(r.col_amt) },
+      { t: "State", v: r => r._tot ? "" : pill(r), val: r => (ST[r.state] || [r.state])[0] }].filter(Boolean);
     return h("div", { class: "gd-page" }, top, grid(h, ui.gst, { cols, rows: rs, rowKey: r => r.loan_id + ":" + r.due_no, freeze: 3, key: "dueslist-" + fmt(),
       title: "Dues " + fDs(ui.from) + " – " + fDs(to), onRow: r => openRow(ui, co, r), rowDt: "its actions",
       // a loan with several dues on the list counts its overdue / balance once in the total
       total: dd => { const once = new Map(dd.map(r => [r.loan_id, r]));
-        return [{ customer: dd.length + (dd.length === 1 ? " due" : " dues"), to_pay: dd.reduce((a, r) => a + left(r), 0),
+        return [{ customer: dd.length + (dd.length === 1 ? " due" : " dues"), to_pay: dd.reduce((a, r) => a + left(r), 0), col_amt: dd.reduce((a, r) => a + N(r.col_amt), 0),
           overdue: [...once.values()].reduce((a, r) => a + N(r.overdue), 0), balance: [...once.values()].reduce((a, r) => a + N(r.balance), 0), _tot: true }]; },
-      help: "↑ ↓ choose · Enter (or a second click) = Cheque collected (C) / Not collected (N) / Postpone (P) / Text note (T) / Undo (U) · Alt+A add old dues" }));
+      help: "↑ ↓ choose · Enter (or a second click) = Cheque collected (C) / Not collected (N) / Postpone (P) / Text note (T) / A payment (A) / Undo (U) · Alt+A add old dues" }));
   }
   page.refresh = () => { const ui = U(); ui.key = ""; };
   // Alt+A = + Add old dues (only while this screen shows and no pop-up is open)

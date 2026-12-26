@@ -94,7 +94,7 @@ export function makeCollectionsPage(env) {
   function applyCtx(ui, ctx) {
     ui.ctx = ctx; ui.idx = null;
     ui.loans = ctx.loans || [];
-    ui.lines = (ctx.lines || []).map(l => ({ co: l.collected_on || "", saved: true, party: l.party_id, loan: l.loan_id, amt: String(Number(l.amount)), mode: l.ledger_id, pm: l.pay_mode || "CASH", nar: l.narration || "", agent: l.agent || null }));   // agent: approved from the phone (migration 100)
+    ui.lines = (ctx.lines || []).map(l => ({ co: l.collected_on || "", saved: true, party: l.party_id, loan: l.loan_id, amt: String(Number(l.amount)), mode: l.ledger_id, pm: l.pay_mode || "CASH", nar: l.narration || "", agent: l.agent || null, dp: l.due_pay_id || null }));   // agent: approved from the phone (migration 100)
     ui.dirty = false;
   }
   // the dues of the loans in use (loaded once per loan; dues are paid oldest first)
@@ -331,13 +331,14 @@ export function makeCollectionsPage(env) {
     };
     const pickLoan = async (l, id) => {
       const lo = loanOf(id); if (!lo) return;
+      if (l.loan !== id) l.dp = null;   // a line loaded from the Dues list belongs to its loan (migration 142)
       l.loan = id; l.party = lo.party_id; if (!l.mode) l.mode = ui.cashId;
       await loadDues(ui, [id]);
       const i = ui.lines.indexOf(l); fillAmount(l, i); ui.dirty = true; ui.refocus = { i, c: "amt" }; render();
     };
     const pickParty = (l, id) => {
       if (l.party === id) { const i = ui.lines.indexOf(l); setTimeout(() => focusCell(i, l.loan ? "amt" : "ln"), 0); return; }
-      l.party = id; l.loan = ""; l.amt = ""; if (!l.mode) l.mode = ui.cashId;
+      l.party = id; l.loan = ""; l.amt = ""; l.dp = null; if (!l.mode) l.mode = ui.cashId;
       const ls = openLoans(id), i = ui.lines.indexOf(l);
       if (ls.length === 1) { pickLoan(l, ls[0].id); return; }
       ui.dirty = true; ui.refocus = { i, c: "ln", open: ls.length > 1 }; render();
@@ -707,7 +708,7 @@ export function makeCollectionsPage(env) {
       const issues = checkList();
       if (issues.length && !(await confirmSave(issues))) return;
       ui.saving = true; ui.error = ""; refresh();
-      const lines = real().map(l => ({ loan_id: l.loan, party_id: l.party, amount: num(l.amt), ledger_id: l.mode, pay_mode: l.pm || "CASH", narration: l.nar.trim() || null, collected_on: l.co || null }));   // collected on (migration 132): kept as it came
+      const lines = real().map(l => ({ loan_id: l.loan, party_id: l.party, amount: num(l.amt), ledger_id: l.mode, pay_mode: l.pm || "CASH", narration: l.nar.trim() || null, collected_on: l.co || null, due_pay_id: l.dp || null }));   // collected on (migration 132): kept as it came
       const { data, error } = await sb.rpc("save_collections_day", { p_company: co.id, p_date: ui.date, p_lines: lines, p_version: ui.ctx.version });
       ui.saving = false;
       if (error) { ui.error = niceError(error); render(); return; }
@@ -730,10 +731,16 @@ export function makeCollectionsPage(env) {
     const dlKey = co.id + "|" + ui.date + "|" + (ui.ctx ? ui.ctx.version : "");
     const DL_DONE = { COLLECTED: 1, PHONE: 1, NOT_COLLECTED: 1 };
     const dlExp = r => r.expect_on || r.due_date;
-    const dlOnSheet = r => ui.lines.findIndex(l => l.loan === r.loan_id);
+    // DUES LIST PAYMENTS (migration 142): a due's Cleared / received payments not posted yet are loaded one line each
+    // (the line keeps the payment, l.dp); a due without them loads one line with what is left, as before. On the sheet =
+    // every such payment is on a line (or, without them, a line of the loan not loaded from a payment)
+    const rp = r => (r.pays || []).filter(p => p.status === "CLEARED" && !p.posted_on);
+    const dlOnSheet = r => { const ps = rp(r);
+      if (ps.length) return ps.every(p => ui.lines.some(l => l.dp === p.id)) ? ui.lines.findIndex(l => ps.some(p => p.id === l.dp)) : -1;
+      return ui.lines.findIndex(l => l.loan === r.loan_id && !l.dp); };
     const dlLine = r => { if (!ui.lineF) return true; const ln = (ui.lineList || []).find(x => x.id === ui.lineF); return !ln || r.line_name === ln.name; };
     const dlRows = () => ((ui.dlw && ui.dlw.rows) || []).filter(dlLine);
-    const dlToGet = r => !DL_DONE[r.state] && r.state !== "POSTPONED";
+    const dlToGet = r => rp(r).length > 0 || (!DL_DONE[r.state] && r.state !== "POSTPONED");
     const dlText = () => { if (!ui.dlw || !ui.dlw.rows) return "Dues this week …";
       const rs = dlRows(), want = rs.filter(dlToGet), on = want.filter(r => dlOnSheet(r) >= 0).length, done = rs.filter(r => r.state === "COLLECTED").length;
       return "Dues this week: " + (want.length - on) + " to collect" + (on ? " · " + on + " on the sheet" : "") + " · " + done + " posted ›"; };
@@ -752,7 +759,16 @@ export function makeCollectionsPage(env) {
         const lo = loanOf(r.loan_id);
         if (!lo) { if (!quiet) toast("This loan is not open for collections"); continue; }
         const on = dlOnSheet(r); if (on >= 0) { if (!quiet) toast("Already on the sheet: line " + (on + 1)); continue; }
-        let c = dlExp(r); if (!showCo || c < ui.date) c = ui.date; if (c > coMax) c = coMax;
+        const clampCo = d => { let c = d || ui.date; if (!showCo || c < ui.date) c = ui.date; if (c > coMax) c = coMax; return c; };
+        const ps = rp(r).filter(p => !ui.lines.some(l => l.dp === p.id));
+        if (ps.length) { for (const p of ps) {
+            // Paid in: the bank book it was presented into, only with Settings > Collections > Paid in = Multiple selection
+            const bk = getDisplay().collpay === "multi" && p.ledger_id && (ui.banks || []).some(b => b.id === p.ledger_id) ? p.ledger_id : ui.cashId;
+            const l = Object.assign(newLine(bk), { co: clampCo(p.status_on), party: lo.party_id, loan: r.loan_id, amt: String(Math.round(Number(p.amount) || 0)), dp: p.id,
+              pm: p.mode === "CASH" ? "CASH" : "CHEQUE", nar: p.cheque_no ? "Chq " + p.cheque_no + (p.bank ? " " + p.bank : "") : p.mode === "RTGS" ? "RTGS" : "" });
+            const b = ui.lines.findIndex(isBlank); if (b >= 0) ui.lines.splice(b, 1, l); else ui.lines.push(l); }
+          add.push(r.loan_id); continue; }
+        const c = clampCo(dlExp(r));
         const l = Object.assign(newLine(ui.cashId), { co: c, party: lo.party_id, loan: r.loan_id, amt: String(Math.round(Number(r.left_now == null ? r.to_pay : r.left_now) || 0)),   // a part posted due: the rest
           nar: r.state === "CHEQUE" && r.cheque_no ? "Chq " + r.cheque_no + (r.cheque_bank ? " " + r.cheque_bank : "") : "" });
         const b = ui.lines.findIndex(isBlank); if (b >= 0) ui.lines.splice(b, 1, l); else ui.lines.push(l);
@@ -768,7 +784,7 @@ export function makeCollectionsPage(env) {
       const close = popClose = () => { ui.dlOpen = false; popClose = null; dlKeyH = null; const b = ui.lines.findIndex(isBlank); ui.refocus = { i: b >= 0 ? b : Math.max(0, ui.lines.length - 1), c: "cu" }; render(); };
       const w = ui.dlw || {}, all = dlRows();
       // to collect (not on the sheet) first, then on the sheet, then done / postponed; each by the expected date
-      const rank = r => DL_DONE[r.state] || r.state === "POSTPONED" ? 2 : dlOnSheet(r) >= 0 ? 1 : 0;
+      const rank = r => rp(r).length ? (dlOnSheet(r) >= 0 ? 1 : 0) : DL_DONE[r.state] || r.state === "POSTPONED" ? 2 : dlOnSheet(r) >= 0 ? 1 : 0;
       const rows = all.map((r, k) => [r, k]).sort((a, b) => rank(a[0]) - rank(b[0]) || (dlExp(a[0]) < dlExp(b[0]) ? -1 : dlExp(a[0]) > dlExp(b[0]) ? 1 : a[1] - b[1])).map(x => x[0]);
       const free = rows.filter(r => rank(r) === 0);
       if (ui.dlI >= rows.length) ui.dlI = Math.max(0, rows.length - 1);
@@ -780,10 +796,11 @@ export function makeCollectionsPage(env) {
         return false;
       };
       const ST_DL = { OPEN: "Open", PART: "Part posted", COLLECTED: "Posted", PHONE: "Collected · phone", CHEQUE: "Collected", NOT_COLLECTED: "Marked NC", POSTPONED: "Postponed" };   // the Dues list's words
-      const lft = r => Number(r.left_now == null ? r.to_pay : r.left_now) || 0, toPay = free.reduce((a, r) => a + lft(r), 0);
+      const lft = r => rp(r).length ? rp(r).reduce((a, p) => a + (Number(p.amount) || 0), 0) : Number(r.left_now == null ? r.to_pay : r.left_now) || 0, toPay = free.reduce((a, r) => a + lft(r), 0);
       const lnName = ui.lineF && ((ui.lineList || []).find(x => x.id === ui.lineF) || {}).name;
       const st = r => { const on = dlOnSheet(r);
-        if (on >= 0 && !DL_DONE[r.state]) return h("span", { class: "cp-ok" }, "On the sheet · line " + (on + 1));
+        if (on >= 0 && (!DL_DONE[r.state] || rp(r).length)) return h("span", { class: "cp-ok" }, "On the sheet · line " + (on + 1));
+        if (rp(r).length) return h("span", { class: "cp-ok" }, rp(r).length + (rp(r).length === 1 ? " payment" : " payments") + " ready");
         return h("span", { class: r.state === "NOT_COLLECTED" ? "neg" : DL_DONE[r.state] ? "cp-ok" : "s" }, ST_DL[r.state] || r.state); };
       const body = w.err ? h("div", { class: "err" }, w.err) : !w.rows ? h("div", { class: "s" }, "Loading...") : [
         h("div", { class: "cp-chips" }, h("span", {}, "To collect ", h("b", {}, String(free.length))), h("span", {}, "To pay ", h("b", {}, fig(toPay))),
