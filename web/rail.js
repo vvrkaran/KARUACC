@@ -10,8 +10,16 @@
 // Colours / labels: App settings railstyle, raillbl (display.js, migration 094; html data-railstyle / data-raillbl).
 export function makeRail(env) {
   const { h, state, render } = env;
-  const isLn = k => typeof k === "string" && (k === "-" || k.startsWith("-:"));
-  const lnHead = k => k.startsWith("-:") ? k.slice(2) : undefined;
+  // LINE OR NEW COLUMN, PLACED BY THE OWNER (owner: "I don't want new column instead I need line ... I should be able to
+  // place line or new column anywhere to design my menu"; migration 148): "-" / "-:Heading" = a line (a new section in
+  // the same column), "|" / "|:Heading" = a new column. A list with a "|" anywhere is laid out ONLY by its markers (a
+  // leading "|" = such a list with one column); an older list without one keeps the automatic columns until Menu &
+  // Dashboard turns its automatic breaks into "|" (explicit(), the same look)
+  const isLn = k => typeof k === "string" && (k === "-" || k === "|" || k.startsWith("-:") || k.startsWith("|:"));
+  const isCol = k => typeof k === "string" && (k === "|" || k.startsWith("|:"));
+  const lnHead = k => k[1] === ":" ? k.slice(2) : undefined;
+  const COLG = new Set(["trans", "set", "extra"]);
+  const hasCol = items => (items || []).some(x => x && (x.col || isCol(x)));
   const R_KEYS = [["ledger", "Ledger"], ["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["daybook", "Day book"]];
   const L_TABS = [["status", "Loan status"], ["follow", "Follow-up"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["ledger", "Loan ledger"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
   const C_ACC = [["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["cash", "Cash இருப்பு"]];
@@ -65,8 +73,19 @@ export function makeRail(env) {
   const meta = () => META.map(([k, icon, t, short]) => ({ k, icon, t, short: short || t }));
   // for Menu & Dashboard: how a list looks in the top menu. Per section of list g: its heading and whether it starts a new
   // column (Entries: packed; Settings / Extras: every section is a column; Reports: lines only)
-  const layoutOf = (g, keys) => { const secs = sections(keys), at = g === "trans" ? packCols(secs.map(x => x.length)) : secs.map((x, i) => i);
-    return secs.map((sec, i) => ({ head: secHead(g, sec), std: stdHead(g, sec), newCol: (g === "trans" || g === "set" || g === "extra") && i > 0 && at[i] !== at[i - 1] })); };
+  const layoutOf = (g, keys) => { const secs = sections(keys), at = hasCol(keys) ? colsAt(secs) : g === "trans" ? packCols(secs.map(x => x.length)) : secs.map((x, i) => i);
+    return secs.map((sec, i) => ({ head: secHead(g, sec), std: stdHead(g, sec), newCol: COLG.has(g) && i > 0 && at[i] !== at[i - 1] })); };
+  // an arrangement with the automatic columns written as "|" markers (the menu looks the same; from then on a line is a
+  // line and a column starts only at a "|"); a leading "|" marks a list laid out by its markers
+  const explicit = arr => { const out = { ...arr };
+    for (const g of COLG) { const keys = arr[g]; if (!Array.isArray(keys) || hasCol(keys)) continue;
+      const info = layoutOf(g, keys), l = [...keys]; let s = -1, run = [];
+      l.forEach((k, i) => { if (isLn(k)) { run.push(i); return; }
+        if (s < 0 || run.length) { s++; if (s > 0 && info[s] && info[s].newCol) for (const j of run) l[j] = "|" + l[j].slice(1); }
+        run = []; });
+      if (l.length && isLn(l[0])) l[0] = "|" + l[0].slice(1); else l.unshift("|");
+      out[g] = l; }
+    return out; };
   const commonItems = () => [...C_ACC.map(x => x[1]), ...C_LOAN.map(x => x[1])];
   const ui = { open: null, sub: null };
   const recKey = () => "railRecent:" + (state.me ? state.me.id : "");
@@ -78,8 +97,9 @@ export function makeRail(env) {
   function groups() {
     const cat = catalog(false), arr = arrange(env.layout(), cat);
     const dev = env.allPages().filter(p => env.isDev(p) && env.allowed(p));
-    const list = g => { const l = []; for (const k of arr[g]) { if (isLn(k)) { const hd = lnHead(k), last = l[l.length - 1];
-        if (last && last.line) { if (hd !== undefined) last.head = hd; } else if (l.length || hd !== undefined) l.push(hd !== undefined ? { line: true, head: hd } : { line: true }); } else l.push(cat.get(k)); }
+    const list = g => { const l = []; for (const k of arr[g]) { if (isLn(k)) { const hd = lnHead(k), last = l[l.length - 1], col = COLG.has(g) && isCol(k);
+        if (last && last.line) { if (hd !== undefined) last.head = hd; if (col) last.col = true; }
+        else if (l.length || hd !== undefined || col) { const x = { line: true }; if (hd !== undefined) x.head = hd; if (col) x.col = true; l.push(x); } } else l.push(cat.get(k)); }
       while (l.length && l[l.length - 1].line) l.pop(); return l; };
     // NO DASHBOARD ICON (owner: "Home / Dashboard mean the same thing; remove Dashboard from the menu"): the top bar's
     // ⌂ Home (Alt+H, also in each screen's focus bar) opens the Dashboard
@@ -197,7 +217,8 @@ export function makeRail(env) {
   // a section's own heading rides on the line above it (owner: "give me option to give heading ... so that I can customize
   // it"; migration 139): "-" = the standard heading, "-:Text" = Text, "-:" = none; a leading one names the first section
   const sections = items => { const out = [[]]; for (const x of items || []) { if (x.line || isLn(x)) { if (out[out.length - 1].length) out.push([]);
-        const hd = x.line ? x.head : lnHead(x); if (hd !== undefined) out[out.length - 1].head = hd; } else out[out.length - 1].push(x); }
+        const hd = x.line ? x.head : lnHead(x); if (hd !== undefined) out[out.length - 1].head = hd;
+        if (x.line ? x.col : isCol(x)) out[out.length - 1].col = true; } else out[out.length - 1].push(x); }
     return out.filter(c => c.length); };
   const keyOf = x => typeof x === "string" ? x : x.key;
   const stdHead = (g, sec) => secHead(g, sec.filter(() => true));   // the heading without a custom one (a copy has no .head)
@@ -206,13 +227,22 @@ export function makeRail(env) {
     const k = map && sec.map(keyOf).find(k => map[k]); return k ? map[k] : ""; };
   // the column (0, 1, ...) of each section of the Entries list
   const packCols = lens => { let col = 0, n = 0; return lens.map((len, i) => { if (i && n + len > ENTRY_MAX) { col++; n = 0; } n += len; return col; }); };
-  const packEntries = items => { const secs = sections(items), at = packCols(secs.map(x => x.length)), cols = [];
+  // the column of each section: where the owner put a "|" (a list with one), else the automatic ones
+  const colsAt = secs => { let c = 0; return secs.map((x, i) => (i && x.col ? ++c : c)); };
+  const packEntries = items => { const secs = sections(items), at = hasCol(items) ? colsAt(secs) : packCols(secs.map(x => x.length)), cols = [];
+    // a section with the same heading as the one above it in the same column shows a line, not the heading again
     secs.forEach((sec, i) => { const c = cols[at[i]] ||= { t: i ? "" : "Entries", items: [], mode: "new" }, t = secHead("trans", sec);
-      if (c.items.length) c.items.push(t ? { sec: t } : { line: true }); else if (t) c.items.push({ sec: t });
+      if (c.items.length) c.items.push(t && t !== c.lastT ? { sec: t } : { line: true }); else if (t) c.items.push({ sec: t }); c.lastT = t;
       c.items.push(...sec); });
     if (cols[0] && cols[0].items[0] && cols[0].items[0].sec) cols[0].t = "";   // the first heading is the section's own
     return cols; };
-  const cut = items => sections(items).map(c => ({ t: secHead("set", c), items: c }));
+  // Settings / Extras: every section a column; with the owner's "|" markers, a column holds its sections, each after the
+  // first with its heading (or a line), as in Entries
+  const cut = items => { const secs = sections(items);
+    if (!hasCol(items)) return secs.map(c => ({ t: secHead("set", c), items: c }));
+    const cols = []; secs.forEach((sec, i) => { const t = secHead("set", sec);
+      if (!i || sec.col) cols.push({ t, items: [...sec], lastT: t }); else { const c = cols[cols.length - 1]; c.items.push(t && t !== c.lastT ? { sec: t } : { line: true }, ...sec); c.lastT = t; } });
+    return cols; };
   function menus() {
     const G = groups(), by = k => G.find(g => g.k === k), M = [];
     // NO EDIT COLUMN (owner: "remove the Edit part from the menu lines; keep the style Edit buttons in the entry screen,
@@ -287,5 +317,5 @@ export function makeRail(env) {
         if (!x.key || x.act) continue;
         out.push({ label: x.label, path: [m.t, String(c.t).replace(/^\S+\s(?=\S)/u, s => /\p{L}/u.test(s) ? s : ""), sec].filter(Boolean), go: () => goMode(x, c.mode) }); } }
     return out; };
-  return { rail, topMenus, findItems, closeTop: () => { tm.open = null; }, reportLists, goItem: it => go(it), close: () => { ui.open = null; ui.sub = null; }, arrange: lay => arrange(lay), catalog: () => catalog(true), meta, layoutOf, commonItems };
+  return { rail, topMenus, findItems, closeTop: () => { tm.open = null; }, reportLists, goItem: it => go(it), close: () => { ui.open = null; ui.sub = null; }, arrange: lay => arrange(lay), explicit, catalog: () => catalog(true), meta, layoutOf, commonItems };
 }

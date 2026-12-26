@@ -2815,4 +2815,8 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .cpop.dl-big .dl-pb .dl-acts{order:99;margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
 .cpop.dl-big .dl-pb .dl-pnote{order:98}
 .cpop.dl-big .fu-clr .fu-acts{margin-top:auto;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap;gap:8px}
+/* MENU DESIGNER: line / new column markers (layout.js) */
+.lay-addrow{display:flex;gap:6px;margin-top:4px}.lay-addrow .lay-addln{flex:1;margin-top:0;width:auto;height:26px;font-size:12px}
+.lay-it.lay-ln .mini.lay-flip{width:auto;padding:0 7px;font-size:11px;white-space:nowrap}
+.lay-it.lay-ln .nm{flex:1;min-width:0}
 
