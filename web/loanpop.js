@@ -42,9 +42,9 @@ export function loanPop(env, kind, r, ason, companyId) {
     } else {
       const cs = d.collections || [], tt = sum(cs, "amount");
       show({ chips: [["Receipts", String(cs.length)], ["Collected", F(tt)], ["Balance", F(N(r.loan_amount) - tt)]],
-        cols: [{ t: "Date" }, { t: "Sl.No", cls: "cp-sl" }, { t: "Amount", n: true }, { t: "Mode" }, { t: "Narration" }], wide: true,
-        rows: cs.map(x => ({ cells: [sd(x.coll_date), x.line_no == null ? "" : String(x.line_no), F(x.amount), modeName(x.mode) || x.book || "", x.narration || ""] })),
-        foot: [cs.length + (cs.length === 1 ? " receipt" : " receipts"), "", F(tt), "", ""], empty: "No receipts yet." });
+        cols: [{ t: "Date" }, { t: "Posted" }, { t: "Sl.No", cls: "cp-sl" }, { t: "Amount", n: true }, { t: "Mode" }, { t: "Narration" }], wide: true,
+        rows: cs.map(x => ({ cells: [sd(x.coll_date), x.posted_on ? sd(x.posted_on) : "", x.line_no == null ? "" : String(x.line_no), F(x.amount), modeName(x.mode) || x.book || "", x.narration || ""] })),
+        foot: [cs.length + (cs.length === 1 ? " receipt" : " receipts"), "", "", F(tt), "", ""], empty: "No receipts yet." });
     }
   });
 }

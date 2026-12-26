@@ -96,7 +96,8 @@ export function makeLoanReportsPage(env) {
     return m; };
   // LOG of a collection line (owner: "in the Loan ledger add a column log"): who entered it and when, "changed by X" from the
   // loan's activity (that day's last change)
-  const logOf = (c, BY) => { const b = BY && c.coll_date ? BY.get(String(c.coll_date).slice(0, 10)) : null, w = byAt(c) || (b && b.first) || "";
+  // (the activity is kept by the POSTING date: posted_on, migration 143)
+  const logOf = (c, BY) => { const pd = c.posted_on || c.coll_date, b = BY && pd ? BY.get(String(pd).slice(0, 10)) : null, w = byAt(c) || (b && b.first) || "";
     return w || (b && b.changed) ? h("span", { class: "lr-by" }, w + (b && b.changed ? (w ? " · " : "") + "changed by " + b.who : "")) : ""; };
   // the LOAN line's log (owner, Loan ledger: "log missing" on the loan line): who entered / imported the loan and when,
   // "changed by X" for the latest change (the loan's activity, newest first)
@@ -726,7 +727,11 @@ export function makeLoanReportsPage(env) {
           .concat(collRows.slice().sort((a, b) => a.coll_date < b.coll_date ? -1 : a.coll_date > b.coll_date ? 1 : N(a.line_no) - N(b.line_no))
             .map(c => Object.assign({}, c, { desc: [c.mode ? modeName(c.mode) : (c.book || ""), c.narration || ""].filter(Boolean).join(" · "), rec: N(c.amount), bal: (run -= N(c.amount)) })));
         const hasLog = !!BY || d.collections.some(r => r.by || r.at);
-        return table([{ t: "Date", v: r => r._k ? r.coll_date : fDs(r.coll_date) }, { t: "Sl.No", v: r => r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" },
+        // POSTED (owner: "add posting date"; migration 143): Date = the day the money came (collected on), Posted = the
+        // Collections sheet's date (into the accounts); Sl.No is that sheet's line
+        return table([{ t: "Date", tip: "Collected on: the day the money came", v: r => r._k ? r.coll_date : fDs(r.coll_date) },
+          { t: "Posted", tip: "The Collections sheet's date: when it went into the accounts", v: r => r._k || !r.posted_on ? "" : h("span", { class: r.posted_on !== r.coll_date ? "" : "s" }, fDs(r.posted_on)) },
+          { t: "Sl.No", v: r => r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" },
           { t: "Particulars", v: r => r.desc || "" },
           { t: "Loan", num: true, v: r => r.loan == null ? "" : M(r.loan) }, { t: "Receipt", num: true, v: r => r.rec == null ? "" : M(r.rec) },
           { t: "Balance", num: true, v: r => r.bal == null ? "" : r._k ? h("b", { class: r.bal < 0 ? "bad" : "" }, M(r.bal)) : M(r.bal) },
