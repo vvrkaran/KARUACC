@@ -280,3 +280,21 @@ Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial ye
   `p_by`, and every row `posted_on`; a second date column shows only when the two differ). Accounting stays on the
   posting date. The plan doc now has 1.4a, the owner's **Dues List Master** (step 3: a list made before the entry, old
   dues added by hand, agreed reschedules = a new expected date).
+
+- DUES LIST MASTER, STEP 3a (owner: "a Dues List Master to be collected, which helps the user prior to collections entry;
+  customised by adding some old dues too; reschedule the dates if the client opted to postpone (mutually agreed)";
+  migration 134, web/dueslist.js, Entry / Edit > Dues list after Collections; plan doc 1.4 / 1.4a). A WEEK (Monday start,
+  ‹ › a week, the date box, "This week"): `dues_list(company, from, to)` works the list out (nothing stored for it): every
+  due unpaid before the week (oldest first) EXPECTED in it (its due date, or the agreed date), the old dues added by hand
+  (stay, "carried", until done) and the dues rescheduled away from it ("21/12 → 05/01", state Rescheduled). Only the
+  hand actions are stored, one row per due, in `due_list_marks` (added, expect_on, status OPEN / NOT_COLLECTED / CHEQUE,
+  cheque no / bank, note; RLS on, functions only) through `dues_list_set(company, loan, due_no, action, date, cheque,
+  bank, note)`: ADD / POSTPONE / NOT_COLLECTED / CHEQUE / UNDO (undo a cheque / not collected, else take the row off);
+  each one in the Activity log, area "Dues list". Read-only states: COLLECTED / PART (saved Collections lines of the loan
+  COLLECTED ON in the week cover its dues on the list, oldest first), PHONE (a phone receipt waiting / approved in the
+  week). A reschedule changes only the expected date: the loan's due dates, days late and NPA stay. Screen: Line, Show
+  All / To collect / Done, "N to collect · ₹ · N done", the standard grid (Enter / a second click = the row's actions
+  pop-up: Cheque collected (C) / Not collected (N) / Reschedule (R) / Undo or Take off (U)); "+ Add old dues" (Alt+A):
+  the live overdue loans and NPA loans (search, ↑ ↓ Enter), tick the dues (dues_list_loan), "Expected on" (today in the
+  week, else its Monday), Add. Phone: cards. Viewers read only. 0.4 s a week on 1,500 made-up loans. NEXT (3b): the list
+  inside the Collections entry screen (a strip + pop-up; a row becomes a sheet line with its Collected On).
