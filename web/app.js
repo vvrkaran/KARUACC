@@ -17,7 +17,7 @@ import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
 import { makeCollectionsPage } from "./collections.js";
 import { setReportMode } from "./display.js";
-import { getSides, localSides, SIDE_KEYS, setSideUser, settingsDirty, dropSettingsDrafts, applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords, useWorkspaceSettings, deviceWsValues, canChangeSettings, nf } from "./display.js";
+import { getSides, localSides, SIDE_KEYS, setSideUser, settingsDirty, dropSettingsDrafts, applyDisplay, displaySheet, settingsPage, getDisplay, setDisplay, dcWords, bookWords, useWorkspaceSettings, deviceWsValues, canChangeSettings, nf, nfAcc } from "./display.js";
 import { makeImportPage } from "./import.js";
 import { makeBankImportPage } from "./bankimport.js";
 import { makeStmtAnalyserPage } from "./stmtanalyser.js";
@@ -944,7 +944,8 @@ function companyPick() {
   const branchOf = c => { pp.close(); openForm("companies", null, branchDef(c), { title: "New branch" }); };
   pp = pickPop(h, { title: "Companies", what: ["company", "companies"], keepOrder: true,
     placeholder: "Search companies · ↑ ↓ choose · Enter = load it into the form",
-    cols: m.cols.map((c, i) => ({ t: c.label, n: !!c.num, v: r => { const v = c.v(r); return (i === 1 && r.parent_id ? "\u2003\u2514 " : "") + (v == null ? "" : String(v)); } })),
+    cols: m.cols.map((c, i) => ({ t: c.label, n: !!c.num, v: r => { const v = c.v(r); return (i === 1 && r.parent_id ? "\u2003\u2514 " : "") + (v == null ? "" : String(v)); } }))
+      .concat([{ t: "Entries", n: true, v: r => coEntCell(r) }, { t: "Cash today", n: true, v: r => coCashCell(r) }]),
     rows: rowsNow(), find: r => (r.code || "") + " " + (r.name || ""), rowCls: r => (r.active === false ? "done" : ""),
     extra: h("label", { class: "mp-off" }, h("input", { type: "checkbox", onchange: e => { showOff = e.target.checked; pp.setRows(rowsNow()); } }), "Show inactive"),
     act: r => [r.active === false && h("span", { class: "tag off" }, "Inactive"),
@@ -953,6 +954,7 @@ function companyPick() {
         if (!confirm((r.active === false ? "Make active: " : "Make inactive: ") + r.name + "?")) return;
         await setActive("companies", r, r.active === false); pp.setRows(rowsNow()); } }, r.active === false ? "↺" : "⊘")],
     onPick: r => openForm("companies", r, null, { acts: companyActs(r, () => openForm("companies", null, branchDef(r), { title: "New branch" })) }) });
+  coStats(() => pp && pp.redraw());
 }
 
 // ---------- company selection (shared by everyone, for info and to choose where to work) ----------
@@ -995,6 +997,26 @@ async function pickInWorkspace(wsId, c) {
   markCoUsed(c);
   await changeWorkspace(wsId);
 }
+// COMPANY SELECTION FIGURES (owner: "in companies I need to know any transactions as a count and Cash Balance (today)",
+// "everywhere company selection pop up"; migration 124 company_pick_stats): every company pick list shows "Entries" (book
+// lines + journals + loans + collection receipts; the parts in the tip) and "Cash today" (the Cash head at the end of today).
+// ONE call for all companies, kept for a minute; the list opens at once and the figures fill in when they come.
+let coSt = null, coStAt = 0, coStBusy = null;
+function coStats(onReady) {
+  if (!coSt || Date.now() - coStAt > 60000) {
+    if (!coStBusy) coStBusy = sb.rpc("company_pick_stats").then(({ data, error }) => {
+      coStBusy = null; coSt = new Map(error ? [] : (data || []).map(r => [r.company_id, r])); coStAt = Date.now(); return coSt; });   // a refusal: empty, tried again in a minute
+    if (onReady) coStBusy.then(() => onReady());
+  }
+  return coSt;
+}
+const coStRow = (c, other) => (!other && coSt && c && coSt.get(c.id)) || null;
+const coEntries = r => r ? Number(r.book_lines) + Number(r.journals) + Number(r.loans) + Number(r.receipts) : null;
+const coEntTip = r => r ? ["Cash / Bank book lines " + r.book_lines, "journals " + r.journals, "loans " + r.loans, "collections " + r.receipts].join(" · ") : "";
+function coEntCell(c, other) { const r = coStRow(c, other), n = coEntries(r);
+  return h("span", { class: "co-ent" + (n ? "" : " zero"), title: coEntTip(r) }, r ? (n ? nf(n, { count: true }) : "none") : "…"); }
+function coCashCell(c, other) { const r = coStRow(c, other); if (!r) return h("span", { class: "co-cash zero" }, coSt ? "" : "…");
+  const v = Number(r.cash) || 0; return h("span", { class: "co-cash" + (v < 0 ? " neg" : v === 0 ? " zero" : ""), title: "Cash at the end of today" }, nfAcc(v)); }
 function coPickTree(all) {
   const curWs = state.ws && state.ws.id;
   let tree = orderedTree().map(x => ({ ...x, ws: curWs }));
@@ -1030,14 +1052,17 @@ async function openCompanyPop() {
   const find = x => x.hd ? x.hd.name + " " + tree.filter(y => y.c && y.ws === x.hd.id).map(nameOf).join(" ")
     : nameOf(x) + " " + (all ? wsName(x.ws) : "") + " " + kidsOf(x);
   const pad = x => all ? (x.depth ? 30 : 14) : (x.depth ? 16 : 0);
-  pickPop(h, { title: "Select company", rows: tree, find, what: ["company", "companies"],
+  const pp = pickPop(h, { title: "Select company", rows: tree, find, what: ["company", "companies"],
     placeholder: "Search company · ↑ ↓ · Enter = open",
     cols: [{ t: "Company", v: x => x.hd ? h("b", {}, x.hd.name) : h("span", { style: "padding-left:" + pad(x) + "px" }, (x.depth ? ">> " : "") + x.c.name) },
-           { t: "Type", v: x => x.hd ? "" : coType(x.c) }],
+           { t: "Type", v: x => x.hd ? "" : coType(x.c) },
+           { t: "Entries", n: true, v: x => x.hd ? "" : coEntCell(x.c, all && x.ws !== curWs) },
+           { t: "Cash today", n: true, v: x => x.hd ? "" : coCashCell(x.c, all && x.ws !== curWs) }],
     rowCls: x => x.hd ? "mp-grp" : state.company && x.c.id === state.company.id && x.ws === curWs ? "cur" : null,
     skip: x => !!x.hd, best: (x, q) => !!x.c && textHas(nameOf(x), q),
     start: x => !!(x.c && state.company && x.c.id === state.company.id && x.ws === curWs),
     onPick: x => { if (x.hd) return; if (all && x.ws !== curWs) pickInWorkspace(x.ws, x.c); else chooseCompany(x.c); } });
+  coStats(() => pp && pp.redraw());
 }
 const changeCompany = () => { if (state.company && !state.offline) openCompanyPop(); else { state.picking = true; render(); } };
 function selectCompanyPage() {
@@ -1050,7 +1075,11 @@ function selectCompanyPage() {
       style: all ? "padding-left:" + (depth ? 46 : 22) + "px" : depth ? "padding-left:26px" : "",
       "data-co": c.id, onclick: () => other ? pickInWorkspace(ws, c) : chooseCompany(c) },
     h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name),
-      h("span", { class: "s", style: "display:block" }, all ? coType(c) : subOf(c)))); };
+      h("span", { class: "s", style: "display:block" }, all ? coType(c) : subOf(c))),
+    (() => { const r = coStRow(c, other), n = coEntries(r);   // "88 entries" / "No entries", then "Cash 2,76,425.00"
+      return h("span", { class: "co-fig" }, !r ? coEntCell(c, other) : n ? [h("span", { class: "co-ent", title: coEntTip(r) }, nf(n, { count: true })), h("small", {}, " entries")]
+        : h("span", { class: "co-ent zero" }, "No entries"), h("br"), r ? h("small", {}, "Cash ") : null, coCashCell(c, other)); })()); };
+  if (!coSt || Date.now() - coStAt > 60000) coStats(() => { if (state.picking || !state.company) render(); });
   // owner: "no extra information, just the company and its type" (no role, year, "open now")
   const head = w => h("div", { class: "copick-ws" + (w.current || w.id === curWs ? " cur" : "") }, h("b", {}, w.name));
   // the list follows the search box WITHOUT a redraw (the cursor stays in the box)
