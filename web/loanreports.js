@@ -17,7 +17,7 @@ import { popup, textHas } from "./popup.js";              // the standard pop-up
 import { printAsk } from "./print.js";
 import { repSwitch } from "./repswitch.js";
 // a collection's MODE (collections.pay_mode) in words; CHEQUE is called "Bank" (owner)
-const MODE_TXT = { CASH: "Cash", RTGS: "RTGS", CHEQUE: "Bank", GPAY: "GPay" };
+const MODE_TXT = { CASH: "Col Ac", RTGS: "RTGS", CHEQUE: "Bank", GPAY: "GPay" };   // only Bank / Col Ac are used now (migration 131)
 const modeName = m => MODE_TXT[m] || m || "";
 // WHO ENTERED A COLLECTION (owner: "in each line of collection I need who entered it with user name / date time, small fonts"):
 // rpt_loan_detail gives by (user name) and at (collections.created_at); shown small: "kumar · 23/12/26 10:15"

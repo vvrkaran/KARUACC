@@ -480,10 +480,10 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
           ["Same entry twice (Cash / Bank book)", "mkbook", "count", "The same A/C head, side and amount on two lines of the day."]].map(([t, k, def, why]) =>
         row(t, k, MARKS.map(([id, sym, label]) => [id, id === "dot" ? "● Dot" : id === "count" ? "2 Count" : id === "off" ? "None" : sym, why + (id === def ? " (standard)" : "")])))),
     card("Collections", "Every collection sheet of the workspace",
-      row("Paid in", "collpay", [["cash", "Always Cash", "No Paid in column: every collection goes to Cash. Each line has a Mode (Cash / RTGS / Bank / GPay) for the totals only."],
+      row("Paid in", "collpay", [["cash", "Always Cash", "No Paid in column: every collection goes to Cash. Each line has a Mode (Bank / Col Ac) for the totals only."],
         ["multi", "Multiple selection", "A Paid in column: each line goes to Cash or a bank book (or a collector's account set up as a bank book). The Mode stays too."]]),
       row("Totals at the bottom", "colltot", [["line", "Line totals", "The total row shows the totals of each Line (collection route); tap or F6 for the full list."],
-        ["mode", "Mode totals", "The total row shows the totals of each Mode: Cash / RTGS / Bank / GPay; tap or F6 for the full list."]])),
+        ["mode", "Mode totals", "The total row shows the totals of each Mode: Bank / Col Ac; tap or F6 for the full list."]])),
     (FONTS.forEach(f => loadFont(f[0])), null),   // each choice shows in its own font
     card("Font", "Every screen and print, the whole workspace",
       row("Font style", "font", FONTS.map(([id, label, , , desc]) => [id, label, desc])),
