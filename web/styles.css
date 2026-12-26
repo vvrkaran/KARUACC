@@ -2569,3 +2569,9 @@ html[data-tbhead="dark"] :is(.ln2-dh,.ln2-shh){background:color-mix(in srgb,var(
 .tb-fh{text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:600;padding:9px 16px 3px}
 .tb-fh i{font-style:normal;color:var(--muted);font-weight:400}.tb-fh b{color:var(--ink)}
 .tb-fi{padding-left:34px}
+/* COMPANY SELECTION FIGURES (migration 124): Entries and Cash today in every company pick list */
+.co-ent,.co-cash{font-variant-numeric:tabular-nums;white-space:nowrap}
+.co-ent.zero,.co-cash.zero{color:var(--muted)}
+.co-cash.neg{color:var(--bad)}
+.co-fig{text-align:right;font-size:13px;line-height:1.35;margin-left:10px;flex:0 0 auto}
+.co-fig small{color:var(--muted)}
