@@ -11,7 +11,7 @@
 // Dues are paid OLDEST FIRST from what was collected (as on the Collections screen). Read only, every role.
 import { dateBox, periodQuick } from "./datebox.js";
 import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
-import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay, paiseSwitch, paidInOk } from "./display.js";   // figures: Settings > Figures
+import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay, paiseSwitch, paidInOk, odW } from "./display.js";   // figures: Settings > Figures
 import { grid, filterBar, coCtx } from "./grid.js";     // the standard report grid (TBrowse) and filter bar
 import { popup, textHas } from "./popup.js";
 import { loanPop as loanPopUp } from "./loanpop.js";   // the dues / receipts pop-up of one loan              // the standard pop-up
@@ -438,11 +438,11 @@ export function makeLoanReportsPage(env) {
             num2(x.given), h("span", { class: "s" }, " → "), h("span", { class: x.low ? "bad" : "" }, num2(x.now))); } }]
       : [{ t: "#", v: r => r._i }, { t: "Customer", cls: "nm", v: r => r._k ? cust(r) : [cust(r), npaTag(r),
           // phone: no room for an Overdue column, so it is a red line under the name
-          phone() && N(r.pending) > 0 ? h("div", { class: "lr-sub bad" }, "Overdue " + M(r.pending) + (od(r) > 0 ? " · " + od(r) + "d late" : "")) : null] },
+          phone() && N(r.pending) > 0 ? h("div", { class: "lr-sub bad" }, odW() + " " + M(r.pending) + (od(r) > 0 ? " · " + od(r) + "d late" : "")) : null] },
         { t: "Date", v: r => fDs(r.loan_date) },
         { t: "Loan", num: true, v: r => M(r.loan_amount) },
         { t: "Balance", num: true, v: r => Mz(r.balance) },
-        { t: "Overdue", num: true, v: r => odCell(r), cls: r => N(r.pending) > 0 ? "bad" : "", ph: false },
+        { t: odW(), num: true, v: r => odCell(r), cls: r => N(r.pending) > 0 ? "bad" : "", ph: false },
         { t: "Closing date", v: r => r._k ? "" : fDs(closeOf(r)), ph: false, cls: r => over(r) ? "bad" : "" }];
     const tot = (rs, label) => ({ _k: "tot", _i: "", customer: label, loan_no: "", loan_amount: sum(rs, "loan_amount"), to_pay: sum(rs, "to_pay"), collected: sum(rs, "collected"), pending: sum(rs, "pending"), balance: sum(rs, "balance") });
     const out = []; let i = 0;
@@ -489,7 +489,7 @@ export function makeLoanReportsPage(env) {
       : [{ t: "#", v: (r, n) => n, k: false, ...D }, { t: "Customer", v: r => r._k ? r.customer : [cust(r), npaTag(r)], txt: custTxt, cls: "nm", ...D },
         { t: "Date", v: r => r._k ? "" : fDs(r.loan_date), txt: r => fDs(r.loan_date), ...D }, { t: "Loan", num: true, v: r => M(r.loan_amount), val: r => N(r.loan_amount), ...D },
         { t: "Balance", num: true, v: r => Mz(r.balance), val: r => N(r.balance), ...RC },
-        { t: "Overdue", num: true, v: odCell, val: r => N(r.pending), cls: r => N(r.pending) > 0 ? "bad" : "", ...DU },
+        { t: odW(), num: true, v: odCell, val: r => N(r.pending), cls: r => N(r.pending) > 0 ? "bad" : "", ...DU },
         { t: "Closing date", v: r => r._k ? "" : fDs(closeOf(r)), txt: r => fDs(closeOf(r)), cls: r => over(r) ? "bad" : "", ...DU }];
     return h("div", {},
       grid(h, st, { key: "status", ctx: coCtx(state.company), cols, title: [h("b", {}, state.company.name), " · " + (state.company.company_type === "BRANCH" ? "Branch share · " : "") + "Loan status" + (ui.line ? " · " + ui.line : "") + " · as on " + fD(ui.ason) + (unitNote() ? " · " + unitNote() : "")], rows, tcls: "lr-t", freeze: 2, rowKey: r => r.loan_id, onRow: r => openLoan(r.loan_id), rowDt: "Loan detail",
@@ -515,7 +515,7 @@ export function makeLoanReportsPage(env) {
     return h("div", {}, table([
       { t: "Line", v: r => r.line, cls: "nm" }, { t: "Loans", num: true, v: r => r.n }, { t: "Given", num: true, v: r => M(r.amt) },
       { t: "Collected", num: true, v: r => M(r.coll) }, { t: "Balance", num: true, v: r => M(r.bal) },
-      { t: "Overdue", num: true, v: r => Mz(r.pend), cls: r => r.pend > 0 ? "bad" : "" }, { t: "Loans overdue", num: true, v: r => r.odn || "", ph: false },
+      { t: odW(), num: true, v: r => Mz(r.pend), cls: r => r.pend > 0 ? "bad" : "" }, { t: "Loans " + odW(1), num: true, v: r => r.odn || "", ph: false },
       { t: "Collected %", num: true, v: r => pct(r.coll, r.amt), ph: false },
       { t: "NPA loans", num: true, v: r => r.nn || "", cls: "npa" }, { t: "NPA balance", num: true, v: r => Mz(r.nbal), cls: "npa" }], rows, [T]),
       h("div", { class: "s lr-note noprint" }, "Live running loans (balance left); NPA loans in the last two columns. Tap a line for its live loans."));
@@ -523,7 +523,7 @@ export function makeLoanReportsPage(env) {
 
   // ---------- Forecast (DOS Weekly Due report, by week or month) ----------
   // a forecast period: its label and the due dates it covers ("" = overdue now: every unpaid due up to the as-on date)
-  const fcLabel = (ui, p) => !p ? "Overdue now (till " + fDs(ui.ason) + ")" : ui.step === "month" ? mon(p) : dm(p) + " – " + dm(addDays(p, 6)) + " " + addDays(p, 6).slice(0, 4);
+  const fcLabel = (ui, p) => !p ? odW() + " now (till " + fDs(ui.ason) + ")" : ui.step === "month" ? mon(p) : dm(p) + " – " + dm(addDays(p, 6)) + " " + addDays(p, 6).slice(0, 4);
   function fcRange(ui, p) {
     if (!p) return [null, ui.ason];
     const end = ui.step === "month" ? addDays(addMonths(p, 1), -1) : addDays(p, 6), to = ui.fto < ui.ason ? ui.ason : ui.fto, next = addDays(ui.ason, 1);
@@ -588,8 +588,8 @@ export function makeLoanReportsPage(env) {
       table([{ t: "#", v: r => r._i, ph: false }, { t: "Customer", v: r => cust(r), cls: "nm" },
         { t: "Phone", v: r => r.phone ? h("a", { href: "tel:" + r.phone, onclick: e => e.stopPropagation() }, r.phone) : "" },
         { t: "Loan date", v: r => r.loan_date ? rep6(r) : "", ph: false }, { t: "Due", v: r => r.due_nos ? runs(r.due_nos) + " / " + r.n_dues : "", ph: false }, { t: "Due date", v: r => dates(r), ph: false },
-        { t: od ? "Overdue" : "To collect", num: true, v: r => M(r.amount), cls: od ? "bad b" : "b" },
-        !od && { t: "Overdue now", num: true, v: r => Mz(r.overdue), cls: "bad", ph: false },
+        { t: od ? odW() : "To collect", num: true, v: r => M(r.amount), cls: od ? "bad b" : "b" },
+        !od && { t: odW() + " now", num: true, v: r => Mz(r.overdue), cls: "bad", ph: false },
         { t: "Balance", num: true, v: r => M(r.balance) }, { t: "Last paid", v: r => fDs(r.last_coll), ph: false },
         { t: "Collected", v: () => "", cls: "lr-write", ph: false }].filter(Boolean), rows,
         [{ _i: "", customer: rs.length + (rs.length === 1 ? " customer" : " customers"), party_code: "", phone: "", loan_date: "", due_nos: "", n_dues: "", first_date: "", last_date: "",
@@ -627,7 +627,7 @@ export function makeLoanReportsPage(env) {
       ["Eff. loss", M(sum(npa, capital)) + " · " + (pct(sum(npa, capital), sum(npa, paidOut)) || "0%") + " of paid out", "If no NPA balance is collected: paid out (loan - interest - documents) " + M(sum(npa, paidOut)) + " and not come back yet"],
       ["Rate if no more", colls ? pmSigned(allStop) : "…", "All NPA loans: each loan's rate if nothing more is collected, averaged by the money paid out" + (allStop != null && allStop > -1 ? " (" + paText(allStop) + ")" : ""), allStop != null && allStop < 0 ? "bad" : ""],
       ["Recovered since NPA", M(sum(npa, r => x(r).recovered))]];
-    const B = [["0", "Not overdue", 0, 0], ["1", "1 – 30 days", 1, 30], ["2", "31 – 60 days", 31, 60], ["3", "61 – 90 days", 61, 90], ["4", "91 – 180 days", 91, 180], ["5", "181 – 365 days", 181, 365], ["6", "Over 1 year", 366, 1e9]];
+    const B = [["0", "Not " + odW(1), 0, 0], ["1", "1 – 30 days", 1, 30], ["2", "31 – 60 days", 31, 60], ["3", "61 – 90 days", 61, 90], ["4", "91 – 180 days", 91, 180], ["5", "181 – 365 days", 181, 365], ["6", "Over 1 year", 366, 1e9]];
     const bk = r => B.find(b => od(r) >= b[2] && od(r) <= b[3])[0];
     const sumRows = B.map(([k, t]) => { const rs = all.filter(r => bk(r) === k);
       return { t, k, n: rs.length, pend: sum(rs, "pending"), bal: sum(rs, "balance"), _cls: (ui.bucket === k ? "on " : "") + (k !== "0" && B.find(b => b[0] === k)[3] > nd ? "npl" : ""),
@@ -648,8 +648,8 @@ export function makeLoanReportsPage(env) {
         [{ _k: "tot", customer: npa.length + " NPA loans", party_code: "", loan_amount: sum(npa, "loan_amount"), balance: sum(npa, "balance"), cap: sum(npa, capital), po: sum(npa, paidOut), rec: sum(npa, r => x(r).recovered) }])
         : empty("No NPA loans on this date."),
       h("div", { class: "s lr-note noprint" }, "NPA = the oldest unpaid due is more than " + nd + " days late (back to Live by itself when paid up), or marked by hand (✋) on the Loan detail. Collections stay open: any money can still be entered."),
-      h("h3", { class: "lr-h3" }, "Overdue ageing · every running loan"),
-      table([{ t: "Oldest unpaid due", v: r => r.t, cls: "nm" }, { t: "Loans", num: true, v: r => r.n || "" }, { t: "Overdue", num: true, v: r => Mz(r.pend) },
+      h("h3", { class: "lr-h3" }, odW() + " ageing · every running loan"),
+      table([{ t: "Oldest unpaid due", v: r => r.t, cls: "nm" }, { t: "Loans", num: true, v: r => r.n || "" }, { t: odW(), num: true, v: r => Mz(r.pend) },
         { t: "Balance", num: true, v: r => Mz(r.bal) }, { t: "%", num: true, v: r => r.n ? pct(r.bal, allBal) : "" }], sumRows,
         [{ t: "Total", n: all.length, pend: sum(all, "pending"), bal: allBal }], "lr-sum"),
       ui.bucket && h("div", { class: "s lr-note" }, "Showing " + B.find(b => b[0] === ui.bucket)[1] + " · tap it again to close."),
@@ -805,7 +805,7 @@ export function makeLoanReportsPage(env) {
       { t: "Loan", v: r => r._k || !r.loan_date ? "" : h("span", { title: "Loan Date: " + fD(r.loan_date) }, loanD(r)), cls: "lr-ld", ph: false },
       { t: "Loan amt", num: true, v: r => r._k ? "" : Mz(r.loan_amount), ph: false, cls: "lr-fill" },
       { t: "Due", v: r => r._k || r.loan_date == null ? "" : [h("span", { class: "lr-due1" }, r.due_no ? r.due_no + "/" + (r.n_dues || "?") + " · " + fDm(r.due_date) : "All paid"),
-          N(r.overdue) > 0 ? h("span", { class: "lr-due2 neg" }, "Overdue " + M(r.overdue)) : null], cls: "lr-fill lr-duec" },
+          N(r.overdue) > 0 ? h("span", { class: "lr-due2 neg" }, odW() + " " + M(r.overdue)) : null], cls: "lr-fill lr-duec" },
       { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false },
       // MODE instead of "Paid in" (owner: "replace Paid in with Mode"; migration 114): Cash / Bank / RTGS / GPay
       { t: "Mode", v: r => r._k === "tot" ? "Total" : r._k ? "" : modeName(r.mode || "CASH") }, { t: "Amount", num: true, v: r => M(r.amount) },
@@ -965,7 +965,7 @@ export function makeLoanReportsPage(env) {
         extra ? h("span", { class: "lr-lnx" }, " · " + extra) : null)];
     const tail = [h("div", { class: "lr-lgs" }, sp("Loan closing date (last due)", last ? fD(last) : "–"), sp("Status", stat, bal > 0 && x.npa ? "bad" : "")),
       bal > 0 ? h("div", { class: "lr-lgs" }, sp("Due till now", ndue.length + " of " + dues.length), sp("Pending", M(pend), pend > 0 ? "bad" : ""),
-        sp("Overdue", odDays > 0 ? odDays + (odDays === 1 ? " day" : " days") + " (since " + fD(od.due_date) + ")" : "–", odDays > 0 ? "bad" : "")) : null].filter(Boolean);
+        sp(odW(), odDays > 0 ? odDays + (odDays === 1 ? " day" : " days") + " (since " + fD(od.due_date) + ")" : "–", odDays > 0 ? "bad" : "")) : null].filter(Boolean);
     const inFrame = !!gridNext;   // laptop: the lines go inside the grid's frame; phone: above / under the table
     if (inFrame) Object.assign(gridNext, { cap: head, capFoot: tail, title: null });
     return h("div", {},

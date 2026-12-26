@@ -8,7 +8,7 @@ import { periodQuick, dateBox } from "./datebox.js";
 import { grid, coCtx } from "./grid.js";
 import { popup } from "./popup.js";   // the Cash difference analysis
 // (Cash இருப்பு: no pop-up; the dates are a report step, then the Day book)
-import { getDisplay, dcWords, dcPair, rpWords, nfu, nf, unitNote } from "./display.js";
+import { getDisplay, dcWords, dcPair, rpWords, nfu, nf, unitNote, odW } from "./display.js";
 
 export function makeCommonReports(env) {
   const { h, sb, state, render, niceError, years } = env;
@@ -687,7 +687,7 @@ export function makeCommonReports(env) {
       { k: "sec", name: "Running loans as on " + fmtD(state.ui.reports.cTo), v: {} },
       cntRow("Running loans", d => run(d).map(r => r.loan_id)),
       { k: "tot", name: "Balance to collect", v: fill(g, data, d => run(d).reduce((a, r) => a + Number(r.balance), 0)) },
-      { k: "acc", name: "Overdue (dues not paid on time)", v: fill(g, data, d => run(d).reduce((a, r) => a + Number(r.pending), 0)) },
+      { k: "acc", name: odW() + " (dues not paid on time)", v: fill(g, data, d => run(d).reduce((a, r) => a + Number(r.pending), 0)) },
       cntRow("NPA loans", d => [...npaIds(d)].filter(id => run(d).some(r => r.loan_id === id))),
       { k: "acc", name: "NPA balance", v: fill(g, data, d => { const s = npaIds(d); return run(d).filter(r => s.has(r.loan_id)).reduce((a, r) => a + Number(r.balance), 0); }) },
     ];
@@ -783,14 +783,14 @@ export function makeCommonReports(env) {
     if (ui.sub === "tb") sel("tbOpen", "Balances", [["all", "All (as on)"], ["open", "Opening balances only"]], "all");
     if (dos && cData && !ui.cLoading) sel("tbGrp", "A/C group", [["", "All groups"], ...tbGroups(cData).map(x => [x.id, x.name])], "");
     if (!isLoan && ui.sub !== "cash" && ui.sub !== "lac") sel("cMode", "Show", [["accounts", dos ? "A/C heads" : "Accounts under their groups"], ["groups", "Groups only"]], "accounts");
-    if (ui.sub === "ls") { sel("lsShow", "Show", [["bal", "Balance"], ["amt", "Loan amount"], ["col", "Collected"], ["od", "Overdue"]], "bal");
+    if (ui.sub === "ls") { sel("lsShow", "Show", [["bal", "Balance"], ["amt", "Loan amount"], ["col", "Collected"], ["od", odW()]], "bal");
       sel("lsRun", "Loans", [["run", "Running"], ["all", "All (closed too)"]], "run");
       sel("lsList", "List", [["each", "Each loan under its Line"], ["grp", "Lines only"]], "each"); }
     if (ui.sub === "lc") sel("lcBy", "Totals by", [["day", "Day"], ["mon", "Month"], ["cus", "Customer"], ["line", "Line"]], "day");
     if (ui.sub === "lg") { sel("lgBy", "Totals by", [["loan", "Each loan"], ["day", "Day"], ["mon", "Month"], ["line", "Line"]], "loan");
       sel("lgShow", "Show", [["amt", "Loan amount"], ["int", "Interest"], ["doc", "Documents"], ["net", "Paid out (less interest, documents)"]], "amt"); }
     const period = isAsOn ? "as on " + fmtD(ui.cAsof) : fmtD(ui.cFrom) + " to " + fmtD(ui.cTo);
-    const title = ((SUB.find(x => x[0] === ui.sub) || [])[1] || "") + (ui.sub === "ls" ? " · " + { bal: "Balance", amt: "Loan amount", col: "Collected", od: "Overdue" }[ui.lsShow || "bal"] + (ui.lsRun === "all" ? " · all loans" : " · running loans")
+    const title = ((SUB.find(x => x[0] === ui.sub) || [])[1] || "") + (ui.sub === "ls" ? " · " + { bal: "Balance", amt: "Loan amount", col: "Collected", od: odW() }[ui.lsShow || "bal"] + (ui.lsRun === "all" ? " · all loans" : " · running loans")
       : ui.sub === "lc" ? " by " + { day: "day", mon: "month", cus: "customer", line: "line" }[ui.lcBy || "day"]
       : ui.sub === "lg" ? " · " + { amt: "Loan amount", int: "Interest", doc: "Documents", net: "Paid out" }[ui.lgShow || "amt"]
       : dos && ui.tbGrp && cData ? " [ " + ((tbGroups(cData).find(x => x.id === ui.tbGrp) || {}).name || "All groups") + " ]" : "")
