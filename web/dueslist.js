@@ -62,6 +62,10 @@ export function makeDuesListPage(env) {
   // paid on, late) and its LEDGER (every receipt), the Loan reports pop-ups, as on the list's date (today, or the week's end
   // for a later week: the same as-on as Overdue / Balance); one rpt_loan_detail call per opening, nothing loaded before
   const asOn = ui => { const e = addDays(ui.from, 6), t = today(); return e > t ? e : t; };
+  const odCell = r => { const od = N(r.overdue), sh = Math.min(N(r.short), od);
+    if (od <= 0) return "";
+    if (sh >= od) return h("span", { class: "s", title: "A small short within the Settings tolerance: counted as paid, still to collect" }, "short " + M(sh));
+    return [h("span", { class: "neg" }, M(od)), sh > 0 ? h("small", { class: "s", title: "Includes a small short within the tolerance" }, " incl. short " + M(sh)) : null]; };
   const loanLink = (ui, co, r, kind) => loanPop(env, kind, r, asOn(ui), co.id);
   // ---------- DUES LIST PAYMENTS (migration 142): the pre-collection sheet; nothing posts from here ----------
   // a due's payments (cheques / RTGS / cash) and their state; Cleared ones are LOADED by the Collections screen's
@@ -331,7 +335,8 @@ export function makeDuesListPage(env) {
       { t: "Loan amt", num: true, v: r => r._tot ? "" : M(r.loan_amount), val: r => r.loan_amount },
       { t: "Loan date", v: r => r._tot ? "" : h("span", { title: "Loan of " + fD(r.loan_date) }, fDs(r.loan_date), h("small", { class: "dl-tag" }, " " + typ(r))), val: r => r.loan_date },
       full && { t: "Due", v: r => r._tot ? "" : r.due_no + "/" + (r.n_dues || "?") + " · " + fDs(r.due_date), drill: r => r._tot ? null : () => loanLink(ui, co, r, "dues"), dt: "the loan's dues status" },
-      full && { t: "Overdue", tip: "As on today: dues before this week still unpaid (receipts pay the oldest dues first, as in Loan detail)", num: true, v: r => r._tot ? M(r.overdue) : N(r.overdue) > 0 ? h("span", { class: "neg" }, M(r.overdue)) : "", drill: r => r._tot ? null : () => loanLink(ui, co, r, "dues"), dt: "the loan's dues status", val: r => r.overdue },
+      // SMALL SHORT (migration 144): a tolerated short is in the overdue money but is NOT late: shown quiet "short 100"
+      full && { t: "Overdue", tip: "As on today: dues before this week still unpaid (receipts pay the oldest dues first, as in Loan detail)", num: true, v: r => r._tot ? M(r.overdue) : odCell(r), drill: r => r._tot ? null : () => loanLink(ui, co, r, "dues"), dt: "the loan's dues status", val: r => r.overdue },
       full && { t: "Closing", v: r => r._tot ? "" : fDs(r.last_due), val: r => r.last_due },
       { t: "Balance", tip: "As on today, after every receipt · Enter or a second click: the loan's ledger (every receipt)", num: true, v: r => M(r.balance), val: r => r.balance,
         drill: r => r._tot ? null : () => loanLink(ui, co, r, "recs"), dt: "the loan's ledger (receipts)" },

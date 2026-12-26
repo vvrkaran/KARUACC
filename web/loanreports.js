@@ -655,7 +655,8 @@ export function makeLoanReportsPage(env) {
     const L = d.loan, ason = ui.ason;
     const dues = d.dues.map(x => { const left = N(x.amount) - N(x.paid), past = x.due_date <= ason;
       let st, cls = "";
-      if (left <= 0) { const late = x.paid_on ? days(x.due_date, x.paid_on) : 0; st = "Paid " + fDs(x.paid_on) + (late > 0 ? " · " + late + " days late" : late < 0 ? " · in advance" : " · on time"); cls = late > 0 ? "warnr" : "okr"; }
+      // SMALL SHORT (migration 144): a due short within the Settings tolerance counts as paid; the short is still owed
+      if (left <= N(x.short)) { const late = x.paid_on ? days(x.due_date, x.paid_on) : 0; st = "Paid " + fDs(x.paid_on) + (late > 0 ? " · " + late + " days late" : late < 0 ? " · in advance" : " · on time") + (N(x.short) > 0 ? " · short " + M(x.short) : ""); cls = late > 0 ? "warnr" : "okr"; }
       else if (past) { st = (N(x.paid) ? "Part paid · " : "Not paid · ") + days(x.due_date, ason) + " days late"; cls = "badr"; }
       else st = N(x.paid) ? "Part paid in advance" : "To pay";
       return Object.assign({}, x, { left, st, _cls: cls }); });

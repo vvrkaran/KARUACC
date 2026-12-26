@@ -29,15 +29,17 @@ export function loanPop(env, kind, r, ason, companyId) {
     if (error) return show({ body: h("div", { class: "err" }, niceError(error)) });
     const d = data || {};
     if (kind === "dues") {
-      const ds = d.dues || [], paidN = ds.filter(x => N(x.paid) >= N(x.amount)).length, od = ds.filter(x => x.due_date <= ason && N(x.paid) < N(x.amount));
+      // SMALL SHORT (migration 144): a due short within the Settings tolerance counts as paid (x.short), the short shown
+      const ds = d.dues || [], ok = x => N(x.paid) + N(x.short) >= N(x.amount), paidN = ds.filter(ok).length, od = ds.filter(x => x.due_date <= ason && !ok(x));
       const odAmt = od.reduce((a, x) => a + N(x.amount) - N(x.paid), 0), tt = sum(ds, "amount"), pd = sum(ds, "paid");
-      const stTxt = x => { if (N(x.paid) >= N(x.amount)) { const late = x.paid_on ? days(x.due_date, x.paid_on) : 0;
-          return [h("span", { class: "cp-ok" }, "✓ " + fDm(x.paid_on)), late > 0 ? h("span", { class: "s" }, " +" + late + "d") : null]; }
+      const stTxt = x => { if (ok(x)) { const late = x.paid_on ? days(x.due_date, x.paid_on) : 0;
+          return [h("span", { class: "cp-ok" }, "✓ " + fDm(x.paid_on)), late > 0 ? h("span", { class: "s" }, " +" + late + "d") : null,
+            N(x.short) > 0 ? h("span", { class: "s" }, " · short " + F(x.short)) : null]; }
         if (x.due_date <= ason) return h("span", { class: "neg" }, (N(x.paid) ? "Part · " : "") + days(x.due_date, ason) + "d late");
         return h("span", { class: "s" }, N(x.paid) ? "Part paid" : "–"); };
-      show({ chips: [["Paid", paidN + "/" + ds.length], odAmt > 0 && ["Overdue", F(odAmt) + " (" + od.length + ")", "neg"], ["Balance", F(tt - pd)]],
+      show({ chips: [["Paid", paidN + "/" + ds.length], odAmt > 0 && ["Overdue", F(odAmt) + " (" + od.length + ")", "neg"], ["Balance", F(tt - pd)], sum(ds, "short") > 0 && ["Short", F(sum(ds, "short"))]],
         cols: [{ t: "No" }, { t: "Date" }, { t: "Due", n: true }, { t: "Paid", n: true }, { t: "" }],
-        rows: ds.map(x => ({ cls: N(x.paid) >= N(x.amount) ? "done" : x.due_date <= ason ? "late" : "", cells: [x.due_no, sd(x.due_date), F(x.amount), N(x.paid) ? F(x.paid) : "", stTxt(x)] })),
+        rows: ds.map(x => ({ cls: ok(x) ? "done" : x.due_date <= ason ? "late" : "", cells: [x.due_no, sd(x.due_date), F(x.amount), N(x.paid) ? F(x.paid) : "", stTxt(x)] })),
         foot: ["", "Total", F(tt), F(pd), ""], empty: "No dues." });
     } else {
       const cs = d.collections || [], tt = sum(cs, "amount");

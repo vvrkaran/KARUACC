@@ -172,7 +172,10 @@ export function makeCollectionsPage(env) {
       const bal = Number(lo.loan_amount) - paid;
       if (!dues) return { bal, after: bal - num(l.amt), loading: true };
       let cum = 0, next = null, upto = 0;
-      for (const d of dues) { cum += Number(d.amount); if (!next && cum > paid) next = { ...d, pending: cum - paid }; if (d.due_date <= ui.date) upto = cum; }
+      // SMALL SHORT (migration 144): a due short within the Settings tolerance counts as paid, so the next due is shown
+      const sp = Number(getDisplay().shortpct) || 0, cap = Number(getDisplay().shortcap) || 500;
+      const tol = d => sp > 0 && d !== dues[dues.length - 1] ? Math.round(Math.min(Number(d.amount) * sp / 100, cap) * 100) / 100 : 0;
+      for (const d of dues) { cum += Number(d.amount); if (!next && cum - paid > tol(d)) next = { ...d, pending: cum - paid }; if (d.due_date <= ui.date) upto = cum; }
       return { bal, after: bal - num(l.amt), next, n: dues.length, overdue: Math.max(0, upto - paid) };
     };
     const lineBad = (l, i) => {
@@ -234,9 +237,20 @@ export function makeCollectionsPage(env) {
     const markIc = (cls, el, tip, i) => h("span", { class: "ln-mark " + cls, title: tip, role: "button", tabindex: "-1", "aria-label": tip,
       onmousedown: e => { e.preventDefault(); e.stopPropagation(); }, onclick: e => { e.preventDefault(); e.stopPropagation(); markPop(i); } }, el);
     const dupNote = () => { for (let i = 0; i < ui.lines.length; i++) { const o = dupOf(i); if (o.length) return "Same loan on lines " + [i + 1, ...o].join(", ") + " – entered twice?"; } return ""; };
+    // SMALL SHORT AT ENTRY (owner: a receipt of 35,900 left a due 100 short; B "catch it at entry"): after the LAST line of a
+    // loan on the sheet, the loan's money ends just short of a due (at most 2% of it and ₹1,000): an orange note, never blocks
+    const shortOf = i => { const l = ui.lines[i]; if (!l.loan || !(num(l.amt) > 0)) return null;
+      if (ui.lines.some((x, j) => j > i && x.loan === l.loan && num(x.amt) > 0)) return null;      // a later line of the loan decides
+      const dues = (ui.dues || {})[l.loan]; if (!dues) return null;
+      const tot = paidBefore(i, l.loan) + num(l.amt); let cum = 0;
+      for (const d of dues) { const a = Number(d.amount); cum += a;
+        if (cum > tot) { const left = cum - tot; return left < num(l.amt) && left <= Math.min(a * 0.02, 1000) ? { no: d.due_no, left } : null; } }
+      return null; };
+    const shortNote = () => { for (let i = 0; i < ui.lines.length; i++) { const x = shortOf(i);
+        if (x) return "Line " + (i + 1) + ": leaves " + fig(x.left) + " short on due " + x.no + " – typed right?"; } return ""; };
     const whyNot = () => { if (outsideYear) return ""; for (let i = 0; i < ui.lines.length; i++) { const w = lineWhy(ui.lines[i], i); if (w) return "Line " + (i + 1) + ": " + w; } return ""; };
     const bankNote = () => ui.wasBank ? ui.wasBank + (ui.wasBank === 1 ? " line was" : " lines were") + " saved in a bank book; shown as Cash (Settings: Paid in Always Cash), stored as Cash when this day is next saved" : "";
-    const setWhy = el => { const w = whyNot(), o = w ? "" : dupNote() || overNote() || bankNote(); el.textContent = w || o; el.className = "cwhy" + (o ? " over" : ""); return el; };
+    const setWhy = el => { const w = whyNot(), o = w ? "" : dupNote() || shortNote() || overNote() || bankNote(); el.textContent = w || o; el.className = "cwhy" + (o ? " over" : ""); return el; };
     const whyEl = () => (refs.why = setWhy(h("span", { class: "cwhy", role: "status" })));
     const canSave = () => post && ready && !ui.saving && valid() && (real().length > 0 || ui.ctx.version > 0) && ui.dirty;
     // why Save cannot save now, in words (leave.js gate; the cursor goes to the place)
@@ -631,16 +645,17 @@ export function makeCollectionsPage(env) {
       if (pp.err) body = h("div", { class: "err" }, pp.err);
       else if (!d) body = h("div", { class: "s" }, "Loading...");
       else if (pp.kind === "dues") {
-        const ds = d.dues || [], paidN = ds.filter(x => +x.paid >= +x.amount).length, od = ds.filter(x => x.due_date <= pp.ason && +x.paid < +x.amount);
+        const ds = d.dues || [], ok = x => +x.paid + +(x.short || 0) >= +x.amount, paidN = ds.filter(ok).length, od = ds.filter(x => x.due_date <= pp.ason && !ok(x));   // small short counts as paid (migration 144)
         const odAmt = od.reduce((a, x) => a + (+x.amount - +x.paid), 0), tot = ds.reduce((a, x) => a + +x.amount, 0), pd = ds.reduce((a, x) => a + +x.paid, 0);
-        const st = x => { const left = +x.amount - +x.paid;
-          if (left <= 0) { const late = x.paid_on ? days(x.due_date, x.paid_on) : 0; return [h("span", { class: "cp-ok" }, "✓ " + shortD(x.paid_on)), late > 0 ? h("span", { class: "s" }, " +" + late + "d") : null]; }
+        const st = x => {
+          if (ok(x)) { const late = x.paid_on ? days(x.due_date, x.paid_on) : 0; return [h("span", { class: "cp-ok" }, "✓ " + shortD(x.paid_on)), late > 0 ? h("span", { class: "s" }, " +" + late + "d") : null,
+            +x.short > 0 ? h("span", { class: "s" }, " · short " + fig(+x.short)) : null]; }
           if (x.due_date <= pp.ason) return h("span", { class: "neg" }, (+x.paid ? "Part · " : "") + days(x.due_date, pp.ason) + "d late");
           return h("span", { class: "s" }, +x.paid ? "Part paid" : "–"); };
         body = [h("div", { class: "cp-chips" }, h("span", {}, "Paid ", h("b", {}, paidN + "/" + ds.length)),
             odAmt > 0 && h("span", { class: "neg" }, "Overdue ", h("b", {}, fig(odAmt)), " (" + od.length + ")"), h("span", {}, "Balance ", h("b", {}, fig(tot - pd)))),
           h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "No"), h("th", {}, "Date"), h("th", { class: "n" }, "Due"), h("th", { class: "n" }, "Paid"), h("th", {}, ""))),
-            h("tbody", {}, ds.map(x => h("tr", { class: +x.paid >= +x.amount ? "done" : x.due_date <= pp.ason ? "late" : "" },
+            h("tbody", {}, ds.map(x => h("tr", { class: ok(x) ? "done" : x.due_date <= pp.ason ? "late" : "" },
               h("td", {}, x.due_no), h("td", {}, shortD(x.due_date) + "/" + String(x.due_date).slice(2, 4)), h("td", { class: "n" }, fig(+x.amount)),
               h("td", { class: "n" }, +x.paid ? fig(+x.paid) : ""), h("td", {}, st(x))))),
             h("tfoot", {}, h("tr", {}, h("td", {}, ""), h("td", {}, "Total"), h("td", { class: "n" }, fig(tot)), h("td", { class: "n" }, fig(pd)), h("td", {}, ""))))];
