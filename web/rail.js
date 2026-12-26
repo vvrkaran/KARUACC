@@ -29,9 +29,9 @@ export function makeRail(env) {
     rext: [],
     set: ["p:prefs", "p:layout", "p:devset", "-", "p:users", "p:workspaces", "-", "p:lock", "p:import", "p:backup", "p:activity"],
     extra: ["p:recent", "p:stmtan", "p:statements", "-", "a:calc", "a:upd"] };
-  const META = [["trans", "\u270D", "Entry / Edit"], ["racc", "\uD83D\uDCD2", "Reports \u00B7 Accounts", "Accounts"],
+  const META = [["trans", "\u270D", "Entries"], ["racc", "\uD83D\uDCD2", "Reports \u00B7 Accounts", "Accounts"],
     ["rloan", "\uD83D\uDCB0", "Reports \u00B7 Loans", "Loans"], ["rext", "\uD83D\uDCC8", "Reports \u00B7 Extra", "Extra"],
-    ["set", "\u2699", "Settings"], ["extra", "\u2728", "Extra"]];
+    ["set", "\u2699", "Settings"], ["extra", "\u2728", "Extras"]];
   const NOT_ITEM = new Set(["dashboard", "reports", "loanrep"]);
   // every item that may be in a list: key -> item; any = the owner's editor (all screens, not only those allowed now)
   function catalog(any) {
@@ -60,7 +60,12 @@ export function makeRail(env) {
       if (at >= 0) out[g].splice(at + 1, 0, k); else out[g].push(k); }
     return out;
   }
-  const meta = () => META.map(([k, icon, t]) => ({ k, icon, t }));
+  const meta = () => META.map(([k, icon, t, short]) => ({ k, icon, t, short: short || t }));
+  // for Menu & Dashboard: how a list looks in the top menu. Per section of list g: its heading and whether it starts a new
+  // column (Entries: packed; Settings / Extras: every section is a column; Reports: lines only)
+  const layoutOf = (g, keys) => { const secs = sections(keys), at = g === "trans" ? packCols(secs.map(x => x.length)) : secs.map((x, i) => i);
+    return secs.map((sec, i) => ({ head: secHead(g, sec), newCol: (g === "trans" || g === "set" || g === "extra") && i > 0 && at[i] !== at[i - 1] })); };
+  const commonItems = () => [...C_ACC.map(x => x[1]), ...C_LOAN.map(x => x[1])];
   const ui = { open: null, sub: null };
   const recKey = () => "railRecent:" + (state.me ? state.me.id : "");
   const recent = () => { try { return JSON.parse(localStorage.getItem(recKey()) || "[]"); } catch (e) { return []; } };
@@ -85,7 +90,7 @@ export function makeRail(env) {
     for (const g of subs) { g.items = g.items.filter(Boolean); if (!g.items.some(x => x.key)) g.items = null; }
     const liveSubs = subs.filter(g => g.items);
     const G = [
-      { k: "trans", icon: M("trans")[1], t: "Entry / Edit", short: "Entry/Edit", items: list("trans") },
+      { k: "trans", icon: M("trans")[1], t: "Entries", short: "Entries", items: list("trans") },
       { k: "rep", icon: "\uD83D\uDCCA", t: "Reports", subs: liveSubs, items: liveSubs.length ? liveSubs.map(g => ({ subk: g.k, label: g.short, icon: g.icon })) : null },
       ...["set", "extra"].map(k => { const [, icon, t, short] = M(k); return { k, icon, t, short, items: list(k) }; }),
       { k: "dev", icon: "\uD83E\uDDEA", t: "Under Dev", short: "Under Dev", items: dev.map(p => ({ key: "p:" + p.id, label: p.label, page: p.id })) }];
@@ -178,13 +183,35 @@ export function makeRail(env) {
     "p:activity": "People", "p:lock": "Year & data", "p:backup": "Year & data", "p:import": "Year & data", "p:devset": "Year & data", "p:journals": "Entries",
     "p:agentcoll": "Entries", "p:agentapprove": "Entries", "p:bankimport": "Entries", "p:ledgeredit": "Entries", "p:recent": "Entries",
     "p:groups": "Lists", "p:standing": "Lists", "p:companies": "Lists", "p:stmtan": "Tools", "p:statements": "Tools", "a:calc": "Tools", "a:upd": "Tools" };
+  // THE ENTRIES MENU IN COLUMNS (since the Edit column went, one list of 18 needed a scroll on a laptop): its sections (cut
+  // at the lines) are packed into columns of at most ENTRY_MAX items, each section under its heading (TR_HEADS: the first
+  // item of the section that has one names it; none = a plain line). Menu & Dashboard shows the same headings and breaks.
+  const ENTRY_MAX = 8;
+  const TR_HEADS = { "p:vouchers": "Vouchers", "v:bank": "Vouchers", "p:journals": "Vouchers", "p:opening": "Vouchers",
+    "p:loans": "Loans", "p:collections": "Loans", "p:dueslist": "Loans", "p:bankimport": "Bank", "p:ledgeredit": "Bank",
+    "p:parties": "Customers & lines", "p:lines": "Customers & lines", "p:ledgers": "Accounts", "p:coa": "Accounts", "p:heads": "Accounts",
+    "p:companies": "Others", "p:standing": "Others", "p:agentcoll": "Agents", "p:agentapprove": "Agents" };
+  const sections = items => { const out = [[]]; for (const x of items || []) { if (x.line || x === "-") { if (out[out.length - 1].length) out.push([]); } else out[out.length - 1].push(x); }
+    return out.filter(c => c.length); };
+  const keyOf = x => typeof x === "string" ? x : x.key;
+  // the heading of a section of list g (keys or items); "" = none
+  const secHead = (g, sec) => { const map = g === "trans" ? TR_HEADS : g === "set" || g === "extra" ? HEADS : null;
+    const k = map && sec.map(keyOf).find(k => map[k]); return k ? map[k] : ""; };
+  // the column (0, 1, ...) of each section of the Entries list
+  const packCols = lens => { let col = 0, n = 0; return lens.map((len, i) => { if (i && n + len > ENTRY_MAX) { col++; n = 0; } n += len; return col; }); };
+  const packEntries = items => { const secs = sections(items), at = packCols(secs.map(x => x.length)), cols = [];
+    secs.forEach((sec, i) => { const c = cols[at[i]] ||= { t: i ? "" : "Entries", items: [], mode: "new" }, t = secHead("trans", sec);
+      if (c.items.length) c.items.push(t ? { sec: t } : { line: true }); else if (t) c.items.push({ sec: t });
+      c.items.push(...sec); });
+    if (cols[0] && cols[0].items[0] && cols[0].items[0].sec) cols[0].t = "";   // the first heading is the section's own
+    return cols; };
   const cut = items => { const cols = [[]]; for (const x of items || []) { if (x.line) { if (cols[cols.length - 1].length) cols.push([]); } else cols[cols.length - 1].push(x); }
     return cols.filter(c => c.length).map(c => { const k = c.find(x => HEADS[x.key]); return { t: k ? HEADS[k.key] : "", items: c }; }); };
   function menus() {
     const G = groups(), by = k => G.find(g => g.k === k), M = [];
     // NO EDIT COLUMN (owner: "remove the Edit part from the menu lines; keep the style Edit buttons in the entry screen,
     // which should do the Edit menu actions"): one list; each screen's ✎ Edit button (Alt+E) finds a saved one to change
-    const tr = by("trans"); if (tr && tr.items) M.push({ k: "trans", icon: "\u270D", t: "Entries", cols: [{ t: "Entries", items: tr.items, mode: "new" }] });
+    const tr = by("trans"); if (tr && tr.items) M.push({ k: "trans", icon: "\u270D", t: "Entries", cols: packEntries(tr.items) });
     const rp = by("rep"); if (rp && rp.subs && rp.subs.length) M.push({ k: "rep", icon: "\uD83D\uDCCA", t: "Reports", cols: rp.subs.map(s => ({ t: s.icon + " " + s.short, items: s.items, big: true })) });
     const st = by("set"); if (st && st.items) M.push({ k: "set", icon: "\u2699", t: "Settings", cols: cut(st.items) });
     const ex = by("extra"), dv = by("dev"), xc = [...cut(ex && ex.items)];
@@ -217,8 +244,8 @@ export function makeRail(env) {
     const panel = open && h("div", { class: "tm-fly", role: "menu", "data-tmk": open.k },
       h("div", { class: "tm-cols" }, open.cols.map((c, ci) => h("div", { class: "tm-col" + (c.big ? " big" : "") },
         h("b", { class: "tm-h" }, c.t), (() => { const out = []; let prevLine = false;
-          // the Entries list keeps its dividing lines (the column lists of Settings / Extras were cut at them)
-          for (const x of open.k === "trans" ? (open.cols[ci].items || []) : c.items) {
+          // the Entries columns keep their lines; the sections carry their headings (packEntries)
+          for (const x of c.items || []) {
             if (x.line) { if (out.length && !prevLine) out.push(h("div", { class: "tm-ln" })); prevLine = true; continue; }
             prevLine = false; out.push(item(x, c.mode, ci, c.rec)); }
           return out; })()))));
@@ -254,5 +281,5 @@ export function makeRail(env) {
         if (!x.key || x.act) continue;
         out.push({ label: x.label, path: [m.t, String(c.t).replace(/^\S+\s(?=\S)/u, s => /\p{L}/u.test(s) ? s : ""), sec].filter(Boolean), go: () => goMode(x, c.mode) }); } }
     return out; };
-  return { rail, topMenus, findItems, closeTop: () => { tm.open = null; }, reportLists, goItem: it => go(it), close: () => { ui.open = null; ui.sub = null; }, arrange: lay => arrange(lay), catalog: () => catalog(true), meta };
+  return { rail, topMenus, findItems, closeTop: () => { tm.open = null; }, reportLists, goItem: it => go(it), close: () => { ui.open = null; ui.sub = null; }, arrange: lay => arrange(lay), catalog: () => catalog(true), meta, layoutOf, commonItems };
 }

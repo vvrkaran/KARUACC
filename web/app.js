@@ -218,7 +218,9 @@ const devset = makeDevSettings({ h, sb, state, render, toast, niceError });   //
 const layout = makeLayout({ h, sb, state, render, toast, niceError, pages: () => PAGES, rail: () => rail });   // rail: the laptop menu's lists (arranged on the same screen)
 // MENU RAIL (rail.js): the groups Dashboard / Master / Transactions / Reports - Accounts / Loans / Common / Settings / Extras /
 // Under Dev / Recent; only screens pageAllowed lets through
-const rail = makeRail({ h, state, render, bankOn: () => getDisplay().books !== "cash", allPages: () => PAGES, allowed: pageAllowed, isDev: p => layout.groupOf(p) === "dev", layout: () => state.layout || {},
+const rail = makeRail({ h, state, render, bankOn: () => getDisplay().books !== "cash", allPages: () => PAGES, allowed: pageAllowed, isDev: p => layout.groupOf(p) === "dev",
+  layout: () => { const L = state.layout || {}, dr = state.page === "layout" && state.ui.layout && state.ui.layout.draft;   // Menu & Dashboard: the top bar shows the unsaved arrangement
+    return dr ? Object.assign({}, L, { rail: dr.rail }) : L; },
   hasCommon: () => { const co = state.company; if (!co) return false; const cid = co.company_type === "COMMON" ? co.id : co.company_type === "BRANCH" ? co.parent_id : null;
     return !!cid && (state.companies || []).some(c => c.parent_id === cid && c.company_type === "BRANCH" && c.active !== false); },
   calc: () => openCalc(h), update: () => updateApp(),
@@ -996,26 +998,55 @@ function companyActs(c, addBranch) {
     .concat(state.me.role === "admin" ? [["Users", "Users who can use it", () => openCompanyUsers(c)]] : [])
     .concat(c.company_type === "COMMON" && c.active && addBranch ? [["+ Branch", "Add a branch under this Common company", addBranch]] : []);
 }
-// ✎ Edit on Companies (laptop / tablet): the pick pop-up like every master; a branch is set in under its Common company
-function companyPick() {
-  const m = MASTERS.companies, ui = (state.ui.companies ||= {});
-  let showOff = false, pp = null;
-  const rowsNow = () => companyTree(showOff).map(x => x.c);
+// ✎ Edit on Companies (laptop / tablet). UNIFORM WITH "SELECT COMPANY" (owner: "use uniform display; company edit search
+// box: can we have all companies across workspaces?"): the same columns (Company, branches indented under their Common
+// company · Short name · Type · Entries · Cash today) and, for a login in several packages, every package as a heading
+// row with its companies (my_ws_companies, active ones; ↑ ↓ skip the headings; the search finds a package by its name).
+// Enter on a company of this package opens its form (Financial years, Users, + Branch are buttons in the form); on one of
+// another package it switches the package (asks first about unsaved work) and opens the company's form there. ⊘ / ↺
+// (make inactive / active) for this package's companies; "Show inactive" adds this package's inactive ones.
+async function companyPick() {
+  let showOff = false, pp = null, all = null;
+  if (myWsList().length > 1) {
+    all = wsCompanies();
+    if (!all) { const { data, error } = await sb.rpc("my_ws_companies"); state.wsCosAt = Date.now(); all = state.wsCos = error ? [] : data || []; }
+  }
+  const curWs = state.ws && state.ws.id;
   const branchDef = c => ({ company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day });
-  const branchOf = c => { pp.close(); openForm("companies", null, branchDef(c), { title: "New branch" }); };
-  pp = pickPop(h, { title: "Companies", what: ["company", "companies"], keepOrder: true,
-    placeholder: "Search companies · ↑ ↓ choose · Enter = load it into the form",
-    cols: m.cols.map((c, i) => ({ t: c.label, n: !!c.num, v: r => { const v = c.v(r); return (i === 1 && r.parent_id ? "\u2003\u2514 " : "") + (v == null ? "" : String(v)); } }))
-      .concat([{ t: "Entries", n: true, v: r => coEntCell(r) }, { t: "Cash today", n: true, v: r => coCashCell(r) }]),
-    rows: rowsNow(), find: r => (r.code || "") + " " + (r.name || ""), rowCls: r => (r.active === false ? "done" : ""),
+  const rowsNow = () => {
+    const mine = companyTree(showOff).map(x => ({ c: x.c, depth: x.c.parent_id ? 1 : 0, ws: curWs }));
+    if (!all) return mine;
+    return coPickTree(all).flatMap(x => x.hd ? [{ hd: x.hd }, ...(x.hd.id === curWs ? mine : [])] : x.ws === curWs ? [] : [x]); };
+  const nameOf = x => x.c.name + " " + (x.c.code || "");
+  const find = x => x.hd ? x.hd.name + " " + rowsNow().filter(y => y.c && y.ws === x.hd.id).map(nameOf).join(" ")
+    : nameOf(x) + " " + (all ? ((rowsNow().find(y => y.hd && y.hd.id === x.ws) || {}).hd || {}).name || "" : "");
+  const pad = x => all ? (x.depth ? 30 : 14) : (x.depth ? 16 : 0);
+  const openOne = c => openForm("companies", c, null, { acts: companyActs(c, () => openForm("companies", null, branchDef(c), { title: "New branch" })) });
+  const otherWs = async x => {
+    const name = ((rowsNow().find(y => y.hd && y.hd.id === x.ws) || {}).hd || {}).name || "the other package";
+    if (!confirm("Switch to " + name + " to edit " + x.c.name + "?")) return;
+    await pickInWorkspace(x.ws, x.c);
+    if (!state.ws || state.ws.id !== x.ws) return;                       // not switched (unsaved work kept)
+    const c = (state.companies || []).find(r => r.id === x.c.id); if (!c) return;
+    state.page = "companies"; render();
+    // the Companies screen opens its blank "New company" form: close it, then the company's own form
+    setTimeout(() => { (state.ui.companies ||= {}).newTok = (state.ui.companies.newTok || 0) + 1; document.querySelectorAll(".modal.mf-modal").forEach(m => m.remove()); openOne(c); }, 150); };
+  pp = pickPop(h, { title: "Companies", what: ["company", "companies"], keepOrder: true, rows: rowsNow(), find,
+    placeholder: "Search companies" + (all ? " (every package)" : "") + " · ↑ ↓ choose · Enter = load it into the form",
+    cols: [{ t: "Company", v: x => x.hd ? h("b", {}, x.hd.name) : h("span", { style: "padding-left:" + pad(x) + "px" }, (x.depth ? ">> " : "") + x.c.name) },
+           { t: "Short name", v: x => x.hd ? "" : x.c.code || "" },
+           { t: "Type", v: x => x.hd ? "" : coType(x.c) },
+           { t: "Entries", n: true, v: x => x.hd ? "" : coEntCell(x.c) },
+           { t: "Cash today", n: true, v: x => x.hd ? "" : coCashCell(x.c) }],
+    rowCls: x => x.hd ? "mp-grp" : x.c.active === false ? "done" : null,
+    skip: x => !!x.hd, best: (x, q) => !!x.c && textHas(nameOf(x), q),
     extra: h("label", { class: "mp-off" }, h("input", { type: "checkbox", onchange: e => { showOff = e.target.checked; pp.setRows(rowsNow()); } }), "Show inactive"),
-    act: r => [r.active === false && h("span", { class: "tag off" }, "Inactive"),
-      ...companyActs(r, () => branchOf(r)).map(([t, tip, fn]) => h("button", { class: "mini mp-act", title: tip, onclick: e => { e.stopPropagation(); fn(); } }, t)),
-      h("button", { class: "mini mp-act", title: r.active === false ? "Make active" : "Make inactive", onclick: async e => { e.stopPropagation();
-        if (!confirm((r.active === false ? "Make active: " : "Make inactive: ") + r.name + "?")) return;
-        await setActive("companies", r, r.active === false); pp.setRows(rowsNow()); } }, r.active === false ? "↺" : "⊘")],
-    onPick: r => openForm("companies", r, null, { acts: companyActs(r, () => openForm("companies", null, branchDef(r), { title: "New branch" })) }) });
-  coStats(companyTree(true).map(x => x.c.id), () => pp && pp.redraw());
+    act: x => x.hd || x.ws !== curWs ? [] : [x.c.active === false && h("span", { class: "tag off" }, "Inactive"),
+      h("button", { class: "mini mp-act", title: x.c.active === false ? "Make active" : "Make inactive", onclick: async e => { e.stopPropagation();
+        if (!confirm((x.c.active === false ? "Make active: " : "Make inactive: ") + x.c.name + "?")) return;
+        await setActive("companies", x.c, x.c.active === false); pp.setRows(rowsNow()); } }, x.c.active === false ? "↺" : "⊘")],
+    onPick: x => { if (x.hd) return; if (x.ws !== curWs) otherWs(x); else openOne(x.c); } });
+  coStats(rowsNow().filter(x => x.c).map(x => x.c.id), () => pp && pp.redraw());
 }
 
 // ---------- company selection (shared by everyone, for info and to choose where to work) ----------

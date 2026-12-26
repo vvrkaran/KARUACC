@@ -378,3 +378,19 @@ Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial ye
   version no. so that we can ensure the latest is updated when a client calls"): web/version.js VERSION = "1.<build>"
   from SHELL "shell-vN", shown in the name menu ("Version 1.361"), on the sign-in screen and in the phone bar.
   ALWAYS BUMP BOTH: v=$(grep -oP 'shell-v\K[0-9]+' web/sw.js); sed -i "s/shell-v$v/shell-v$((v+1))/" web/sw.js web/version.js
+- MENU & DASHBOARD = THE LAPTOP TOP MENU (owner: "do full review of Menu & Dashboard to match the laptop top menu"; no
+  migration). (a) The ENTRIES menu is in COLUMNS (rail.js packEntries; one list of 18 needed a scroll on a laptop): its
+  sections (cut at the lines) are packed into columns of at most ENTRY_MAX = 8 items, each section under a heading
+  (TR_HEADS: Vouchers / Loans / Bank / Customers & lines / Accounts / Others / Agents; the first item of the section that
+  has one names it), the headings styled as the Settings / Extras column headings (uniform). (b) The screen: "Top menu
+  (laptop)" FIRST, laid out as the top bar: Entries · Settings · Extras (+ Under Dev, read-only) and then Reports with
+  Accounts · Loans · Common (fixed, read-only) · Extra; each list shows the headings and the "new column" breaks the menu
+  will show (rail.layoutOf); names are Entries / Extras (META, also the phone rail; lang "Entries"). "Phone menu & Under
+  Dev" (the old "Menu" card) is LAST. (c) LIVE: while Menu & Dashboard has unsaved changes, the top bar shows them
+  (app.js makeRail layout() uses state.ui.layout.draft.rail on that page); Save keeps them, Undo changes / leaving drops them.
+- COMPANIES ✎ EDIT POP-UP = "SELECT COMPANY" (owner: "use uniform display; company edit search box: all companies across
+  workspaces"; app.js companyPick): columns Company (branches ">> " indented) · Short name · Type · Entries · Cash today,
+  no row buttons but ⊘ / ↺ (Financial years, Users, + Branch are in the form); a login in several packages sees every
+  package as a heading with its active companies (my_ws_companies, coPickTree; the search finds a package by name). A
+  company of ANOTHER package: confirm "Switch to X to edit Y?", pickInWorkspace (asks about unsaved work), then the
+  Companies screen with that company's form (its blank New form closed first).
