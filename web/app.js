@@ -287,7 +287,7 @@ function refreshDuesAlert(force) {
   if (duesBusy || (!force && k === duesKey && Date.now() - duesAt < 1800000)) return;
   duesBusy = true; duesAt = Date.now(); duesKey = k;
   sb.rpc("dues_list", { p_company: co.id, p_from: mondayOf(t), p_to: t }).then(({ data, error }) => { duesBusy = false; if (error) return;
-    const rows = (data || []).filter(r => ["OPEN", "PART", "CHEQUE"].includes(r.state) && (r.expect_on || r.due_date) <= t);
+    const rows = (data || []).filter(r => ["OPEN", "PART", "PART_ADJ", "CHEQUE"].includes(r.state) && (r.expect_on || r.due_date) <= t);
     const nx = { co: co.id, n: rows.length, chq: rows.filter(r => r.state === "CHEQUE").length };
     const before = JSON.stringify(state.duesAlert || null); state.duesAlert = nx; if (JSON.stringify(nx) !== before) render(); });
 }
