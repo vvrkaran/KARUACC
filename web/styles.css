@@ -2593,7 +2593,9 @@ html[data-tbhead="dark"] :is(.ln2-dh,.ln2-shh){background:color-mix(in srgb,var(
 @media (max-width:760px){.ln2-dr{flex-wrap:wrap}.ln2-dr input.c-dx,.ln2-dr input.c-dp{flex:1 1 40%;height:32px;margin-left:44px}.ln2-dr input.c-dp{margin-left:0}.ln2-dh .c-dx,.ln2-dh .c-dp{display:none}}
 /* NARRATION DARKER (owner: "Day book / Ledger => Desc should be bit darker or darker fonts"): the narration under an entry
    in the Day book, the Ledger (Reports and Dashboard) and an entry's lines is near the text colour, not the faint grey */
-.rp-nr,.gd-t.rp-gt .rp-nr,.dbk-r .pt .nr,.s.nar{color:color-mix(in srgb,var(--ink) 80%,var(--muted)) !important}
+.rp-nr,.gd-t.rp-gt .rp-nr,.dbk-r .pt .nr,.s.nar{color:color-mix(in srgb,var(--tb,var(--accent)) 45%,var(--ink)) !important;font-weight:500}
+/* (owner: "little bit different style or color - bit more darker"): dark, but in a deep shade of the theme colour and a
+   little heavier, so it reads as the entry's description, not as another account line */
 /* the locked dues list shows Desc / Pr.Name as text */
 .ln2-dr.ro .c-dx,.ln2-dr.ro .c-dp{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;padding-left:6px}
 /* LOAN FORM HEADINGS IN THE THEME COLOUR (owner: "Dont show it black. Use the theme color for column heading"): with the
