@@ -122,13 +122,13 @@ export function makeDuesReconPage(env) {
     const rs = all.filter(r => (!ui.line || (r.line_name || "(no line)") === ui.line) && (ui.show === "all" || (ui.show === "nodesc" ? r.no_desc > 0 : r.no_pr > 0)))
       .sort((a, b) => String(a.first_date).localeCompare(String(b.first_date)) || String(a.customer).localeCompare(String(b.customer)));
     const seg = (v, list, set) => h("span", { class: "seg-g" }, list.map(([k, t]) => h("button", { class: "seg" + (v === k ? " on" : ""), onclick: () => set(k) }, t)));
-    const bar = h("div", { class: "card gd-fb dr-bar" },
+    const bar = h("div", { class: "card gd-fb dr-bar" }, h("div", { class: "fb-row" },
       h("h2", {}, "Dues reconciliation"),
       h("label", { class: "s" }, "Next"), seg(ui.months, [[1, "1 month"], [2, "2 months"], [3, "3 months"]], k => { ui.months = k; render(); }),
       h("label", { class: "s" }, "Line"), h("select", { onchange: e => { ui.line = e.target.value; render(); } }, h("option", { value: "" }, "All lines"), lines.map(l => h("option", { value: l, selected: ui.line === l }, l))),
       h("label", { class: "s" }, "Show"), h("select", { onchange: e => { ui.show = e.target.value; render(); } },
-        [["all", "All loans"], ["nodesc", "Desc missing"], ["nopr", "Pr.Name missing"]].map(([k, t]) => h("option", { value: k, selected: ui.show === k }, t))),
-      h("span", { class: "grow" }), h("span", { class: "s" }, "Live loans with dues from " + fDs(addMonths(today(), 0)) + " to " + fDs(addMonths(today(), ui.months))));
+        [["all", "All loans"], ["nodesc", "Desc missing"], ["nopr", "Pr.Name missing"]].map(([k, t]) => h("option", { value: k, selected: ui.show === k }, t)))),
+      h("div", { class: "fb-note" }, "Live loans with dues from " + fDs(addMonths(today(), 0)) + " to " + fDs(addMonths(today(), ui.months))));
     if (ui.err) return h("div", { class: "gd-page" }, bar, h("div", { class: "err" }, ui.err));
     if (!ui.data) return h("div", { class: "gd-page" }, bar, h("div", { class: "card s" }, "Loading…"));
     if (!rs.length) return h("div", { class: "gd-page" }, bar, h("div", { class: "card s" }, "No live loan has dues in this period."));

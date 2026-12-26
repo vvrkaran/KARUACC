@@ -2738,3 +2738,21 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .dl-pays{margin:8px 0}.dl-pays .cp-t td,.dl-pays .cp-t th{padding:3px 6px}.dl-pays tr.done td{opacity:.6;text-decoration:line-through}
 .dl-f select{height:32px;margin:0}
 .dl-pays .cp-t{width:100%}.dl-pays td:last-child{white-space:normal;min-width:120px}
+/* FILTER BAR TEXT ON ITS OWN SMALL LINE (owner: "the filter line keeps wrapping; any text, make it small in the next line"):
+   inside any filter bar, a summary / explanation is a .fb-note: always the last line, full width, small and quiet, so
+   the filters and buttons keep one row */
+.fb-note{order:99;flex:0 0 100%;width:100%;font-size:12px;line-height:1.3;color:var(--muted);margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dr-bar{row-gap:2px}.dr-bar h2{font-size:17px}
+/* the controls of a filter bar on ONE row: drop-downs shrink (to 80 px) before anything wraps; the note line below */
+.fb-row{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0;width:100%}
+.fb-row > *{flex:none}.fb-row > .grow{flex:1 1 0}.fb-row h2{margin:0 4px 0 0;white-space:nowrap}
+.fb-row select{flex:0 1 150px !important;min-width:80px !important;width:auto !important;text-overflow:ellipsis}
+.fb-row .mini,.fb-row .seg,.fb-row label{white-space:nowrap}
+.dr-bar:has(> .fb-row){flex-direction:column;align-items:stretch;gap:2px}
+@media (max-width:1200px){.fb-row{gap:6px}.fb-row > label{display:none}}
+/* SAVE NEVER MOVES (owner: Collections "always the Save button to be fixed"): the slim bar is one row, never wraps; the
+   Dues strip / Line box shrink first; the buttons stay at the right; why Save is off = a small line under the bar */
+.card.cbar > .row{flex-wrap:nowrap;min-width:0}.card.cbar > .row > *{flex-shrink:0}
+.card.cbar > .row > .cdl-strip{flex:0 1 auto;min-width:60px}.cbar > .row > select.cline{flex:0 1 140px}
+.card.cbar > .row > .grow{flex:1 1 0;min-width:0}
+.cbar-why{display:flex;justify-content:flex-end;min-height:0}.cbar-why .cwhy{max-width:none;font-size:12px;margin-top:2px}
