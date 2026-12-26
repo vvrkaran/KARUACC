@@ -145,7 +145,7 @@ export function makeDashboardPage(env) {
       const go = r.source_id && (r.type === "voucher" || getDisplay().grpdrill === "on") ? () => openEntry(ui, r.type, r.source_id, label) : null;
       return h("div", { class: "lg-r ent" + (go ? " click" : ""), role: go ? "button" : null, onclick: go },
         h("span", { class: "dt" }, fmtD(r.date)),
-        h("span", { class: "ds" }, L.main, L.tag && h("span", { class: "vtag" }, L.tag), r.narration && h("span", { class: "s", style: "display:block" }, r.narration)),
+        h("span", { class: "ds" }, L.main, L.tag && h("span", { class: "vtag" }, L.tag), r.narration && h("span", { class: "s rp-nr", style: "display:block" }, r.narration)),
         h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr)),
         h("span", { class: "am n " + (Number(r.dr) ? "dr" : "cr") }, (Number(r.dr) ? dcWords().dr + " " + fig(r.dr) : dcWords().cr + " " + fig(r.cr))),
         h("span", { class: "am bl" }, drcr(bal))); });

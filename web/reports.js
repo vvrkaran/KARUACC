@@ -305,7 +305,7 @@ export function makeReportsPage(env) {
     const body = d.rows.map(r => { bal = r2(bal + Number(r.dr) - Number(r.cr));
       return h("div", { class: "lg-r ent" }, h("span", { class: "dt" }, fmtD(r.date)),
         (() => { const L = ledgerLine(r); return h("span", { class: "ds" }, L.main, L.tag && h("span", { class: "vtag" }, L.tag),
-          r.narration && h("span", { class: "s", style: "display:block" }, r.narration)); })(),
+          r.narration && h("span", { class: "s rp-nr", style: "display:block" }, r.narration)); })(),
         h("span", { class: "am dr w" }, money(r.dr)), h("span", { class: "am cr w" }, money(r.cr)),
         h("span", { class: "am n " + (Number(r.dr) ? "dr" : "cr") }, (Number(r.dr) ? rpWords().dr + " " + moneyZ(r.dr) : rpWords().cr + " " + moneyZ(r.cr))),
         h("span", { class: "am bl" }, drcr(bal))); });
