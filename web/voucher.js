@@ -13,7 +13,7 @@
 // show read only ("From the Common company"). Imported loan / collection lines (old_link) need no split.
 import { getDisplay, bookWords, payFirst, nf, markEl } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
-import { askLeave, footButtons, WORDS } from "./leave.js";
+import { askLeave, footButtons, WORDS, gate, blocked } from "./leave.js";
 export function makeVoucherPage(env) {
   const { h, sb, state, render, toast, niceError } = env;
 
@@ -192,6 +192,18 @@ export function makeVoucherPage(env) {
     const real = () => ui.lines.filter(l => !isBlank(l));
     const valid = () => !outsideYear && real().every(l => num(l.amt) > 0 && l.ledger && splitOk(l));
     const canSave = () => post && !ui.loading && !ui.saving && !ui.lines.some(l => l.up) && !!ui.ctx && valid() && (real().length > 0 || !!ui.ctx.voucher_id) && (ui.dirty || false);
+    // why Save cannot save now, in words (leave.js gate: Save stays active and shows these when pressed)
+    const why = () => { const w = []; if (!post) return w;
+      if (ui.loading || !ui.ctx) return [{ t: "Still loading the day, a moment", soft: true }];
+      if (outsideYear) w.push({ t: yc.msg, go: () => { const d = document.querySelector(".main input.dtb-in"); if (d) { d.focus(); if (d.select) d.select(); } } });
+      if (ui.lines.some(l => l.up)) w.push({ t: "A bill is still uploading: wait a moment" });
+      ui.lines.forEach((l, i) => { if (isBlank(l)) return; const n = "Line " + (i + 1) + ": ";
+        if (!l.ledger) w.push({ t: n + "choose the account (Particulars)", go: () => focusCell(i, "pt") });
+        else if (!(num(l.amt) > 0)) w.push({ t: n + "type the amount", go: () => focusCell(i, "amt") });
+        else if (!splitOk(l)) w.push({ t: n + "split it to the branches (the split must add up to the line)", go: () => focusCell(i, "sp") }); });
+      if (!w.length && !(real().length > 0 || ui.ctx.voucher_id)) w.push({ t: "Nothing to save yet: type a line first", soft: true, go: () => focusCell(0, "pt") });
+      if (!w.length && !ui.dirty) w.push({ t: "Nothing changed since the last save", soft: true });
+      return w; };
 
     // ----- updating numbers without rebuilding the page (keeps typing and clicks safe) -----
     // the book: totals of each column (opening included), then the closing balance = Dr total - Cr total
@@ -206,8 +218,8 @@ export function makeVoucherPage(env) {
       const b = book();
       if (refs.cDr) { refs.cDr.textContent = am(b.cDr); refs.cCr.textContent = am(b.cCr); refs.tDr.textContent = fig(b.tDr); refs.tCr.textContent = fig(b.tCr); }
       if (refs.neg) refs.neg.style.display = (ui.mode === "CASH" && b.close < 0) ? "" : "none";
-      if (refs.saveClose) refs.saveClose.disabled = !canSave();
-      if (refs.save) { refs.save.disabled = !canSave(); refs.save.textContent = real().length === 0 && ui.ctx && ui.ctx.voucher_id && !(ui.linked || []).length ? "Delete this day's entries" : "Save"; }
+      gate(refs.saveClose, why, { busy: ui.saving });
+      if (refs.save) { gate(refs.save, why, { busy: ui.saving, chip: refs.chip }); refs.save.textContent = real().length === 0 && ui.ctx && ui.ctx.voucher_id && !(ui.linked || []).length ? "Delete this day's entries" : "Save"; }
       ui.lines.forEach((l, i) => { if (refs.rows && refs.rows[i]) refs.rows[i].classList.toggle("bad", lineBad(l));
         const ch = refs.rows && refs.rows[i] && refs.rows[i].querySelector(".cv-chip"); if (ch) setChip(ch, l); });
     };
@@ -494,8 +506,8 @@ export function makeVoucherPage(env) {
     // page shortcuts: Ctrl+S save, Alt+I a blank line below, Alt+R delete the line (with Undo), Alt+arrows the day before / after
     keyHook = e => {
       const k = (e.key || "").toLowerCase();
-      if (e.key === "F10" && e.shiftKey) { e.preventDefault(); if (canSave()) save(true); return; }
-      if (((e.ctrlKey || e.metaKey) && k === "s") || e.key === "F10") { e.preventDefault(); if (canSave()) save(); return; }
+      if (e.key === "F10" && e.shiftKey) { e.preventDefault(); if (!blocked(refs.saveClose, why)) save(true); return; }
+      if (((e.ctrlKey || e.metaKey) && k === "s") || e.key === "F10") { e.preventDefault(); if (!blocked(refs.save, why)) save(); return; }
       if (e.altKey && (k === "b" || e.code === "KeyB") && (getDisplay().books !== "cash" || ui.mode === "BANK")) {   // Alt+B: Cash <-> Bank book
         e.preventDefault();
         guard(() => { ui.mode = ui.mode === "BANK" ? "CASH" : "BANK"; render();
@@ -656,7 +668,7 @@ export function makeVoucherPage(env) {
     const page = h("div", {},
       // laptop / tablet: Close · Save & close · Save in the TITLE LINE (owner: "uniform like Collections"); phone: under the lines
       h("div", { class: "row vb-hdrow" }, back || null, h("h2", {}, bookWord + " - " + co.code), h("span", { class: "grow" }), keysButton(h, ui, render, bookWord + " - keys", BOOK_KEYS),
-        wasWide && (post ? footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
+        wasWide && (post ? footButtons(h, { canSave: canSave(), why, saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
           saveText: real().length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : WORDS.save }) : h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close))),
       ui.error && h("div", { class: "err" }, ui.error),
       h("div", { class: "card" },
@@ -704,7 +716,7 @@ export function makeVoucherPage(env) {
             (refs.neg = h("div", { class: "warn", style: ui.mode === "CASH" && b0.close < 0 ? "" : "display:none" }, "Cash is below zero at the end of this day. Check the entries.")),
             post && !wasWide && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" },
               wasWide && h("span", { class: "vb-keys" }),
-              footButtons(h, { canSave: canSave(), saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
+              footButtons(h, { canSave: canSave(), why, saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
                 saveText: real().length === 0 && ui.ctx && ui.ctx.voucher_id ? "Delete this day's entries" : WORDS.save })),
             !post && !wasWide && h("div", { class: "row vb-foot", style: "margin-top:12px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: closeAsk }, WORDS.close))]);
       })(),

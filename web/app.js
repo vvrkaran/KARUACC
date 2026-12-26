@@ -588,6 +588,8 @@ async function refresh(key) { if (key === "companies") await loadCompanies(); el
 // MASTER PICK POP-UP (laptop / tablet; popup.js pickPop): ✎ Edit shows every row in the pop-up; Enter / a tap CLOSES it and
 // loads the row into the form on the page (owner: "once Enter or a click, close the pop-up and load the details to the fixed
 // entry form; the same for all edits"); ⊘ / ↺ make a row inactive / active
+// an EDIT window of a master: Save / Esc / Cancel / + New come back to a blank New window (back)
+function editHooks(key, back) { return { again: back, back, newBtn: true }; }
 function masterPick(key) {
   const m = MASTERS[key], ui = (state.ui[key] ||= {});
   const many = m.title.toLowerCase().replace("a/c master", "accounts");
@@ -614,7 +616,9 @@ function masterPick(key) {
       h("button", { class: "mini mp-act", title: r.active === false ? "Make active" : "Make inactive", onclick: async () => {
         if (!confirm((r.active === false ? "Make active: " : "Make inactive: ") + (m.title1 ? m.title1(r) : "") + "?")) return;
         await setActive(key, r, r.active === false); pp.setRows(rowsNow()); } }, r.active === false ? "↺" : "⊘")],
-    onPick: r => openForm(key, r) });
+    onPick: r => openForm(key, r, null, ui.editHooks),
+    // Esc on the pick list: back to the New window (owner: "Esc closes the edit / search box")
+    onClose: () => { if (state.view === key && ui.newForm) ui.newForm(); } });
   if (!cache[key]) loadRows(key).then(() => pp.setRows(rowsNow())).catch(() => {});
 }
 
@@ -657,10 +661,17 @@ function masterPage(key) {
   // window follows (Esc closes it). The hidden .mf-edit button is what the Edit menu and Alt+E press.
   const can = canWrite(m);
   ui.newTok = ui.newTok || 0;
+  // THE FLOW (owner: "except loans, all master entries are modal forms, so an Edit button behind them won't work"; "mode switch
+  // in the form: the pop-up's own header has New / ✎ Edit"; "Esc closes the edit / search box"; "Esc always cancels; double
+  // Esc goes Home"; "any save clears the form / back to default"): the New window has ✎ Edit (Alt+E) in its title line; the
+  // pick list over it (Esc closes it: back to the New window); a record picked opens in the same window with + New; Save or
+  // Esc (or Cancel) of an edit comes back to a blank New window; Esc on a New window with something typed empties it, on an
+  // empty one asks for a second Esc, which goes Home (escTwice)
   const newForm = () => { const tok = ++ui.newTok;
-    openForm(key, null, null, { alive: () => ui.newTok === tok && state.view === key, again: () => { if (state.view === key) newForm(); } }); };
+    openForm(key, null, null, { alive: () => ui.newTok === tok && state.view === key, again: () => { if (state.view === key) newForm(); }, escHome: true, editBtn: () => editNow() }); };
   const editNow = () => { ui.newTok++; document.querySelectorAll(".modal.mf-modal").forEach(x => x.remove());
     if (wideScreen()) masterPick(key); else { ui.listOn = true; ui.focusQ = true; render(); } };
+  ui.newForm = newForm; ui.editHooks = editHooks(key, () => { if (state.view === key) newForm(); });
   if (can && ui.autoNew !== false) { ui.autoNew = false; setTimeout(() => { if (state.view === key) newForm(); }, 0); }
   const extra = [key === "ledgers" && h("button", { class: "btn sec", title: "The groups the accounts belong to", onclick: () => { state.page = "coa"; render(); } }, "Chart of accounts ›"),
     key === "groups" && h("button", { class: "back-btn", onclick: () => { state.page = "ledgers"; render(); } }, "‹ Back to A/C Master"),
@@ -695,7 +706,7 @@ function masterPage(key) {
     ui.error && h("div", { class: "err" }, ui.error),
     showList && h("div", { class: W && !ui.loading && rows.length ? "" : "card" },
       ui.loading ? "Loading..." : (rows.length === 0 ? h("div", { class: "s" }, ui.q ? "Nothing matches the search." : "Nothing here yet.") :
-        masterGrid(key, m.cols, rows, ui, r => [can && rowMenu(key, r, ui, [])], can ? { onRow: r => openForm(key, r), title: m.title } : { title: m.title }))));
+        masterGrid(key, m.cols, rows, ui, r => [can && rowMenu(key, r, ui, [])], can ? { onRow: r => openForm(key, r, null, ui.editHooks), title: m.title } : { title: m.title }))));
 }
 
 // ---------- the grid used by every master list ----------
@@ -775,7 +786,7 @@ async function setActive(key, r, active) {
 async function openForm(key, row, defaults, hooks) {
   const m = MASTERS[key];
   defaults = defaults || {};
-  let doneId = null, doneCalled = false;
+  let doneId = null, doneCalled = false, start = null;   // start: the values as opened (Esc: something typed?)
   const done = () => { if (!doneCalled && hooks && hooks.onDone) { doneCalled = true; return hooks.onDone(doneId); } };
   const vals = {}, opts = {};
   for (const f of m.fields) vals[f.k] = row ? (row[f.k] ?? (f.type === "check" ? false : "")) : (defaults[f.k] ?? f.def ?? (f.type === "check" ? false : ""));
@@ -785,7 +796,7 @@ async function openForm(key, row, defaults, hooks) {
   // hooks.inline: a holder on the page (a master screen's New form); no popup, Cancel = hooks.onCancel, after Save hooks.onSaved(id)
   const inl = hooks && hooks.inline;
   const box = inl ? null : h("div", { class: "modal mf-modal" });
-  const close = () => { if (inl) { hooks.onCancel && hooks.onCancel(); return; } box.remove(); done(); };
+  const close = () => { if (inl) { hooks.onCancel && hooks.onCancel(); return; } box.remove(); done(); if (hooks && hooks.back) hooks.back(); };
   const msg = h("div");
   // laptop: wide, fields side by side; the bottom bar shows the help of the field being typed in (or an error) and Save
   const baseDesc = m.desc || "Fields marked * are needed.";
@@ -798,6 +809,9 @@ async function openForm(key, row, defaults, hooks) {
   const ttl = (hooks && hooks.title) || (row ? "Edit " + m.one + ((m.title1 || (r => r.name))(row) ? " · " + (m.title1 || (r => r.name))(row) : "") : "New " + m.one);
   const sheet = h("div", { class: "sheet fwide" + (inl ? " fw-inline" : " fw-vert") }, !inl && h("div", { class: "fw-head" }, h("h2", {}, ttl), h("span", { class: "grow" }),
       ((hooks && hooks.acts) || []).map(([t, tip, fn]) => h("button", { class: "mini", title: tip, onclick: fn }, t)),
+      // the mode switch in the title line: a New window finds a saved one (✎ Edit, Alt+E); an Edit window goes back to New
+      hooks && hooks.editBtn && h("button", { class: "mini fw-mode", title: "Find a saved " + m.one + " to change (Alt+E)", onclick: () => { box.remove(); hooks.editBtn(); } }, "\u270E Edit"),
+      hooks && hooks.newBtn && h("button", { class: "mini fw-mode", title: "Leave this one (not saved) and add a new " + m.one, onclick: () => close() }, "+ New"),
       h("button", { class: "mini", title: "Close (Esc)", onclick: () => close() }, "✕")), body);
   let nextFrom = () => {};
   const inputs = {}, wraps = {};
@@ -884,7 +898,9 @@ async function openForm(key, row, defaults, hooks) {
       let v = f.type === "check" ? c[f.k] : String(c[f.k] ?? "").trim();
       if (!visible && f.addOnly) { out[f.k] = v || null; continue; }   // branch: dates come from its common company
       if (!visible) { out[f.k] = f.hiddenValue ?? (f.type === "check" ? false : null); continue; }   // a hidden tick box is "no" (never empty)
-      if (f.req && !v) { msg.replaceChildren(h("div", { class: "err" }, `${f.label} is required.`)); desc.replaceChildren(msg); return; }
+      if (f.req && !v) { msg.replaceChildren(h("div", { class: "err" }, `${f.label} is required.`)); desc.replaceChildren(msg);
+        // the cursor goes to the missing field (owner: users "not reading the red indicators")
+        const fx = wraps[f.k] && wraps[f.k].querySelector("input:not([type=hidden]), select, textarea, button.pickfld"); if (fx) fx.focus(); return; }
       out[f.k] = f.type === "check" ? v : (v === "" ? null : (f.type === "number" ? Number(v) : v));
     }
     if (m.scoped && !row) out.company_id = state.company.id;
@@ -943,7 +959,12 @@ async function openForm(key, row, defaults, hooks) {
   box.addEventListener("keydown", e => {
     const t = e.target, mods = e.ctrlKey || e.metaKey || e.altKey;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!save.disabled) save.click(); return; }
-    if (e.key === "Escape") { e.preventDefault(); close(); return; }
+    // ESC: a New window with something typed is emptied; an empty one asks for a second Esc (Home); any other window closes
+    // (an Edit window: back to a blank New window, hooks.back)
+    if (e.key === "Escape") { e.preventDefault();
+      if (hooks && hooks.escHome) { if (start !== null && JSON.stringify(cur()) !== start) { box.remove(); done(); if (hooks.again) hooks.again(); } else if (window.escTwice) window.escTwice(); else close(); return; }
+      close(); return; }
+    if (e.altKey && !e.ctrlKey && (e.code === "KeyE") && hooks && hooks.editBtn) { e.preventDefault(); e.stopPropagation(); box.remove(); hooks.editBtn(); return; }
     if (!body.contains(t) || mods) return;
     if (t.classList && t.classList.contains("pickfld") && e.key.length === 1 && e.key !== " " && t.openSearch) { e.preventDefault(); t.openSearch(e.key); return; }
     if (e.key !== "Enter") return;
@@ -955,7 +976,7 @@ async function openForm(key, row, defaults, hooks) {
   }, true);
   if (hooks && hooks.alive && !hooks.alive()) { done(); return; }   // the screen moved on (Entries > Edit) while the lists loaded
   document.body.append(box);
-  setTimeout(() => { const f = fieldsNow()[0]; if (f) { f.focus(); if (f.select && f.tagName === "INPUT") f.select(); } }, 0);
+  setTimeout(() => { start = JSON.stringify(cur()); const f = fieldsNow()[0]; if (f) { f.focus(); if (f.select && f.tagName === "INPUT") f.select(); } }, 0);
 }
 
 // ---------- companies page (main companies with their branches) ----------
@@ -973,8 +994,9 @@ function companiesPage() {
   const branchDef = c => ({ company_type: "BRANCH", parent_id: c.id, begin_date: c.begin_date, end_date: c.end_date, week_start_day: c.week_start_day });
   const newForm = def => { const tok = ++ui.newTok;
     openForm("companies", null, def || null, { alive: () => ui.newTok === tok && state.view === "companies", title: def ? "New branch" : null,
-      again: () => { if (state.view === "companies") newForm(); } }); };
+      again: () => { if (state.view === "companies") newForm(); }, escHome: !def, editBtn: () => editNow() }); };
   const editNow = () => { ui.newTok++; document.querySelectorAll(".modal.mf-modal").forEach(x => x.remove()); if (wideScreen()) companyPick(); else { ui.listOn = true; render(); } };
+  ui.newForm = () => newForm();
   const showList = !can || ui.listOn || !tree.length;   // clean page (owner), like every master
   if (can && ui.autoNew !== false) { ui.autoNew = false; setTimeout(() => { if (state.view === "companies") newForm(); }, 0); }
   const W = wideScreen();
@@ -1021,7 +1043,8 @@ async function companyPick() {
   const find = x => x.hd ? x.hd.name + " " + rowsNow().filter(y => y.c && y.ws === x.hd.id).map(nameOf).join(" ")
     : nameOf(x) + " " + (all ? ((rowsNow().find(y => y.hd && y.hd.id === x.ws) || {}).hd || {}).name || "" : "");
   const pad = x => all ? (x.depth ? 30 : 14) : (x.depth ? 16 : 0);
-  const openOne = c => openForm("companies", c, null, { acts: companyActs(c, () => openForm("companies", null, branchDef(c), { title: "New branch" })) });
+  const back = () => { const u = state.ui.companies; if (state.view === "companies" && u && u.newForm) u.newForm(); };
+  const openOne = c => openForm("companies", c, null, { ...editHooks("companies", back), acts: companyActs(c, () => openForm("companies", null, branchDef(c), { title: "New branch" })) });
   const otherWs = async x => {
     const name = ((rowsNow().find(y => y.hd && y.hd.id === x.ws) || {}).hd || {}).name || "the other package";
     if (!confirm("Switch to " + name + " to edit " + x.c.name + "?")) return;
@@ -1045,7 +1068,7 @@ async function companyPick() {
       h("button", { class: "mini mp-act", title: x.c.active === false ? "Make active" : "Make inactive", onclick: async e => { e.stopPropagation();
         if (!confirm((x.c.active === false ? "Make active: " : "Make inactive: ") + x.c.name + "?")) return;
         await setActive("companies", x.c, x.c.active === false); pp.setRows(rowsNow()); } }, x.c.active === false ? "↺" : "⊘")],
-    onPick: x => { if (x.hd) return; if (x.ws !== curWs) otherWs(x); else openOne(x.c); } });
+    onPick: x => { if (x.hd) return; if (x.ws !== curWs) otherWs(x); else openOne(x.c); }, onClose: back });
   coStats(rowsNow().filter(x => x.c).map(x => x.c.id), () => pp && pp.redraw());
 }
 
@@ -1651,11 +1674,21 @@ function newMenu() {
   box.append(h("div", { class: "sheet leave-sheet new-sheet" }, h("h2", {}, "New…"), h("div", { class: "new-list" }, btns), h("div", { class: "s" }, "Press the letter, or ↑ ↓ and Enter · Esc closes")));
   document.body.append(box); document.addEventListener("keydown", onKey, true); btns[0].focus();
 }
+// SCREEN FORMS: a master's New / Edit window and the ✎ Edit pick list belong to the screen; a key that goes to another
+// screen (Alt+H / C / L / K / N, Ctrl+K) closes them first (owner: those keys did nothing while a master form was open).
+// Any other pop-up (a question, the split sheet, the calculator ...) still stops the key. true = nothing else is open.
+function closeScreenForms() {
+  const all = [...document.querySelectorAll(".modal")];
+  if (all.some(m => !m.matches(".mf-modal, .mpick"))) return false;
+  all.forEach(m => m.remove()); return true;
+}
+window.closeScreenForms = closeScreenForms;
 // keys from any screen (laptop): Alt+C Cash / Bank book, Alt+L Loans, Alt+K Collections, Alt+D the screen's date box, Alt+N New…
 document.addEventListener("keydown", e => {
   if (e.key === "F9" && !e.altKey && !e.ctrlKey && !e.metaKey && state.me) { e.preventDefault(); openCalc(h); return; }
-  if (!e.altKey || e.ctrlKey || e.metaKey || !state.me || !state.company || document.querySelector(".modal")) return;
+  if (!e.altKey || e.ctrlKey || e.metaKey || !state.me || !state.company) return;
   const k = (e.code || "").replace("Key", "").toLowerCase();
+  if (document.querySelector(".modal") && !(k.length === 1 && "hnclke".includes(k) && closeScreenForms())) return;
   if (k === "h") { e.preventDefault(); goHome(); return; }
   if (k === "n") { e.preventDefault(); newMenu(); return; }
   if (k === "e") { const b = document.querySelector(".mf-edit, .ln-edit"); if (b) { e.preventDefault(); b.click(); } return; }   // Edit: find a saved one
@@ -1755,6 +1788,9 @@ function restoreFocus(fk) {
 }
 function render() {
   if (shownPage !== null && state.page !== shownPage) refreshOnEnter(state.page);
+  // CLEAN CLOSE (owner: "any forms in an opened state, hanging? ensure a clear close of the back screens"): another screen
+  // drawn = the old screen's forms and pick lists are closed (a master's New / Edit window, ✎ Edit's list)
+  if (shownPage !== null && state.page !== shownPage) document.querySelectorAll(".modal.mf-modal, .modal.mpick").forEach(m => m.remove());
   state.view = state.page;                            // the screen drawn: the Dashboard sets it to the screen shown in its tab
   document.documentElement.dataset.rep = ["reports", "loanrep", "opening"].includes(state.page) ? "1" : "";   // + Opening balances (centred like a report; its .00 stays as Settings)   // styles.css REPORTS CENTRED
   setReportMode(state.page === "reports" || state.page === "loanrep");   // the reports' own .00 switch (display.js paiseSwitch)
@@ -1853,19 +1889,60 @@ window.barTools = barTools;
 // Settings: asks first about unsaved work), else the Dashboard. The cursor in a box does NOT stop it (only a multi-line
 // box or a rich text box keeps its Esc). Laptop / tablet; runs last (window, bubbling), so every screen's own Esc comes
 // first. A NEW Esc handler MUST call e.preventDefault() (or stopPropagation) when it used the key, or Esc does both.
+// ESC = CANCEL, DOUBLE ESC = HOME (owner: "Esc always cancels; ensure all places like this; in any edit or entry screen double
+// Esc goes back to Home"): when nothing else used the Esc (a pop-up, a pick list, the menu's list, a figure being typed ...),
+// 1) a report's "‹ Back to …" goes back one step (reports keep one Esc for Home);
+// 2) an entry screen with unsaved work DROPS it without a question (ESC_CANCEL; "… cleared, not saved · Undo" for a few
+//    seconds brings it back);
+// 3) otherwise the first Esc shows "Esc again = Home" and a second Esc within 2.5 s goes Home (escTwice; also from a
+//    master's empty New window).
+const REPORT_PAGES = new Set(["reports", "loanrep", "statements", "stmtan", "recent", "activity", "duesrec"]);
+const undoToast = (text, undo) => toast(text, () => { state.toast = null; undo(); render(); });
+const ESC_CANCEL = {
+  vouchers: () => { const u = state.ui.voucher; if (!u || !u.dirty || u.saving) return false;
+    state.ui.voucher = { ...u, lines: [], key: "", dirty: false, menu: null, split: null, narEdit: null, focusKey: null, error: "" }; render();
+    undoToast("Changes cleared, not saved", () => { state.ui.voucher = u; }); return true; },
+  collections: () => { const u = state.ui.collections; if (!u || !u.dirty || u.saving) return false;
+    state.ui.collections = { ...u, lines: [], key: "", dirty: false, menu: null, linePop: null, focusKey: null, error: "" }; render();
+    undoToast("Changes cleared, not saved", () => { state.ui.collections = u; }); return true; },
+  ledgeredit: () => { const u = state.ui.ledgeredit; if (!u || u.saving || !u.edits || !Object.keys(u.edits).length) return false;
+    const old = u.edits; u.edits = {}; u.error = ""; render(); undoToast("Changes cleared, not saved", () => { u.edits = old; }); return true; },
+  prefs: () => { if (!settingsDirty()) return false; dropSettingsDrafts(); render(); toast("Settings changes cleared, not applied"); return true; },
+};
+let escAt = 0, escHint = null;
+function escTwice() {
+  if (Date.now() - escAt < 2500) { escAt = 0; if (escHint) { escHint.remove(); escHint = null; } goHome(); return; }
+  escAt = Date.now();
+  if (escHint) escHint.remove();
+  escHint = h("div", { class: "esc-hint", role: "status" }, "Press Esc again for Home");
+  document.body.append(escHint);
+  const me = escHint; setTimeout(() => { if (escHint === me) { me.remove(); escHint = null; } }, 2500);
+}
+window.escTwice = escTwice;
 window.addEventListener("keydown", e => {
-  if (e.key !== "Escape" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || window.innerWidth < 761) return;
+  if (e.key !== "Escape" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+  // ANY POP-UP WITHOUT ITS OWN Esc (the journal, a company's years, users ...; found by the Esc audit): Esc presses its own
+  // Cancel / Close / ✕, else closes it (the top one only)
+  const top = [...document.querySelectorAll(".modal")].pop();
+  if (top) { if (top.matches(".mf-modal, .mpick, .leave-modal")) return;
+    const b = [...top.querySelectorAll("button")].find(x => x.offsetParent !== null && (/^(\u2715|\u00D7|✕|×|Cancel|Close|மூடு)$/.test(x.textContent.trim()) || /^close$/i.test(x.getAttribute("aria-label") || "")));
+    e.preventDefault(); if (b) b.click(); else top.remove(); return; }
+  if (window.innerWidth < 761) return;
   if (!state.session || !state.company || state.page === "dashboard" && !document.querySelector(".main .back-btn")) return;
-  if (document.querySelector(".modal, .rail-fly, .calc-in, .cpop, .leave-modal")) return;
+  if (document.querySelector(".rail-fly, .calc-in, .cpop, .leave-modal")) return;
   const a = document.activeElement;
   if (a && a.matches("textarea, [contenteditable]")) return;
   const main = document.querySelector(".main"); if (!main) return;
   const vis = el => el && el.offsetParent !== null;
   const back = [...main.querySelectorAll(".back-btn")].find(vis);
   if (back) { e.preventDefault(); back.click(); return; }
-  const close = [...main.querySelectorAll("button")].find(b => vis(b) && !b.disabled && /^(Close|மூடு)$/.test(b.textContent.trim()));
-  if (close) { e.preventDefault(); close.click(); return; }
-  if (state.page !== "dashboard") { e.preventDefault(); state.page = "dashboard"; render(); }
+  if (REPORT_PAGES.has(state.page)) {
+    const close = [...main.querySelectorAll("button")].find(b => vis(b) && !b.disabled && /^(Close|மூடு)$/.test(b.textContent.trim()));
+    e.preventDefault(); if (close) close.click(); else { state.page = "dashboard"; render(); } return;
+  }
+  e.preventDefault();
+  const c = ESC_CANCEL[state.page]; if (c && c()) return;
+  escTwice();
 });
 // BACK IN THE FILTER LINE (owner, Loan detail's "‹ Back to Loan status" on its own line: "any other better placement or make
 // it a bit trimmed"): laptop / tablet, a report's "‹ Back to X" button (.back-btn) moves to the START of its filter line,

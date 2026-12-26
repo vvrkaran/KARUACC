@@ -1,7 +1,7 @@
 import { dcWords, nf, nfLoan, markEl, getDisplay } from "./display.js";
 import { dateBox, keysButton } from "./datebox.js";
 import { effPM, pmText } from "./rate.js";   // effective interest per month (IRR)
-import { askLeave, footButtons, WORDS, nav as leaveNav } from "./leave.js";
+import { askLeave, footButtons, WORDS, nav as leaveNav, gate, blocked } from "./leave.js";
 import { grid } from "./grid.js";   // the standard table (Edit: choose the customer, then the loan)
 import { pickPop } from "./popup.js";
 import { pickCols } from "./pickcols.js";
@@ -371,6 +371,9 @@ export function makeLoansPage(env) {
       !cnt ? "Enter the number of dues" : cnt > 100 ? "Too many dues" : diff !== 0 ? "Dues do not match loan" : effBad ? (effGap ? "Effective date: " + fmtD(f.date) + " to " + fmtD(addDays(f.date, effGap)) : "Effective date must be the loan date") : badDue ? "Check the due dates" :
       !okShare ? "Shares not matching" : badPay ? "Choose the payout account" : payDiff !== 0 ? "Payout does not match net" : yc.msg && !oldYear ? "Date outside the year" : "";
     const bad = !!problem;
+    // why Save cannot save (leave.js gate: Save stays active; pressed, it shows this and the cursor goes to the place)
+    const whyGo = /customer/.test(problem) ? () => { const x = document.querySelector('.main [data-k="party"]'); if (x) x.focus(); } : null;
+    const why = () => !post ? [] : bad ? [{ t: problem, go: whyGo }] : [];
     const dueHead = cnt + " dues · total " + R(total);
     // LOAN PAYOUT (owner; company setting `loan_payout`, migration 120): Full Cash = no Payout / Accounting step; a loan
     // already paid otherwise (a bank line) still shows them
@@ -786,7 +789,8 @@ export function makeLoansPage(env) {
 
     // save / delete / cancel
     async function save(andClose) {
-      if (bad || f.saving || !post) return;
+      if (f.saving || !post) return;
+      if (bad) { blocked(document.querySelector(".main .ln2-save"), why); return; }   // Ctrl+S / F10 with something to fix: say why
       f.saving = true; f.err = ""; render();
       const body = { party_id: f.party, loan_date: f.date, eff_date: f.eff || f.date, frequency: f.mode === "month" ? "MONTHLY" : "DAYS", every_days: f.mode === "month" ? null : f.every,
         n_dues: cnt, first_due: rows0[0].date, loan_amount: f.amount, interest: f.interest, documents: f.documents, narration: f.narration,
@@ -802,11 +806,9 @@ export function makeLoansPage(env) {
       ui.listStarted = false; ui.rows = null;
       staleCustCounts(sb, state.company);   // the customer pop-ups' loan counts: read again in the background
       if (andClose === true) { done(); return; }
-      // Save (stay): the saved loan stays open, as it is now in the database (new version, its id for a new loan)
-      ui.focusNew = false;
-      const id = (data && data.id) || f.id, r = await sb.rpc("get_loan", { p_id: id });
-      if (r.error) { ui.mode = "list"; ui.form = null; ui.error = niceError(r.error); render(); return; }
-      if (ui.form === f) ui.form = Object.assign(fromSaved(r.data), { tab: f.tab, step: f.step, focused: true });
+      // Save (owner: "ensure any save clears the form content / back to default"): a blank NEW loan follows, cursor in Loan date
+      // (the saved loan is in the list, Recent entries and ✎ Edit)
+      if (ui.form === f) { ui.form = blankForm(); ui.mode = "form"; ui.focusNew = false; }
       render();
     }
     // Delete (owner: "I deleted a loan with post dated collection details. It allowed without even any alert"): a loan with
@@ -963,8 +965,8 @@ export function makeLoansPage(env) {
       : pName ? "For " + pName : "";
     const chipEl = () => h("div", { class: "ln2-st " + (bad ? "bad" : "ok") }, bad ? problem : "Ready to save");
     // Close · Save & close · Save (web/leave.js); Save keeps the loan open
-    const saveBtn = () => post ? footButtons(h, { canSave: !bad, saving: f.saving, onSave: () => save(), onSaveClose: () => save(true), onClose: ui.cancel })
-      .map((b, i) => (i === 2 && (b.classList.add("ln2-save"), b.dataset.k = "save"), b)) : h("button", { class: "btn sec", onclick: ui.cancel }, WORDS.close);
+    const saveBtn = () => post ? footButtons(h, { canSave: !bad, why, saving: f.saving, onSave: () => save(), onSaveClose: () => save(true), onClose: ui.cancel })
+      .map(b => (b.textContent === WORDS.save || b.textContent === "Saving..." ? (b.classList.add("ln2-save"), b.dataset.k = "save") : 0, b)) : h("button", { class: "btn sec", onclick: ui.cancel }, WORDS.close);
     const delBtn = () => f.id && canDelete() && h("button", { class: "btn sec", style: "color:var(--bad)", onclick: del }, "Delete loan");
     const msgs = () => [f.err && h("div", { class: "err" }, f.err), yc.msg && !oldYear && h("div", { class: "err" }, yc.msg),
       post && oldYear && h("div", { class: "err" }, "No a/c posting - old financial year (before " + fmtD(curY.start_date) + "). Save changes the loan and its dues only; the accounts stay as they are."),
@@ -1028,7 +1030,8 @@ export function makeLoansPage(env) {
         h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "s" }, "Net payout"), h("b", { class: "ln2-net" }, R(net))), chipEl()),
         h("div", { class: "row", style: "margin-top:8px;flex-wrap:nowrap" },
           h("button", { class: "btn sec", style: "width:96px", disabled: si === 0, onclick: () => set({ step: si - 1 }) }, "Back"),
-          sk === "review" ? (post ? [h("button", { class: "btn sec grow", disabled: bad || f.saving, onclick: () => save(true) }, WORDS.saveClose), h("button", { class: "btn grow", disabled: bad || f.saving, onclick: () => save() }, f.saving ? "Saving..." : WORDS.save)] : h("span", { class: "grow" }))
+          sk === "review" ? (post ? [h("button", { class: "btn sec grow", disabled: !!f.saving, onclick: () => save(true) }, WORDS.saveClose), h("button", { class: "btn grow", disabled: !!f.saving, onclick: () => save() }, f.saving ? "Saving..." : WORDS.save)]
+              .map(b => (gate(b, why, { busy: f.saving }), b)) : h("span", { class: "grow" }))
             : h("button", { class: "btn grow", onclick: () => set({ step: si + 1 }) }, "Next"))));
   }
 
@@ -1078,7 +1081,15 @@ export function makeLoansPage(env) {
     if (e.key === "F2" && !e.ctrlKey && !e.altKey && ui.changeDues) { e.preventDefault(); ui.changeDues(); }
     else if (e.key === "F10" && e.shiftKey) { e.preventDefault(); ui.save && ui.save(true); }
     else if (e.key === "F10" || ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S"))) { e.preventDefault(); ui.save && ui.save(); }
-    else if (e.key === "Escape") { e.preventDefault(); if (ui.form.menu) { ui.form.menu = ""; render(); } else if (ui.keysOpen) { ui.keysOpen = false; render(); } else ui.cancel && ui.cancel(); }
+    // ESC (owner: "Esc always cancels; in any edit or entry screen double Esc goes back to Home"): a menu / the keys list
+    // first; then a loan being changed or typed is DROPPED without a question (a blank NEW loan; "Cleared · Undo" for a few
+    // seconds brings it back); on a blank new loan Esc asks for a second Esc, which goes Home (app.js escTwice)
+    else if (e.key === "Escape") { e.preventDefault(); if (ui.form.menu) { ui.form.menu = ""; render(); } else if (ui.keysOpen) { ui.keysOpen = false; render(); }
+      else { const f = ui.form;
+        if (f.saving) return;
+        if (f.id || f.dirty) { ui.form = blankForm(); ui.mode = "form"; ui.focusNew = false; render();
+          if (f.dirty) toast((f.id ? "Changes to the loan" : "The new loan") + " cleared, not saved", () => { ui.form = f; state.toast = null; render(); }); }
+        else if (window.escTwice) window.escTwice(); else if (ui.cancel) ui.cancel(); } }
     else if (e.altKey && /^[1-5]$/.test(e.key) && ui.tabKeys) { const k = ui.tabKeys[Number(e.key) - 1];
       if (k) { e.preventDefault(); const a = document.activeElement, fk = a && a.dataset && (a.dataset.k || a.dataset.dk);
         ui.form.tab = k; render();      // the cursor stays where it was

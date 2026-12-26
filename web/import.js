@@ -1,3 +1,4 @@
+import { gate } from "./leave.js";   // the run button says why it cannot run
 import { dcWords, nf } from "./display.js";
 import { makeLoansImport, fixesCsv } from "./importloans.js";
 import { dateBox } from "./datebox.js";
@@ -353,6 +354,17 @@ export function makeImportPage(env) {
     if (a) L.banksL = a.accounts.filter(x => x.kind === "Bank").map(x => ({ code: x.code, name: x.name }));   // for the receipt modes (Paid in)
     const lnStop = lnMiss.length ? "Choose these loans files too: " + lnMiss.join(", ") : loansImport.blocker(L);
     const canRun = a && !ui.busy && namesOk && codesOk && yearOk && ui.confirm.trim() === word && a.problems.length === 0 && !lnStop && !addStop && !(add && ui.ws && ui.ws.loading);
+    // why the run button cannot run, in words (leave.js gate: it stays active and lists these when pressed)
+    const runWhy = () => { const w = []; if (!a) return [{ t: "Choose the folder's files first" }];
+      if (!namesOk) w.push({ t: "Every company needs a name and a short code (step 2)" });
+      if (namesOk && !codesOk) w.push({ t: "Two companies have the same short code (step 2)" });
+      if (!yearOk) w.push({ t: "Set the financial year: its end must be after its start" });
+      if (a.problems.length) w.push({ t: a.problems.length + " problem(s) in the files must be fixed first (see the list above)" });
+      if (lnStop) w.push({ t: lnStop }); if (addStop) w.push({ t: addStop });
+      if (add && ui.ws && ui.ws.loading) w.push({ t: "Still reading the workspace, a moment", soft: true });
+      if (ui.confirm.trim() !== word) w.push({ t: "Type " + word + " in the box to confirm", go: () => { const x = document.querySelector(".main .imp-danger input"); if (x) x.focus(); } });
+      return w; };
+    const runBtn = (cls, text) => { const b = h("button", { class: cls, onclick: () => run(ui) }, text); gate(b, runWhy, { busy: ui.busy }); return b; };
     const gOld = g => add && ui.ws && ui.ws.groups.has(g.name.trim().toLowerCase());
     const accOld = x => add && ui.ws && ui.ws.accounts.has(x.name.trim().toLowerCase());
 
@@ -448,7 +460,7 @@ export function makeImportPage(env) {
           lnStop && a.problems.length === 0 && h("div", { class: "warn" }, lnStop),
           h("label", {}, "Type ADD to confirm"),
           h("input", { value: ui.confirm, style: "max-width:240px", oninput: e => { const was = ui.confirm.trim() === word; ui.confirm = e.target.value; if (was !== (ui.confirm.trim() === word)) render(); } }),
-          h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "btn", disabled: !canRun, onclick: () => run(ui) }, ui.busy ? "Adding..." : "Add these companies")),
+          h("div", { class: "row", style: "margin-top:12px" }, runBtn("btn", ui.busy ? "Adding..." : "Add these companies")),
           ui.log.length > 0 && h("div", { class: "imp-log" }, ui.log.map(t => h("div", {}, t))),
           ui.err && h("div", { class: "err" }, ui.err),
           L.err && h("div", { class: "err" }, L.err)) :
@@ -457,7 +469,7 @@ export function makeImportPage(env) {
           lnStop && a.problems.length === 0 && h("div", { class: "warn" }, lnStop),
           h("label", {}, "Type CLEAR ALL to confirm"),
           h("input", { value: ui.confirm, style: "max-width:240px", oninput: e => { const was = ui.confirm.trim() === "CLEAR ALL"; ui.confirm = e.target.value; if (was !== (ui.confirm.trim() === "CLEAR ALL")) render(); } }),
-          h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "btn danger-btn", disabled: !canRun, onclick: () => run(ui) }, ui.busy ? "Importing..." : "Clear and import everything")),
+          h("div", { class: "row", style: "margin-top:12px" }, runBtn("btn danger-btn", ui.busy ? "Importing..." : "Clear and import everything")),
           ui.log.length > 0 && h("div", { class: "imp-log" }, ui.log.map(t => h("div", {}, t))),
           ui.err && h("div", { class: "err" }, ui.err),
           L.err && h("div", { class: "err" }, L.err)),

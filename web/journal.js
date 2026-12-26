@@ -1,3 +1,4 @@
+import { gate } from "./leave.js";
 import { dcWords, nf } from "./display.js";
 import { dateField } from "./datebox.js";
 // Journal: an entry between any accounts (year-end closing of profit and loss, corrections). Admin and manager only.
@@ -19,14 +20,22 @@ export function makeJournalPage(env) {
     const body = h("div", { class: "sheet" });
     const msg = h("div"), tot = h("div", { class: "s", style: "margin:8px 0;font-size:15px" });
     const list = h("div");
-    let saveBtn;
+    let saveBtn, saving = false;
     const upd = () => {
       let dr = 0, cr = 0;
       for (const l of lines) { if (l.dir === "DR") dr += num(l.amt); else cr += num(l.amt); }
       const diff = Math.round((dr - cr) * 100) / 100;
       tot.textContent = `${dcWords().dr} ${money(dr)} · ${dcWords().cr} ${money(cr)} · ` + (diff === 0 ? "balanced" : "difference " + money(Math.abs(diff)));
       tot.style.color = diff === 0 && dr > 0 ? "var(--good)" : "var(--warn)";
-      if (saveBtn) saveBtn.disabled = !(diff === 0 && dr > 0 && lines.length >= 2 && lines.every(l => num(l.amt) > 0 && l.ledger));
+      // Save stays active and says why it cannot save (leave.js gate)
+      if (saveBtn) gate(saveBtn, () => { const w = [], rows = [...list.children];
+        const go = (i, sel) => () => { const x = rows[i] && rows[i].querySelector(sel); if (x) { x.focus(); if (x.select) x.select(); } };
+        lines.forEach((l, i) => { if (!l.ledger) w.push({ t: "Line " + (i + 1) + ": choose the account", go: go(i, ".pickfld, button") });
+          else if (!(num(l.amt) > 0)) w.push({ t: "Line " + (i + 1) + ": type the amount", go: go(i, "input[data-money]") }); });
+        if (lines.length < 2) w.push({ t: "A journal needs at least two lines" });
+        if (diff !== 0) w.push({ t: dcWords().dr + " and " + dcWords().cr + " differ by " + money(Math.abs(diff)) + ": they must be equal" });
+        else if (!(dr > 0) && !w.length) w.push({ t: "Type the amounts first" });
+        return w; }, { busy: saving });
     };
     const drawLines = () => {
       list.replaceChildren(...lines.map((l, i) => {
@@ -41,9 +50,10 @@ export function makeJournalPage(env) {
       upd();
     };
     saveBtn = h("button", { class: "btn", onclick: async () => {
-      saveBtn.disabled = true;
+      saving = true; saveBtn.disabled = true;
       const { error } = await sb.rpc("save_journal", { p_company: co.id, p_id: j ? j.id : null, p_date: date.value, p_narration: narr.value,
         p_lines: lines.map(l => ({ direction: l.dir, ledger_id: l.ledger, amount: num(l.amt) })), p_version: j ? j.version : 0 });
+      saving = false;
       if (error) { msg.replaceChildren(h("div", { class: "err" }, niceError(error))); upd(); return; }
       close(); ui.rows = null; ui.started = false; toast("Journal saved"); render();
     } }, "Save journal");

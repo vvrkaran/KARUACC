@@ -1,3 +1,4 @@
+import { gate } from "./leave.js";   // Post says why it cannot post
 // Bank statement import (migration 022). The statement file (CSV / Excel / PDF, also credit card statements) is read HERE in the browser;
 // only the chosen lines go to the database, as bank vouchers (one voucher per date per bank, through save_voucher).
 // Steps: 1 choose the bank book and the file -> 2 tell which column is which (saved per bank, asked once)
@@ -206,7 +207,8 @@ export function makeBankImportPage(env) {
         h("span", { class: "s" }, go.length + " line(s) ready · In " + fmt(tin) + " · Out " + fmt(tout)),
         state.company.company_type === "COMMON" && h("span", { class: "s" }, " · ⑂ each line is split to the branches like the last line with its A/C head"),
         h("span", { class: "grow" }),
-        h("button", { class: "btn", disabled: !go.length || !!ui.busy || !canPost(), onclick: () => post(ui) }, "Post " + go.length + " line(s)")),
+        canPost() ? (b => (gate(b, () => go.length ? [] : [{ t: "No line is ticked to post: tick the lines (a line needs its A/C head first)" }], { busy: !!ui.busy }), b))(h("button", { class: "btn", onclick: () => post(ui) }, "Post " + go.length + " line(s)"))
+          : h("button", { class: "btn", disabled: true, title: "Your role can only view" }, "Post " + go.length + " line(s)")),
     ];
   }
 

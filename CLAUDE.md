@@ -394,3 +394,26 @@ Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial ye
   package as a heading with its active companies (my_ws_companies, coPickTree; the search finds a package by name). A
   company of ANOTHER package: confirm "Switch to X to edit Y?", pickInWorkspace (asks about unsaved work), then the
   Companies screen with that company's form (its blank New form closed first).
+- ESC = CANCEL, DOUBLE ESC = HOME; SAVE EXPLAINS ITSELF; CLEAN CLOSE (owner: "Esc always cancels; ensure all places like
+  this; in any edit or entry screen double Esc goes back to Home; any forms hanging? ensure a clear close of back screens";
+  "Save / Apply not enabled: clicking it should show the reasons; a client not reading the red indicators says Save is
+  not working"; "any save clears the form / back to default"; no migration).
+  * app.js window Esc handler: (0) the top pop-up without its own Esc presses its Cancel / Close / ✕ (else is removed);
+    (1) a report's ‹ Back; REPORT_PAGES keep one Esc (Close / Home); (2) ESC_CANCEL[page] drops unsaved work WITHOUT a
+    question, toast "Changes cleared, not saved · Undo" (vouchers, collections: the day reloads, key ""; ledgeredit edits;
+    prefs drafts); (3) escTwice(): "Press Esc again for Home" (.esc-hint), a second Esc within 2.5 s = goHome. A NEW
+    Esc handler MUST still call preventDefault when it used the key.
+  * Loans (loans.js keydown): Esc on a changed / opened loan = a blank NEW loan (Undo toast when changed); on a blank one
+    escTwice. Save (stay) now opens a blank NEW loan too (was: the saved loan stayed open).
+  * MASTER FORMS (openForm hooks): the New window has "✎ Edit" (Alt+E) in its title line (hooks.editBtn) = the pick list
+    over it; the pick list's Esc / ✕ (popup.js onClose) = back to the New window; a record picked opens with "+ New"
+    (editHooks: again / back / newBtn): Save, Esc, Cancel, + New all come back to a blank New window. Esc on a New window
+    with something typed empties it (start snapshot vs cur()); on an empty one escTwice. Companies the same. The page's own
+    ✎ Edit button is hidden on laptops (behind the pop-up); Alt+E still presses it.
+  * leave.js gate(btn, why, {busy, chip}) / blocked(btn, why) / showWhy: Save / Apply / Post stay ACTIVE (disabled only
+    while saving); pressed with something to fix (click, Enter, Ctrl+S / F10) they do not save: "Can't save yet" box next
+    to the button lists every reason (why() -> [{t, go?, soft?}]; a reason with go is a link; the cursor goes to the first);
+    footButtons({why}) adds the chip "⚠ N to fix" / "✓ Ready". Wired: voucher.js, collections.js (lineWhy), loans.js
+    (problem), journal.js, ledgeredit.js, import.js (runWhy), bankimport.js; master forms focus the missing field.
+  * CLEAN CLOSE: render() on a page change removes .modal.mf-modal / .modal.mpick; closeScreenForms() lets Alt+H / N / C /
+    L / K / E and Ctrl+K work while a master form is open (they did nothing before); other pop-ups still stop the keys.
