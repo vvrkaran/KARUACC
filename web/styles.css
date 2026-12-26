@@ -2785,3 +2785,24 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .mini.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 
 .dl-bar .fb-row{column-gap:6px}
+/* LOAN DETAIL / LEDGER POP-UPS (loanpop.js kinds detail / ledger): wider sheet, Collections and Dues side by side */
+.sheet.cpop.wide:has(.cp-two){width:min(1040px,96vw)}
+.cp-two{display:flex;gap:16px;align-items:flex-start;max-height:62vh;overflow:auto}
+.cp-two>div{flex:1;min-width:0}
+.cp-h{font-weight:600;font-size:12px;color:var(--muted);margin:4px 0 2px}
+@media (max-width:760px){.cp-two{flex-direction:column}}
+/* NEW LOAN, THIRD FIT STEP (loans.js fitLoan t3): no scroll bar on the left even with a large text size; dates + type on one
+   line (6 small columns, each box 3 or 2 of them), the Net paid box one line across */
+.ln2-two>.ln2-det.t3{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px 8px;padding:6px 10px}
+.ln2-two>.ln2-det.t3>*{grid-column:span 3}
+.ln2-two>.ln2-det.t3>.span2{grid-column:1 / -1}
+.ln2-two>.ln2-det.t3:has(.ln2-type1)>:nth-child(-n+3),.ln2-two>.ln2-det.t3>.ln2-type1.span2{grid-column:span 2}
+.ln2-two>.ln2-det.t3 .ln2-type1 select{width:100%;max-width:none}
+.ln2-two>.ln2-det.t3 input,.ln2-two>.ln2-det.t3 select,.ln2-two>.ln2-det.t3 .dtb{height:28px;margin-top:1px;font-size:14px}
+.ln2-two>.ln2-det.t3 .ln2-party{min-height:28px;padding:1px 8px}
+.ln2-two>.ln2-det.t3 .ln2-lbl,.ln2-two>.ln2-det.t3 .ln2-cap{font-size:11px;line-height:1.2}
+.ln2-two>.ln2-det.t3>.ln2-netbox.sm{grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;padding:2px 8px;align-self:start}
+.ln2-two>.ln2-det.t3>.ln2-netbox.sm b{font-size:15px}.ln2-two>.ln2-det.t3>.ln2-netbox.sm .s{font-size:11px}
+
+.ln2-two>.ln2-det.t3 .ln2-type1>.row{max-width:none}
+.ln2 .ln2-two:has(>.ln2-det.t3),.ln2.web .ln2-two:has(>.ln2-det.t3),.ln2.tablet .ln2-two:has(>.ln2-det.t3){grid-template-columns:minmax(360px,440px) minmax(0,1fr)}

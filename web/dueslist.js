@@ -136,7 +136,8 @@ export function makeDuesListPage(env) {
       else if (mode === "note") act(ui, co, r, "NOTE", v, (v.note.trim() ? "Note saved: " : "Note cleared: ") + r.customer);
       else if (mode === "pay") savePay();
     };
-    const btn = (t, k, f, cls) => h("button", { class: "btn" + (cls ? " " + cls : ""), title: "Key " + k, onclick: f }, h("u", {}, t.slice(0, 1)), t.slice(1));
+    const btn = (t, k, f, cls) => { const i = Math.max(0, t.toLowerCase().indexOf(k.toLowerCase()));
+      return h("button", { class: "btn" + (cls ? " " + cls : ""), title: "Key " + k, "data-k": k.toLowerCase(), onclick: f }, t.slice(0, i), h("u", {}, t.slice(i, i + 1)), t.slice(i + 1)); };
     const body = () => {
       if (!can()) return h("div", { class: "s" }, "You can see this list; your role cannot change it.");
       if (mode === "pay") {
@@ -174,7 +175,8 @@ export function makeDuesListPage(env) {
       // NOTES (owner: "how to add notes"): on every row, whatever its state
       b.push(btn("Text note", "T", () => { v.note = r.note || ""; mode = "note"; draw(); }, "sec"));
       b.push(btn("A payment", "A", () => openPay(null), "sec"));
-      b.push(btn("Dues status", "D", () => { closePop(); loanLink(ui, co, r, "dues"); }, "sec"), btn("Ledger", "L", () => { closePop(); loanLink(ui, co, r, "recs"); }, "sec"));
+      b.push(btn("Dues status", "D", () => { closePop(); loanLink(ui, co, r, "dues"); }, "sec"), btn("Receipts", "R", () => { closePop(); loanLink(ui, co, r, "recs"); }, "sec"),
+        btn("Loan detail", "E", () => { closePop(); loanLink(ui, co, r, "detail"); }, "sec"), btn("Loan ledger", "L", () => { closePop(); loanLink(ui, co, r, "ledger"); }, "sec"));
       const sumBy = st => pays.filter(st).reduce((a, x) => a + N(x.amount), 0);
       const payBox = pays.length > 0 && h("div", { class: "dl-pays" },
         h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "Payment"), h("th", { class: "n" }, "Amount"), h("th", {}, "Status"), h("th", {}, "Note"))),
@@ -203,8 +205,8 @@ export function makeDuesListPage(env) {
       pop = { el, back, errEl };
       if (!el.isConnected) document.body.append(el);
       el.addEventListener("keydown", e => { if (mode || e.ctrlKey || e.altKey || e.metaKey || !can()) return;
-        const k = e.key.toLowerCase(), hit = [...el.querySelectorAll(".dl-acts button")].find(x => x.textContent.toLowerCase().startsWith(k === "u" ? "undo" : k) || (k === "u" && /^take/i.test(x.textContent)));
-        if (hit && "cnptuadl".includes(k)) { e.preventDefault(); hit.click(); } });
+        const k = e.key.toLowerCase(), hit = [...el.querySelectorAll(".dl-acts button")].find(x => x.dataset.k === k);
+        if (hit && "cnptuadrel".includes(k)) { e.preventDefault(); hit.click(); } });
       // the form's first box, else the first action, else ✕ (a selector LIST would take the first in page order: the ✕)
       setTimeout(() => { const f = el.querySelector(".dl-form input") || el.querySelector(".dl-acts button") || el.querySelector(".cp-hd button"); if (f) f.focus(); }, 20);
     };
@@ -321,7 +323,8 @@ export function makeDuesListPage(env) {
           btn("Promise date", () => { mode = "PROMISE"; draw(); }), btn("Note", () => { mode = "NOTE"; draw(); }, "sec"),
           canRemove() && btn("Remove (note)", () => { mode = "REMOVE"; draw(); }, "sec"),
           r.mark && btn("Undo mark", () => run("UNDO"), "sec"),
-          btn("Dues status", () => { close(); loanLink(ui, co, r, "dues"); }, "sec"), btn("Ledger", () => { close(); loanLink(ui, co, r, "recs"); }, "sec")));
+          btn("Dues status", () => { close(); loanLink(ui, co, r, "dues"); }, "sec"), btn("Receipts", () => { close(); loanLink(ui, co, r, "recs"); }, "sec"),
+          btn("Loan detail", () => { close(); loanLink(ui, co, r, "detail"); }, "sec"), btn("Loan ledger", () => { close(); loanLink(ui, co, r, "ledger"); }, "sec")));
       const n = popup(h, { title: "Past dues · " + r.customer, sub: "Loan of " + fD(r.loan_date) + " · " + M(r.loan_amount) + " · balance " + M(r.balance),
         chips: [["Past dues", pastWords(r) + " · " + M(r.past_amt), "neg"], ["Since", fD(r.since)], ["Last paid", r.last_coll ? fD(r.last_coll) : "none"],
           N(r.wk_due) > 0 && ["This week", M(r.wk_paid) + " of " + M(r.wk_due)]].filter(Boolean), body, onClose: close });
@@ -440,7 +443,7 @@ export function makeDuesListPage(env) {
       total: dd => { const once = new Map(dd.map(r => [r.loan_id, r]));
         return [{ customer: dd.length + (dd.length === 1 ? " due" : " dues"), to_pay: dd.reduce((a, r) => a + left(r), 0), col_amt: dd.reduce((a, r) => a + N(r.col_amt), 0),
           overdue: [...once.values()].reduce((a, r) => a + N(r.overdue), 0), balance: [...once.values()].reduce((a, r) => a + N(r.balance), 0), _tot: true }]; },
-      help: "↑ ↓ choose · Enter (or a second click) = Cheque collected (C) / Not collected (N) / Postpone (P) / Text note (T) / A payment (A) / Dues status (D) / Ledger (L) / Undo (U) · on Due / " + odW() + ": the loan's dues status · on Balance: its ledger · Alt+A add old dues" }));
+      help: "↑ ↓ choose · Enter (or a second click) = Cheque collected (C) / Not collected (N) / Postpone (P) / Text note (T) / A payment (A) / Dues status (D) / Receipts (R) / Loan detail (E) / Loan ledger (L) / Undo (U) · on Due / " + odW() + ": the loan's dues status · on Balance: its ledger · Alt+A add old dues" }));
   }
   page.refresh = () => { const ui = U(); ui.key = ""; };
   // Alt+A = + Add old dues (only while this screen shows and no pop-up is open)
