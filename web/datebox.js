@@ -66,7 +66,8 @@ export function dateBox(h, o) {
   const inp = h("input", { class: "dtb-in", "data-dk": o.key, value: typed !== null ? typed : showDate(value), disabled: !!o.disabled, autocomplete: "off", spellcheck: "false",
     "aria-label": (o.label || "Date") + " (dd/mm/yyyy)", placeholder: "dd/mm/yyyy", title: "Type the date: 5 · 5/11 · 05112026 · t = today · ↑ ↓ a day · PgUp PgDn a month" });
   const tip = h("span", { class: "dtb-tip", hidden: true });
-  const native = h("input", { type: "date", class: "dtb-native", tabindex: "-1", "aria-hidden": "true", value,
+  const native = h("input", { type: "date", class: "dtb-native", tabindex: "-1", "aria-hidden": "true", value, disabled: !!o.disabled,
+    onclick: () => { if (!native.value) native.value = base(); },   // a tap on a touch screen lands here (styles.css, pointer: coarse)
     onchange: e => { if (e.target.value && e.target.value !== value) { const v = e.target.value; o.onChange(v); took(v); } } });
   const box = h("span", { class: "dtb " + (o.cls || "") }, inp,
     h("button", { type: "button", class: "dtb-cal", tabindex: "-1", title: "Pick from a calendar", disabled: !!o.disabled,

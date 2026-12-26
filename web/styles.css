@@ -2594,3 +2594,17 @@ html[data-tbhead="dark"] :is(.ln2-dh,.ln2-shh){background:color-mix(in srgb,var(
 /* NARRATION DARKER (owner: "Day book / Ledger => Desc should be bit darker or darker fonts"): the narration under an entry
    in the Day book, the Ledger (Reports and Dashboard) and an entry's lines is near the text colour, not the faint grey */
 .rp-nr,.gd-t.rp-gt .rp-nr,.dbk-r .pt .nr,.s.nar{color:color-mix(in srgb,var(--ink) 80%,var(--muted)) !important}
+/* the locked dues list shows Desc / Pr.Name as text */
+.ln2-dr.ro .c-dx,.ln2-dr.ro .c-dp{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;padding-left:6px}
+/* LOAN FORM HEADINGS IN THE THEME COLOUR (owner: "Dont show it black. Use the theme color for column heading"): with the
+   Report tables heading "Dark" the dues / shares headings take the theme colour (as "Solid") instead of black */
+html[data-tbhead="dark"] :is(.ln2-dh,.ln2-shh){background:var(--tb);color:var(--tb-on)}
+.ln2-dh .c-no,.ln2-dh .c-day{color:inherit}
+/* IPAD / IPHONE CALENDAR (owner: "In apple tab - Safari not showing date control"): Safari opens a date picker only for a
+   real tap on a visible date box (showPicker / click on the hidden one does nothing there). On touch screens the date box
+   lies, invisible, right over the calendar button, so the tap opens Safari's own picker. */
+@media (pointer:coarse){
+  .dtb .dtb-native{top:0;bottom:auto;right:0;width:34px;height:100%;opacity:.011;pointer-events:auto;z-index:2;font-size:16px;cursor:pointer}
+  .ln2-dcol .dtb .dtb-native{width:24px}
+  .ln2-dcols.d2 .dtb .dtb-native,.ln2-dcols.d3 .dtb .dtb-native,.dtb .dtb-cal:disabled~.dtb-native{display:none}
+}
