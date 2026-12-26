@@ -452,3 +452,13 @@ Companies/branches, heads, ledger/groups/chart, vouchers, journals, financial ye
   when some of it was paid since the week started (paid_week = that part, left_now = the rest), else Open (a receipt that
   only covered older dues leaves it Open). Which dues are listed is unchanged (unpaid before the week, the marks). grid.js
   columns take `tip` (heading tooltip).
+- DUES LIST: NOT COLLECTED CARRIES ON, POSTPONE RULES (owner: "Build A and B" of the Dues list review; migration 141):
+  A. a due marked Not collected stays on EVERY later week until it is paid or postponed (before, it dropped off the next
+  week): due_list_marks.nc_on = the day it was marked (Not collected sets it, Undo / Postpone clear it); dues_list picks
+  it in later weeks (show_on before the week, status NOT_COLLECTED, nc_on <= week end) as Open with carried = true and
+  shows Marked NC only in the week it was marked (nc_on >= week start); returns nc_on; the row reads "carried · NC
+  dd/mm" (red), the pop-up "Not collected on ...: stays on the list every week until it is paid or postponed".
+  B. Postpone needs a NOTE (dues_list_set refuses without one; the form checks first); an AGENT may move a due at most N
+  days after its DUE DATE (App setting `ppdays` 7 / 14 (default) / 30 / 0 = no limit, Settings > Collections > "Dues
+  list: agent may postpone"; managers / administrators any date); due_list_marks.pp_count counts postpones (dues_list
+  returns it; the row shows "· postponed N×" in red from 2, the pop-up "Postponed N times").

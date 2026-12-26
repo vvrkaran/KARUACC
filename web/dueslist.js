@@ -7,7 +7,7 @@
 // Cheque / Not collected / Rescheduled. A row (Enter, a second click, phone a tap) opens its actions: Cheque collected,
 // Not collected, Reschedule (a new expected date: the loan's due dates and NPA do not change), Undo / Take off the list.
 // "+ Add old dues" (Alt+A): a loan with overdue dues, tick the dues, the date expected. Nothing is posted to the accounts.
-import { nfLoan } from "./display.js";
+import { nfLoan, getDisplay } from "./display.js";
 import { grid } from "./grid.js";
 import { dateBox } from "./datebox.js";
 import { popup, textHas } from "./popup.js";
@@ -70,13 +70,18 @@ export function makeDuesListPage(env) {
     let mode = null;   // null = the action buttons; "chq" / "nc" / "pp" = its small form
     const v = { chq: r.cheque_no || "", bank: r.cheque_bank || "", note: "", date: r.expect_on && r.expect_on > shown(r) ? r.expect_on : addDays(shown(r) < ui.from ? ui.from : shown(r), 7) };
     const errEl = h("div", { class: "err-s" });
+    // POSTPONE RULES (migration 141): a note is needed; an agent may move the due at most N days after its due date
+    const ppRule = () => { const n = Number(getDisplay().ppdays ?? 14), ag = state.me && state.me.role === "agent";
+      return h("div", { class: "s" }, ag && n > 0 ? "You can postpone up to " + n + " days after the due date (" + fD(r.due_date) + " → at most " + fD(addDays(r.due_date, n)) + "); a later date needs a manager."
+        : "A note is needed." + (n > 0 ? " Agents can postpone up to " + n + " days after the due date." : "")); };
     const field = (label, el) => h("label", { class: "dl-f" }, h("span", { class: "s" }, label), el);
     const inp = (k, ph, max) => h("input", { value: v[k], placeholder: ph, maxlength: max, oninput: e => { v[k] = e.target.value; },
       onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); go(); } } });
     const go = () => {
       if (mode === "chq") act(ui, co, r, "CHEQUE", v, "Cheque collected: " + r.customer);
       else if (mode === "nc") act(ui, co, r, "NOT_COLLECTED", v, "Not collected: " + r.customer);
-      else if (mode === "pp") act(ui, co, r, "POSTPONE", v, "Postponed to " + fD(v.date) + ": " + r.customer);
+      else if (mode === "pp") { if (!v.note.trim()) { errEl.textContent = "Type a note: what the customer said and agreed (needed to postpone)"; const n = pop && pop.el.querySelector(".dl-form input:not(.dtb-in)"); if (n) n.focus(); return; }
+        act(ui, co, r, "POSTPONE", v, "Postponed to " + fD(v.date) + ": " + r.customer); }
       else if (mode === "note") act(ui, co, r, "NOTE", v, (v.note.trim() ? "Note saved: " : "Note cleared: ") + r.customer);
     };
     const btn = (t, k, f, cls) => h("button", { class: "btn" + (cls ? " " + cls : ""), title: "Key " + k, onclick: f }, h("u", {}, t.slice(0, 1)), t.slice(1));
@@ -86,7 +91,7 @@ export function makeDuesListPage(env) {
         const form = mode === "chq" ? [field("Cheque no", inp("chq", "Cheque number", 30)), field("Bank", inp("bank", "Bank", 60)), field("Note", inp("note", "Note (optional)", 200))]
           : mode === "nc" ? [field("Note", inp("note", "Why (optional)", 200))]
           : mode === "note" ? [field("Note", inp("note", "A note on this due (empty = clear it)", 200))]
-          : [field("New date", dateBox(h, { key: "dl-pp", value: v.date, self: true, onChange: d => { v.date = d; }, onEnter: () => go() })), field("Note", inp("note", "Agreed with the customer (optional)", 200))];
+          : [field("New date", dateBox(h, { key: "dl-pp", value: v.date, self: true, onChange: d => { v.date = d; }, onEnter: () => go() })), field("Note (needed)", inp("note", "What the customer said / agreed, who called", 200)), ppRule()];
         return h("div", { class: "dl-form" }, form, errEl, h("div", { class: "cs-btns" }, h("button", { class: "btn sec", onclick: () => { mode = null; draw(); } }, "Back"),
           h("button", { class: "btn", onclick: go }, mode === "chq" ? "Save cheque" : mode === "nc" ? "Mark NC" : mode === "note" ? "Save note" : "Postpone")));
       }
@@ -103,7 +108,8 @@ export function makeDuesListPage(env) {
         r.state === "PHONE" && h("div", { class: "s" }, "A phone receipt of this loan is in this week; it reads Posted once approved."),
         r.state === "COLLECTED" && h("div", { class: "s" }, "Posted: the saved Collections cover this due."));
     };
-    const note = [r.carried && "Carried from " + fD(shown(r)) + " (not done yet).", r.expect_on && r.expect_on !== r.due_date && "Due date " + fD(r.due_date) + "; expected " + fD(r.expect_on) + " (agreed).",
+    const note = [r.carried && r.nc_on && "Not collected on " + fD(r.nc_on) + ": stays on the list every week until it is paid or postponed.",
+      r.carried && !r.nc_on && "Carried from " + fD(shown(r)) + " (not done yet).", r.pp_count > 0 && "Postponed " + r.pp_count + (r.pp_count === 1 ? " time." : " times."), r.expect_on && r.expect_on !== r.due_date && "Due date " + fD(r.due_date) + "; expected " + fD(r.expect_on) + " (agreed).",
       r.cheque_no && "Cheque " + r.cheque_no + (r.cheque_bank ? " · " + r.cheque_bank : ""), r.note && "Note: " + r.note, r.by_name && "Last change by " + r.by_name].filter(Boolean).join(" ");
     const draw = () => {
       const el = popup(h, { title: "Due " + r.due_no + "/" + (r.n_dues || "?") + " · " + r.customer,
@@ -244,7 +250,8 @@ export function makeDuesListPage(env) {
     // To pay = what is still LEFT on the due (a Part posted row: the rest, "of <due>" under it)
     const payCell = r => r._tot ? M(r.to_pay) : r.state === "PART" ? h("span", { title: "Posted " + M(r.paid_week) + " of " + M(r.to_pay) }, M(left(r)), h("small", { class: "dl-tag" }, " of " + M(r.to_pay))) : M(left(r));
     const exp = r => h("span", {}, fDs(shown(r)) + " " + dayName(shown(r)),
-      r.carried ? h("small", { class: "dl-tag" }, " carried") : r.state === "POSTPONED" ? h("small", { class: "dl-tag" }, " → " + fDs(r.expect_on)) : r.added ? h("small", { class: "dl-tag" }, " added") : r.expect_on ? h("small", { class: "dl-tag" }, " agreed") : null);
+      r.carried ? h("small", { class: "dl-tag" + (r.nc_on ? " neg" : "") }, r.nc_on ? " carried · NC " + fDs(r.nc_on) : " carried") : r.state === "POSTPONED" ? h("small", { class: "dl-tag" }, " → " + fDs(r.expect_on)) : r.added ? h("small", { class: "dl-tag" }, " added") : r.expect_on ? h("small", { class: "dl-tag" }, " agreed") : null,
+      r.pp_count > 1 ? h("small", { class: "dl-tag neg", title: "Postponed " + r.pp_count + " times: promises not kept" }, " · postponed " + r.pp_count + "\u00D7") : null);
     if (phone()) return h("div", {}, top, rs.map(r => h("button", { class: "card dr-card", onclick: () => openRow(ui, co, r) },
       h("div", { class: "row" }, h("b", {}, r.customer), h("span", { class: "grow" }), pill(r)),
       h("div", { class: "s" }, exp(r), " · due " + r.due_no + "/" + (r.n_dues || "?") + " · " + M(left(r)) + (r.state === "PART" ? " left of " + M(r.to_pay) : "")),
