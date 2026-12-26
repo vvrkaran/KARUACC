@@ -94,7 +94,7 @@ export function makeCollectionsPage(env) {
   function applyCtx(ui, ctx) {
     ui.ctx = ctx; ui.idx = null;
     ui.loans = ctx.loans || [];
-    ui.lines = (ctx.lines || []).map(l => ({ co: l.collected_on || "", party: l.party_id, loan: l.loan_id, amt: String(Number(l.amount)), mode: l.ledger_id, pm: l.pay_mode || "CASH", nar: l.narration || "", agent: l.agent || null }));   // agent: approved from the phone (migration 100)
+    ui.lines = (ctx.lines || []).map(l => ({ co: l.collected_on || "", saved: true, party: l.party_id, loan: l.loan_id, amt: String(Number(l.amount)), mode: l.ledger_id, pm: l.pay_mode || "CASH", nar: l.narration || "", agent: l.agent || null }));   // agent: approved from the phone (migration 100)
     ui.dirty = false;
   }
   // the dues of the loans in use (loaded once per loan; dues are paid oldest first)
@@ -133,6 +133,15 @@ export function makeCollectionsPage(env) {
     // A day saved earlier with a bank line still shows the column, so nothing is hidden.
     const multi = getDisplay().collpay === "multi";
     const showMd = multi;
+    // COLLECTED ON (owner: plan step 2; migration 132): Settings > Collections > Collected on = up to N days AFTER the posting
+    // date (this sheet's date). N > 0: a "Coll. on" column (laptop) / a choice in the … menu (phone); every new line takes the
+    // line above's date (the first: today when it is in the range, else the posting date); + / - a day, T today, a digit
+    // types the day; never before the posting date. N = 0: no column, each line is collected on the sheet date.
+    const gap = Number(getDisplay().collgap) || 0, showCo = gap > 0;
+    const coMax = addDays(ui.date, gap), coIn = v => v >= ui.date && v <= coMax;
+    const coFirst = () => { const t = todayISO(); return coIn(t) ? t : ui.date; };
+    { let prev = ""; for (const l of ui.lines || []) { if (!l.co || (!showCo && !l.saved)) l.co = showCo ? (prev || coFirst()) : ui.date; prev = l.co; } }
+    const coText = v => v ? weekday(v).slice(0, 3) + " " + v.slice(8, 10) + "/" + v.slice(5, 7) : "";
     // ALWAYS CASH MEANS CASH (owner: "it shouldn't show Paid in; all imported are CASH A/C only; the setting is correct"):
     // with Settings > Collections > Paid in = Always Cash, lines saved earlier into a bank book (e.g. by the import) show
     // and save as Cash, once per loaded day (the Cash head and the day load separately: done when both are in);
@@ -169,7 +178,7 @@ export function makeCollectionsPage(env) {
       if (!l.party || !l.loan || !(num(l.amt) > 0) || !l.mode) return true;
       // more than the loan's balance is ALLOWED (owner, migration 076: reconciliation; fix later): the Balance shows the
       // minus in red and a note says so next to Save (overNote), but the line does not block Save
-      return !!(num(l.amt) % 1);
+      return !!(num(l.amt) % 1) || !!(l.co && !coIn(l.co));
     };
     const yc = env.years.check(co, ui.date);
     const outsideYear = !!yc.msg;
@@ -180,6 +189,7 @@ export function makeCollectionsPage(env) {
       if (isBlank(l)) return "";
       if (!l.party) return "choose the customer"; if (!l.loan) return "choose the loan";
       if (!(num(l.amt) > 0)) return "type the amount"; if (num(l.amt) % 1) return "whole rupees only"; if (!l.mode) return multi ? "choose Paid in" : "set the Cash head (Posting Accounts Assignment)";
+      if (l.co && !coIn(l.co)) return "collected on " + fD(l.co) + " – it must be " + (gap ? "from " + fD(ui.date) + " to " + fD(coMax) : "the posting date " + fD(ui.date));
       return "";
     };
     const overNote = () => { const o = []; ui.lines.forEach((l, i) => { if (isBlank(l)) return; const d = dueInfo(i); if (d && !d.loading && d.after < 0) o.push(i + 1); });
@@ -409,6 +419,9 @@ export function makeCollectionsPage(env) {
           h("button", { onclick: () => { ui.menu = null; ui.lines.splice(i + 1, 0, newLine(ui.cashId)); ui.dirty = true; render(); } }, "Add row below"),
           !wasWide && h("div", { class: "cpm-row" }, h("span", { class: "s" }, "Mode"), PMODES.map(([v, n]) => h("button", { class: "cpm-o" + ((ui.lines[i].pm || "CASH") === v ? " on" : ""),
             onclick: () => { ui.menu = null; setPm(ui.lines[i], v); render(); } }, n))),
+          !wasWide && showCo && h("div", { class: "cpm-row cco-row" }, h("span", { class: "s" }, "Collected"),
+            Array.from({ length: gap + 1 }, (_, k) => addDays(ui.date, k)).map(v => h("button", { class: "cpm-o" + (ui.lines[i].co === v ? " on" : ""),
+              onclick: () => { ui.menu = null; ui.lines[i].co = v; ui.dirty = true; render(); } }, coText(v)))),
           !wasWide && showMd && h("button", { onclick: () => { ui.menu = null; render(); modeField(ui.lines[i]).click(); } }, "Paid in: " + (modeName(ui.lines[i].mode) || "Cash")),
           !wasWide && h("button", { onclick: () => { ui.menu = null; ui.narEdit = { i, text: ui.lines[i].nar }; render(); } }, ui.lines[i].nar.trim() ? "Narration: " + (ui.lines[i].nar.length > 18 ? ui.lines[i].nar.slice(0, 18) + "…" : ui.lines[i].nar) : "Add narration"),
           h("button", { class: "danger", onclick: () => { const snap = ui.lines.map(x => ({ ...x }));
@@ -416,7 +429,7 @@ export function makeCollectionsPage(env) {
             toast("Line deleted", () => { ui.lines = snap; ui.dirty = true; state.toast = null; render(); }); } }, "Delete"))]);
 
     // ----- keyboard: the same keys as the cash book -----
-    const COLS = wasWide ? ["cu", "ln", "amt", ...(showMd ? ["md"] : []), "pm", "na"] : ["cu", "ln", "amt"];
+    const COLS = wasWide ? [...(showCo ? ["co"] : []), "cu", "ln", "amt", ...(showMd ? ["md"] : []), "pm", "na"] : ["cu", "ln", "amt"];
     const cellEl = (i, c) => document.querySelector('.vbook .vb-r[data-i="' + i + '"] [data-c="' + c + '"]');
     // a line's mode from a short key: in place when the Mode list is on screen (no redraw), else a redraw
     const pickPm = (i, v) => { const l = ui.lines[i], sel = cellEl(i, "pm");
@@ -433,6 +446,24 @@ export function makeCollectionsPage(env) {
     };
     // the LINE NUMBER selects the line (owner: "like Cash book / Bank book, click selection at sl. no. so the user can delete the line"):
     // the row is marked, then Delete / Alt+R deletes it (Undo), Alt+I inserts below, Up / Down move the selection, Right goes to Customer
+    // the COLL. ON cell (laptop): a drop-down of the allowed days, changed IN PLACE (no redraw, like the Mode cell);
+    // + / - a day later / earlier, T today, digits = the day (the list's own type-ahead: "24"), Enter / → = Customer
+    const coField = l => {
+      const days = Array.from({ length: gap + 1 }, (_, k) => addDays(ui.date, k));
+      if (l.co && !days.includes(l.co)) days.unshift(l.co);   // a date outside the range (the setting was lowered): shown, in red
+      const s = h("select", { class: "cco-s" + (coIn(l.co) ? "" : " bad"), "data-c": "co", disabled: !post, "aria-label": "Collected on",
+        title: "Collected on (the day the money came): " + fD(ui.date) + " to " + fD(coMax) + " · + / - a day · T today · type the day" },
+        days.map(v => h("option", { value: v, selected: l.co === v }, v.slice(8, 10) + "/" + v.slice(5, 7) + " " + weekday(v).slice(0, 3))));
+      const put = v => { if (!coIn(v)) return; s.value = v; l.co = v; s.classList.remove("bad"); const r = s.closest(".vb-r"); touch(); if (r) r.classList.toggle("bad", lineBad(l, Number(r.dataset.i))); };
+      s.addEventListener("change", () => put(s.value));
+      s.addEventListener("keydown", e => { if (e.ctrlKey || e.altKey || e.metaKey) return;
+        const k = e.key, cur = l.co || ui.date;
+        if (k === "+" || k === "=" || k === "-") { e.preventDefault(); e.stopPropagation(); put(addDays(cur, k === "-" ? -1 : 1)); }
+        else if (k === "t" || k === "T") { e.preventDefault(); e.stopPropagation(); put(todayISO()); }
+        else if (k === "Enter") { e.preventDefault(); e.stopPropagation(); const r = s.closest(".vb-r[data-i]"); if (r) focusCell(Number(r.dataset.i), "cu"); }
+        else if (k === " ") { e.stopPropagation(); } });
+      return s;
+    };
     const noBtn = i => !post || !wasWide ? String(i + 1) : h("button", { class: "vno", "data-c": "no", type: "button",
       title: "Select line " + (i + 1) + ": then Delete or Alt+R deletes it, Alt+I inserts a line below", "aria-label": "Select line " + (i + 1),
       onmousedown: e => { e.preventDefault(); e.currentTarget.focus(); ui.cur = { i, c: "no" }; },
@@ -540,7 +571,7 @@ export function makeCollectionsPage(env) {
     const C = (cls, ...k) => h("div", { class: "c " + cls }, ...k);
     // shaded columns are FILLED IN BY THE APP (owner: "differentiate user entry fields / populated fields"); the white ones are typed
     const ro = el => { el.title = "Filled in by the app"; return el; };
-    const lay = wasWide ? "colap" + (showMd ? " cmd" : "") : "conar";
+    const lay = wasWide ? "colap" + (showMd ? " cmd" : "") + (showCo ? " cco" : "") : "conar";
     // DUES / RECEIPTS of a line's loan (owner: tap Due = the dues, tap Balance = every receipt; F3 / F4): rpt_loan_detail, as on
     // today or the sheet day if later; the receipts of other days are all in, this sheet's lines only once saved
     const tapC = (el, kind, l, i) => { el.classList.add("ctap"); el.title = kind === "dues" ? "Dues of this loan (F3)" : "All receipts of this loan (F4)";
@@ -559,7 +590,7 @@ export function makeCollectionsPage(env) {
           oninput: e => { l.nar = e.target.value; touch(); }, onblur: e => stopEdit(e.target),
           onmousedown: e => { if (!e.target.dataset.edit) startEdit(e.target, false); } });
         row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
-          C("no", noBtn(i)), C("pt", partyField(l)), C("lnc", loanField(l)), C("lam", l.loan && loanOf(l.loan) ? fig(loanOf(l.loan).loan_amount) : ""),
+          C("no", noBtn(i)), showCo && C("co", coField(l)), C("pt", partyField(l)), C("lnc", loanField(l)), C("lam", l.loan && loanOf(l.loan) ? fig(loanOf(l.loan).loan_amount) : ""),
           tapC(C("due", dueEl), "dues", l, i), (row_bal = tapC(C("bal" + (balBad(i) ? " neg" : ""), balText(i)), "recs", l, i)), C("dr", amtI), showMd && C("md", modeField(l)), C("pm", pmField(l)), C("na", narI), C("mn", rowMenu(i)));
       } else {
         const bank = l.mode && l.mode !== ui.cashId, pmk = l.pm && l.pm !== "CASH" ? ((PMODES.find(m => m[0] === l.pm) || [])[2] || l.pm.slice(0, 1)).toUpperCase() : "";
@@ -713,14 +744,14 @@ export function makeCollectionsPage(env) {
       !missing && h("div", { class: "card vbook-card" + (stale ? " cstale" : ""), "aria-busy": stale ? "true" : null },
         !ready && !stale ? "Loading..." : [
           h("div", { class: "vbook cbook" + (compact ? " ccompact" : ""), onkeydown: onCellKey },
-            h("div", { class: "vb-r hd " + lay }, C("no", "No"), C("pt", "Customer"), wasWide && [C("lnc", "Loan date"), ro(C("lam", "Loan amt")), ro(C("due", "Due")), ro(C("bal", "Balance"))], C("dr", "Amount"),
+            h("div", { class: "vb-r hd " + lay }, C("no", "No"), wasWide && showCo && h("div", { class: "c co", title: "Collected on: the day the money came (posting date " + fD(ui.date) + " to " + fD(coMax) + ")" }, "Coll. on"), C("pt", "Customer"), wasWide && [C("lnc", "Loan date"), ro(C("lam", "Loan amt")), ro(C("due", "Due")), ro(C("bal", "Balance"))], C("dr", "Amount"),
               wasWide && [showMd && C("md", "Paid in"), C("pm", "Mode"), C("na", "Narration")], C("mn", "")),
             // NO FLICKER (owner: "flickering when I select customer / loan, then move to amount"): the redrawn box starts at the
             // height last fitted (fitHook comes a moment later), so the screen does not jump for a frame
             h("div", { class: "vb-lines", style: isWide() && ui.fitH ? "max-height:" + ui.fitH : null }, ui.lines.map(lineRow),
               post && h("div", { class: "vb-add" }, h("button", { class: "btn sec", title: "Or press ↓ on the last line",
                 onclick: () => { const b = ui.lines.findIndex(isBlank); if (b >= 0) { ui.refocus = { i: b, c: "cu" }; render(); } else addBlankAt("cu"); } }, "+ Add line"))),
-            h("div", { class: "vb-r fx tot " + lay }, C("no", ""), C("pt", (refs.split = ab(t0.n + (t0.n === 1 ? " receipt" : " receipts") + " · Cash " + fig(t0.c) + (t0.b ? " · Bank " + fig(t0.b) : ""))),
+            h("div", { class: "vb-r fx tot " + lay }, C("no", ""), wasWide && showCo && C("co", ""), C("pt", (refs.split = ab(t0.n + (t0.n === 1 ? " receipt" : " receipts") + " · Cash " + fig(t0.c) + (t0.b ? " · Bank " + fig(t0.b) : ""))),
               !wasWide && byMode && h("button", { class: "mini cpm-tot", title: "Totals per Mode", onclick: openLT }, "Modes ›")),
               wasWide && [showLT() ? h("button", { class: "c clt", title: "Totals per " + (byMode ? "Mode" : "Line") + " (F6)", onclick: openLT }, (refs.lt = h("span", { class: "clt-box" })))
                 : [C("lnc", ""), C("lam", ""), C("due", "")], C("bal", "Total")], C("dr", (refs.tot = ab(fig(t0.t)))), wasWide && [showMd && C("md", ""), C("pm", ""), C("na", "")], C("mn", ""))),
