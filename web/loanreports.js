@@ -11,7 +11,7 @@
 // Dues are paid OLDEST FIRST from what was collected (as on the Collections screen). Read only, every role.
 import { dateBox, periodQuick } from "./datebox.js";
 import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
-import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay, paiseSwitch } from "./display.js";   // figures: Settings > Figures
+import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay, paiseSwitch, paidInOk } from "./display.js";   // figures: Settings > Figures
 import { grid, filterBar, coCtx } from "./grid.js";     // the standard report grid (TBrowse) and filter bar
 import { popup, textHas } from "./popup.js";
 import { loanPop as loanPopUp } from "./loanpop.js";   // the dues / receipts pop-up of one loan              // the standard pop-up
@@ -79,7 +79,7 @@ export function makeLoanReportsPage(env) {
     mediator_name: "mediator", mediator_amount: "mediator amount", share_pct: "share %" };
   const hv = (k, v) => v == null || v === "" ? "–" : typeof v === "object" ? JSON.stringify(v) : (k === "amount" || k === "collected" || /amount|interest|documents/.test(k)) && !isNaN(Number(v)) ? nf(Math.round(Number(v))) : /date|due$/.test(k) && /^\d{4}-\d\d-\d\d/.test(String(v)) ? fD(String(v)) : String(v);
   const hDetail = r => { const d = r.detail; if (!d || typeof d !== "object") return "";
-    return Object.entries(d).filter(([k]) => k !== "date" && k !== "saved").map(([k, x]) => Array.isArray(x) ? (HF[k] || k.replace(/_/g, " ")) + ": " + hv(k, x[0]) + " → " + hv(k, x[1]) : (HF[k] || k.replace(/_/g, " ")) + " " + hv(k, x)).join(" · "); };
+    return Object.entries(d).filter(([k]) => k !== "date" && k !== "saved" && paidInOk(k)).map(([k, x]) => Array.isArray(x) ? (HF[k] || k.replace(/_/g, " ")) + ": " + hv(k, x[0]) + " → " + hv(k, x[1]) : (HF[k] || k.replace(/_/g, " ")) + " " + hv(k, x)).join(" · "); };
   const hWhat = r => { const coll = r.area === "Collection lines", day = coll && r.detail && r.detail.date ? " " + fD(String(r.detail.date)) : "";
     if (r.npa) return "NPA mark";
     const w = { add: coll ? "Collection entered" : "Loan entered", change: coll ? "Collection changed" : "Loan changed", delete: coll ? "Collection deleted" : "Loan deleted",
