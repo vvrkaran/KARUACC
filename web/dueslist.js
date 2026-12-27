@@ -14,7 +14,7 @@ import { grid } from "./grid.js";
 import { dateBox, weekStartOf, weekDayNo, weekDayNames } from "./datebox.js";
 import { popup, textHas } from "./popup.js";
 import { loanPop } from "./loanpop.js";   // the loan's dues status / receipts pop-up (as Loan reports)
-import { FU, fuLabel, fuText, ageWords } from "./followup.js";   // the follow-up analyser (migration 145)
+import { fuCls, fuLabel, fuText, ageWords } from "./followup.js";   // the follow-up analyser (migration 145)
 import { printAsk } from "./print.js";
 
 export function makeDuesListPage(env) {
@@ -69,7 +69,7 @@ export function makeDuesListPage(env) {
   }
   // the loan's follow-up status: a coloured label, its suggested text as the tip
   const fuCell = (ui, r) => { const x = ui.fu && ui.fu.get(r.loan_id); if (!x) return ui.fu ? "" : "…";
-    const t = fuText(x); return h("span", { class: "fu-st " + (FU[x.code] || [, ""])[1], title: t.t + (t.todo ? " → " + t.todo : "") }, fuLabel(x)); };
+    const t = fuText(x); return h("span", { class: "fu-st " + fuCls(x), title: t.t + (t.todo ? " → " + t.todo : "") }, fuLabel(x)); };
   // NPA ON THE DUES LIST (owner: "Past dues -> why is the NPA mark not there? Also give a filter to segregate NPAs"):
   // the follow-up status (rpt_followup, loaded alongside) says which loans are NPA (by days or marked by hand);
   // the customer gets a red "NPA" tag and the "Loans" filter shows All / Live only / NPA only
@@ -80,6 +80,7 @@ export function makeDuesListPage(env) {
   const stOf = (ui, id) => { const x = ui.fu && ui.fu.get(id); return !x ? "live" : x.npa ? "npa" : x.code === "OLD" ? "old" : "live"; };
   const NPAF = [["all", "All loans"], ["live", "Live only"], ["old", "Old arrears only"], ["npa", "NPA only"]];
   const npaOk = (ui, r) => !(ui.wo && ui.wo.has(r.loan_id)) && (!ui.fu || !ui.npaF || ui.npaF === "all" || ui.npaF === stOf(ui, r.loan_id));
+  // the Follow-up column now starts with the state (NPA / Old arrears / Live), so the name tag only marks NPA, as a short reminder
   const custCell = (ui, r) => r._tot ? r.customer : isNpa(ui, r)
     ? h("span", {}, r.customer, h("small", { class: "dl-npa", title: "NPA loan: its oldest unpaid due is past the NPA days (Settings > Loans) and it has stopped paying, or it was marked NPA" }, " NPA"))
     : isOld(ui, r) ? h("span", {}, r.customer, h("small", { class: "dl-npa dl-old", title: "Old arrears: its oldest unpaid due is past the NPA days, but it still pays now and then (so not NPA)" }, " Old arrears"))
@@ -282,9 +283,8 @@ export function makeDuesListPage(env) {
   const whyQ = (ui, r, q, nr, late) => {
     if (q === "S") return "balance " + M(r.balance) + " · no receipt " + nr + "d";
     // the age of the arrears too (migration 157): "NPA · arrears 2y 10m" when it still pays now and then
-    if (q === "C") { const t = isNpa(ui, r) ? "NPA" : isOld(ui, r) ? "Old arrears" : "";
-      return t + (nr >= QLIM.rec ? (t ? " · " : "") + (r.last_coll ? "no receipt " + nr + "d" : "never paid")
-        : r.since ? (t ? " · " : "") + (isOld(ui, r) ? ageWords(daysTo(r.since)) + " · paid " + nr + "d ago" : "arrears " + ageWords(daysTo(r.since))) : ""); }
+    // the state is in the Follow-up column; Why says only the reason (owner: one wording, no repeats)
+    if (q === "C") return (r.since ? "behind " + ageWords(daysTo(r.since)) + " · " : "") + (r.last_coll ? (nr >= QLIM.rec ? "no receipt " + nr + "d" : "paid " + nr + "d ago") : "never paid");
     if (q === "P") return "dues ended " + fDs(r.last_due) + " · paid " + nr + "d ago";
     return pastWords(r) + " · " + late + "d late"; };
   const QSORT = { B: (a, b) => N(b.past_amt) - N(a.past_amt), A: (a, b) => String(a.since).localeCompare(String(b.since)), C: (a, b) => N(b.balance) - N(a.balance),
@@ -389,7 +389,7 @@ export function makeDuesListPage(env) {
     const draw = () => {
       const fu = ui.fu && ui.fu.get(r.loan_id), ft = fu ? fuText(fu) : null;
       const body = h("div", { class: "fu-clr" },
-        ft && h("div", { class: "s" }, h("span", { class: "fu-st " + (FU[fu.code] || [, ""])[1] }, fuLabel(fu)), " ", ft.t, ft.todo ? h("b", { class: "fu-todo" }, " → " + ft.todo) : null),
+        ft && h("div", { class: "s" }, h("span", { class: "fu-st " + fuCls(fu) }, fuLabel(fu)), " ", ft.t, ft.todo ? h("b", { class: "fu-todo" }, " → " + ft.todo) : null),
         r.mark && h("div", { class: "s dl-note" }, markText(r) + (r.mark_by ? " · " + r.mark_by : "")),
         mode && [mode === "PROMISE" && h("div", { class: "row" }, h("label", { class: "s" }, "Promised on"), dateBox(h, { key: "dlp-dt", value: dt, onChange: v => { dt = v; } })),
           ta, err, h("div", { class: "row" }, btn("Cancel", () => { mode = null; draw(); }, "sec"),

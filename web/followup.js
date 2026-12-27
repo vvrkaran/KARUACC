@@ -15,10 +15,27 @@ export const FU = {
   STOPPED: ["stop", "fu-red"], NOPAY: ["stop", "fu-red"], OLD: ["old", "fu-red"], BEHIND: ["paying", "fu-org"], SLOW: ["slow", "fu-org"],
   PART: ["part", "fu-yel"], LATE: ["late", "fu-blu"], SMALL: ["small", "fu-mut"], AHEAD: ["ok", "fu-grn"], OK: ["ok", "fu-grn"],
 };
-// the filter chips of the Follow-up tab, in this order
+// ONE WORDING EVERYWHERE (owner: "map sub categories - follow up status - with this broad category, so everyone will
+// understand clearly; now it is so confusing, everywhere different terms"): every follow-up status sits under ONE of the
+// three broad states (migration 158), and the label always starts with it:
+//   NPA          · Stopped / Never paid (arrears past the NPA days, no money lately), or any status when marked NPA by hand (✋)
+//   Old arrears  · <age> (arrears past the NPA days, but money still comes in)
+//   Live         · Stopped / Never paid (not yet NPA days) · Paying, skipped · Slowing · Part short · Pays late · Small short
+//                · Paid ahead · On track
+export function fuCat(r) { return r.npa ? "NPA" : r.code === "OLD" ? "OLD" : "LIVE"; }
+export const CAT_WORD = { NPA: "NPA", OLD: "Old arrears", LIVE: "Live" };
+const npaDays = () => Number(getDisplay().npa_days) || 90;
+// NPA by hand: flagged NPA although the days rule would not (not stopped, or not yet past the NPA days)
+const byHand = r => r.npa && !((r.code === "STOPPED" || r.code === "NOPAY") && N(r.days_behind) > npaDays());
+// the colour: NPA red, Old arrears amber, Live by its status
+export function fuCls(r) { const c = fuCat(r); return c === "NPA" ? "fu-red" : c === "OLD" ? "fu-old" : (FU[r.code] || [, ""])[1]; }
+// THE FOLLOW-UP REPORT FILTERS (owner: "first select any of these 3, then select sub category"): State first, then the
+// status inside it. FU_STATES = the three states; FU_GROUPS = the statuses ("follow" = needs follow-up, "all" = every one)
+export const FU_STATES = [["all", "All states"], ["LIVE", "Live"], ["OLD", "Old arrears"], ["NPA", "NPA"]];
 export const FU_GROUPS = [["follow", "To follow up"], ["stop", "Stopped / never paid"], ["old", "Old arrears"], ["paying", "Paying, but behind"],
-  ["slow", "Slowing"], ["part", "Part short"], ["late", "Pays late"], ["small", "Small short"], ["ok", "On track / ahead"], ["all", "All"]];
-export const fuGroupOk = (g, r) => g === "all" || (g === "follow" ? N(r.sev) <= 4 : FU[r.code] && FU[r.code][0] === g);
+  ["slow", "Slowing"], ["part", "Part short"], ["late", "Pays late"], ["small", "Small short"], ["ok", "On track / ahead"], ["all", "All statuses"]];
+export const fuStateOk = (st, r) => !st || st === "all" || fuCat(r) === st;
+export const fuGroupOk = (g, r) => g === "all" || (g === "follow" ? N(r.sev) <= 4 : !!(FU[r.code] && FU[r.code][0] === g));
 
 // what is behind, in words: "2 dues + 35,000 (11,35,000)"
 function behindWords(r) {
@@ -38,8 +55,14 @@ export function ageWords(d) {
 // the workspace NPA days (Settings > Loans; owner set 150), not a fixed 90
 const oldTag = r => N(r.days_behind) > (Number(getDisplay().npa_days) || 90) ? " · " + ageWords(r.days_behind) : "";
 
-// the short label in the Status column
+// the short label in the Status column: the broad state first, then the status ("NPA · Stopped · 5 dues · 1y 4m",
+// "Old arrears · 2y 10m", "Live · Paying · skipped 2 dues")
 export function fuLabel(r) {
+  const c = fuCat(r), sub = subLabel(r);
+  if (c === "OLD") return sub;
+  return (c === "NPA" ? (byHand(r) ? "NPA ✋" : "NPA") : "Live") + " · " + sub;
+}
+function subLabel(r) {
   const w = N(r.whole);
   switch (r.code) {
     case "STOPPED": return "Stopped" + (w ? " · " + dues(w) : "") + oldTag(r);
@@ -66,9 +89,9 @@ export function fuText(r) {
   let t, todo = "";
   switch (r.code) {
     case "STOPPED": t = "Payment stopped: nothing since " + last + " (" + N(r.days_quiet) + " days). " + behindWords(r) + " behind" + since + ".";
-      todo = "Visit or call now; if it stays, mark NPA."; break;
+      todo = r.npa ? "Recovery: decide once (Outcome: settlement, legal or write-off)." : "Visit or call now; it becomes NPA when the oldest due is " + npaDays() + " days late."; break;
     case "NOPAY": t = "No payment since the loan (" + fD(r.loan_date) + "): " + behindWords(r) + " behind" + since + ".";
-      todo = "Call today."; break;
+      todo = r.npa ? "Recovery: decide once (Outcome: settlement, legal or write-off)." : "Call today."; break;
     case "OLD": t = "Old arrears: dues unpaid since " + fD(r.since) + " (" + ageWords(r.days_behind) + ", " + behindWords(r) + "); only small payments now and then (last " + last + (N(r.recent_amt) ? ", " + M(r.recent_amt) + " lately" : "") + ").";
       todo = "Treat it as recovery: decide once (Outcome: settlement, legal or write-off), not a weekly chase."; break;
     case "BEHIND": t = "Paying (last " + last + (N(r.recent_amt) ? ", " + M(r.recent_amt) + " lately" : "") + "), but skipped " + behindWords(r) + since + ".";
@@ -84,5 +107,9 @@ export function fuText(r) {
     default: t = "On track." + (next ? " Next due " + next + "." : "");
   }
   if (r.ended) t += " Past the last due (" + fD(r.last_due) + "); " + M(r.balance) + " still to close.";
+  // the broad state in words first, so the text and the label say the same
+  const c = fuCat(r);
+  t = (c === "NPA" ? (byHand(r) ? "NPA (marked by hand). " : "NPA: oldest due more than " + npaDays() + " days late and no money lately. ")
+    : c === "OLD" ? "Old arrears (not NPA): oldest due more than " + npaDays() + " days late, but money still comes in. " : "Live. ") + t.replace(/^Old arrears: /, "");
   return { t, todo };
 }

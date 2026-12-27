@@ -2767,6 +2767,7 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .fu-st{display:inline-block;border-radius:10px;padding:0 7px;font-size:12px;font-weight:600;white-space:nowrap}
 .fu-red{background:var(--bad-soft);color:var(--bad)}
 .fu-org{background:var(--warn-soft);color:var(--warn)}
+.fu-old{background:var(--warn-soft);color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}
 .fu-yel{background:var(--warn-soft);color:var(--ink)}
 .fu-blu{background:var(--accent-soft);color:var(--accent-ink)}
 .fu-mut{background:var(--line-soft);color:var(--muted)}
@@ -2952,3 +2953,5 @@ html[data-noprint] .rp-print,html[data-noexcel] .xl-btn{display:none!important}
 .dl-st.dl-open{border-color:transparent;font-weight:400;color:var(--muted);padding:0}
 @media (max-width:760px){.dl-bar .fb-row{flex-wrap:wrap;row-gap:6px}.dl-bar .fb-row .grow{display:none}}
 .dl-npa.dl-old{color:var(--warn)}
+.fu-chips .fu-lab{font-size:12px;font-weight:700;color:var(--muted);min-width:64px}
+.fu-states .fu-chip{font-weight:600}

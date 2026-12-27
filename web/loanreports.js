@@ -18,7 +18,7 @@ import { popup, textHas } from "./popup.js";
 import { loanPop as loanPopUp } from "./loanpop.js";   // the dues / receipts pop-up of one loan              // the standard pop-up
 import { printAsk } from "./print.js";
 import { repSwitch } from "./repswitch.js";
-import { FU, FU_GROUPS, fuGroupOk, fuLabel, fuText } from "./followup.js";   // the follow-up analyser's words (migration 145)
+import { FU, FU_GROUPS, FU_STATES, fuGroupOk, fuStateOk, fuLabel, fuText, fuCls } from "./followup.js";   // the follow-up analyser's words (migration 145)
 // a collection's MODE (collections.pay_mode) in words; CHEQUE is called "Bank" (owner)
 const MODE_TXT = { CASH: "Col Ac", RTGS: "RTGS", CHEQUE: "Bank", GPAY: "GPay" };   // only Bank / Col Ac are used now (migration 131)
 const modeName = m => MODE_TXT[m] || m || "";
@@ -262,7 +262,9 @@ export function makeLoanReportsPage(env) {
     if (ui.tab === "follow") {
       const fl = [...new Set(((ui.data.fu && ui.data.fu.rows) || []).map(lineOf))].sort((a, b) => (a === NOLINE) - (b === NOLINE) || a.localeCompare(b));
       ctl.push(lab("Line", sel(ui.line, [["", "All lines"], ...fl.map(l => [l, l])], v => set("line", v))),
-        lab("Show", sel(ui.fug || "follow", FU_GROUPS, v => set("fug", v))),
+        // State first (Live / Old arrears / NPA), then the status inside it (owner)
+        lab("State", sel(ui.fus || "LIVE", FU_STATES, v => { ui.fug = "all"; set("fus", v); })),
+        lab("Status", sel(ui.fug || "follow", FU_GROUPS, v => set("fug", v))),
         h("label", { class: "lr-f lr-chk", title: "Loans cleared from the list (a glitch); they come back by themselves when they get worse" },
           h("input", { type: "checkbox", checked: !!ui.fucl, onchange: e => set("fucl", e.target.checked) }), " Cleared only"));
     }
@@ -921,15 +923,17 @@ export function makeLoanReportsPage(env) {
   // "Not shown: N NPA loans · balance X ›" (tap = the NPA tab); LOAN AMOUNT / INTEREST / BALANCE / PENDING columns
   // (Pending = every due up to the date still unpaid, no grace, as Loan status; the word follows Settings: odW)
   function followView(ui, rowsAll, openLoan, toNpa) {
-    const npaR = rowsAll.filter(r => r.npa), rows = rowsAll.filter(r => !r.npa);
-    const npaLine = npaR.length ? h("button", { class: "lr-npastrip noprint", onclick: toNpa }, "Not shown: ", h("b", {}, npaR.length + (npaR.length === 1 ? " NPA loan" : " NPA loans")),
-      " (over " + effNpa() + " days late or marked) · balance " + M(sum(npaR, "balance")) + " ›") : null;
+    // State first, then status (owner): NPA loans are no longer left out, they are the State "NPA"
+    const st = ui.fus || "LIVE", rows = rowsAll.filter(r => fuStateOk(st, r));
     const canClr = state.me && ["admin", "manager"].includes(state.me.role) && state.company.company_type !== "BRANCH";
     const g = ui.fug || "follow", live = rows.filter(r => !r.cleared), cl = rows.filter(r => r.cleared);
     const shown = (ui.fucl ? cl : live).filter(r => fuGroupOk(g, r));
     const cnt = k => live.filter(r => fuGroupOk(k, r)).length;
     const grace = rows.length ? N(rows[0].grace) : 6;
-    const chips = h("div", { class: "fu-chips noprint" }, FU_GROUPS.filter(([k]) => k === "all" || k === "follow" || cnt(k)).map(([k, t]) =>
+    const scnt = k => rowsAll.filter(r => !r.cleared && fuStateOk(k, r)).length;
+    const schips = h("div", { class: "fu-chips fu-states noprint" }, h("span", { class: "fu-lab" }, "1 · State"), FU_STATES.map(([k, t]) =>
+      h("button", { class: "fu-chip" + (st === k ? " on" : ""), onclick: () => { ui.fus = k; ui.fug = "all"; ui.fucl = false; render(); } }, t + " ", h("b", {}, String(scnt(k))))));
+    const chips = h("div", { class: "fu-chips noprint" }, h("span", { class: "fu-lab" }, "2 · Status"), FU_GROUPS.filter(([k]) => k === "all" || k === "follow" || cnt(k)).map(([k, t]) =>
         h("button", { class: "fu-chip" + (g === k && !ui.fucl ? " on" : ""), onclick: () => { ui.fucl = false; ui.fug = k; render(); } }, t + " ", h("b", {}, String(cnt(k))))),
       cl.length ? h("button", { class: "fu-chip" + (ui.fucl ? " on" : ""), onclick: () => { ui.fucl = !ui.fucl; render(); } }, "Cleared ", h("b", {}, String(cl.length))) : null,
       h("span", { class: "s fu-g" }, "Real dues: a due counts once " + grace + " days after its date (Settings > Loans)"));
@@ -944,9 +948,9 @@ export function makeLoanReportsPage(env) {
           h("div", { class: "row" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), h("button", { class: "btn", onclick: ok }, "Clear"))) });
       document.body.append(el); ta.focus(); };
     const putBack = async r => { const { error } = await sb.rpc("followup_unclear", { p_company: state.company.id, p_loan: r.loan_id }); if (error) { window.alert(niceError(error)); return; } refetch(); };
-    if (!rows.length) return h("div", {}, npaLine, empty(npaR.length ? "Only NPA loans as on this date." : "No running loans as on this date."));
+    if (!rows.length) return h("div", {}, schips, empty(rowsAll.length ? "No loans in this state as on this date." : "No running loans as on this date."));
     const cols = [
-      { t: "Status", v: r => h("span", { class: "fu-st " + (FU[r.code] || [, ""])[1] }, fuLabel(r)) },
+      { t: "Status", v: r => h("span", { class: "fu-st " + fuCls(r) }, fuLabel(r)) },
       { t: "Customer", v: r => cust(r), cls: "nm" },
       { t: "Line", v: r => lineOf(r), ph: false },
       { t: "Phone", v: r => r.phone ? h("a", { href: "tel:" + r.phone, onclick: e => e.stopPropagation() }, r.phone) : "", ph: false },
@@ -966,7 +970,7 @@ export function makeLoanReportsPage(env) {
     const TOT = { "Loan amt": "loan_amount", Interest: "interest", Balance: "balance", Behind: "behind" }; TOT[odW()] = "pending";
     cols.forEach(c => { const v = c.v; c.v = r => r.loan_id ? v(r) : c.t === "Customer" ? r.customer : TOT[c.t] ? M(r[TOT[c.t]]) : "";
       if (c.drill) { const d = c.drill; c.drill = r => (r.loan_id ? d(r) : null); } });
-    return h("div", {}, npaLine, chips, shown.length ? table(cols, shown.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })),
+    return h("div", {}, schips, chips, shown.length ? table(cols, shown.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })),
       [{ customer: shown.length + " loans", loan_amount: sum(shown, "loan_amount"), interest: sum(shown, "interest"), balance: sum(shown, "balance"), pending: sum(shown, "pending"), behind: sum(shown, "behind") }]) : empty(ui.fucl ? "No cleared loans." : "Nothing in this group."));
   }
 
