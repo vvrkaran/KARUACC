@@ -38,6 +38,7 @@ export function makeTopBar(env) {
     const items = [
       it("Aa", "Text size and colours", () => { state.display = true; render(); }),
       it("\u2699", "App settings", () => { state.prevPage = state.page; state.page = "prefs"; render(); }),
+      window.excelMenu && window.excelMenu() ? it("\u2B07", "Export to Excel", window.excelMenu(), "", "Alt+X") : null,
       document.documentElement.requestFullscreen ? it(env.fsOn() ? "\u2750" : "\u26F6", env.fsOn() ? "Leave full screen" : "Full screen", env.fsToggle, "", "F11") : null,
       h("hr"),
       it("\u27F3", "Get the latest version", env.updateApp),
@@ -143,7 +144,7 @@ export function makeTopBar(env) {
       state.company ? h("button", { class: "tb-find", title: "Find a screen, report or customer (Ctrl+K)", onclick: openFind },
         h("span", {}, "\uD83D\uDD0D"), h("span", { class: "tb-ft" }, "Find a screen or report…"), h("kbd", {}, "Ctrl K")) : null,
       bell(),
-      env.calcBtn("disp-btn tb-ic"), window.excelBtn ? window.excelBtn("disp-btn tb-ic") : null,
+      env.calcBtn("disp-btn tb-ic"),
       env.updateReady() ? h("button", { class: "btn tb-upd", title: "A new version is ready: tap to update (asks first if something is not saved)", onclick: env.updateApp }, "\u27F3 Update") : null,
       h("button", { class: "tb-av", title: who() + " · display, settings, sign out", "aria-label": "Menu of " + who(), "aria-haspopup": "menu", onclick: e => userMenu(e.currentTarget) },
         (who()[0] || "?").toUpperCase()));
