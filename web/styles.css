@@ -2900,3 +2900,6 @@ html[data-noprint] .rp-print,html[data-noexcel] .xl-btn{display:none!important}
   .dl-ptitle b{font-size:13pt}
   .dl-ptitle .dl-pon{margin-left:auto;font-size:9pt;color:#333}
 }
+/* NPA tag on the Dues list (Dues and Past dues) */
+.dl-npa{color:var(--bad);font-weight:700;font-size:11px;letter-spacing:.3px}
+@media print{html body table.gd-t.dl-t .dl-npa{color:#000!important;font-size:8pt!important}}
