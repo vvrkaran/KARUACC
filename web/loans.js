@@ -439,7 +439,7 @@ export function makeLoansPage(env) {
     const wkNote = () => { if (!f.date || f.id) return null;
       const d = WEEK_DAYS[new Date(f.date + "T00:00:00Z").getUTCDay()], w = weekDay();
       return d === w ? null : h("div", { class: "span2 ln2-run ln2-wk", role: "status", title: "Companies > Week start day is " + w + ". A loan on another day is allowed." },
-        "\u26A0 Loan date is a " + d + "; this company's week starts on " + w + "."); };
+        "\u26A0 " + d + " · the company week starts " + w); };
     // repeat
     const setRepeat = patch => { const g = { ...f, ...patch }; set({ ...patch, edited: false, first: f.firstTouched ? f.first : (g.mode === "month" ? addMonths(base, 1) : addDays(base, g.every)) }); };
     // Loan type: Weekly / 10 days / 15 days / Monthly, or every N days (1-365)
