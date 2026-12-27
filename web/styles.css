@@ -2855,3 +2855,15 @@ html[data-noprint] .rp-print,html[data-noexcel] .xl-btn{display:none!important}
   html[data-noprint] body::before{content:"Printing is turned off for your login.";display:block;font:16px sans-serif;padding:20mm}
 }
 .btn.sec.off-perm{color:var(--bad);border-color:var(--bad);text-decoration:line-through}
+
+/* LOAN DUES COLUMNS LINE UP (owner: "due grid alignment": the date ran into the amount, 21/12/20262,50,000): the
+   heading and the locked rows share ONE date width per fit step, never narrower than a full date; the amount has room
+   for 2,50,000; at the smallest step Desc / Pr.Name get narrower so two columns of dues fit side by side */
+.ln2-dcol .ln2-dh .c-dt,.ln2-dcol .ln2-dr.ro .c-dt{width:112px;flex:none;box-sizing:border-box}
+.ln2-dcols.d2 .ln2-dcol .ln2-dh .c-dt,.ln2-dcols.d2 .ln2-dcol .ln2-dr.ro .c-dt,
+.ln2-dcols.d3 .ln2-dcol .ln2-dh .c-dt,.ln2-dcols.d3 .ln2-dcol .ln2-dr.ro .c-dt{width:98px}
+.ln2-dcol .ln2-dr.ro .c-dt{white-space:nowrap;overflow:hidden}
+.ln2-dcol .ln2-dh .c-amt,.ln2-dcol .ln2-dr.ro .c-amt{width:76px;flex:none;box-sizing:border-box;text-align:right;padding-right:4px}
+.ln2-dcols.d3 .ln2-dr.ro{font-size:13px}
+.ln2-dcols.dx.d3 .ln2-dcol{width:392px}
+.ln2-dcols.dx.d3 .c-dx{width:84px}.ln2-dcols.dx.d3 .c-dp{width:64px}

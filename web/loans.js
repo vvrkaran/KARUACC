@@ -457,6 +457,12 @@ export function makeLoansPage(env) {
         set({ date: d, eff: e, first: f.firstTouched ? f.first : (f.mode === "month" ? addMonths(b, 1) : addDays(b, f.every)) }); } });
     // a changed EFFECTIVE DATE moves every due by the same number of days (a new loan: the first due follows it)
     const effIn = () => dateBox(h, { key: "eff", value: base, disabled: !post, label: "Effective date", onEnter: () => goNext("eff"), onChange: d => {
+      // EFFECTIVE DATE RULE AT ONCE (owner: "Eff Date validation rule": 14/12 was taken for a loan of 27/12 and the dues
+      // moved before the loan): a date before the loan date or more than the Collected-on days after it is refused here,
+      // the box goes back to what it was and the message says the allowed dates (the database refuses it too)
+      if (d < f.date || d > addDays(f.date, effGap)) {
+        toast("Effective date " + fmtD(d) + " not allowed: " + (effGap ? "from " + fmtD(f.date) + " to " + fmtD(addDays(f.date, effGap)) + " (the loan date + " + effGap + " days)" : "it must be the loan date"));
+        render(); return; }
       const dd = Math.round((Date.parse(d) - Date.parse(base)) / 864e5); if (!dd) return;
       const patch = { eff: d === f.date ? null : d };
       if (!f.firstTouched) patch.first = f.mode === "month" ? addMonths(d, 1) : addDays(d, f.every);
