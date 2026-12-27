@@ -92,7 +92,7 @@ export function fuText(r) {
       todo = r.npa ? "Recovery: decide once (Outcome: settlement, legal or write-off)." : "Visit or call now; it becomes NPA when the oldest due is " + npaDays() + " days late."; break;
     case "NOPAY": t = "No payment since the loan (" + fD(r.loan_date) + "): " + behindWords(r) + " behind" + since + ".";
       todo = r.npa ? "Recovery: decide once (Outcome: settlement, legal or write-off)." : "Call today."; break;
-    case "OLD": t = "Old arrears: dues unpaid since " + fD(r.since) + " (" + ageWords(r.days_behind) + ", " + behindWords(r) + "); only small payments now and then (last " + last + (N(r.recent_amt) ? ", " + M(r.recent_amt) + " lately" : "") + ").";
+    case "OLD": t = "Dues unpaid since " + fD(r.since) + " (" + ageWords(r.days_behind) + ", " + behindWords(r) + "); only small payments now and then (last " + last + (N(r.recent_amt) ? ", " + M(r.recent_amt) + " lately" : "") + ").";
       todo = "Treat it as recovery: decide once (Outcome: settlement, legal or write-off), not a weekly chase."; break;
     case "BEHIND": t = "Paying (last " + last + (N(r.recent_amt) ? ", " + M(r.recent_amt) + " lately" : "") + "), but skipped " + behindWords(r) + since + ".";
       todo = "Ask for the skipped " + (N(r.whole) === 1 ? "due" : "dues") + (next ? " with the next due (" + next + ")" : "") + "."; break;
@@ -110,6 +110,6 @@ export function fuText(r) {
   // the broad state in words first, so the text and the label say the same
   const c = fuCat(r);
   t = (c === "NPA" ? (byHand(r) ? "NPA (marked by hand). " : "NPA: oldest due more than " + npaDays() + " days late and no money lately. ")
-    : c === "OLD" ? "Old arrears (not NPA): oldest due more than " + npaDays() + " days late, but money still comes in. " : "Live. ") + t.replace(/^Old arrears: /, "");
+    : c === "OLD" ? "Old arrears (not NPA): oldest due more than " + npaDays() + " days late, but money still comes in. " : "Live. ") + t;
   return { t, todo };
 }
