@@ -144,7 +144,7 @@ const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, ye
 const loansPage = makeLoansPage({ h, sb, state, render, toast, niceError, years, picker });
 import { makeAgentColl } from "./agentcoll.js";
 import { makeBackup } from "./backup.js";   // Settings > Backup: the workspace's data as one downloadable file (migration 112)
-import { setExcelEnv, excelBtn } from "./excel.js";   // Export to Excel on every screen (Alt+X)
+import { setExcelEnv, excelBtn, runExport } from "./excel.js";   // Export to Excel on every screen (Alt+X)
 import { setAllow } from "./print.js";
 import { setWeekDay, weekStartOf } from "./datebox.js";
 import "./rows.js";   // whole rows only in every list box (pick pop-ups, grids, report tables)
@@ -1945,6 +1945,9 @@ const calcBtn = cls => h("button", { class: "calc-btn" + (cls ? " " + cls : ""),
   onclick: () => toggleCalc(h) }, "🧮");
 window.calcBtn = calcBtn;
 window.excelBtn = cls => excelBtn(h, cls);
+// EXCEL INSIDE THE MENU (owner, 28/12/2026: "Main screen -> Excel download sign, move inside"): the top bar has no bare ⬇;
+// "Export to Excel" is in the top-right menu (when allowed); each screen keeps its "⬇ Excel" beside Print; Alt+X as before
+window.excelMenu = () => excelBtn(h) ? runExport : null;
 window.appToast = t => toast(t);
 // the open company's week start day; a branch follows its Common company
 setWeekDay(() => { const c = state.company; if (!c) return "Monday";
@@ -2086,7 +2089,7 @@ function build() {
       h("span", { class: "who", title: [logins.person(state.me), state.ws && state.ws.name, state.ws && state.ws.acting ? "admin (setting up)" : state.me.role].filter(Boolean).join(" · ") },
         state.me.login_name || state.me.mobile || String(state.me.email || "").split("@")[0] || logins.person(state.me)),
       pendBtn("disp-btn"),
-      calcBtn("disp-btn"), excelBtn(h, "disp-btn"),
+      calcBtn("disp-btn"),
       barTools("disp-btn")[0],
       h("button", { class: "disp-btn upd-icon" + (updateReady ? " ready" : ""), title: updateReady ? "A new version is ready: tap to update (asks first if something is not saved)" : "Get the latest version: reload the app with the newest build (asks first if something is not saved)", "aria-label": "Get the latest version", onclick: updateApp }, "\u27F3"),
       barTools("disp-btn").slice(1),
