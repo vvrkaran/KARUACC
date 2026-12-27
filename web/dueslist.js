@@ -75,6 +75,8 @@ export function makeDuesListPage(env) {
     if (!ui.past || force !== "quiet") ui.past = null;
     sb.rpc("dues_list_past", { p_company: co.id, p_from: ui.from, p_to: to }).then(({ data, error }) => {
       if (ui.key !== key) return; ui.past = data || []; if (error) ui.err = niceError(error); if (state.view === "dueslist") render(); });
+    // THE THREE LISTS (migration 161): the loans moved by hand (Weekly monitoring / Past dues / NPA – Recovery)
+    sb.rpc("loan_work_lists", { p_company: co.id }).then(({ data }) => { if (ui.key !== key) return; ui.wl = new Map((data || []).map(x => [x.loan_id, x])); if (state.view === "dueslist") render(); });
     // WRITTEN-OFF LOANS (migration 153) are not followed up here (Loan reports > Written off): only their ids
     sb.rpc("loan_wo_ids", { p_company: co.id }).then(({ data }) => { if (ui.key !== key) return; ui.wo = new Set((data || []).map(x => x.loan_id)); if (state.view === "dueslist") render(); });
     sb.rpc("rpt_followup", { p_company: co.id, p_ason: asOn(ui) }).then(({ data }) => {
@@ -94,11 +96,56 @@ export function makeDuesListPage(env) {
   const NPAF = [["all", "All loans"], ["live", "Live only"], ["old", "Old arrears only"], ["npa", "NPA only"]];
   const npaOk = (ui, r) => !(ui.wo && ui.wo.has(r.loan_id)) && (!ui.fu || !ui.npaF || ui.npaF === "all" || ui.npaF === stOf(ui, r.loan_id));
   // the Follow-up column now starts with the state (NPA / Old arrears / Live), so the name tag only marks NPA, as a short reminder
-  const custCell = (ui, r) => r._tot ? r.customer : isNpa(ui, r)
+  const custCell = (ui, r) => r._tot ? r.customer : h("span", {}, (r.together || (ui.view !== "past" && ui.view !== "npa" && hasPast(ui, r.loan_id))) && h("span", { class: "dl-tg", title: r.together ? "An older unpaid due of this loan: kept together on Weekly monitoring" : "This loan also has older unpaid dues: they are listed with it" }, "⏪ "), custCell0(ui, r));
+  const custCell0 = (ui, r) => isNpa(ui, r)
     ? h("span", {}, r.customer, h("small", { class: "dl-npa", title: "NPA loan: a due unpaid and no payment for more than the NPA days (Settings > Loans), or marked NPA" }, " NPA"))
     : isOld(ui, r) ? h("span", {}, r.customer, h("small", { class: "dl-npa dl-old", title: "Old arrears: its oldest unpaid due is past the NPA days, but a payment came within them (so not NPA)" }, " Old arrears"))
     : r.customer;
   const setWeek = (ui, f) => { ui.from = f; ui.data = null; render(); };
+  // THE THREE LISTS (owner, 27/12/2026: "Weekly Monitoring, Past Dues worth Monitoring, NPA - Recovery ... easy way to
+  // switch it across the list with activity log ... any due under weekly monitoring with existing past dues always in
+  // Weekly Monitoring with some symbol - together"; migration 161). A loan is in ONE list:
+  //   Weekly monitoring  on this week's dues list (a due this week, NPA or not; Old arrears; moved here) with ALL its
+  //                      unpaid older dues, marked ⏪ (dues_list together)
+  //   NPA – Recovery     moved here by hand (also marked NPA), or NPA (no payment for more than the NPA days)
+  //   Past dues          the rest of the loans behind
+  const LISTS = [["WEEKLY", "Weekly monitoring"], ["PAST", "Past dues"], ["NPA", "NPA – Recovery"]];
+  const listName = k => (LISTS.find(x => x[0] === k) || [])[1] || "";
+  const weekIds = ui => { if (ui._wkSrc !== ui.data) { ui._wkSrc = ui.data; ui._wk = new Set((ui.data || []).map(r => r.loan_id)); } return ui._wk; };
+  const listOf = (ui, r) => { const w = ui.wl && ui.wl.get(r.loan_id);
+    if (w && w.list === "NPA") return "NPA";
+    if (weekIds(ui).has(r.loan_id)) return "WEEKLY";
+    if (w && w.list === "PAST") return "PAST";
+    return isNpa(ui, r) ? "NPA" : "PAST"; };
+  const hasPast = (ui, id) => (ui.data || []).some(x => x.loan_id === id && x.together);
+  // MOVE TO (one loan or the ticked ones): Weekly monitoring / Past dues / NPA – Recovery with a note; every move goes in
+  // the Activity log; NPA – Recovery (administrator / manager) also marks the loan NPA by hand
+  function openMove(ui, co, rows) {
+    const back = document.activeElement; let el = null, to = "", busy = false;
+    const close = () => { if (el) el.remove(); el = null; if (back && back.isConnected) back.focus({ preventScroll: true }); };
+    const cur = rows.length === 1 ? listOf(ui, rows[0]) : null, w1 = rows.length === 1 && ui.wl && ui.wl.get(rows[0].loan_id);
+    const err = h("div", { class: "err-s" }), info = h("div", { class: "s lr-assume" });
+    const ta = h("textarea", { class: "fu-note", rows: 2, placeholder: rows.length > 1 ? "One note for all (needed): why they move, e.g. OTS agreed / rescheduled" : "Note (needed): why it moves, e.g. OTS agreed / rescheduled" });
+    const TIP = { WEEKLY: "Work it every week: all its unpaid dues show on this week's list, together (⏪), until paid. Use it for a rescheduled loan expecting payments in the coming weeks.",
+      PAST: "Watch it on Past dues (decide: Outcome, Note, Write off). A loan with a due this week still shows on Weekly monitoring for that week.",
+      NPA: "Recovery (OTS, legal, settlement): it leaves Weekly monitoring and Past dues, and the loan is marked NPA by hand (counted in the NPA report). Moving it out later sets NPA back to automatic." };
+    const chips = h("span", { class: "dl-by" }, LISTS.filter(([k]) => k !== cur && (k !== "NPA" || canRemove())).map(([k, t]) => h("button", { class: "mini", "data-k": k, onclick: e => {
+      to = k; chips.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === k)); info.textContent = TIP[k]; info.style.display = ""; ta.focus(); } }, t)));
+    info.style.display = "none";
+    const go = async () => { if (busy) return; if (!to) { err.textContent = "Choose the list."; return; } if (!ta.value.trim()) { err.textContent = "Type a note: why it moves."; ta.focus(); return; }
+      busy = true; const { data, error } = await sb.rpc("loan_work_move", { p_company: co.id, p_loans: rows.map(r => r.loan_id), p_list: to, p_note: ta.value.trim() }); busy = false;
+      if (error) { err.textContent = niceError(error); return; }
+      if (ui.tk) rows.forEach(r => ui.tk.delete(r.loan_id));
+      if (toast) toast("Moved to " + listName(to) + ": " + data + (data === 1 ? " loan" : " loans") + " · in the Activity log");
+      close(); load(ui, co, "quiet"); };
+    const body = h("div", { class: "fu-clr" },
+      rows.length > 1 && h("div", { class: "s dl-blist" }, rows.slice(0, 8).map(r => r.customer).join(", ") + (rows.length > 8 ? " and " + (rows.length - 8) + " more" : "")),
+      cur && h("div", { class: "s" }, "Now in ", h("b", {}, listName(cur)), w1 ? " · moved by " + (w1.by_name || "?") + " on " + fDs(String(w1.at).slice(0, 10)) + ": " + w1.note : ""),
+      h("div", { class: "dl-frow" }, h("label", { class: "s" }, "Move to"), chips), info, ta, err,
+      h("div", { class: "row" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), h("button", { class: "btn", onclick: go }, "Move")));
+    el = popup(h, { title: "Move to · " + (rows.length === 1 ? rows[0].customer : rows.length + " loans"), sub: "Weekly monitoring / Past dues / NPA – Recovery: every move is in the Activity log", body, cls: "dl-big", onClose: close });
+    document.body.append(el); guard(el); setTimeout(() => { const b = chips.querySelector("button"); if (b) b.focus(); }, 0);
+  }
 
   // ---------- one row's actions (standard pop-up) ----------
   let pop = null;
@@ -222,6 +269,7 @@ export function makeDuesListPage(env) {
       // the 3rd way (owner): collected by the line person or another source, part or full
       if (isOpen(r) || r.state === "NOT_COLLECTED" || r.state === "POSTPONED") b.push(btn("Collected by line / other", "B", openCollected, "sec"));
       b.push(btn("A payment", "A", () => openPay(null), "sec"));
+      if (canAct()) b.push(btn("Move to…", "M", () => { closePop(); openMove(ui, co, [r]); }, "sec"));
       b.push(btn("Dues status", "D", () => { closePop(); loanLink(ui, co, r, "dues"); }, "sec"), btn("Receipts", "R", () => { closePop(); loanLink(ui, co, r, "recs"); }, "sec"),
         btn("Loan detail", "E", () => { closePop(); loanLink(ui, co, r, "detail"); }, "sec"), btn("Loan ledger", "L", () => { closePop(); loanLink(ui, co, r, "ledger"); }, "sec"));
       const sumBy = st => pays.filter(st).reduce((a, x) => a + N(x.amount), 0);
@@ -421,6 +469,7 @@ export function makeDuesListPage(env) {
             btn(mode === "PROMISE" ? "Save promise" : "Save note", () => run(mode)))],
         !mode && h("div", { class: "row fu-acts" },
           canAct() && btn("Outcome…", () => { close(); openBulk(ui, co, [r], "OUTCOME"); }),
+          canAct() && btn("Move to…", () => { close(); openMove(ui, co, [r]); }, "sec"),
           btn("Note", () => { mode = "NOTE"; draw(); }, "sec"),
           canWo() && N(r.balance) > 0 && btn("Write off…", () => { close(); openWriteOff(ui, co, [r]); }, "sec"),
           r.mark && btn("Undo mark", () => run("UNDO"), "sec"),
@@ -433,13 +482,17 @@ export function makeDuesListPage(env) {
     draw();
   }
   function pastPage(ui, co, top) {
-    const all = (ui.past || []).filter(r => (!ui.line || (r.line_name || "(no line)") === ui.line) && !(ui.wo && ui.wo.has(r.loan_id)));
-    if (!ui.past) return h("div", { class: "gd-page" }, top, h("div", { class: "card s" }, "Loading…"));
-    const q = ui.q || "B", qn = k => all.filter(r => queueOf(ui, r) === k);
-    const rs = qn(q).sort(QSORT[q]);
+    const npaV = ui.view === "npa", lk = npaV ? "NPA" : "PAST";
+    const all = (ui.past || []).filter(r => (!ui.line || (r.line_name || "(no line)") === ui.line) && !(ui.wo && ui.wo.has(r.loan_id)) && listOf(ui, r) === lk);
+    if (!ui.past || !ui.data) return h("div", { class: "gd-page" }, top, h("div", { class: "card s" }, "Loading…"));
+    const q = npaV ? "N" : ui.q || "B", qn = k => all.filter(r => queueOf(ui, r) === k);
+    const rs = npaV ? all.filter(r => !r.removed || r.mark !== "OUTCOME").sort((a, b) => N(b.balance) - N(a.balance)) : qn(q).sort(QSORT[q]);
     ui.tk ||= new Set(); const shownIds = new Set(rs.map(r => r.loan_id)); [...ui.tk].forEach(id => { if (!shownIds.has(id)) ui.tk.delete(id); });
     const ticked = rs.filter(r => ui.tk.has(r.loan_id));
-    const qbar = h("div", { class: "dl-qbar" }, h("span", { class: "seg-g" }, QS.map(([k, t, tip]) => { const l = qn(k);
+    const qbar = npaV ? h("div", { class: "dl-qbar" }, h("span", { class: "s dl-qtip" }, h("b", {}, rs.length + (rs.length === 1 ? " loan" : " loans")), " · balance " + M(rs.reduce((a, r) => a + N(r.balance), 0)) + " · NPA (no payment for more than " + QLIM.rec + " days) and loans moved here (OTS, legal, settlement). Tick lines to move them, or open one."),
+        h("span", { class: "grow" }), can() && rs.length && h("button", { class: "mini", onclick: () => { if (ticked.length === rs.length) ui.tk.clear(); else rs.forEach(r => ui.tk.add(r.loan_id)); render(); } },
+        ticked.length === rs.length ? "Untick all" : "Tick all " + rs.length))
+      : h("div", { class: "dl-qbar" }, h("span", { class: "seg-g" }, QS.map(([k, t, tip]) => { const l = qn(k);
         return h("button", { class: "seg" + (q === k ? " on" : ""), title: typeof tip === "function" ? tip() : tip, onclick: () => { ui.q = k; ui.tk.clear(); render(); } },
           t + " ", h("b", {}, String(l.length)), l.length && k !== "A" && k !== "X" && k !== "W" ? h("small", { class: "s" }, " " + M(l.reduce((a, r) => a + N(k === "B" || k === "P" ? r.past_amt : r.balance), 0))) : null); })),
       h("span", { class: "s dl-qtip" }, (t => typeof t === "function" ? t() : t)((QS.find(x => x[0] === q) || [])[2])),
@@ -450,11 +503,12 @@ export function makeDuesListPage(env) {
     const bulk = ticked.length > 0 && h("div", { class: "dl-bulk" }, h("b", {}, ticked.length + (ticked.length === 1 ? " loan ticked" : " loans ticked")),
       h("span", { class: "s" }, " · past dues " + M(ticked.reduce((a, r) => a + N(r.past_amt), 0)) + " · balance " + M(ticked.reduce((a, r) => a + N(r.balance), 0))),
       canAct() && h("button", { class: "btn", title: "Move to the weekly list, or park with a review date", onclick: () => openBulk(ui, co, ticked, "OUTCOME") }, "Outcome…"),
+      canAct() && h("button", { class: "btn sec", title: "Weekly monitoring / Past dues / NPA – Recovery", onclick: () => openMove(ui, co, ticked) }, "Move to…"),
       h("button", { class: "btn sec", onclick: () => openBulk(ui, co, ticked, "NOTE") }, "Note…"),
       ticked.some(r => r.mark) && h("button", { class: "btn sec", onclick: () => openBulk(ui, co, ticked.filter(r => r.mark), "UNDO") }, "Undo marks"),
       canWo() && h("button", { class: "btn sec", title: "Write off the ticked loans' balances (one date and reason for all)", onclick: () => openWriteOff(ui, co, ticked.filter(r => N(r.balance) > 0)) }, "Write off…"),
       h("button", { class: "mini", onclick: () => { ui.tk.clear(); render(); } }, "Untick"));
-    if (!rs.length) return h("div", { class: "gd-page" }, top, qbar, h("div", { class: "card s" }, q === "X" ? "No parked loans." : q === "W" ? "No loan moved to the weekly list." : "No loans in this queue this week."));
+    if (!rs.length) return h("div", { class: "gd-page" }, top, qbar, h("div", { class: "card s" }, npaV ? "No loan in NPA – Recovery." : q === "X" ? "No parked loans." : q === "W" ? "No loan moved to the weekly list." : "No loans in this queue this week."));
     const typ = r => r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D";
     const tickCell = r => r._tot || !can() ? "" : h("input", { type: "checkbox", class: "dl-tk", checked: ui.tk.has(r.loan_id), title: "Tick for a bulk Outcome / Promise / Note",
       onclick: e => { e.stopPropagation(); if (e.target.checked) ui.tk.add(r.loan_id); else ui.tk.delete(r.loan_id); render(); } });
@@ -474,8 +528,9 @@ export function makeDuesListPage(env) {
         N(r.wk_paid) >= N(r.wk_due) ? h("span", { class: "cp-ok" }, "✓ " + M(r.wk_due)) : N(r.wk_paid) > 0 ? M(r.wk_paid) + " of " + M(r.wk_due) : h("span", { class: "s" }, "due " + M(r.wk_due)) },
       { t: "Balance", num: true, v: r => M(r.balance), val: r => N(r.balance) },
       { t: "Mark", v: r => r._tot ? "" : h("span", { class: "s", title: r.mark_by ? "By " + r.mark_by : "" }, markText(r)), val: r => r.mark || "" }];
-    return h("div", { class: "gd-page" }, top, qbar, bulk, grid(h, ui.gst, { cols: cols.filter(Boolean), rows: rs, rowKey: r => r.loan_id, freeze: can() ? 3 : 2, key: "dueslist-past-" + q, tcls: "dl-t" + (rs.some(r => r.descr || r.pr_name) ? "" : " dl-noopt"),
-      title: (QS.find(x => x[0] === q) || [])[1] + " · week " + fDs(ui.from), onRow: r => openPast(ui, co, r), rowDt: "Outcome (weekly list / park) / Note",
+    return h("div", { class: "gd-page" }, top, qbar, bulk, grid(h, ui.gst, { cols: cols.filter(Boolean), rows: rs, rowKey: r => r.loan_id, freeze: can() ? 3 : 2, key: "dueslist-past-" + q,
+       tcls: "dl-t" + (rs.some(r => r.descr || r.pr_name) ? "" : " dl-noopt"),
+      title: (npaV ? "NPA – Recovery" : (QS.find(x => x[0] === q) || [])[1]) + " · week " + fDs(ui.from), onRow: r => openPast(ui, co, r), rowDt: "Outcome (weekly list / park) / Note",
       total: dd => [{ customer: dd.length + (dd.length === 1 ? " loan" : " loans"), past_amt: dd.reduce((a, r) => a + N(r.past_amt), 0), balance: dd.reduce((a, r) => a + N(r.balance), 0), _tot: true }],
       help: "↑ ↓ choose · Enter (or a second click) = Outcome (Move to weekly list, or park with a review date) / Note / Write off / Dues status / Ledger · tick lines for a bulk Outcome / Note · on Past dues: the loan's dues; on Last paid: the receipts" }));
   }
@@ -487,7 +542,10 @@ export function makeDuesListPage(env) {
     load(ui, co);
     const to = addDays(ui.from, 6), all = ui.data || [];
     const lines = [...new Set(all.map(r => r.line_name || "(no line)"))].sort();
-    const rs = all.filter(r => (!ui.line || (r.line_name || "(no line)") === ui.line) && showOk(ui, r) && npaOk(ui, r));
+    const rs0 = all.filter(r => (!ui.line || (r.line_name || "(no line)") === ui.line) && showOk(ui, r) && npaOk(ui, r));
+    // TOGETHER: a loan's rows next to each other (its older dues ⏪ just before this week's), loans by their first date
+    const firstOf = new Map(); rs0.forEach(r => { const k = (r.together ? "1" : "0") + shown(r), f = firstOf.get(r.loan_id); if (!f || k < f) firstOf.set(r.loan_id, k); });
+    const rs = rs0.slice().sort((a, b) => String(firstOf.get(a.loan_id)).localeCompare(String(firstOf.get(b.loan_id))) || String(a.loan_id).localeCompare(String(b.loan_id)) || N(a.due_no) - N(b.due_no));
     const open = all.filter(isOpen), colN = all.filter(isCol).length, posted = all.filter(r => r.state === "COLLECTED").length, adjN = all.filter(r => r.state === "ADJUSTED").length;
     const bar = h("div", { class: "card gd-fb dr-bar dl-bar" }, h("div", { class: "fb-row" },
       h("h2", {}, "Dues list"),
@@ -500,15 +558,18 @@ export function makeDuesListPage(env) {
       [["This week", monday(today())], ["Next week", addDays(monday(today()), 7)]].map(([t, d]) => h("button", { class: "mini" + (ui.from === d ? " on" : ""),
         title: fD(d) + " – " + fD(addDays(d, 6)) + " · all expected dues", onclick: () => { ui.show = "all"; ui.line = ""; ui.view = "week"; ui.pastRm = false; setWeek(ui, d); } }, t)),
       // THIS WEEK'S DUES | PAST DUES (migration 146)
-      h("span", { class: "seg-g" }, h("button", { class: "seg" + (ui.view !== "past" ? " on" : ""), onclick: () => { ui.view = "week"; render(); } }, "Dues"),
-        h("button", { class: "seg" + (ui.view === "past" ? " on" : ""), title: "The decision desk: loans behind on older dues still to decide (Outcome: Move to weekly list, or park)", onclick: () => { ui.view = "past"; render(); } },
-          "Past dues" + (ui.past ? " (" + ui.past.filter(r => !r.removed && !(ui.wo && ui.wo.has(r.loan_id))).length + ")" : ""))),
+      h("span", { class: "seg-g" }, h("button", { class: "seg" + (ui.view !== "past" && ui.view !== "npa" ? " on" : ""), title: "Weekly monitoring: this week's dues, each loan with all its unpaid older dues (⏪), worked until clear", onclick: () => { ui.view = "week"; ui.tk && ui.tk.clear(); render(); } },
+          "Weekly monitoring" + (ui.data ? " (" + weekIds(ui).size + ")" : "")),
+        [["past", "PAST", "Past dues", "Past dues worth monitoring: loans behind, not on this week's list and not NPA – decide each one (Outcome, Move to…)"],
+         ["npa", "NPA", "NPA – Recovery", "NPA (no payment for more than the NPA days) and loans moved here (OTS, legal): recovery"]].map(([v, k, t, tip]) =>
+          h("button", { class: "seg" + (ui.view === v ? " on" : ""), title: tip, onclick: () => { ui.view = v; ui.tk && ui.tk.clear(); render(); } },
+            t + (ui.past && ui.data ? " (" + ui.past.filter(r => !r.removed && !(ui.wo && ui.wo.has(r.loan_id)) && listOf(ui, r) === k).length + ")" : "")))),
       h("label", { class: "s" }, "Line"), h("select", { title: "Line", onchange: e => { ui.line = e.target.value; render(); } }, h("option", { value: "" }, "All lines"), lines.map(l => h("option", { value: l, selected: ui.line === l }, l))),
-      ui.view !== "past" && h("label", { class: "s" }, "Loans"), ui.view !== "past" && h("select", { title: "Live, Old arrears or NPA loans", onchange: e => { ui.npaF = e.target.value; render(); } },
+      ui.view !== "past" && ui.view !== "npa" && h("label", { class: "s" }, "Loans"), ui.view !== "past" && ui.view !== "npa" && h("select", { title: "Live, Old arrears or NPA loans", onchange: e => { ui.npaF = e.target.value; render(); } },
         NPAF.map(([k, t]) => { const src = ui.view === "past" ? (ui.past || []).filter(r => !r.removed) : ui.data || [], ids = new Set(src.map(r => r.loan_id).filter(id => !(ui.wo && ui.wo.has(id))));
           const n = !ui.fu ? null : k === "all" ? null : [...ids].filter(id => { const x = ui.fu.get(id); return stOf(ui, id) === k; }).length;
           return h("option", { value: k, selected: (ui.npaF || "all") === k }, t + (n == null ? "" : " (" + n + ")")); })),
-      ui.view !== "past" && h("label", { class: "s" }, "Show"), ui.view !== "past" && h("select", { title: "Show the rows in this state", onchange: e => { ui.show = e.target.value; render(); } },
+      ui.view !== "past" && ui.view !== "npa" && h("label", { class: "s" }, "Show"), ui.view !== "past" && ui.view !== "npa" && h("select", { title: "Show the rows in this state", onchange: e => { ui.show = e.target.value; render(); } },
         SHOW.map(([k, t]) => h("option", { value: k, selected: (SHOW.some(x => x[0] === ui.show) ? ui.show : "all") === k }, t + (ui.data && k !== "all" ? " (" + all.filter(r => showOk({ show: k }, r)).length + ")" : "")))),
       h("span", { class: "seg-g", title: "Format: Full or Short columns" }, [["full", "Full"], ["short", "Short"]].map(([k, t]) =>
         h("button", { class: "seg" + (fmt() === k ? " on" : ""), onclick: () => { setFmt(k); render(); } }, t))),
@@ -516,20 +577,20 @@ export function makeDuesListPage(env) {
       excelBtn(h), h("button", { class: "mini rp-print", title: "Print the list as shown", onclick: () => printAsk(h) }, "Print")),
       // FILTER BAR TEXT ON ITS OWN SMALL LINE (owner: "the filter line keeps wrapping; any text, make it small in the next line")
       // TO DECIDE (migration 156): Past dues is the decision desk; the aim is to bring this to zero each week
-      ui.view === "past" && ui.past ? h("div", { class: "fb-note" }, h("b", {}, "To decide: " + ui.past.filter(r => !r.removed && !(ui.wo && ui.wo.has(r.loan_id))).length + " loans"), " · " + M(ui.past.filter(r => !r.removed && !(ui.wo && ui.wo.has(r.loan_id))).reduce((a, r) => a + N(r.past_amt), 0))
+      ui.view === "npa" ? null : ui.view === "past" && ui.past ? h("div", { class: "fb-note" }, h("b", {}, "To decide: " + ui.past.filter(r => !r.removed && !(ui.wo && ui.wo.has(r.loan_id)) && listOf(ui, r) === "PAST").length + " loans"), " · " + M(ui.past.filter(r => !r.removed && !(ui.wo && ui.wo.has(r.loan_id)) && listOf(ui, r) === "PAST").reduce((a, r) => a + N(r.past_amt), 0))
         + " past dues · give each one Outcome: Move to weekly list, or park it · " + ui.past.filter(r => r.removed && r.mark === "WEEKLY").length + " on the weekly list")
-      : ui.data && h("div", { class: "fb-note" }, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected – pending post · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
+      : ui.data && h("div", { class: "fb-note" }, weekIds(ui).size + " loans" + (ui.data.some(r => r.together) ? " (" + new Set(ui.data.filter(r => r.together).map(r => r.loan_id)).size + " ⏪ with older dues)" : "") + " · " + open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected – pending post · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
     // PRINT (owner: "how to print?"): the Print button prints the list as shown (this Line and Show choice, Full / Short);
     // on paper the bar is replaced by one heading line
     const showName = (SHOW.find(x => x[0] === ui.show) || SHOW[0])[1];
     const ptitle = h("div", { class: "gd-ptitle dl-ptitle" }, h("b", {}, "Dues list · " + co.name), h("span", {}, "Week " + fD(ui.from) + " – " + fD(to)),
       ui.line && h("span", {}, "Line " + ui.line), ui.view === "past" && h("span", {}, "Past dues · " + (QS.find(x => x[0] === (ui.q || "B")) || [])[1]),
-      ui.view !== "past" && ui.npaF && ui.npaF !== "all" && h("span", {}, ui.npaF === "npa" ? "NPA loans only" : ui.npaF === "old" ? "Old arrears only" : "Live loans only"), ui.show !== "all" && h("span", {}, showName), ui.data && h("span", {}, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected – pending post · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
+      ui.view !== "past" && ui.view !== "npa" && ui.npaF && ui.npaF !== "all" && h("span", {}, ui.npaF === "npa" ? "NPA loans only" : ui.npaF === "old" ? "Old arrears only" : "Live loans only"), ui.show !== "all" && h("span", {}, showName), ui.data && h("span", {}, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected – pending post · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
     { const d = new Date(), p2 = n => String(n).padStart(2, "0");
       ptitle.append(h("span", { class: "dl-pon" }, "Printed " + p2(d.getDate()) + "/" + p2(d.getMonth() + 1) + "/" + d.getFullYear() + " " + p2(d.getHours()) + ":" + p2(d.getMinutes()))); }
     bar.classList.add("noprint"); const top = [ptitle, bar];
     if (ui.err) return h("div", { class: "gd-page" }, top, h("div", { class: "err" }, ui.err));
-    if (ui.view === "past") return pastPage(ui, co, top);
+    if (ui.view === "past" || ui.view === "npa") return pastPage(ui, co, top);
     if (!ui.data) return h("div", { class: "gd-page" }, top, h("div", { class: "card s" }, "Loading…"));
     if (!rs.length) return h("div", { class: "gd-page" }, top, h("div", { class: "card s" }, all.length ? "Nothing to show with this choice." : "No dues expected in this week."));
     const pill = r => { const s = ST[r.state] || [r.state, ""]; return h("span", {}, h("span", { class: "dl-st " + s[1] }, s[0]), r.note ? h("small", { class: "dl-note", title: r.note }, " 📝 " + r.note) : null); };

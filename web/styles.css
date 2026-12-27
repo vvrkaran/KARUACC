@@ -2958,3 +2958,6 @@ html[data-noprint] .rp-print,html[data-noexcel] .xl-btn{display:none!important}
 .dl-by{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .dl-by input{flex:1;min-width:160px}
 .dl-by .mini.on{background:var(--ink);color:var(--card)}
+/* the three lists (migration 161): ⏪ = a loan's older unpaid dues kept together on Weekly monitoring */
+.dl-tg{color:var(--neg,#b42318);font-weight:600}
+.lr-nhlist{margin:6px 0 0 18px;padding:0;width:100%}
