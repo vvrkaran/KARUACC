@@ -1259,10 +1259,9 @@ const HEADS = [
   ["loan", "Loan account", "Loan entry: loan amount"],
   ["interest", "Interest account", "Loan entry: interest"],
   ["documents", "Document charges", "Loan entry: document charges"],
-  ["collections", "Collections account", "Not used for loan collections any more: a collection is credited to the Loan account (the reverse of the loan)"],
+  ["collections", "Collections account", "Not used for loan collections any more: a collection is credited to the Loan account (the reverse of the loan)", true],
   ["mediator_commission", "Mediator commission", "Loan entry: mediator commission (when posting is switched on below)"],
-  ["pending_loans", "Pending loans A/c", "Kept for later - no posting uses it now"],
-  ["loan_writeoff", "Loan write-off", "Loan reports > Loan detail > Write off: the loan's balance (Dr; the Loan account Cr)"],
+  ["loan_writeoff", "Loan write-off", "The old DOS \"Pending loans A/c\". Loan reports > Loan detail > Write off: the loan's balance (Dr; the Loan account Cr)"],
   ["bad_recovered", "Bad debts recovered", "Income: a collection on a written-off loan, dated after the write-off (Cr, instead of the Loan account)"]];
 const HEAD_LABEL = Object.fromEntries(HEADS.map(x => [x[0], x[1]]));
 function headsPage() {
@@ -1282,15 +1281,18 @@ function headsPage() {
     ui.data.heads = ui.data.heads.filter(x => x.head_key !== key).concat(ledgerId ? [{ head_key: key, ledger_id: ledgerId }] : []);
     toast("Saved");
   };
-  const unset = ui.data ? HEADS.filter(([k]) => !ui.data.heads.some(x => x.head_key === k)).length : 0;
+  // NEEDED HEADS (migration 154): every workspace gets a standard account for each (made when missing: a new workspace,
+  // a new company, after an import); they can be changed to another account but not left "Not set"; the last two are optional
+  const need = HEADS.filter(x => !x[3]);
+  const unset = ui.data ? need.filter(([k]) => !ui.data.heads.some(x => x.head_key === k)).length : 0;
   return h("div", {}, h("h2", {}, "Posting Accounts Assignment"),
     h("div", { class: "s pg-desc" }, "One-time setup, common for all companies (branches too). Choose which account is used for each fixed purpose when a loan, collection or cash / bank book entry is saved."),
     ui.error && h("div", { class: "err" }, ui.error),
-    ui.data && unset > 0 && h("div", { class: "warn" }, unset + " of " + HEADS.length + " heads not set yet. Add the accounts first (A/C Master), then choose them here. Loan, Interest, Document charges and Collections are needed before loans and collections can be saved."),
-    h("div", { class: "card heads-grid" }, !ui.data ? "Loading..." : HEADS.map(([k, label, used], i) => {
+    ui.data && unset > 0 && h("div", { class: "warn" }, unset + " of " + need.length + " needed heads not set yet. They are made by themselves when a company is added or after an import; or choose an account here."),
+    h("div", { class: "card heads-grid" }, !ui.data ? "Loading..." : HEADS.map(([k, label, used, opt], i) => {
       const cur = (ui.data.heads.find(x => x.head_key === k) || {}).ledger_id || "";
       const sel = picker.pickerField({ items: picker.ledgerItems(ui.data.ledgers), value: cur, placeholder: "Not set", title: "Choose the account for " + label, disabled: !can,
-        clearLabel: "Not set", onPick: id => setHead(k, id) });
+        clearLabel: opt || !cur ? "Not set" : undefined, onPick: id => setHead(k, id) });
       return h("div", { class: "item", style: "flex-wrap:wrap" },
         h("span", { class: "tag" }, String(i + 1)),
         h("div", { class: "grow", style: "min-width:150px" }, h("div", { class: "t" }, label), h("div", { class: "s" }, used)), h("div", { style: "width:min(100%,280px);flex:none" }, sel),
