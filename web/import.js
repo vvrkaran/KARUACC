@@ -243,6 +243,9 @@ export function makeImportPage(env) {
       });
       ui.loans.mode = ui.mode; ui.loans.coIds = Object.values(st.companies);
       if (ui.loans.a) await loansImport.runAfterAccounts(ui.loans, st, virtualCos(ui, st.companies), log);
+      // STANDARD POSTING ACCOUNTS (migration 154): any head the old files did not give (Loan write-off, Bad debts recovered ...)
+      // is made now, so loans, collections and the Cash book can post at once
+      { const { data: nh } = await sb.rpc("ensure_my_heads"); if (nh) log("Standard posting accounts added: " + nh + "."); }
       log("Finished.");
       sb.rpc("log_activity", { p_kind: "import", p_area: "Import", p_title: (add ? "Companies added from the old DOS files: " + a.sites.map(s => coName(s.site)).join(", ") : "Full import from the old DOS files")
         + (ui.loans.a ? " (accounts and loans)" : " (accounts)") }).then(() => {}, () => {});
