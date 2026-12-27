@@ -463,7 +463,7 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       row("Each day shows", "calday", CALDAY.map(([id, label, desc]) => [id, label === "Number of entries" ? "Entries" : label === "Closing balance" ? "Balance" : label, desc]),
         d.calday !== "count" ? h("div", { class: "disp-acc" }, h("span", { class: "s" }, "Balance of"), (!other && accountField) || h("span", {}, d.calaccName || "Cash")) : null),
       row("Opens on", "calopen", [["last", "Last used", "The calendar opens on the view last used on this device: Month, Week or Active days (default)."],
-        ["month", "Month", "The calendar always opens on the whole month."], ["week", "Week", "The calendar always opens on the week (Monday to Sunday)."],
+        ["month", "Month", "The calendar always opens on the whole month."], ["week", "Week", "The calendar always opens on the week (from the company's Week start day)."],
         ["active", "Active days", "The calendar always opens on Active days: only the days of the month that have entries, loans, collections or standing entries due, as big cards. For a business that enters on a few days only (e.g. every Monday)."]]),
       row("Look", "calstyle", CALSTYLE.map(([id, label, desc]) => [id, h("span", { class: "cs-opt" }, calPreview(h, id), label), desc]))),
     card("Cash / Bank book", null,

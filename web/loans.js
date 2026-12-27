@@ -1,5 +1,5 @@
 import { dcWords, nf, nfLoan, markEl, getDisplay, odW } from "./display.js";
-import { dateBox, keysButton } from "./datebox.js";
+import { dateBox, keysButton, weekDay, WEEK_DAYS } from "./datebox.js";
 import { effPM, pmText } from "./rate.js";   // effective interest per month (IRR)
 import { askLeave, footButtons, WORDS, nav as leaveNav, gate, blocked } from "./leave.js";
 import { grid } from "./grid.js";   // the standard table (Edit: choose the customer, then the loan)
@@ -436,6 +436,10 @@ export function makeLoansPage(env) {
         "⚠ Running loan" + (L.length > 1 ? "s (" + L.length + ")" : "") + ": " + L.slice(0, 2).map(r => fmtD(r.loan_date) + " · " + nfLoan(r.loan_amount)).join(", ") + (L.length > 2 ? " …" : ""));
     };
 
+    const wkNote = () => { if (!f.date || f.id) return null;
+      const d = WEEK_DAYS[new Date(f.date + "T00:00:00Z").getUTCDay()], w = weekDay();
+      return d === w ? null : h("div", { class: "span2 ln2-run ln2-wk", role: "status", title: "Companies > Week start day is " + w + ". A loan on another day is allowed." },
+        "\u26A0 Loan date is a " + d + "; this company's week starts on " + w + "."); };
     // repeat
     const setRepeat = patch => { const g = { ...f, ...patch }; set({ ...patch, edited: false, first: f.firstTouched ? f.first : (g.mode === "month" ? addMonths(base, 1) : addDays(base, g.every)) }); };
     // Loan type: Weekly / 10 days / 15 days / Monthly, or every N days (1-365)
@@ -865,6 +869,9 @@ export function makeLoansPage(env) {
       // LOAN DATE AND EFFECTIVE DATE ON ONE LINE (owner); Loan type then has its own line (span2, the list half width) so no
       // later box fills the gap beside it: what is seen and the Enter order stay the same (date → eff → type → customer)
       showEff && h("div", { class: "ln2-lbl" + (effBad ? " ln2-bad" : ""), title: "The day the money was given: " + fmtD(f.date) + " to " + fmtD(addDays(f.date, effGap)) + ". The dues start from it; the accounts post on the loan date." }, "Effective date", effIn()),   // always half width beside Loan date (owner: with "every N days" it took the whole row and Loan amount jumped up beside the date)
+      // WEEK START DAY (owner: "Loan date - Collection posting date (an alert line is enough)"): a loan dated on another day
+      // than the company's Week start day (Companies) gets ONE warning line; it is still allowed
+      wkNote(),
       h("div", { class: "ln2-lbl ln2-typec" + (showEff ? " span2 ln2-type1" : "") }, "Loan type", typeIn()),
       h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Customer"), partyBtn(), runNote()),
       lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()),

@@ -1,7 +1,7 @@
 // DUES LIST MASTER (owner: "a Dues List Master to be collected, which helps the user prior to collections entry; it can be
 // customised by adding some old dues too; reschedule the dates if the client opted to postpone (mutually agreed)";
 // migration 134, docs/COLLECTED_ON_PLAN.md 1.4 / 1.4a; Entry / Edit > Dues list; admin / manager / agent).
-// A WEEK (Mon - Sun by default, ‹ › a week): every due EXPECTED in it that was unpaid before it (its due date or the agreed
+// A WEEK (the company's Week start day, Monday by default, ‹ › a week): every due EXPECTED in it that was unpaid before it (its due date or the agreed
 // date), the old dues added by hand (they stay until done: "carried") and the dues rescheduled away from it. The state of
 // each row: Open / Part / Collected (saved Collections lines collected on in the week) / Phone (a phone receipt) /
 // Cheque / Not collected / Rescheduled. A row (Enter, a second click, phone a tap) opens its actions: Cheque collected,
@@ -10,7 +10,7 @@
 import { excelBtn } from "./excel.js";   // ⬇ Excel beside Print (Alt+X)
 import { nfLoan, getDisplay, odW } from "./display.js";
 import { grid } from "./grid.js";
-import { dateBox } from "./datebox.js";
+import { dateBox, weekStartOf, weekDayNo, weekDayNames } from "./datebox.js";
 import { popup, textHas } from "./popup.js";
 import { loanPop } from "./loanpop.js";   // the loan's dues status / receipts pop-up (as Loan reports)
 import { FU, fuLabel, fuText } from "./followup.js";   // the follow-up analyser (migration 145)
@@ -22,7 +22,7 @@ export function makeDuesListPage(env) {
   const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   const today = () => iso(new Date());
   const addDays = (s, n) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
-  const monday = s => { const [y, m, d] = s.split("-").map(Number), w = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7; return addDays(s, -w); };
+  const monday = s => weekStartOf(s);   // the company's week start (Companies > Week start day)
   const fD = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) : "";
   const fDs = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(2, 4) : "";
   const dayName = s => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(s + "T00:00:00Z").getUTCDay()];

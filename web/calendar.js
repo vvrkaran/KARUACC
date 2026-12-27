@@ -6,7 +6,7 @@
 // (or "Add an entry" under a day's books) -> choose the book -> the Vouchers screen on that date.
 // Figures: rpt_voucher_days (migration 021), rpt_day_balances (migration 023); the voucher itself is shown by the Dashboard (rpt_entry).
 import { getDisplay, dcWords, bookWords, nf, nfu, nfLoan, unitNote } from "./display.js";
-import { dateBox } from "./datebox.js";
+import { dateBox, weekStartOf, weekDayNo, weekDayNames } from "./datebox.js";
 
 export function makeCalendar(env) {
   const { h, sb, render, niceError } = env;
@@ -25,13 +25,13 @@ export function makeCalendar(env) {
   const lfigU = n => (unitNote() ? figU(n) : lfig(n));
   const fmtD = d => (d ? String(d).slice(0, 10).split("-").reverse().join("/") : "");
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const DAYS0 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];   // the week follows the company (weekDayNames)
   const monthName = m => MONTHS[Number(m.slice(5, 7)) - 1] + " " + m.slice(0, 4);
   const lastDay = m => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate();
   const shift = (m, n) => { const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1)); return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1); };
   // Month or Week view (remembered on this device): the week is Monday to Sunday around the picked day
   const addDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
-  const weekStart = iso => addDays(iso, -((new Date(iso + "T12:00:00").getDay() + 6) % 7));
+  const weekStart = iso => weekStartOf(iso);
   // THREE VIEWS (owner: "Calendar -> options like activities only, so that it shows only items with activities; one client
   // always enters only on Mondays, 4 days a month"; chose "a third view"): "month", "week", "active" = Active days (the month's
   // days that have something: book entries, loans / collections, standing entries due; each a big card like a Week day).
@@ -299,7 +299,7 @@ export function makeCalendar(env) {
     const m = ui.calMonth, n = lastDay(m);
     if (!ui.calSel || ui.calSel.slice(0, 7) !== m) ui.calSel = today.slice(0, 7) === m ? today : m + "-01";   // the picked day
     const sel = ui.calSel;
-    const first = (new Date(m + "-01T12:00:00").getDay() + 6) % 7;      // Monday = 0
+    const first = (new Date(m + "-01T12:00:00").getDay() - weekDayNo() + 7) % 7;      // the company's first week day = 0
     const cells = [];
     for (let i = 0; i < first; i++) cells.push(h("div", { class: "cal-d out" }));
     for (let d = 1; d <= n; d++) {
@@ -318,7 +318,7 @@ export function makeCalendar(env) {
         return late ? h("div", { class: "warn cal-legend" }, late + (late === 1 ? " standing entry" : " standing entries") + " not posted in " + monthName(prev) + ". Tap ‹ to see " + (late === 1 ? "it." : "them.")) : null; })(),
       addSheet(ui), dueSheet(ui, today),
       h("div", { class: "cal-grid cal-s-" + getDisplay().calstyle, style: "--weeks:" + Math.ceil(cells.length / 7) + (wide() && fitH.cal && fitH.weeks === Math.ceil(cells.length / 7) ? ";--cal-h:" + fitH.cal : ""), title: canAdd() ? "Tap a day to pick it, then + Add entry. Tap a number to see that day's entries." : null },
-        DAYS.map(d => h("div", { class: "cal-wd" }, d)), cells, (setTimeout(fitCal, 0), null)),
+        weekDayNames().map(d => h("div", { class: "cal-wd" }, d)), cells, (setTimeout(fitCal, 0), null)),
       ui.cal && !ui.cal.length && !Object.keys(ui.lns || {}).length ? h("div", { class: "s", style: "margin-top:8px" }, "No entries in " + monthName(m) + ".") : null);
   }
 
@@ -330,7 +330,7 @@ export function makeCalendar(env) {
       books.sort((a, b) => isBank(a.r) - isBank(b.r) || a.r.book_name.localeCompare(b.r.book_name));
       return h("div", { class: dayCls(ui, iso, rows, today) + " cal-wk-d" + (sel && iso.slice(0, 7) !== sel.slice(0, 7) ? " other" : ""), ...pickAttrs(ui, iso) },
         h("div", { class: "cal-wk-top" },
-          h("span", { class: "cal-wk-wd" }, DAYS[(new Date(iso + "T12:00:00").getDay() + 6) % 7]), h("span", { class: "cal-n" }, Number(iso.slice(8))),
+          h("span", { class: "cal-wk-wd" }, DAYS0[new Date(iso + "T12:00:00").getDay()]), h("span", { class: "cal-n" }, Number(iso.slice(8))),
           h("span", { class: "cal-wk-mo" }, MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3)), iso === today ? h("span", { class: "cal-tdy" }, "Today") : null),
         h("div", { class: "cal-wk-body" },
           marks(ui, iso, rows, today, true),
