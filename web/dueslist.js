@@ -141,7 +141,8 @@ export function makeDuesListPage(env) {
     if (weekIds(ui).has(r.loan_id)) return "WEEKLY";
     if (w && w.list === "PAST") return "PAST";
     return isNpa(ui, r) ? "NPA" : "PAST"; };
-  const wkLoans = (ui, k) => new Set((ui.data || []).filter(r => listOf(ui, r) === k).map(r => r.loan_id)).size;
+  // the tab counts: the loans the table shows for that list (the same Line / Loans / Show choice, written-off loans left out)
+  const wkLoans = (ui, k) => new Set((ui.data || []).filter(r => (!ui.line || (r.line_name || "(no line)") === ui.line) && showOk(ui, r) && npaOk(ui, r) && listOf(ui, r) === k).map(r => r.loan_id)).size;
   const hasPast = (ui, id) => (ui.data || []).some(x => x.loan_id === id && x.together);
   // MOVE TO (one loan or the ticked ones): Weekly monitoring / Past dues / NPA – Recovery with a note; every move goes in
   // the Activity log; NPA – Recovery (administrator / manager) also marks the loan NPA by hand
@@ -618,7 +619,8 @@ export function makeDuesListPage(env) {
         onclick: e => { e.stopPropagation(); if (open) ui.exp.delete(r.loan_id); else ui.exp.add(r.loan_id); render(); } },
         "⏪ " + ps.length + " past · " + M(amt) + (since ? " since " + fDs(since).slice(0, 5) : "") + (open ? " −" : " +")); };
     // the footer counts follow the tab (Weekly monitoring / Old arrears)
-    const vis = ui.fu ? all.filter(r => listOf(ui, r) === lk) : all;
+    // (owner, 28/12/2026: the tab said 26, the table 23) the summary counts exactly the rows the table shows
+    const vis = rs0;
     const open = vis.filter(isOpen), colN = vis.filter(isCol).length, posted = vis.filter(r => r.state === "COLLECTED").length, adjN = vis.filter(r => r.state === "ADJUSTED").length;
     const bar = h("div", { class: "card gd-fb dr-bar dl-bar" }, h("div", { class: "fb-row" },
       h("h2", {}, "Dues list"),
@@ -654,7 +656,7 @@ export function makeDuesListPage(env) {
       // TO DECIDE (migration 156): Past dues is the decision desk; the aim is to bring this to zero each week
       ui.view === "npa" ? null : ui.view === "past" && ui.past ? h("div", { class: "fb-note" }, h("b", {}, "To decide: " + ui.past.filter(r => !r.removed && !(ui.wo && ui.wo.has(r.loan_id)) && listOf(ui, r) === "PAST").length + " loans"), " · " + M(ui.past.filter(r => !r.removed && !(ui.wo && ui.wo.has(r.loan_id)) && listOf(ui, r) === "PAST").reduce((a, r) => a + N(r.past_amt), 0))
         + " past dues · give each one Outcome: Move to weekly list, or park it · " + ui.past.filter(r => r.removed && r.mark === "WEEKLY").length + " on the weekly list")
-      : ui.data && h("div", { class: "fb-note" }, (ui.fu ? wkLoans(ui, ui.view === "old" ? "OLD" : "WEEKLY") : weekIds(ui).size) + " loans" + (vis.some(r => r.together) ? " (" + new Set(vis.filter(r => r.together).map(r => r.loan_id)).size + " ⏪ with older dues)" : "") + " · " + open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + (vis.some(r => r.state === "PRESENTED") ? vis.filter(r => r.state === "PRESENTED").length + " presented · " : "") + (vis.some(r => r.state === "BOUNCED") ? vis.filter(r => r.state === "BOUNCED").length + " bounced · " : "") + colN + " collected / realised (to post) · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
+      : ui.data && h("div", { class: "fb-note" }, new Set(vis.map(r => r.loan_id)).size + " loans" + (vis.some(r => r.together) ? " (" + new Set(vis.filter(r => r.together).map(r => r.loan_id)).size + " ⏪ with older dues)" : "") + " · " + open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + (vis.some(r => r.state === "PRESENTED") ? vis.filter(r => r.state === "PRESENTED").length + " presented · " : "") + (vis.some(r => r.state === "BOUNCED") ? vis.filter(r => r.state === "BOUNCED").length + " bounced · " : "") + colN + " collected / realised (to post) · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
     // PRINT (owner: "how to print?"): the Print button prints the list as shown (this Line and Show choice, Full / Short);
     // on paper the bar is replaced by one heading line
     const showName = (SHOW.find(x => x[0] === ui.show) || SHOW[0])[1];
