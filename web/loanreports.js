@@ -823,14 +823,19 @@ export function makeLoanReportsPage(env) {
       ["np", "nh", "fc", "fl"].forEach(k => delete ui.data[k]); render();
     };
     const hist = (ui.data.nh && ui.data.nh.rows) || [];
-    const word = m => m === "NPA" ? "NPA by hand" : m === "LIVE" ? "Keep live" : "Automatic";
+    // NPA HISTORY (owner: "NPA marking should have activity log like by system, by user xxx"; migration 161): the hand
+    // marks (by user …) and the system's own changes by the days rule (by system), newest first
+    const word = m => m === "NPA" ? "NPA by hand" : m === "LIVE" ? "Keep live" : m === "NPA_SYS" ? "NPA" : m === "AUTO" ? "Live / Old arrears" : "Automatic";
+    const line = g => g.sys ? (g.new === "NPA_SYS" ? "NPA" : "Out of NPA") + " by system on " + fDs(String(g.at).slice(0, 10)) + ": " + (g.note || "")
+      : (g.new === "NPA" ? "Marked NPA" : g.new === "LIVE" ? "Kept live" : "Back to automatic") + " by user " + (g.by || "?") + " on " + fDs(String(g.at).slice(0, 10)) + ": " + (g.note || "");
     return h("span", { class: "lr-npabar" },
       h("span", { class: "lr-tag " + (x.npa ? "npa" : x.old && bal > 0 ? "old" : "live") }, st),
       bal > 0 && canMark() && [x.hand !== "NPA" && h("button", { class: "mini noprint", onclick: () => mark("NPA", "Mark this loan NPA") }, "Mark NPA"),
         x.hand !== "LIVE" && h("button", { class: "mini noprint", onclick: () => mark("LIVE", "Keep this loan live") }, "Keep live"),
         x.hand && h("button", { class: "mini noprint", onclick: () => mark(null, "Back to automatic (by days late)") }, "Automatic")],
-      hist.length ? h("span", { class: "s lr-npahist", title: hist.map(g => fD(String(g.at).slice(0, 10)) + " " + (g.by || "") + ": " + word(g.old) + " → " + word(g.new) + " · " + (g.note || "")).join("\n") },
-        " · " + word(hist[0].new) + " by " + (hist[0].by || "?") + " on " + fDs(String(hist[0].at).slice(0, 10)) + ": " + (hist[0].note || "") + (hist.length > 1 ? " (+" + (hist.length - 1) + " earlier)" : "")) : null);
+      hist.length ? h("span", { class: "s lr-npahist", title: "NPA history (newest first):\n" + hist.map(line).join("\n") },
+        " · " + line(hist[0]), hist.length > 1 && h("button", { class: "mini noprint", onclick: () => { ui.nhAll = !ui.nhAll; render(); } }, ui.nhAll ? "Hide history" : "NPA history (" + hist.length + ")"),
+        ui.nhAll && h("ol", { class: "s lr-nhlist" }, hist.map(g => h("li", {}, line(g))))) : null);
   }
 
   // ---------- Collections (DOS COLLECTIONS REPORT / Collection Summary) ----------

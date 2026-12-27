@@ -2955,3 +2955,14 @@ html[data-noprint] .rp-print,html[data-noexcel] .xl-btn{display:none!important}
 .dl-npa.dl-old{color:var(--warn)}
 .fu-chips .fu-lab{font-size:12px;font-weight:700;color:var(--muted);min-width:64px}
 .fu-states .fu-chip{font-weight:600}
+.dl-by{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.dl-by input{flex:1;min-width:160px}
+.dl-by .mini.on{background:var(--ink);color:var(--card)}
+/* the three lists (migration 161): ⏪ = a loan's older unpaid dues kept together on Weekly monitoring */
+.dl-tg{color:var(--neg,#b42318);font-weight:600}
+.lr-nhlist{margin:6px 0 0 18px;padding:0;width:100%}
+/* cheque presented, waiting for the bank (migration 162) */
+.dl-pres{color:var(--warn,var(--accent));font-weight:600}
+/* ⓘ beside the customer on the Dues list's three lists: Loan detail */
+.dl-ld{border:0;background:none;padding:0 3px;margin-left:3px;color:var(--accent);cursor:pointer;font-size:.95em;line-height:1}
+.dl-ld:hover,.dl-ld:focus-visible{text-decoration:underline;outline:1px solid var(--accent);border-radius:4px}
