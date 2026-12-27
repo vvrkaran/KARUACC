@@ -2839,3 +2839,10 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .tm-fly .tm-sec,.tm-fly[data-tmk="trans"] .tm-sec{background:var(--accent-soft);color:var(--accent-ink);font-weight:700;border-radius:6px;padding:3px 8px;margin:8px 0 3px;letter-spacing:.04em}
 .tm-fly .tm-col > .tm-sec:first-of-type,.tm-fly[data-tmk="trans"] .tm-h:empty + .tm-sec{margin-top:0}
 .tm-fly .tm-h:not(:empty),.tm-fly .tm-col.big .tm-h:not(:empty){background:var(--accent-soft);color:var(--accent-ink);font-weight:700;border-radius:6px;padding:3px 8px;margin:2px 0 4px}
+
+/* MENU: ONE CLEAR MARK (owner: "selection colour and heading tint look the same; more than one item marked"): the
+   marked item is solid accent (headings stay the soft tint), and only the focused item is marked (rail.js moves the
+   focus with the mouse) */
+.tm-fly .tm-i:hover{background:none;color:var(--ink)}
+.tm-fly .tm-i:focus,.tm-fly .tm-i:focus:hover{background:var(--accent);color:var(--card);outline:none}
+.tm-fly .tm-i:focus .tm-k,.tm-fly .tm-i:focus small{color:inherit;opacity:.85}
