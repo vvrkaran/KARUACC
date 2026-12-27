@@ -126,7 +126,10 @@ export function makeDuesListPage(env) {
   //   Past dues          the rest of the loans behind
   const LISTS = [["WEEKLY", "Weekly monitoring"], ["PAST", "Past dues"], ["NPA", "NPA – Recovery"]];
   const listName = k => k === "OLD" ? "Old arrears" : (LISTS.find(x => x[0] === k) || [])[1] || "";
-  const weekIds = ui => { if (ui._wkSrc !== ui.data) { ui._wkSrc = ui.data; ui._wk = new Set((ui.data || []).map(r => r.loan_id)); } return ui._wk; };
+  // the loans with a due IN the week (a row not marked together); a loan brought in only for its older dues (Old arrears,
+  // moved here by hand) is not "on the week's list" by itself (owner, 28/12/2026: an NPA loan with no due in the week
+  // showed on Weekly monitoring)
+  const weekIds = ui => { if (ui._wkSrc !== ui.data) { ui._wkSrc = ui.data; ui._wk = new Set((ui.data || []).filter(r => !r.together).map(r => r.loan_id)); } return ui._wk; };
   // OLD ARREARS LIST (owner, 28/12/2026: "Separate the list -> Old Arrears started paying -> remove from Weekly
   // Monitoring list"): a loan in Old arrears (oldest unpaid due older than the NPA days, but a receipt within them) shows
   // on its own tab, not on Weekly monitoring, even with a due this week; moved by hand to Weekly monitoring (rescheduled)
