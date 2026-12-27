@@ -759,7 +759,15 @@ export function makeCollectionsPage(env) {
       if (ps.length) return ps.every(p => ui.lines.some(l => l.dp === p.id)) ? ui.lines.findIndex(l => ps.some(p => p.id === l.dp)) : -1;
       return ui.lines.findIndex(l => l.loan === r.loan_id && !l.dp); };
     const dlLine = r => { if (!ui.lineF) return true; const ln = (ui.lineList || []).find(x => x.id === ui.lineF); return !ln || r.line_name === ln.name; };
-    const dlRows = () => ((ui.dlw && ui.dlw.rows) || []).filter(dlLine);
+    // WEEKLY MONITORING ONLY (owner, 28/12/2026: "For collection, load only from weekly monitoring list and any pending to
+    // be posted (other list)"; migration 167): the Dues list's own order: moved to Weekly monitoring by hand > Old arrears
+    // by the rule (r.oa; unless moved to Past dues) > a due in the week (a row not "together"); any due with a payment
+    // collected / realised not posted yet stays, whatever its list
+    const dlWeekly = rows => { const wk = new Set(rows.filter(r => !r.together).map(r => r.loan_id));
+      return r => r.wlist === "WEEKLY" || (!(r.oa && r.wlist !== "PAST") && wk.has(r.loan_id)); };
+    const dlRows = () => { if (!ui.dlw) return []; const rs = ui.dlw.rows || [];
+      if (ui.dlw.wkf !== rs) { ui.dlw.wkf = rs; const ok = dlWeekly(rs); ui.dlw.wkRows = rs.filter(r => ok(r) || rp(r).length > 0); }
+      return ui.dlw.wkRows.filter(dlLine); };
     const dlToGet = r => rp(r).length > 0 || (!DL_DONE[r.state] && r.state !== "POSTPONED");
     const dlText = () => { if (!ui.dlw || !ui.dlw.rows) return "Dues this week …";
       const rs = dlRows(), want = rs.filter(dlToGet), on = want.filter(r => dlOnSheet(r) >= 0).length, done = rs.filter(r => r.state === "COLLECTED" || r.state === "ADJUSTED").length;
