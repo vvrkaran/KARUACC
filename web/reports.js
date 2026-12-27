@@ -1,6 +1,7 @@
 // Reports: Day book, Ledger, Trial Balance, Profit & Loss (with Trading), Balance Sheet, Working Capital.
 // The database does the adding up (rpt_* functions, which also check the user may see the company);
 // this file lays the figures out: two-sided statements on a wide screen, stacked on a phone.
+import { excelBtn } from "./excel.js";   // ⬇ Excel beside Print (Alt+X)
 import { printAsk } from "./print.js";
 import { repSwitch } from "./repswitch.js";   // the report title = the switcher to every report   // Print: leave out private details when the screen has any
 import { periodQuick, dateBox } from "./datebox.js";
@@ -327,7 +328,7 @@ export function makeReportsPage(env) {
     return h("div", { class: sl ? "gd-page" : null }, window.innerWidth < 761 && h("div", { class: "row noprint rp-top" + (sl ? " gd-slim" : "") }, h("h2", {}, "Reports - " + co.code),   // laptop: the title is the report switcher in the filter line (repswitch.js)
         h("div", { class: "rp-tabs" }, kinds.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.back = null; ui.key = ""; ui.data = null; render(); } }, t)))),
       h("div", { class: "card noprint rp-ctl" + (sl ? " gd-fb rp-slim" : "") }, h("div", { class: "row" + (sl ? " lr-ctl" : ""), style: sl ? null : "align-items:flex-end;flex-wrap:wrap" }, RS(v.title, "c:" + ui.sub), v.ctr,
-        h("span", { class: "grow" }), paiseSwitch(h, render, "acc"), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
+        h("span", { class: "grow" }), paiseSwitch(h, render, "acc"), excelBtn(h), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
       h("div", { class: "rep-title" + (sl ? " gd-ptitle" : "") }, h("b", {}, v.name || co.name), h("span", {}, (v.title || "Common") + (v.period ? " · " + v.period : "") + (v.unit ? " · " + v.unit : ""))),
       v.body);
   }
@@ -549,7 +550,7 @@ export function makeReportsPage(env) {
     return h("div", { class: gridOn ? "gd-page" : null }, window.innerWidth < 761 && h("div", { class: "row noprint rp-top" + (gridOn ? " gd-slim" : "") }, h("h2", {}, "Reports - " + co.code),   // laptop: the title is the report switcher in the filter line (repswitch.js)
         h("div", { class: "rp-tabs" }, kinds.map(([k, t]) => h("button", { class: "seg" + (ui.kind === k ? " on" : ""), onclick: () => { ui.kind = k; ui.back = null; ui.key = ""; ui.data = null; render(); } }, t)))),
       h("div", { class: "card noprint rp-ctl" + (gridOn ? " gd-fb rp-slim" : "") }, h("div", { class: "row" + (gridOn ? " lr-ctl" : ""), style: gridOn ? null : "align-items:flex-end;flex-wrap:wrap" }, RS(titleOf, "r:" + ui.kind), ctr,
-          h("span", { class: "grow" }), paiseSwitch(h, render, "acc"), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
+          h("span", { class: "grow" }), paiseSwitch(h, render, "acc"), excelBtn(h), h("button", { class: "mini rp-print", onclick: () => printAsk(h) }, "Print"))),
       ui.cashBack && ui.kind === "daybook" && cashBackBtn(ui),
       ui.back && ui.kind === "ledger" && h("button", { class: "mini noprint back-btn", onclick: () => { const b = ui.back; ui.back = null;
         Object.assign(ui, { kind: b.kind, from: b.from, to: b.to, ledger: b.ledger, key: "", data: null, restoreY: b.y }); render(); } },

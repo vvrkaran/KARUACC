@@ -143,7 +143,7 @@ export function makeTopBar(env) {
       state.company ? h("button", { class: "tb-find", title: "Find a screen, report or customer (Ctrl+K)", onclick: openFind },
         h("span", {}, "\uD83D\uDD0D"), h("span", { class: "tb-ft" }, "Find a screen or report…"), h("kbd", {}, "Ctrl K")) : null,
       bell(),
-      env.calcBtn("disp-btn tb-ic"),
+      env.calcBtn("disp-btn tb-ic"), window.excelBtn ? window.excelBtn("disp-btn tb-ic") : null,
       env.updateReady() ? h("button", { class: "btn tb-upd", title: "A new version is ready: tap to update (asks first if something is not saved)", onclick: env.updateApp }, "\u27F3 Update") : null,
       h("button", { class: "tb-av", title: who() + " · display, settings, sign out", "aria-label": "Menu of " + who(), "aria-haspopup": "menu", onclick: e => userMenu(e.currentTarget) },
         (who()[0] || "?").toUpperCase()));

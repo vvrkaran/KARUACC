@@ -7,6 +7,7 @@
 // Cheque / Not collected / Rescheduled. A row (Enter, a second click, phone a tap) opens its actions: Cheque collected,
 // Not collected, Reschedule (a new expected date: the loan's due dates and NPA do not change), Undo / Take off the list.
 // "+ Add old dues" (Alt+A): a loan with overdue dues, tick the dues, the date expected. Nothing is posted to the accounts.
+import { excelBtn } from "./excel.js";   // ⬇ Excel beside Print (Alt+X)
 import { nfLoan, getDisplay, odW } from "./display.js";
 import { grid } from "./grid.js";
 import { dateBox } from "./datebox.js";
@@ -391,7 +392,7 @@ export function makeDuesListPage(env) {
       h("span", { class: "seg-g", title: "Format: Full or Short columns" }, [["full", "Full"], ["short", "Short"]].map(([k, t]) =>
         h("button", { class: "seg" + (fmt() === k ? " on" : ""), onclick: () => { setFmt(k); render(); } }, t))),
       h("span", { class: "grow" }),
-      h("button", { class: "mini", title: "Print the list as shown", onclick: () => printAsk(h) }, "Print"),
+      excelBtn(h), h("button", { class: "mini rp-print", title: "Print the list as shown", onclick: () => printAsk(h) }, "Print"),
       can() && h("button", { class: "mini", title: "Alt+A", onclick: () => addOld(ui, co) }, "+ Add old dues")),
       // FILTER BAR TEXT ON ITS OWN SMALL LINE (owner: "the filter line keeps wrapping; any text, make it small in the next line")
       ui.view === "past" && ui.past ? h("div", { class: "fb-note" }, ui.past.filter(r => !r.removed).length + " loans with past dues · " + M(ui.past.filter(r => !r.removed).reduce((a, r) => a + N(r.past_amt), 0)) + " · ",

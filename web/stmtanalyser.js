@@ -3,6 +3,8 @@
 // (turnover), regular dues already being paid (EMIs, card dues, chits ...), bounces / penalties / overdrawn days and a
 // suggested risk. Only the analysis (report) is saved in `statement_analyses`, never the statement lines.
 // Screens: the list of saved analyses -> "+ New analysis" (applicant, file) -> the report (tick what counts) -> Save / Print.
+import { excelBtn } from "./excel.js";
+import { printAsk } from "./print.js";   // ⬇ Excel beside Print (Alt+X)
 import { readStatementFile, text, findHeader, guess, pdfGuess, buildLines, mapCard } from "./stmtread.js";
 import { analyse } from "./stmtanalyse.js";
 import { nf } from "./display.js";   // figures: Settings > Figures
@@ -262,7 +264,7 @@ export function makeStmtAnalyserPage(env) {
       parts.push(...report(ui, ui.res, true));
       parts.push(h("div", { class: "sa-foot noprint" },
         h("span", { class: "s grow" }, "Saving keeps this report (not the statement lines)."),
-        h("button", { class: "btn sec", onclick: () => window.print() }, "Print / PDF"),
+        excelBtn(h, "btn sec"), h("button", { class: "btn sec rp-print", onclick: () => printAsk(h) }, "Print / PDF"),
         canWrite() && h("button", { class: "btn", disabled: !!ui.saving, onclick: () => save(ui) }, ui.saving ? "Saving…" : "Save analysis")));
     }
     return h("div", { class: "sa" }, parts);
@@ -273,7 +275,7 @@ export function makeStmtAnalyserPage(env) {
     return h("div", { class: "sa" },
       h("div", { class: "sa-head noprint" }, back(ui), h("span", { class: "grow" }),
         canDelete() && h("button", { class: "btn sec", onclick: () => del(ui, r) }, "Delete"),
-        h("button", { class: "btn sec", onclick: () => window.print() }, "Print / PDF"),
+        excelBtn(h, "btn sec"), h("button", { class: "btn sec rp-print", onclick: () => printAsk(h) }, "Print / PDF"),
         canWrite() && h("button", { class: "btn", disabled: !changed, onclick: () => saveChanges(ui) }, "Save changes")),
       ui.error && h("div", { class: "err" }, ui.error),
       head(ui, { applicant: r.applicant, customer: r.parties && r.parties.name, bank: r.bank, account: r.account,
