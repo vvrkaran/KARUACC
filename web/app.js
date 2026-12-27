@@ -1262,7 +1262,8 @@ const HEADS = [
   ["collections", "Collections account", "Not used for loan collections any more: a collection is credited to the Loan account (the reverse of the loan)"],
   ["mediator_commission", "Mediator commission", "Loan entry: mediator commission (when posting is switched on below)"],
   ["pending_loans", "Pending loans A/c", "Kept for later - no posting uses it now"],
-  ["loan_writeoff", "Loan write-off", "Kept for later - no posting uses it now"]];
+  ["loan_writeoff", "Loan write-off", "Loan reports > Loan detail > Write off: the loan's balance (Dr; the Loan account Cr)"],
+  ["bad_recovered", "Bad debts recovered", "Income: a collection on a written-off loan, dated after the write-off (Cr, instead of the Loan account)"]];
 const HEAD_LABEL = Object.fromEntries(HEADS.map(x => [x[0], x[1]]));
 function headsPage() {
   const ui = (state.ui.heads ||= { data: null, error: "" });

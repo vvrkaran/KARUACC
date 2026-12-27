@@ -61,6 +61,8 @@ export function makeDuesListPage(env) {
     if (!ui.past || force !== "quiet") ui.past = null;
     sb.rpc("dues_list_past", { p_company: co.id, p_from: ui.from, p_to: to }).then(({ data, error }) => {
       if (ui.key !== key) return; ui.past = data || []; if (error) ui.err = niceError(error); if (state.view === "dueslist") render(); });
+    // WRITTEN-OFF LOANS (migration 153) are not followed up here (Loan reports > Written off): only their ids
+    sb.rpc("loan_wo_ids", { p_company: co.id }).then(({ data }) => { if (ui.key !== key) return; ui.wo = new Set((data || []).map(x => x.loan_id)); if (state.view === "dueslist") render(); });
     sb.rpc("rpt_followup", { p_company: co.id, p_ason: asOn(ui) }).then(({ data }) => {
       if (ui.key !== key) return; ui.fu = new Map((data || []).map(x => [x.loan_id, x])); if (state.view === "dueslist") render(); });
   }
@@ -72,7 +74,7 @@ export function makeDuesListPage(env) {
   // the customer gets a red "NPA" tag and the "Loans" filter shows All / Live only / NPA only
   const isNpa = (ui, r) => { const x = ui.fu && ui.fu.get(r.loan_id); return !!(x && x.npa); };
   const NPAF = [["all", "Live and NPA"], ["live", "Live only"], ["npa", "NPA only"]];
-  const npaOk = (ui, r) => !ui.fu || !ui.npaF || ui.npaF === "all" || (ui.npaF === "npa") === isNpa(ui, r);
+  const npaOk = (ui, r) => !(ui.wo && ui.wo.has(r.loan_id)) && (!ui.fu || !ui.npaF || ui.npaF === "all" || (ui.npaF === "npa") === isNpa(ui, r));
   const custCell = (ui, r) => r._tot || !isNpa(ui, r) ? r.customer : h("span", {}, r.customer, h("small", { class: "dl-npa", title: "NPA loan: its oldest unpaid due is past the NPA days (Settings > Loans) or it was marked NPA" }, " NPA"));
   const setWeek = (ui, f) => { ui.from = f; ui.data = null; render(); };
 
@@ -392,10 +394,10 @@ export function makeDuesListPage(env) {
       // THIS WEEK'S DUES | PAST DUES (migration 146)
       h("span", { class: "seg-g" }, h("button", { class: "seg" + (ui.view !== "past" ? " on" : ""), onclick: () => { ui.view = "week"; render(); } }, "Dues"),
         h("button", { class: "seg" + (ui.view === "past" ? " on" : ""), title: "Older dues still to follow up (Enter on a line: Promise / Note / Remove)", onclick: () => { ui.view = "past"; render(); } },
-          "Past dues" + (ui.past ? " (" + ui.past.filter(r => !r.removed).length + ")" : ""))),
+          "Past dues" + (ui.past ? " (" + ui.past.filter(r => !r.removed && !(ui.wo && ui.wo.has(r.loan_id))).length + ")" : ""))),
       h("label", { class: "s" }, "Line"), h("select", { onchange: e => { ui.line = e.target.value; render(); } }, h("option", { value: "" }, "All lines"), lines.map(l => h("option", { value: l, selected: ui.line === l }, l))),
       h("label", { class: "s" }, "Loans"), h("select", { title: "Live loans, NPA loans or both", onchange: e => { ui.npaF = e.target.value; render(); } },
-        NPAF.map(([k, t]) => { const src = ui.view === "past" ? (ui.past || []).filter(r => !r.removed) : ui.data || [], ids = new Set(src.map(r => r.loan_id));
+        NPAF.map(([k, t]) => { const src = ui.view === "past" ? (ui.past || []).filter(r => !r.removed) : ui.data || [], ids = new Set(src.map(r => r.loan_id).filter(id => !(ui.wo && ui.wo.has(id))));
           const n = !ui.fu ? null : k === "all" ? null : [...ids].filter(id => { const x = ui.fu.get(id); return (k === "npa") === !!(x && x.npa); }).length;
           return h("option", { value: k, selected: (ui.npaF || "all") === k }, t + (n == null ? "" : " (" + n + ")")); })),
       ui.view !== "past" && h("label", { class: "s" }, "Show"), ui.view !== "past" && h("select", { onchange: e => { ui.show = e.target.value; render(); } },

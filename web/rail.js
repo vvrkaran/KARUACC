@@ -21,7 +21,7 @@ export function makeRail(env) {
   const COLG = new Set(["trans", "set", "extra"]);
   const hasCol = items => (items || []).some(x => x && (x.col || isCol(x)));
   const R_KEYS = [["ledger", "Ledger"], ["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["daybook", "Day book"]];
-  const L_TABS = [["status", "Loan status"], ["follow", "Follow-up"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["ledger", "Loan ledger"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
+  const L_TABS = [["status", "Loan status"], ["follow", "Follow-up"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["wo", "Written off"], ["detail", "Loan detail"], ["ledger", "Loan ledger"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
   const C_ACC = [["tb", "Trial Balance"], ["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["wc", "Working Capital"], ["cash", "Cash இருப்பு"]];
   const C_LOAN = [["ls", "Loan status"], ["lc", "Collections"], ["lg", "Loans given"], ["ln", "Loans & collections"], ["lac", "Loan A/C check"]];
   // THE LISTS AND THEIR DIVIDING LINES (owner: "I need sub divisions like a line in each pop up menu and give me option
@@ -35,7 +35,7 @@ export function makeRail(env) {
     trans: ["p:vouchers", "v:bank", "p:journals", "p:opening", "-", "p:loans", "p:collections", "p:dueslist", "p:agentcoll", "p:agentapprove", "-", "p:bankimport", "p:ledgeredit",
       "-", "p:parties", "p:lines", "-", "p:ledgers", "p:groups", "p:coa", "p:heads", "-", "p:companies", "p:standing"],
     racc: ["r:ledger", "r:daybook", "-", "r:tb", "r:pl", "r:bs", "r:wc"],
-    rloan: ["l:status", "l:lines", "l:detail", "l:ledger", "l:closed", "-", "l:forecast", "l:npl", "-", "l:sum", "l:coll"],
+    rloan: ["l:status", "l:lines", "l:detail", "l:ledger", "l:closed", "-", "l:forecast", "l:npl", "l:wo", "-", "l:sum", "l:coll"],
     rext: [],
     set: ["p:prefs", "p:layout", "p:devset", "-", "p:users", "p:workspaces", "-", "p:lock", "p:import", "p:backup", "p:activity"],
     extra: ["p:recent", "p:stmtan", "p:statements", "-", "a:calc", "a:upd"] };

@@ -28,7 +28,7 @@ const byAt = c => { if (!c || (!c.by && !c.at)) return ""; const t = c.at ? new 
   return [c.by || "?", t && !isNaN(t) ? z(t.getDate()) + "/" + z(t.getMonth() + 1) + "/" + String(t.getFullYear()).slice(2) + " " + z(t.getHours()) + ":" + z(t.getMinutes()) : ""].filter(Boolean).join(" · "); };   // the report title = the switcher to every report          // Print: leave out private details (rates, activity)
 export function makeLoanReportsPage(env) {
   const { h, sb, state, render, niceError, picker } = env;
-  const TABS = [["status", "Loan status"], ["follow", "Follow-up"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["detail", "Loan detail"], ["ledger", "Loan ledger"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
+  const TABS = [["status", "Loan status"], ["follow", "Follow-up"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["wo", "Written off"], ["detail", "Loan detail"], ["ledger", "Loan ledger"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
   const pad = n => String(n).padStart(2, "0");
   const isoOf = d => d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate());
   const P = s => { const [y, m, d] = String(s).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
@@ -61,6 +61,10 @@ export function makeLoanReportsPage(env) {
   const lineOf = r => r.line_name || NOLINE;
   // LIVE / NPA (migration 059): np = rpt_loan_npa rows by loan (NPA loans and loans marked by hand)
   let NP = new Map();
+  // WRITTEN-OFF LOANS (migration 153; owner: "a mechanism to do write-off but rarely we should be able to collect"): the
+  // register rows by loan (write-off date / amount / recovered / claim); such loans leave Loan status, Line balances,
+  // Forecast and the NPA list (a strip says how many), Loan detail shows the write-off and its Undo
+  let WO = new Map();
   const isNpa = r => !!(NP.get(r.loan_id) || {}).npa;
   const capital = r => Math.max(0, N(r.loan_amount) - N(r.interest) - N(r.documents) - N(r.collected));   // paid out, not back yet = EFF. LOSS
   const paidOut = r => N(r.loan_amount) - N(r.interest) - N(r.documents);
@@ -190,6 +194,7 @@ export function makeLoanReportsPage(env) {
     const statusTabs = ["status", "lines", "npl", "closed", "detail", "ledger", "forecast"];
     if (statusTabs.includes(ui.tab)) need.push(["st", "rpt_loan_status", { p_company: co.id, p_ason: ui.ason }]);
     if (["status", "lines", "npl", "forecast", "detail", "ledger"].includes(ui.tab)) need.push(["np", "rpt_loan_npa", { p_company: co.id, p_ason: ui.ason }]);
+    if (["status", "lines", "npl", "forecast", "detail", "ledger", "wo"].includes(ui.tab)) need.push(["wo", "rpt_writeoffs", { p_company: co.id, p_ason: ui.ason }]);
     // FOLLOW-UP (migration 145): every running loan's real follow-up status as on the date (one call)
     if (ui.tab === "follow") need.push(["fu", "rpt_followup", { p_company: co.id, p_ason: ui.ason }]);
     if (ui.tab === "coll") need.push(["np", "rpt_loan_npa", { p_company: co.id, p_ason: ui.cto < ui.cfrom ? ui.cfrom : ui.cto }]);
@@ -218,7 +223,9 @@ export function makeLoanReportsPage(env) {
       sb.rpc(fn, args).then(({ data, error }) => { if (ui.data[k].key !== key) return; ui.data[k] = { key, rows: data }; if (error) ui.err = niceError(error);
         if (state.view === "loanrep") render(); });
     }
-    const st = ui.data.st && ui.data.st.rows || [];
+    WO = new Map(((ui.data.wo && ui.data.wo.rows) || []).map(r => [r.loan_id, r]));
+    const stAll = ui.data.st && ui.data.st.rows || [];
+    const st = ["status", "lines", "npl", "forecast"].includes(ui.tab) ? stAll.filter(r => !WO.has(r.loan_id)) : stAll;
     NP = new Map(((ui.data.np && ui.data.np.rows) || []).map(r => [r.loan_id, r]));
 
     // controls
@@ -247,7 +254,7 @@ export function makeLoanReportsPage(env) {
       lab("To", dateBox(h, { key: "lr-st", value: ui.cto, onChange: v => { ui.sumList = null; set("cto", v); } })),
       periodQuick(h, ui.cfrom, ui.cto, (f, t) => { ui.sumList = null; ui.cfrom = f; set("cto", t); }),
       lab("Totals by", sel(ui.sby, [["day", "Day"], ["week", "Week"], ["month", "Month"], ["cust", "Customer"]], v => { ui.sumList = null; set("sby", v); })), lineSel());
-    if (ui.tab === "closed") ctl.push(lineSel());
+    if (ui.tab === "closed" || ui.tab === "wo") ctl.push(lineSel());
     if (ui.tab === "follow") {
       const fl = [...new Set(((ui.data.fu && ui.data.fu.rows) || []).map(lineOf))].sort((a, b) => (a === NOLINE) - (b === NOLINE) || a.localeCompare(b));
       ctl.push(lab("Line", sel(ui.line, [["", "All lines"], ...fl.map(l => [l, l])], v => set("line", v))),
@@ -306,16 +313,20 @@ export function makeLoanReportsPage(env) {
     if (ui.err) body = h("div", { class: "err" }, ui.err);
     // the NPA loans a Live report leaves out, in one line; a tap opens the NPA tab (owner: "without leaving uncertain old loans")
     const toNpa = () => go("npl", { bucket: null });
+    const woStrip = () => { const w = [...WO.values()].filter(r => lnOk(r)); if (!w.length) return null;
+      return h("button", { class: "lr-npastrip lr-wostrip noprint", onclick: () => go("wo") }, "Not shown: ", h("b", {}, w.length + (w.length === 1 ? " written-off loan" : " written-off loans")),
+        " · claim " + M(sum(w, "claim")) + (sum(w, "recovered") ? " · recovered " + M(sum(w, "recovered")) : "") + " ›"); };
     const strip = rows => npaStrip(rows.filter(r => lnOk(r) && N(r.balance) > 0 && isNpa(r)), toNpa);
     if (ui.err) body = h("div", { class: "err" }, ui.err);
-    else if (ui.tab === "status") body = wait("st") || wait("np") ? loadingEl() : [ui.lv === "live" && strip(st),
+    else if (ui.tab === "status") body = wait("st") || wait("np") ? loadingEl() : [ui.lv === "live" && strip(st), woStrip(),
       statusView(ui, st.filter(r => lnOk(r) && qOk(r) && (ui.lv === "all" || (ui.lv === "npa") === isNpa(r))), openLoan, ratesOf(ui))];
     else if (ui.tab === "follow") body = wait("fu") ? loadingEl() : followView(ui, ((ui.data.fu && ui.data.fu.rows) || []).filter(r => lnOk(r) && qOk(r)), openLoan, toNpa);
     else if (ui.tab === "lines") body = wait("st") || wait("np") ? loadingEl() : [strip(st), linesView(ui, st, l => go("status", { line: l, show: "run", cond: "all", lv: "live" }))];
     else if (ui.tab === "forecast" && ui.fcList) body = wait("fl") || wait("st") || wait("np") ? loadingEl() : dueListView(ui, (ui.data.fl.rows || []).filter(r => lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)), openLoan,
       st.filter(r => N(r.balance) > 0 && isNpa(r) && lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)));
     else if (ui.tab === "forecast") body = wait("fc") || wait("st") || wait("np") ? loadingEl() : [strip(st), forecastView(ui, (ui.data.fc.rows || []).filter(r => lnOk(r)), openLoan, lnOk)];
-    else if (ui.tab === "npl") body = wait("st") || wait("np") ? loadingEl() : nplView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan, collsOf(ui));
+    else if (ui.tab === "npl") body = wait("st") || wait("np") ? loadingEl() : [woStrip(), nplView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan, collsOf(ui))];
+    else if (ui.tab === "wo") body = wait("wo") ? loadingEl() : woView(ui, ((ui.data.wo && ui.data.wo.rows) || []).filter(r => lnOk(r) && qOk(r)), openLoan);
     else if (ui.tab === "ledger" && ui.loan) body = wait("dt") || wait("np") ? loadingEl() : ledgerView(ui, ui.data.dt.rows);
     else if (ui.tab === "ledger" && !ui.cust) body = h("div", { class: "card s" }, "Choose the customer, then the loan, to see its loan ledger: the loan and every receipt.");
     else if (det && !ui.loan && ui.cust) body = wait("st") ? loadingEl() : custLoansView(st.filter(r => r.party_id === ui.cust), id => { ui.back = null; set("loan", id); });
@@ -759,6 +770,42 @@ export function makeLoanReportsPage(env) {
 
   // Loan detail: Live / NPA and the hand marks (administrator / manager, a reason each time)
   function npaBar(ui, L, bal) {
+    const w = WO.get(L.id);
+    if (w) return h("span", { class: "lr-npabar" },
+      h("span", { class: "lr-tag npa" }, "Written off " + fDs(w.wo_date)),
+      h("span", { class: "s" }, " " + M(w.wo_amount) + " · recovered " + M(w.recovered) + " · claim " + M(w.claim) + (w.reason ? " · " + w.reason : "") + (w.wo_by ? " · " + w.wo_by : "")),
+      canWo() && !N(w.recovered) && h("button", { class: "mini noprint", onclick: () => woUndo(ui, L) }, "Undo write-off"));
+    return h("span", {}, npaBarLive(ui, L, bal), bal > 0 && canWo() && h("button", { class: "mini noprint lr-wobtn", title: "Take the balance out of the books (Loan write-off); the customer still owes it, and anything collected later is Bad debts recovered", onclick: () => woAsk(ui, L, bal) }, "Write off…"));
+  }
+  const canWo = () => state.me && state.me.role === "admin" && state.company && state.company.company_type !== "BRANCH";
+  const woReload = ui => { ["wo", "np", "nh", "fc", "fl", "st", "dt", "lh"].forEach(k => delete ui.data[k]); render(); };
+  async function woUndo(ui, L) {
+    const note = window.prompt("Undo the write-off of " + cust(L) + " - type the reason:");
+    if (note == null) return; if (!note.trim()) { window.alert("Type the reason."); return; }
+    const { error } = await sb.rpc("loan_writeoff_undo", { p_loan: L.id, p_reason: note.trim() });
+    if (error) { window.alert(niceError(error)); return; } woReload(ui);
+  }
+  // the write-off sheet (standard pop-up): the date (default: today, or the last receipt if later), the balance, the reason
+  function woAsk(ui, L, bal) {
+    const back = document.activeElement; let el = null, dt = todayISO(), busy = false;
+    const last = ((ui.data.dt && ui.data.dt.rows && ui.data.dt.rows.collections) || []).reduce((a, c) => ((c.posted_on || c.coll_date) > a ? (c.posted_on || c.coll_date) : a), "");
+    if (last > dt) dt = last;
+    const close = () => { if (el) el.remove(); el = null; if (back && back.isConnected) back.focus({ preventScroll: true }); };
+    const ta = h("textarea", { class: "fu-note", rows: 2, placeholder: "Reason (needed): e.g. customer not traceable, no assets" }), err = h("div", { class: "err-s" });
+    const go2 = async () => { if (busy) return; if (!ta.value.trim()) { err.textContent = "Type the reason."; ta.focus(); return; }
+      busy = true; err.textContent = "";
+      const { error } = await sb.rpc("loan_writeoff", { p_loan: L.id, p_date: dt, p_reason: ta.value.trim() }); busy = false;
+      if (error) { err.textContent = niceError(error); return; } close(); woReload(ui); };
+    const body = h("div", { class: "fu-clr" },
+      h("div", { class: "row" }, h("label", { class: "s" }, "Write-off date"), dateBox(h, { key: "lr-wodt", value: dt, onChange: v => { dt = v; } })),
+      h("div", { class: "s lr-assume" }, "The balance (" + M(bal) + ") leaves the books: Loan write-off Dr / Loan A/C Cr" + (L.branch_pct ? "" : "") +
+        ". The customer still owes it: the loan stays in Loan reports > Written off, and anything collected later goes to Bad debts recovered (income). It leaves the live reports and the Dues list."),
+      ta, err, h("div", { class: "row fu-acts" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), h("button", { class: "btn", onclick: go2 }, "Write off " + M(bal))));
+    el = popup(h, { title: "Write off · " + cust(L), sub: "Loan of " + fD(L.loan_date) + " · " + M(L.loan_amount) + (last ? " · last receipt " + fD(last) : " · no receipt yet"),
+      chips: [["Balance to write off", M(bal), "neg"]], body, onClose: close });
+    document.body.append(el); setTimeout(() => ta.focus(), 0);
+  }
+  function npaBarLive(ui, L, bal) {
     const x = NP.get(L.id) || {};
     const st = bal <= 0 ? "Closed" : x.npa ? (x.hand === "NPA" ? "NPA · marked by hand" : "NPA · since " + fDs(x.since)) : x.hand === "LIVE" ? "Live · kept live by hand" : "Live";
     const mark = async (mode, what) => {
@@ -923,6 +970,25 @@ export function makeLoanReportsPage(env) {
   // RATE GIVEN / RATE REALIZED (owner: "Closed loans: add rate given, realized"): the effective rate by the agreed dues and
   // by the money that really came back and when (rate.js loanRates, as Loan detail's Rate given / Rate earned); private
   // figures (sens: left off the paper with the print tick); red when realized is below given
+  // WRITTEN-OFF REGISTER: each written-off loan, what was written off, what came back since and the claim still open
+  function woView(ui, rows, openLoan) {
+    if (!rows.length) return empty("No written-off loans up to this date.");
+    const out = [...rows].sort((a, b) => (b.wo_date || "").localeCompare(a.wo_date || "") || (a.customer || "").localeCompare(b.customer || ""));
+    const tot = { wo: sum(out, "wo_amount"), rec: sum(out, "recovered") };
+    return h("div", {}, h("div", { class: "lr-chips" }, [["Written off", out.length + (out.length === 1 ? " loan · " : " loans · ") + M(tot.wo)], ["Recovered since", M(tot.rec) + " · " + (pct(tot.rec, tot.wo) || "0%")], ["Claim still open", M(sum(out, "claim"))]]
+        .map(([k, v]) => h("span", { class: "lr-chip" }, h("small", {}, k), v))),
+      table([
+      { t: "Customer", v: r => cust(r), cls: "nm" }, { t: "Line", v: r => lineOf(r), ph: false },
+      { t: "Loan date", v: r => fDs(r.loan_date), ph: false }, { t: "Loan", num: true, v: r => M(r.loan_amount), ph: false },
+      { t: "Written off", v: r => fDs(r.wo_date) }, { t: "Amount", num: true, v: r => M(r.wo_amount) },
+      { t: "Recovered", num: true, v: r => N(r.recovered) ? M(r.recovered) : "", title: "Collected after the write-off (Bad debts recovered)" },
+      { t: "Claim", num: true, v: r => M(r.claim), cls: r => N(r.claim) > 0 ? "bad" : "", title: "Still owed by the customer" },
+      { t: "Last paid", v: r => r.last_coll ? fDs(r.last_coll) : "", ph: false },
+      { t: "Phone", v: r => r.phone || "", ph: false },
+      { t: "Reason", v: r => r.reason || "", ph: false }, { t: "By", v: r => r.wo_by || "", ph: false }],
+      out.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })),
+      [{ customer: out.length + (out.length === 1 ? " loan" : " loans"), line_name: " ", loan_date: "", loan_amount: sum(out, "loan_amount"), wo_date: "", wo_amount: tot.wo, recovered: tot.rec, claim: sum(out, "claim"), last_coll: "", phone: "", reason: "", wo_by: "" }]));
+  }
   function closedView(ui, st, openLoan, rates) {
     const rt = r => r._k || r.customer == null || !r.loan_id ? null : rates ? rates.get(r.loan_id) || {} : undefined;
     const rCell = k => r => { const x = rt(r); return x === null ? "" : x === undefined ? "…" : pmText(x[k]); };

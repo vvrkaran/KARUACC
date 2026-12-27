@@ -73,10 +73,13 @@ export function makeCollectionsPage(env) {
   async function loadDay(ui, key) {
     ui.loading = true; ui.error = "";
     // the NPA loans of the day (migration 059) come in at the same time: only a small "NPA" mark on their lines
-    const [{ data, error }, np] = await Promise.all([sb.rpc("collection_context", { p_company: state.company.id, p_date: ui.date }),
-      sb.rpc("loan_npa_ids", { p_company: state.company.id, p_ason: ui.date })]);   // only the ids (migration 122: light)
+    const [{ data, error }, np, wo] = await Promise.all([sb.rpc("collection_context", { p_company: state.company.id, p_date: ui.date }),
+      sb.rpc("loan_npa_ids", { p_company: state.company.id, p_ason: ui.date }),   // only the ids (migration 122: light)
+      sb.rpc("loan_wo_ids", { p_company: state.company.id })]).then(x => x, () => [{}, {}, {}]);   // written-off loans (migration 153)
     if (ui.key !== key) return;
     ui.npa = new Set(((np && np.data) || []).map(x => x.loan_id));
+    // WRITTEN OFF (migration 153): a receipt dated after the write-off is a RECOVERY (posted to Bad debts recovered)
+    ui.wo = new Map(((wo && wo.data) || []).map(x => [x.loan_id, x.wo_date]));
     if (error) { ui.loading = false; ui.error = niceError(error); ui.ctx = null; ui.lines = []; ui.shownKey = key; render(); return; }
     if (data.dues) addDues(ui, data.dues, (data.lines || []).map(l => l.loan_id));
     else await loadDues(ui, (data.lines || []).map(l => l.loan_id));   // an older database without dues in the answer
@@ -422,7 +425,9 @@ export function makeCollectionsPage(env) {
       const d = dueInfo(i); if (!d) return [];
       if (d.loading) return [h("span", { class: "s" }, "…")];
       const bal = d.after < 0 ? "Over the balance " + fig(d.bal) : "Bal " + fig(d.after);
-      const due = [ui.npa && ui.npa.has(ui.lines[i].loan) && h("span", { class: "ctag-npa", title: "NPA loan: collect whatever comes in" }, "NPA"),
+      const wo = ui.wo && ui.wo.get(ui.lines[i].loan);
+      const due = [wo ? h("span", { class: "ctag-npa ctag-wo", title: "Written off on " + shortD(wo) + (ui.date > wo ? ": this receipt is a RECOVERY (Bad debts recovered)" : "") }, "W/O")
+        : ui.npa && ui.npa.has(ui.lines[i].loan) && h("span", { class: "ctag-npa", title: "NPA loan: collect whatever comes in" }, "NPA"),
         ui.lines[i].agent && h("span", { class: "ctag-ag", title: "Entered on the phone by " + ui.lines[i].agent + " and approved (My collections)" }, "\uD83D\uDCF1"),
         d.next ? d.next.due_no + "/" + d.n + " · " + shortD(d.next.due_date) : "All paid"];
       // laptop / tablet: "7/20 · 03/08", the overdue under it in red (the balance is in its own column)

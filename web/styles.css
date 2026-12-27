@@ -2903,3 +2903,7 @@ html[data-noprint] .rp-print,html[data-noexcel] .xl-btn{display:none!important}
 /* NPA tag on the Dues list (Dues and Past dues) */
 .dl-npa{color:var(--bad);font-weight:700;font-size:11px;letter-spacing:.3px}
 @media print{html body table.gd-t.dl-t .dl-npa{color:#000!important;font-size:8pt!important}}
+/* WRITTEN-OFF LOANS (migration 153): the strip on Loan status / NPA, the W/O tag in Collections, the Write off button */
+.lr-npastrip.lr-wostrip{border-color:var(--line);background:var(--line-soft);color:var(--ink)}
+.ctag-npa.ctag-wo{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.lr-wobtn{margin-left:6px;border-color:var(--bad);color:var(--bad)}
