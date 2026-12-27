@@ -167,3 +167,21 @@ export function periodQuick(h, from, to, onPick) {
     h("button", { type: "button", class: "pq-b" + (from === f && to === t ? " on" : ""), title: showDate(f) + " – " + showDate(t),
       onclick: () => onPick(f, t) }, label)));
 }
+
+// COMPANY WEEK START (owner: "Due list - Collection - Loan Eff. date - Weekly reports to match this company level start
+// day"; Companies > Week start day, companies.week_start_day, a branch follows its Common company): every "week" of the
+// app (Dues list, Collections "Dues this week", the 🔔 dues alert, Loan reports Forecast / Week totals, the Calendar's
+// week and month) starts on that day. app.js tells which company is open (setWeekDay).
+export const WEEK_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+let weekDayFn = () => "Monday";
+export function setWeekDay(fn) { weekDayFn = fn; }
+export const weekDay = () => { const d = weekDayFn(); return WEEK_DAYS.includes(d) ? d : "Monday"; };
+export const weekDayNo = () => WEEK_DAYS.indexOf(weekDay());          // 0 = Sunday ... 6 = Saturday
+// the first day of the company week holding the date (yyyy-mm-dd, worked out in UTC so no time zone moves it)
+export function weekStartOf(iso, day) {
+  const s = WEEK_DAYS.indexOf(day || weekDay()), [y, m, d] = iso.split("-").map(Number);
+  const x = new Date(Date.UTC(y, m - 1, d)); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() - (s < 0 ? 1 : s) + 7) % 7));
+  return x.toISOString().slice(0, 10);
+}
+// short day names in the company's week order (Mon Tue ... Sun for a Monday week)
+export const weekDayNames = () => { const n = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], s = weekDayNo(); return n.slice(s).concat(n.slice(0, s)); };

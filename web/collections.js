@@ -6,7 +6,7 @@
 // Phone: No / Customer (loan and due under it) / Amount / … (Paid in and narration in the … menu).
 // Saving replaces the whole day (save_collections_day -> save_collections, migrations 034, 057: an imported day of the current
 // financial year may be changed too; its old book lines are removed first): Cash / bank Dr and Collections Cr, the day's totals.
-import { dateBox, keysButton, dateTyping } from "./datebox.js";
+import { dateBox, keysButton, dateTyping, weekStartOf, weekDay } from "./datebox.js";
 import { nf, getDisplay, markEl, odW } from "./display.js";   // figures: Settings > Figures
 import { popup } from "./popup.js";
 import { staleCustCounts } from "./loancounts.js";   // the customer pop-ups' loan counts              // the standard pop-up (Dues · customer is its model)
@@ -760,8 +760,8 @@ export function makeCollectionsPage(env) {
       const rs = dlRows(), want = rs.filter(dlToGet), on = want.filter(r => dlOnSheet(r) >= 0).length, done = rs.filter(r => r.state === "COLLECTED" || r.state === "ADJUSTED").length;
       return "Dues this week: " + (want.length - on) + " to collect" + (on ? " · " + on + " on the sheet" : "") + " · " + done + " posted ›"; };
     if (ready && (!ui.dlw || ui.dlw.key !== dlKey)) {
-      const w = ui.dlw = { key: dlKey, rows: null, err: "" };
-      sb.rpc("dues_list", { p_company: co.id, p_from: ui.date, p_to: addDays(ui.date, 6) }).then(({ data, error }) => {
+      const w = ui.dlw = { key: dlKey, rows: null, err: "" };   // the dues of the company week holding the sheet day (Companies > Week start day)
+      sb.rpc("dues_list", { p_company: co.id, p_from: weekStartOf(ui.date), p_to: addDays(weekStartOf(ui.date), 6) }).then(({ data, error }) => {
         if (ui.dlw !== w) return;
         w.rows = error ? [] : data || []; w.err = error ? niceError(error) : "";
         if (ui.dlOpen && state.view === "collections") render(); else if (ui.dlEl && ui.dlEl.isConnected) ui.dlEl.textContent = dlText();
@@ -900,10 +900,14 @@ export function makeCollectionsPage(env) {
             onEnter: () => { ui.toLines = true; const b = ui.lines.findIndex(isBlank); focusCell(b >= 0 ? b : 0, "cu"); } }),   // Enter: on to the entry line (also once the day has loaded)
           h("button", { class: "btn sec sq", "aria-label": "Next day", onclick: () => setDate(addDays(ui.date, 1)) }, "›"),
           h("span", { class: "s" + (slim ? " cbar-wd" : " grow"), style: "font-size:14px" }, slim ? weekday(ui.date).slice(0, 3) : weekday(ui.date)),
+          // WEEK START DAY (owner: "Collection posting date (an alert line is enough)"): a sheet on another day than the
+          // company's Week start day gets a small warning beside the day name; it is still allowed
+          weekday(ui.date) !== weekDay() && h("span", { class: "c-wkwarn", title: "Companies > Week start day is " + weekDay() + ". Posting on another day is allowed." },
+            "\u26A0 Week starts " + weekDay().slice(0, 3)),
           (ui.lineList || []).length > 0 && h("select", { class: "cline", "aria-label": "Line", title: "Show the customers of one line in the pick lists",
             onchange: e => { ui.lineF = e.target.value; render(); } },
             h("option", { value: "" }, "All lines"), ui.lineList.map(x => h("option", { value: x.id, selected: ui.lineF === x.id }, x.name))),
-          ready && h("button", { class: "mini cdl-strip", title: "Dues of " + fD(ui.date) + " – " + fD(addDays(ui.date, 6)) + " (F7)", onclick: openDL }, (ui.dlEl = h("span", {}, dlText()))),
+          ready && h("button", { class: "mini cdl-strip", title: "Dues of the week " + fD(weekStartOf(ui.date)) + " – " + fD(addDays(weekStartOf(ui.date), 6)) + " (F7)", onclick: openDL }, (ui.dlEl = h("span", {}, dlText()))),
           slim && [h("span", { class: "grow" }), keysButton(h, ui, render, "Collections - keys", COLL_KEYS),
             post ? footButtons(h, { canSave: canSave(), why, saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
               saveText: real().length === 0 && ui.ctx && ui.ctx.version > 0 ? "Delete this day's collections" : WORDS.save })

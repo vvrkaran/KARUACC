@@ -10,7 +10,7 @@
 //   Closed loans    loans fully collected, when, and how early or late against the last due
 // Dues are paid OLDEST FIRST from what was collected (as on the Collections screen). Read only, every role.
 import { excelBtn } from "./excel.js";   // ⬇ Excel beside Print (Alt+X)
-import { dateBox, periodQuick } from "./datebox.js";
+import { dateBox, periodQuick, weekStartOf, weekDayNames } from "./datebox.js";
 import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
 import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay, paiseSwitch, paidInOk, odW } from "./display.js";   // figures: Settings > Figures
 import { grid, filterBar, coCtx } from "./grid.js";     // the standard report grid (TBrowse) and filter bar
@@ -821,7 +821,7 @@ export function makeLoanReportsPage(env) {
   // ---------- Loans & Collections: totals per Day / Week / Month / Customer (owner); tap Loans or Collections for the list, a loan for its Loan detail ----------
   function sumView(ui, loans, colls, openLoan) {
     const by = ui.sby;
-    const wkStart = d => { const x = P(d), w = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - w); return isoOf(x); };
+    const wkStart = d => weekStartOf(d);   // the company's week start
     const ck = r => r.customer + "\u0001" + (r.party_code || "");
     const keyOf = d => by === "day" ? d : by === "week" ? wkStart(d) : d.slice(0, 7);
     const lk = r => by === "cust" ? ck(r) : keyOf(r.loan_date), ckey = r => by === "cust" ? ck(r) : keyOf(r.coll_date);
@@ -852,7 +852,7 @@ export function makeLoanReportsPage(env) {
       onclick: e => { e.stopPropagation(); ui.sumList = { kind, key }; render(); scroller().scrollTop = 0; } }, M(amt)) : "";
     const tot = { _k: "tot", k: null, ln: sum(rows, "ln"), la: sum(rows, "la"), cn: sum(rows, "cn"), ca: sum(rows, "ca") };
     return h("div", {}, table([
-      { t: by === "cust" ? "Customer" : by === "day" ? "Date" : by === "week" ? "Week (Mon – Sun)" : "Month", v: r => r._k ? "Total · " + rows.length + (by === "cust" ? " customers" : by === "day" ? " days" : by === "week" ? " weeks" : " months") : label(r.k), cls: "nm" },
+      { t: by === "cust" ? "Customer" : by === "day" ? "Date" : by === "week" ? "Week (" + weekDayNames()[0] + " – " + weekDayNames()[6] + ")" : "Month", v: r => r._k ? "Total · " + rows.length + (by === "cust" ? " customers" : by === "day" ? " days" : by === "week" ? " weeks" : " months") : label(r.k), cls: "nm" },
       { t: "Loans", num: true, v: r => r.ln ? nf(r.ln, { count: true }) : "" },
       { t: "Loans given", num: true, v: r => lnk(r.ln, r.la, "loans", r.k) },
       { t: "Receipts", num: true, v: r => r.cn ? nf(r.cn, { count: true }) : "", ph: false },
