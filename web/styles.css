@@ -2907,3 +2907,12 @@ html[data-noprint] .rp-print,html[data-noexcel] .xl-btn{display:none!important}
 .lr-npastrip.lr-wostrip{border-color:var(--line);background:var(--line-soft);color:var(--ink)}
 .ctag-npa.ctag-wo{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .lr-wobtn{margin-left:6px;border-color:var(--bad);color:var(--bad)}
+
+/* LOAN DETAIL POP-UP: NO SIDEWAYS SCROLL (owner: "remove horizontal space strictly"): the Collections side takes only its own
+   width, the Dues side the rest; nothing scrolls sideways (the status text wraps if the window is narrow); only up and down */
+.sheet.cpop.wide:has(.cp-two){width:min(1120px,97vw)}
+.cp-two{overflow-x:hidden;overflow-y:auto;gap:14px}
+.cp-two>div:first-child{flex:0 0 auto}
+.cp-two>div:last-child{flex:1 1 auto;min-width:0}
+.cp-two .cp-t td,.cp-two .cp-t th{padding:3px 5px}
+.cp-two>div:last-child .cp-t td:last-child{white-space:normal}
