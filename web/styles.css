@@ -2869,3 +2869,34 @@ html[data-noprint] .rp-print,html[data-noexcel] .xl-btn{display:none!important}
 .ln2-dcols.dx.d3 .c-dx{width:84px}.ln2-dcols.dx.d3 .c-dp{width:64px}
 /* the company's Week start day: a posting / loan date on another day (loans.js wkNote, collections.js) */
 .c-wkwarn{color:var(--warn);font-size:12.5px;font-weight:600;white-space:nowrap}
+
+/* DUES LIST ON PAPER (owner, a printed Dues list: "this report is important for the client; make it clean and readable"):
+   A4 landscape, readable text, every column on the sheet (none cut at the right), no screen-only marks: no cursor row,
+   the states and follow-up as plain words, no fake-bold stroke (it doubled the letters in the PDF text), empty Desc /
+   Pr.Name columns left out, one heading line, clear row lines, the total once at the end, heads on every page */
+@page dues{size:A4 landscape;margin:9mm 8mm 12mm}
+@media print{
+  html:root body table.gd-t:not(.zz):not(.zy) tr.gd-cur.gd-r>td,html:root body table.gd-t:not(.zz):not(.zy) tr.gd-cur.gd-r>td *{background:none!important;outline:none!important;box-shadow:none!important;color:#000!important}
+  .main:has(table.dl-t){page:dues;zoom:1!important}
+  .main:has(table.dl-t) .gd-box,.main:has(table.dl-t) .gd-wrap{overflow:visible!important;height:auto!important;max-height:none!important;width:auto!important}
+  html body table.gd-t.dl-t{width:100%!important;table-layout:auto!important;border-collapse:collapse;font-size:9pt!important;-webkit-text-stroke:0!important;zoom:1!important}
+  html body table.gd-t.dl-t col{width:auto!important}
+  html body table.gd-t.dl-t *{-webkit-text-stroke:0!important}
+  html body table.gd-t.dl-t th,html body table.gd-t.dl-t td{font-size:9pt!important;padding:3px 4px!important;line-height:1.25;color:#000!important;background:none!important;border:0;border-bottom:.6pt solid #888!important;vertical-align:top;position:static!important}
+  html body table.gd-t.dl-t thead th{font-weight:700;border-top:1pt solid #000!important;border-bottom:1pt solid #000!important;white-space:nowrap}
+  html body table.gd-t.dl-t td.nm{white-space:normal;font-weight:600;min-width:34mm}
+  html body table.gd-t.dl-t td.n,html body table.gd-t.dl-t th.n{white-space:nowrap}
+  html body table.gd-t.dl-t tr.tot td{font-weight:700;border-top:1pt solid #000!important;border-bottom:1.6pt double #000!important}
+  html body table.gd-t.dl-t .dl-st,html body table.gd-t.dl-t .fu-st{border:0!important;background:none!important;padding:0!important;font-size:inherit!important;font-weight:600;color:#000!important;white-space:normal}
+  html body table.gd-t.dl-t .dl-tag,html body table.gd-t.dl-t small{font-size:7.8pt!important;color:#333!important}
+  /* the cell cursor and the focus frame of ANY grid never go on paper (strong enough to beat the table-look rules) */
+  html:root body table.gd-t:not(.zz):not(.zy):not(.zx):not(.zw) td.gd-cc.gd-cc,html:root body table.gd-t:not(.zz):not(.zy):not(.zx):not(.zw) td.gd-cc.gd-cc *{background:none!important;outline:none!important;box-shadow:none!important;color:#000!important}
+  html:root body .main .gd-box.gd-box:not(.zz):not(.zy),html:root body .main .gd-box.gd-box:not(.zz):not(.zy):focus{border-color:transparent!important;box-shadow:none!important;outline:none!important}
+  .main:has(table.dl-t) .gd-box{border:0!important;border-radius:0!important;padding:0!important}
+  html body table.gd-t.dl-t thead th{background:none!important}
+  html body table.gd-t.dl-t.dl-noopt .dl-opt{display:none!important}
+  html body table.gd-t.dl-t tr.gd-find,html body table.gd-t.dl-t .gd-sp{display:none!important}
+  .dl-ptitle{display:flex!important;flex-wrap:wrap;gap:4px 18px;font-size:11.5pt!important;margin:0 0 4mm!important;-webkit-text-stroke:0!important}
+  .dl-ptitle b{font-size:13pt}
+  .dl-ptitle .dl-pon{margin-left:auto;font-size:9pt;color:#333}
+}
