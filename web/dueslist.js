@@ -619,7 +619,13 @@ export function makeDuesListPage(env) {
     const to = addDays(ui.from, 6), all = ui.data || [];
     const lines = [...new Set(all.map(r => r.line_name || "(no line)"))].sort();
     const lk = ui.view === "old" ? "OLD" : "WEEKLY";
-    const rs0 = all.filter(r => (!ui.line || (r.line_name || "(no line)") === ui.line) && showOk(ui, r) && npaOk(ui, r) && listOf(ui, r) === lk);
+    // SHOW PICKS THE LOANS, NOT THE ROW (owner, 28/12/2026: "the due date should be 02/01/27 instead of showing 23/12" with
+    // Show = To act): a loan shows when any of its dues fits the Show choice, and its row is still THIS week's due; the
+    // older / carried dues stay under its ⏪ past flag (before, the week's due was filtered out and an old carried due
+    // became the row)
+    const base = all.filter(r => (!ui.line || (r.line_name || "(no line)") === ui.line) && npaOk(ui, r) && listOf(ui, r) === lk);
+    const showIds = new Set(base.filter(r => showOk(ui, r)).map(r => r.loan_id));
+    const rs0 = ui.show && ui.show !== "all" ? base.filter(r => showIds.has(r.loan_id)) : base;
     // TOGETHER: a loan's rows next to each other (its older dues ⏪ just before this week's), loans by their first date
     const firstOf = new Map(); rs0.forEach(r => { const k = (r.together ? "1" : "0") + shown(r), f = firstOf.get(r.loan_id); if (!f || k < f) firstOf.set(r.loan_id, k); });
     const rs1 = rs0.slice().sort((a, b) => String(firstOf.get(a.loan_id)).localeCompare(String(firstOf.get(b.loan_id))) || String(a.loan_id).localeCompare(String(b.loan_id)) || N(a.due_no) - N(b.due_no));
@@ -643,7 +649,7 @@ export function makeDuesListPage(env) {
         "⏪ " + ps.length + " past · " + M(amt) + (since ? " since " + fDs(since).slice(0, 5) : "") + (open ? " −" : " +")); };
     // the footer counts follow the tab (Weekly monitoring / Old arrears)
     // (owner, 28/12/2026: the tab said 26, the table 23) the summary counts exactly the rows the table shows
-    const vis = rs0;
+    const vis = rs0.filter(r => showOk(ui, r));   // the summary counts the dues that fit the Show choice
     const open = vis.filter(isOpen), colN = vis.filter(isCol).length, posted = vis.filter(r => r.state === "COLLECTED").length, adjN = vis.filter(r => r.state === "ADJUSTED").length;
     const bar = h("div", { class: "card gd-fb dr-bar dl-bar" }, h("div", { class: "fb-row" },
       h("h2", {}, "Dues list"),
