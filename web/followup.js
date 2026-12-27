@@ -12,11 +12,11 @@ const dues = n => n + (n === 1 ? " due" : " dues");
 
 // status: [group, colour class, worst first]
 export const FU = {
-  STOPPED: ["stop", "fu-red"], NOPAY: ["stop", "fu-red"], BEHIND: ["paying", "fu-org"], SLOW: ["slow", "fu-org"],
+  STOPPED: ["stop", "fu-red"], NOPAY: ["stop", "fu-red"], OLD: ["old", "fu-red"], BEHIND: ["paying", "fu-org"], SLOW: ["slow", "fu-org"],
   PART: ["part", "fu-yel"], LATE: ["late", "fu-blu"], SMALL: ["small", "fu-mut"], AHEAD: ["ok", "fu-grn"], OK: ["ok", "fu-grn"],
 };
 // the filter chips of the Follow-up tab, in this order
-export const FU_GROUPS = [["follow", "To follow up"], ["stop", "Stopped / never paid"], ["paying", "Paying, but behind"],
+export const FU_GROUPS = [["follow", "To follow up"], ["stop", "Stopped / never paid"], ["old", "Old arrears"], ["paying", "Paying, but behind"],
   ["slow", "Slowing"], ["part", "Part short"], ["late", "Pays late"], ["small", "Small short"], ["ok", "On track / ahead"], ["all", "All"]];
 export const fuGroupOk = (g, r) => g === "all" || (g === "follow" ? N(r.sev) <= 4 : FU[r.code] && FU[r.code][0] === g);
 
@@ -27,12 +27,24 @@ function behindWords(r) {
   return dues(w) + (p > 0 ? " + " + M(p) : "") + " (" + M(r.behind) + ")";
 }
 
+// HOW OLD THE ARREARS ARE (migration 157, owner: "differentiate 3 years before dues - current active dues"): days behind
+// in short words, 45d / 8m / 2y 10m
+export function ageWords(d) {
+  d = N(d); if (d < 60) return d + "d";
+  const m = Math.floor(d / 30.44); if (m < 12) return m + "m";
+  const y = Math.floor(m / 12), r = m % 12; return y + "y" + (r ? " " + r + "m" : "");
+}
+// the arrears' age next to a Stopped / Never paid label, only when it is old (more than 3 months)
+const oldTag = r => N(r.days_behind) > 90 ? " · " + ageWords(r.days_behind) : "";
+
 // the short label in the Status column
 export function fuLabel(r) {
   const w = N(r.whole);
   switch (r.code) {
-    case "STOPPED": return "Stopped" + (w ? " · " + dues(w) : "");
-    case "NOPAY": return "Never paid" + (w ? " · " + dues(w) : "");
+    case "STOPPED": return "Stopped" + (w ? " · " + dues(w) : "") + oldTag(r);
+    case "NOPAY": return "Never paid" + (w ? " · " + dues(w) : "") + oldTag(r);
+    // OLD ARREARS: some money lately, but the oldest unpaid due is older than the NPA days: a recovery case
+    case "OLD": return "Old arrears · " + ageWords(r.days_behind);
     case "BEHIND": return "Paying · skipped " + dues(w) + (N(r.part) > 0 ? " + part" : "");
     case "SLOW": return "Slowing · skipped " + dues(w);
     case "PART": return "Skipped part · " + M(r.behind);
@@ -54,6 +66,8 @@ export function fuText(r) {
       todo = "Visit or call now; if it stays, mark NPA."; break;
     case "NOPAY": t = "No payment since the loan (" + fD(r.loan_date) + "): " + behindWords(r) + " behind" + since + ".";
       todo = "Call today."; break;
+    case "OLD": t = "Old arrears: dues unpaid since " + fD(r.since) + " (" + ageWords(r.days_behind) + ", " + behindWords(r) + "); only small payments now and then (last " + last + (N(r.recent_amt) ? ", " + M(r.recent_amt) + " lately" : "") + ").";
+      todo = "Treat it as recovery: decide once (Outcome: settlement, legal or write-off), not a weekly chase."; break;
     case "BEHIND": t = "Paying (last " + last + (N(r.recent_amt) ? ", " + M(r.recent_amt) + " lately" : "") + "), but skipped " + behindWords(r) + since + ".";
       todo = "Ask for the skipped " + (N(r.whole) === 1 ? "due" : "dues") + (next ? " with the next due (" + next + ")" : "") + "."; break;
     case "SLOW": t = "Slowing: no receipt for " + N(r.days_quiet) + " days (last " + last + "); skipped " + behindWords(r) + since + ".";
