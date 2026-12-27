@@ -789,7 +789,7 @@ export function makeCollectionsPage(env) {
             // Paid in: the bank book it was presented into, only with Settings > Collections > Paid in = Multiple selection
             const bk = getDisplay().collpay === "multi" && p.ledger_id && (ui.banks || []).some(b => b.id === p.ledger_id) ? p.ledger_id : ui.cashId;
             const l = Object.assign(newLine(bk), { co: clampCo(p.status_on), party: lo.party_id, loan: r.loan_id, amt: String(Math.round(Number(p.amount) || 0)), dp: p.id,
-              pm: p.mode === "CASH" ? "CASH" : "CHEQUE", nar: p.cheque_no ? "Chq " + p.cheque_no + (p.bank ? " " + p.bank : "") : p.mode === "RTGS" ? "RTGS" : "" });
+              pm: p.mode === "CASH" ? "CASH" : "CHEQUE", nar: (p.cheque_no ? "Chq " + p.cheque_no + (p.bank ? " " + p.bank : "") : p.mode === "RTGS" ? "RTGS" : "") + (p.by ? (p.cheque_no || p.mode === "RTGS" ? " · " : "") + "by " + p.by : "") });
             const b = ui.lines.findIndex(isBlank); if (b >= 0) ui.lines.splice(b, 1, l); else ui.lines.push(l); }
           add.push(r.loan_id); continue; }
         const c = clampCo(dlExp(r));
@@ -849,7 +849,7 @@ export function makeCollectionsPage(env) {
       const lnName = ui.lineF && ((ui.lineList || []).find(x => x.id === ui.lineF) || {}).name;
       const st = r => { const on = dlOnSheet(r);
         if (on >= 0 && (!DL_DONE[r.state] || rp(r).length)) return h("span", { class: "cp-ok" }, "On the sheet · line " + (on + 1));
-        if (rp(r).length) return h("span", { class: "cp-ok" }, rp(r).length + (rp(r).length === 1 ? " payment" : " payments") + " ready");
+        if (rp(r).length) return h("span", { class: "cp-ok" }, rp(r).length + (rp(r).length === 1 ? " payment" : " payments") + " collected – pending post");
         return h("span", { class: r.state === "NOT_COLLECTED" ? "neg" : DL_DONE[r.state] ? "cp-ok" : "s" }, ST_DL[r.state] || r.state); };
       const body = w.err ? h("div", { class: "err" }, w.err) : !w.rows ? h("div", { class: "s" }, "Loading...") : [
         h("div", { class: "cp-chips" }, h("span", {}, "To collect ", h("b", {}, String(free.length))), h("span", {}, "To pay ", h("b", {}, fig(toPay))),

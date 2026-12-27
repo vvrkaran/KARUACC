@@ -2955,3 +2955,6 @@ html[data-noprint] .rp-print,html[data-noexcel] .xl-btn{display:none!important}
 .dl-npa.dl-old{color:var(--warn)}
 .fu-chips .fu-lab{font-size:12px;font-weight:700;color:var(--muted);min-width:64px}
 .fu-states .fu-chip{font-weight:600}
+.dl-by{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.dl-by input{flex:1;min-width:160px}
+.dl-by .mini.on{background:var(--ink);color:var(--card)}
