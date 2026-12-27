@@ -288,6 +288,10 @@ export function makeRail(env) {
     if (open) setTimeout(() => { const f = document.querySelector(".tm-fly .tm-i"); if (f && !document.querySelector(".tm-fly :focus")) f.focus(); }, 0);
     return h("span", { class: "tm-bar" }, M.map(btn), panel, open && h("div", { class: "tm-back", onclick: () => { tm.open = null; render(); } }));
   }
+  // ONE marked item (owner: "selection appears on more than one item, mouse and keyboard"): the mouse moves the
+  // keyboard cursor, so the hovered item and the focused item are always the same one
+  document.addEventListener("mouseover", e => {
+    const b = e.target.closest && e.target.closest(".tm-fly .tm-i"); if (b && document.activeElement !== b) b.focus({ preventScroll: true }); });
   document.addEventListener("keydown", e => {
     if (!document.querySelector(".tm-bar")) return;
     if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyM" && !document.querySelector(".modal")) {
