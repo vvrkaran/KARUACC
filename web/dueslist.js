@@ -67,6 +67,13 @@ export function makeDuesListPage(env) {
   // the loan's follow-up status: a coloured label, its suggested text as the tip
   const fuCell = (ui, r) => { const x = ui.fu && ui.fu.get(r.loan_id); if (!x) return ui.fu ? "" : "…";
     const t = fuText(x); return h("span", { class: "fu-st " + (FU[x.code] || [, ""])[1], title: t.t + (t.todo ? " → " + t.todo : "") }, fuLabel(x)); };
+  // NPA ON THE DUES LIST (owner: "Past dues -> why is the NPA mark not there? Also give a filter to segregate NPAs"):
+  // the follow-up status (rpt_followup, loaded alongside) says which loans are NPA (by days or marked by hand);
+  // the customer gets a red "NPA" tag and the "Loans" filter shows All / Live only / NPA only
+  const isNpa = (ui, r) => { const x = ui.fu && ui.fu.get(r.loan_id); return !!(x && x.npa); };
+  const NPAF = [["all", "Live and NPA"], ["live", "Live only"], ["npa", "NPA only"]];
+  const npaOk = (ui, r) => !ui.fu || !ui.npaF || ui.npaF === "all" || (ui.npaF === "npa") === isNpa(ui, r);
+  const custCell = (ui, r) => r._tot || !isNpa(ui, r) ? r.customer : h("span", {}, r.customer, h("small", { class: "dl-npa", title: "NPA loan: its oldest unpaid due is past the NPA days (Settings > Loans) or it was marked NPA" }, " NPA"));
   const setWeek = (ui, f) => { ui.from = f; ui.data = null; render(); };
 
   // ---------- one row's actions (standard pop-up) ----------
@@ -338,13 +345,13 @@ export function makeDuesListPage(env) {
     draw();
   }
   function pastPage(ui, co, top) {
-    const all = (ui.past || []).filter(r => !ui.line || (r.line_name || "(no line)") === ui.line);
+    const all = (ui.past || []).filter(r => (!ui.line || (r.line_name || "(no line)") === ui.line) && npaOk(ui, r));
     const rs = all.filter(r => ui.pastRm ? r.removed : !r.removed);
     if (!ui.past) return h("div", { class: "gd-page" }, top, h("div", { class: "card s" }, "Loading…"));
     if (!rs.length) return h("div", { class: "gd-page" }, top, h("div", { class: "card s" }, ui.pastRm ? "No removed loans." : "No past dues to follow up for this week."));
     const typ = r => r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D";
     const cols = [{ t: "#", v: (r, n) => n === "" ? "" : String(n), k: false },
-      { t: "Customer", v: r => r.customer, cls: "nm" },
+      { t: "Customer", v: r => custCell(ui, r), val: r => r.customer, cls: "nm" },
       { t: "Follow-up", v: r => r._tot ? "" : fuCell(ui, r), val: r => { const x = ui.fu && ui.fu.get(r.loan_id); return x ? x.sev : 9; } },
       { t: "Loan date", v: r => r._tot ? "" : h("span", {}, fDs(r.loan_date), h("small", { class: "dl-tag" }, " " + typ(r))), val: r => r.loan_date },
       { t: "Past dues", num: true, tip: "Dues dated more than the follow-up grace before this week still not paid" + (getDisplay().duewk === "week" ? "; this week's receipts first pay this week's due" : " (oldest first, as Loan detail)"),
@@ -370,7 +377,7 @@ export function makeDuesListPage(env) {
     load(ui, co);
     const to = addDays(ui.from, 6), all = ui.data || [];
     const lines = [...new Set(all.map(r => r.line_name || "(no line)"))].sort();
-    const rs = all.filter(r => (!ui.line || (r.line_name || "(no line)") === ui.line) && showOk(ui, r));
+    const rs = all.filter(r => (!ui.line || (r.line_name || "(no line)") === ui.line) && showOk(ui, r) && npaOk(ui, r));
     const open = all.filter(isOpen), colN = all.filter(isCol).length, posted = all.filter(r => r.state === "COLLECTED").length, adjN = all.filter(r => r.state === "ADJUSTED").length;
     const bar = h("div", { class: "card gd-fb dr-bar dl-bar" }, h("div", { class: "fb-row" },
       h("h2", {}, "Dues list"),
@@ -387,7 +394,11 @@ export function makeDuesListPage(env) {
         h("button", { class: "seg" + (ui.view === "past" ? " on" : ""), title: "Older dues still to follow up (Enter on a line: Promise / Note / Remove)", onclick: () => { ui.view = "past"; render(); } },
           "Past dues" + (ui.past ? " (" + ui.past.filter(r => !r.removed).length + ")" : ""))),
       h("label", { class: "s" }, "Line"), h("select", { onchange: e => { ui.line = e.target.value; render(); } }, h("option", { value: "" }, "All lines"), lines.map(l => h("option", { value: l, selected: ui.line === l }, l))),
-      h("label", { class: "s" }, "Show"), h("select", { onchange: e => { ui.show = e.target.value; render(); } },
+      h("label", { class: "s" }, "Loans"), h("select", { title: "Live loans, NPA loans or both", onchange: e => { ui.npaF = e.target.value; render(); } },
+        NPAF.map(([k, t]) => { const src = ui.view === "past" ? (ui.past || []).filter(r => !r.removed) : ui.data || [], ids = new Set(src.map(r => r.loan_id));
+          const n = !ui.fu ? null : k === "all" ? null : [...ids].filter(id => { const x = ui.fu.get(id); return (k === "npa") === !!(x && x.npa); }).length;
+          return h("option", { value: k, selected: (ui.npaF || "all") === k }, t + (n == null ? "" : " (" + n + ")")); })),
+      ui.view !== "past" && h("label", { class: "s" }, "Show"), ui.view !== "past" && h("select", { onchange: e => { ui.show = e.target.value; render(); } },
         SHOW.map(([k, t]) => h("option", { value: k, selected: (SHOW.some(x => x[0] === ui.show) ? ui.show : "all") === k }, t + (ui.data && k !== "all" ? " (" + all.filter(r => showOk({ show: k }, r)).length + ")" : "")))),
       h("span", { class: "seg-g", title: "Format: Full or Short columns" }, [["full", "Full"], ["short", "Short"]].map(([k, t]) =>
         h("button", { class: "seg" + (fmt() === k ? " on" : ""), onclick: () => { setFmt(k); render(); } }, t))),
@@ -403,7 +414,7 @@ export function makeDuesListPage(env) {
     // on paper the bar is replaced by one heading line
     const showName = (SHOW.find(x => x[0] === ui.show) || SHOW[0])[1];
     const ptitle = h("div", { class: "gd-ptitle dl-ptitle" }, h("b", {}, "Dues list · " + co.name), h("span", {}, "Week " + fD(ui.from) + " – " + fD(to)),
-      ui.line && h("span", {}, "Line " + ui.line), ui.show !== "all" && h("span", {}, showName), ui.data && h("span", {}, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
+      ui.line && h("span", {}, "Line " + ui.line), ui.npaF && ui.npaF !== "all" && h("span", {}, ui.npaF === "npa" ? "NPA loans only" : "Live loans only"), ui.show !== "all" && h("span", {}, showName), ui.data && h("span", {}, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
     { const d = new Date(), p2 = n => String(n).padStart(2, "0");
       ptitle.append(h("span", { class: "dl-pon" }, "Printed " + p2(d.getDate()) + "/" + p2(d.getMonth() + 1) + "/" + d.getFullYear() + " " + p2(d.getHours()) + ":" + p2(d.getMinutes()))); }
     bar.classList.add("noprint"); const top = [ptitle, bar];
@@ -429,7 +440,7 @@ export function makeDuesListPage(env) {
     // actions go by it); overdue / balance are AS ON TODAY, receipts paying the oldest dues first, as Loan detail (migration 140)
     const full = fmt() === "full", typ = r => r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D";
     const cols = [{ t: "#", v: (r, n) => n === "" ? "" : String(n), k: false },
-      { t: "Expected", v: r => r._tot ? "" : exp(r), val: r => shown(r) }, { t: "Customer", v: r => r.customer, cls: "nm" },
+      { t: "Expected", v: r => r._tot ? "" : exp(r), val: r => shown(r) }, { t: "Customer", v: r => custCell(ui, r), val: r => r.customer, cls: "nm" },
       { t: "Follow-up", tip: "The loan's real status (Loan reports > Follow-up): a due counts as behind some days after its date (Settings > Loans); the tip says what to do", v: r => r._tot ? "" : fuCell(ui, r), val: r => { const x = ui.fu && ui.fu.get(r.loan_id); return x ? x.sev : 9; } },
       { t: "Loan amt", num: true, v: r => r._tot ? "" : M(r.loan_amount), val: r => r.loan_amount },
       { t: "Loan date", v: r => r._tot ? "" : h("span", { title: "Loan of " + fD(r.loan_date) }, fDs(r.loan_date), h("small", { class: "dl-tag" }, " " + typ(r))), val: r => r.loan_date },
