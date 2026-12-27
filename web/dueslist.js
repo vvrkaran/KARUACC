@@ -82,8 +82,8 @@ export function makeDuesListPage(env) {
   const npaOk = (ui, r) => !(ui.wo && ui.wo.has(r.loan_id)) && (!ui.fu || !ui.npaF || ui.npaF === "all" || ui.npaF === stOf(ui, r.loan_id));
   // the Follow-up column now starts with the state (NPA / Old arrears / Live), so the name tag only marks NPA, as a short reminder
   const custCell = (ui, r) => r._tot ? r.customer : isNpa(ui, r)
-    ? h("span", {}, r.customer, h("small", { class: "dl-npa", title: "NPA loan: its oldest unpaid due is past the NPA days (Settings > Loans) and it has stopped paying, or it was marked NPA" }, " NPA"))
-    : isOld(ui, r) ? h("span", {}, r.customer, h("small", { class: "dl-npa dl-old", title: "Old arrears: its oldest unpaid due is past the NPA days, but it still pays now and then (so not NPA)" }, " Old arrears"))
+    ? h("span", {}, r.customer, h("small", { class: "dl-npa", title: "NPA loan: a due unpaid and no payment for more than the NPA days (Settings > Loans), or marked NPA" }, " NPA"))
+    : isOld(ui, r) ? h("span", {}, r.customer, h("small", { class: "dl-npa dl-old", title: "Old arrears: its oldest unpaid due is past the NPA days, but a payment came within them (so not NPA)" }, " Old arrears"))
     : r.customer;
   const setWeek = (ui, f) => { ui.from = f; ui.data = null; render(); };
 

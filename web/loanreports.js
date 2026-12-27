@@ -75,8 +75,8 @@ export function makeLoanReportsPage(env) {
   const ASSUME = "Assumption for NPA loans: the balance will NOT be collected. Eff. loss = paid out (loan − interest − documents) − collected so far (0 when the money paid out has come back). ";
   const ASSUME_RATE = "Rate if no more = effective interest on the money paid out against only the collections received so far (below zero = a loss).";
   const npaTag = r => { const x = NP.get(r.loan_id); if (!x) return null;
-    return x.npa ? h("span", { class: "lr-tag npa", title: x.hand === "NPA" ? "Marked NPA by hand" : "Oldest unpaid due more than " + x.npa_days + " days late" }, x.hand === "NPA" ? "NPA ✋" : "NPA")
-      : x.old ? h("span", { class: "lr-tag old", title: "Old arrears: the oldest unpaid due is more than " + x.npa_days + " days late, but it still pays now and then (not NPA)" }, "Old arrears")
+    return x.npa ? h("span", { class: "lr-tag npa", title: x.hand === "NPA" ? "Marked NPA by hand" : "No payment for more than " + x.npa_days + " days (a due unpaid)" }, x.hand === "NPA" ? "NPA ✋" : "NPA")
+      : x.old ? h("span", { class: "lr-tag old", title: "Old arrears: the oldest unpaid due is more than " + x.npa_days + " days late, but a payment came within " + x.npa_days + " days (not NPA)" }, "Old arrears")
       : x.hand === "LIVE" ? h("span", { class: "lr-tag live", title: "Kept live by hand" }, "Live ✋") : null; };
   // a branch only reads its share; NPA marks are set in the Common company (migration 061)
   const canMark = () => state.me && ["admin", "manager"].includes(state.me.role) && state.company && state.company.company_type !== "BRANCH";
@@ -373,7 +373,7 @@ export function makeLoanReportsPage(env) {
   function npaStrip(rows, onTap) {
     if (!rows.length) return null;
     return h("button", { class: "lr-npastrip noprint", onclick: onTap },
-      "Not shown: ", h("b", {}, rows.length + (rows.length === 1 ? " NPA loan" : " NPA loans")), " (over " + effNpa() + " days late or marked)", " · balance " + M(sum(rows, "balance")) +
+      "Not shown: ", h("b", {}, rows.length + (rows.length === 1 ? " NPA loan" : " NPA loans")), " (no payment for over " + effNpa() + " days, or marked)", " · balance " + M(sum(rows, "balance")) +
       " · eff. loss " + M(sum(rows, capital)) + " ›");
   }
   // NPA after N days late: ONE number per WORKSPACE (= per client; App setting npa_days, default 90; owner: "NPA is a
@@ -383,8 +383,8 @@ export function makeLoanReportsPage(env) {
   const NPA_CHIPS = [90, 120, 150, 180];
   function npaDaysBox(ui) {
     const eff = effNpa(), admin = state.me && state.me.role === "admin";
-    const tip = "A running loan is NPA when its oldest unpaid due is more than this many days late. One number for the whole workspace" + (admin ? "." : ": set by your administrator.");
-    if (!admin) return h("div", { class: "lr-f" }, h("label", { title: tip }, "Flag NPA after"), h("span", { class: "lr-ro", title: tip }, eff + " days late"));
+    const tip = "A running loan is NPA when a due is unpaid and NO PAYMENT has come for more than this many days. One number for the whole workspace" + (admin ? "." : ": set by your administrator.");
+    if (!admin) return h("div", { class: "lr-f" }, h("label", { title: tip }, "Flag NPA after"), h("span", { class: "lr-ro", title: tip }, eff + " days without payment"));
     const save = async n => {
       if (n === eff) return;
       try { await setDisplay({ npa_days: String(n) }); } catch (e) { ui.err = niceError(e); render(); return; }
@@ -397,7 +397,7 @@ export function makeLoanReportsPage(env) {
       oninput: e => { ui.npaEdit = e.target.value.replace(/[^0-9]/g, "").slice(0, 4); e.target.value = ui.npaEdit; },
       onkeydown: e => { if (e.key === "Enter") typed(); if (e.key === "Escape") { e.preventDefault(); ui.npaEdit = null; render(); } } });
     return h("div", { class: "lr-f lr-npaf" },
-      h("label", { title: tip }, "Flag NPA after (days late) ", h("span", { class: "s" }, "· whole workspace")),
+      h("label", { title: tip }, "Flag NPA after (days without payment) ", h("span", { class: "s" }, "· whole workspace")),
       h("div", { class: "row lr-npachoose" },
         h("div", { class: "seg-g", role: "radiogroup", "aria-label": "Flag NPA after" }, NPA_CHIPS.map(n =>
           h("button", { class: eff === n ? "on" : "", role: "radio", "aria-checked": eff === n ? "true" : "false", onclick: () => save(n) }, String(n)))),
@@ -665,7 +665,7 @@ export function makeLoanReportsPage(env) {
         npa.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })),
         [{ _k: "tot", customer: npa.length + " NPA loans", party_code: "", loan_amount: sum(npa, "loan_amount"), balance: sum(npa, "balance"), cap: sum(npa, capital), po: sum(npa, paidOut), rec: sum(npa, r => x(r).recovered) }])
         : empty("No NPA loans on this date."),
-      h("div", { class: "s lr-note noprint" }, "NPA = the oldest unpaid due is more than " + nd + " days late (back to Live by itself when paid up), or marked by hand (✋) on the Loan detail. Collections stay open: any money can still be entered."),
+      h("div", { class: "s lr-note noprint" }, "NPA = a due unpaid and no payment for more than " + nd + " days (a payment makes it Old arrears or Live by itself), or marked by hand (✋) on the Loan detail. Collections stay open: any money can still be entered."),
       h("h3", { class: "lr-h3" }, odW() + " ageing · every running loan"),
       table([{ t: "Oldest unpaid due", v: r => r.t, cls: "nm" }, { t: "Loans", num: true, v: r => r.n || "" }, { t: odW(), num: true, v: r => Mz(r.pend) },
         { t: "Balance", num: true, v: r => Mz(r.bal) }, { t: "%", num: true, v: r => r.n ? pct(r.bal, allBal) : "" }], sumRows,

@@ -25,8 +25,11 @@ export const FU = {
 export function fuCat(r) { return r.npa ? "NPA" : r.code === "OLD" ? "OLD" : "LIVE"; }
 export const CAT_WORD = { NPA: "NPA", OLD: "Old arrears", LIVE: "Live" };
 const npaDays = () => Number(getDisplay().npa_days) || 90;
-// NPA by hand: flagged NPA although the days rule would not (not stopped, or not yet past the NPA days)
-const byHand = r => r.npa && !((r.code === "STOPPED" || r.code === "NOPAY") && N(r.days_behind) > npaDays());
+// NPA by hand: flagged NPA although the days rule (migration 159: no payment for more than the NPA days) would not
+const byHand = r => r.npa && !(N(r.days_quiet) > npaDays());
+// the day a Live loan becomes NPA if nothing more comes (last receipt, or the oldest unpaid due when never paid, + NPA days)
+const npaOn = r => { const b = r.last_coll || r.since; if (!b) return "";
+  const d = new Date(b + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + npaDays() + 1); return fD(d.toISOString().slice(0, 10)); };
 // the colour: NPA red, Old arrears amber, Live by its status
 export function fuCls(r) { const c = fuCat(r); return c === "NPA" ? "fu-red" : c === "OLD" ? "fu-old" : (FU[r.code] || [, ""])[1]; }
 // THE FOLLOW-UP REPORT FILTERS (owner: "first select any of these 3, then select sub category"): State first, then the
@@ -89,10 +92,10 @@ export function fuText(r) {
   let t, todo = "";
   switch (r.code) {
     case "STOPPED": t = "Payment stopped: nothing since " + last + " (" + N(r.days_quiet) + " days). " + behindWords(r) + " behind" + since + ".";
-      todo = r.npa ? "Recovery: decide once (Outcome: settlement, legal or write-off)." : "Visit or call now; it becomes NPA when the oldest due is " + npaDays() + " days late."; break;
+      todo = r.npa ? "Recovery: decide once (Outcome: settlement, legal or write-off)." : "Visit or call now; it becomes NPA after " + npaDays() + " days with no payment" + (npaOn(r) ? " (" + npaOn(r) + ")" : "") + "."; break;
     case "NOPAY": t = "No payment since the loan (" + fD(r.loan_date) + "): " + behindWords(r) + " behind" + since + ".";
       todo = r.npa ? "Recovery: decide once (Outcome: settlement, legal or write-off)." : "Call today."; break;
-    case "OLD": t = "Old arrears: dues unpaid since " + fD(r.since) + " (" + ageWords(r.days_behind) + ", " + behindWords(r) + "); only small payments now and then (last " + last + (N(r.recent_amt) ? ", " + M(r.recent_amt) + " lately" : "") + ").";
+    case "OLD": t = "Dues unpaid since " + fD(r.since) + " (" + ageWords(r.days_behind) + ", " + behindWords(r) + "); only small payments now and then (last " + last + (N(r.recent_amt) ? ", " + M(r.recent_amt) + " lately" : "") + ").";
       todo = "Treat it as recovery: decide once (Outcome: settlement, legal or write-off), not a weekly chase."; break;
     case "BEHIND": t = "Paying (last " + last + (N(r.recent_amt) ? ", " + M(r.recent_amt) + " lately" : "") + "), but skipped " + behindWords(r) + since + ".";
       todo = "Ask for the skipped " + (N(r.whole) === 1 ? "due" : "dues") + (next ? " with the next due (" + next + ")" : "") + "."; break;
@@ -109,7 +112,7 @@ export function fuText(r) {
   if (r.ended) t += " Past the last due (" + fD(r.last_due) + "); " + M(r.balance) + " still to close.";
   // the broad state in words first, so the text and the label say the same
   const c = fuCat(r);
-  t = (c === "NPA" ? (byHand(r) ? "NPA (marked by hand). " : "NPA: oldest due more than " + npaDays() + " days late and no money lately. ")
-    : c === "OLD" ? "Old arrears (not NPA): oldest due more than " + npaDays() + " days late, but money still comes in. " : "Live. ") + t.replace(/^Old arrears: /, "");
+  t = (c === "NPA" ? (byHand(r) ? "NPA (marked by hand). " : "NPA: no payment for more than " + npaDays() + " days. ")
+    : c === "OLD" ? "Old arrears (not NPA): oldest due more than " + npaDays() + " days late, but a payment came within " + npaDays() + " days. " : "Live. ") + t;
   return { t, todo };
 }
