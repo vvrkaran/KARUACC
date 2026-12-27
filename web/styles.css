@@ -2819,4 +2819,23 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .lay-addrow{display:flex;gap:6px;margin-top:4px}.lay-addrow .lay-addln{flex:1;margin-top:0;width:auto;height:26px;font-size:12px}
 .lay-it.lay-ln .mini.lay-flip{width:auto;padding:0 7px;font-size:11px;white-space:nowrap}
 .lay-it.lay-ln .nm{flex:1;min-width:0}
+/* COLLECTIONS > DUES THIS WEEK: ticks and day chips (collections.js dlSheet) */
+.cdl-t .cdl-ck{white-space:nowrap;padding-left:4px;padding-right:4px}.cdl-t .cdl-ck input{margin:0 6px 0 0;width:16px;height:16px;cursor:pointer;vertical-align:middle}
+.cdl-t .cdl-go{height:22px;padding:0 8px;font-size:12px;vertical-align:middle}
+/* the Dues pop-up: wide enough for every column, no side scroll bar; long names cut with … */
+.sheet.cpop.wide.cdl-pop{width:min(1180px,97vw);max-width:none}
+.cdl-pop .cdl-wrap{overflow-x:hidden}
+.cdl-pop .cdl-t{width:100%;table-layout:auto}
+.cdl-pop .cdl-t td{white-space:nowrap}
+.cdl-pop .cdl-t td:nth-child(3),.cdl-pop .cdl-t td:nth-child(4){max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.cdl-t tr.pk td{background:var(--accent-soft)}
+.cdl-days{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 6px}
+.cdl-day small{color:var(--muted)}.cdl-day.on{background:var(--accent);color:#fff;border-color:var(--accent)}.cdl-day.on small{color:#fff}
+.cdl-day.some{border-color:var(--accent);color:var(--accent)}
+.cdl-pk b{color:var(--accent)}
 
+/* MENU SECTION HEADINGS TINTED AND DARKER (owner: "in Menu make the heading tinted and darker"): every top menu's section
+   headings (and column titles) on a soft accent band, in the accent's dark ink, bold */
+.tm-fly .tm-sec,.tm-fly[data-tmk="trans"] .tm-sec{background:var(--accent-soft);color:var(--accent-ink);font-weight:700;border-radius:6px;padding:3px 8px;margin:8px 0 3px;letter-spacing:.04em}
+.tm-fly .tm-col > .tm-sec:first-of-type,.tm-fly[data-tmk="trans"] .tm-h:empty + .tm-sec{margin-top:0}
+.tm-fly .tm-h:not(:empty),.tm-fly .tm-col.big .tm-h:not(:empty){background:var(--accent-soft);color:var(--accent-ink);font-weight:700;border-radius:6px;padding:3px 8px;margin:2px 0 4px}
