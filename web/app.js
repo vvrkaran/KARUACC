@@ -146,6 +146,7 @@ import { makeAgentColl } from "./agentcoll.js";
 import { makeBackup } from "./backup.js";   // Settings > Backup: the workspace's data as one downloadable file (migration 112)
 import { setExcelEnv, excelBtn } from "./excel.js";   // Export to Excel on every screen (Alt+X)
 import { setAllow } from "./print.js";
+import { setWeekDay, weekStartOf } from "./datebox.js";
 import "./rows.js";   // whole rows only in every list box (pick pop-ups, grids, report tables)
 const collectionsPage = makeCollectionsPage({ h, sb, state, render, toast, niceError, years, picker });
 const importPage = makeImportPage({ h, sb, state, render, niceError,
@@ -279,7 +280,7 @@ setInterval(() => refreshPending(), 60000);
 // today). LIGHT: one dues_list call (about 0.4 s on 1,500 loans) when the app opens or the company changes, then at most
 // every 30 minutes, and again after a Dues list action or a Collections save (window.refreshDuesAlert(true)).
 const isoDay = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-const mondayOf = t => { const d = new Date(t + "T12:00:00"); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return isoDay(d); };
+const mondayOf = t => weekStartOf(t);   // the company's week start (Companies > Week start day), not always Monday
 let duesAt = 0, duesBusy = false, duesKey = "";
 const duesOk = () => { const p = PAGES.find(x => x.id === "dueslist");
   return !!(state.session && state.company && !isBranch() && p && pageAllowed(p) && state.me && ["admin", "manager", "agent"].includes(state.me.role)); };
@@ -1935,6 +1936,10 @@ const calcBtn = cls => h("button", { class: "calc-btn" + (cls ? " " + cls : ""),
 window.calcBtn = calcBtn;
 window.excelBtn = cls => excelBtn(h, cls);
 window.appToast = t => toast(t);
+// the open company's week start day; a branch follows its Common company
+setWeekDay(() => { const c = state.company; if (!c) return "Monday";
+  const p = c.company_type === "BRANCH" && c.parent_id ? (state.companies || []).find(x => x.id === c.parent_id) : null;
+  return (p && p.week_start_day) || c.week_start_day || "Monday"; });
 setExcelEnv({ toast: t => toast(t),
   co: () => state.company ? { name: state.company.name, code: state.company.code } : null,
   fy: () => { const y = state.company && years.currentYear(state.company.id); return y ? y.label : ""; },
