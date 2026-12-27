@@ -1217,6 +1217,7 @@ body.cal-busy .cal-head .mini, body.cal-busy .cal-d { cursor: progress; }
 .lr-tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:9px;font-size:11px;font-weight:700;line-height:17px;vertical-align:middle;white-space:nowrap}
 .lr-tag.npa{background:var(--bad-soft);color:var(--bad);border:1px solid var(--bad)}
 .lr-tag.live{background:var(--good-soft);color:var(--good);border:1px solid var(--good)}
+.lr-tag.old{background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn)}
 .lr-npastrip{display:block;width:100%;text-align:left;margin:0 0 8px;padding:6px 10px;border:1px solid var(--bad);border-radius:8px;background:var(--bad-soft);color:var(--bad);font-size:13px;cursor:pointer}
 .lr-npastrip:hover{background:var(--hover)}
 .lr-assume{margin:6px 0 8px;padding:5px 10px;border-left:3px solid var(--bad);background:var(--bad-soft);color:var(--ink);font-size:12px;line-height:1.4}
@@ -2950,3 +2951,4 @@ html[data-noprint] .rp-print,html[data-noexcel] .xl-btn{display:none!important}
 .dl-bar .fb-row > label.s{display:none}
 .dl-st.dl-open{border-color:transparent;font-weight:400;color:var(--muted);padding:0}
 @media (max-width:760px){.dl-bar .fb-row{flex-wrap:wrap;row-gap:6px}.dl-bar .fb-row .grow{display:none}}
+.dl-npa.dl-old{color:var(--warn)}
