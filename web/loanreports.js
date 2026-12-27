@@ -736,14 +736,14 @@ export function makeLoanReportsPage(env) {
       // Enter / a second click on a receipt = the dues it paid
       h("div", {}, !G && h("h3", { class: "lr-h3" }, "Loan ledger"), (G && (gridNext = { key: "detail-coll", title: "Loan ledger", dt: "the dues it paid", freeze: 0, rowKey: r => r.k, natural: true }), null),
       (() => { let run = N(L.loan_amount);
-        const lg = [{ k: "loan", coll_date: L.loan_date, desc: "Loan" + (L.narration ? " · " + L.narration : ""), loan: N(L.loan_amount), bal: run }]
+        const lg = [{ k: "loan", coll_date: L.eff_date || L.loan_date, posted_on: L.loan_date, desc: "Loan" + (L.narration ? " · " + L.narration : ""), loan: N(L.loan_amount), bal: run }]
           .concat(collRows.slice().sort((a, b) => a.coll_date < b.coll_date ? -1 : a.coll_date > b.coll_date ? 1 : N(a.line_no) - N(b.line_no))
             .map(c => Object.assign({}, c, { desc: [c.mode ? modeName(c.mode) : (c.book || ""), c.narration || ""].filter(Boolean).join(" · "), rec: N(c.amount), bal: (run -= N(c.amount)) })));
         const hasLog = !!BY || d.collections.some(r => r.by || r.at);
         // POSTED (owner: "add posting date"; migration 143): Date = the day the money came (collected on), Posted = the
         // Collections sheet's date (into the accounts); Sl.No is that sheet's line
-        return table([{ t: "Collected Dt", tip: "Collected on: the day the money came", v: r => r._k ? r.coll_date : fDs(r.coll_date) },
-          { t: "Posting Date", tip: "The Collections sheet's date: when it went into the accounts", v: r => r._k || !r.posted_on ? "" : h("span", { class: r.posted_on !== r.coll_date ? "" : "s" }, fDs(r.posted_on)) },
+        return table([{ t: "Eff. Date", tip: "Loan: the effective date (the day the money was given) · Receipt: the day it was collected", v: r => r._k ? r.coll_date : fDs(r.coll_date) },
+          { t: "Posting Date", tip: "The date in the accounts: the loan date, or the Collections sheet's date", v: r => r._k || !r.posted_on ? "" : h("span", { class: r.posted_on !== r.coll_date ? "" : "s" }, fDs(r.posted_on)) },
           { t: "Sl.No", v: r => r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" },
           { t: "Particulars", v: r => r.desc || "" },
           { t: "Loan", num: true, v: r => r.loan == null ? "" : M(r.loan) }, { t: "Receipt", num: true, v: r => r.rec == null ? "" : M(r.rec) },
