@@ -295,6 +295,13 @@ function refreshDuesAlert(force) {
     const before = JSON.stringify(state.duesAlert || null); state.duesAlert = nx; if (JSON.stringify(nx) !== before) render(); });
 }
 window.refreshDuesAlert = refreshDuesAlert;
+// THE SAME READ (owner, 28/12/2026: no extra load on the Dues list): when the Dues list reads THIS week, the 🔔 count is
+// taken from those rows (no second dues_list call after each action); the Dues list draws right after, so no render here
+window.duesAlertFrom = (coId, from, data) => {
+  if (!duesOk() || !state.company || state.company.id !== coId) return;
+  const t = isoDay(new Date()); if (from !== mondayOf(t)) return;
+  const rows = (data || []).filter(r => ["OPEN", "PART", "PART_ADJ", "CHEQUE"].includes(r.state) && (r.expect_on || r.due_date) <= t);
+  state.duesAlert = { co: coId, n: rows.length, chq: rows.filter(r => r.state === "CHEQUE").length }; duesAt = Date.now(); duesKey = coId + "|" + t; };
 setInterval(() => refreshDuesAlert(), 300000);
 const openDuesAct = () => { const t = isoDay(new Date());
   state.ui.dueslist = Object.assign(state.ui.dueslist || { line: "", gst: {} }, { from: mondayOf(t), show: "act", data: null, key: "" }); state.page = "dueslist"; render(); };

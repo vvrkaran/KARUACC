@@ -2972,3 +2972,8 @@ html[data-noprint] .rp-print,html[data-noexcel] .xl-btn{display:none!important}
 .dl-pf.on,.dl-pf:hover{background:var(--bad,#b42318);color:#fff;border-color:transparent}
 tr.dl-sub td{color:var(--muted);background:color-mix(in srgb,var(--muted) 6%,transparent);font-size:.94em}
 @media print{.dl-ld{display:none}.dl-pf{border:0;padding:0;color:inherit}}
+/* DUES LIST BAR FITS (owner, 28/12/2026: "Last drop down hidden" with the 4th tab): the bar wraps to a second line when
+   it is too wide, so every drop-down / button stays in view; the tabs a little tighter */
+.dl-bar .fb-row{flex-wrap:wrap;row-gap:6px}
+.dl-bar .fb-row .grow{flex:1 1 0;min-width:0}
+.dl-bar .seg-g button.seg{padding:6px 11px}
