@@ -345,7 +345,7 @@ export function makeDuesListPage(env) {
       b.push(btn("Text note", "T", () => { v.note = r.note || ""; mode = "note"; draw(); }, "sec"));
       b.push(btn("A payment", "A", () => openPay(null), "sec"));
       if (canAct()) b.push(btn("Move to…", "M", () => { closePop(); openMove(ui, co, [r]); }, "sec"));
-      b.push(btn("Dues status", "D", () => { closePop(); loanLink(ui, co, r, "dues"); }, "sec"), btn("Receipts", "R", () => { closePop(); loanLink(ui, co, r, "recs"); }, "sec"));
+      // (owner, 28/12/2026: "in all the pop-ups remove the buttons Dues status / Receipts": the 📄 Loan pill on the row opens them)
       const sumBy = st => pays.filter(st).reduce((a, x) => a + N(x.amount), 0);
       const payBox = pays.length > 0 && h("div", { class: "dl-pays" },
         h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "Payment"), h("th", { class: "n" }, "Amount"), h("th", {}, "Status"), h("th", {}, "Note"))),
@@ -548,8 +548,7 @@ export function makeDuesListPage(env) {
           canAct() && btn("Move to…", () => { close(); openMove(ui, co, [r]); }, "sec"),
           btn("Note", () => { mode = "NOTE"; draw(); }, "sec"),
           canWo() && N(r.balance) > 0 && btn("Write off…", () => { close(); openWriteOff(ui, co, [r]); }, "sec"),
-          r.mark && btn("Undo mark", () => run("UNDO"), "sec"),
-          btn("Dues status", () => { close(); loanLink(ui, co, r, "dues"); }, "sec"), btn("Receipts", () => { close(); loanLink(ui, co, r, "recs"); }, "sec")));
+          r.mark && btn("Undo mark", () => run("UNDO"), "sec")));
       const n = popup(h, { title: "Past dues · " + r.customer, sub: "Loan of " + fD(r.loan_date) + " · " + M(r.loan_amount) + " · balance " + M(r.balance),
         chips: [["Past dues", pastWords(r) + " · " + M(r.past_amt), "neg"], ["Since", fD(r.since)], ["Last paid", r.last_coll ? fD(r.last_coll) : "none"],
           N(r.wk_due) > 0 && ["This week", M(r.wk_paid) + " of " + M(r.wk_due)]].filter(Boolean), body, cls: "dl-big", onClose: close });
