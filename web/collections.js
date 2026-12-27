@@ -849,7 +849,7 @@ export function makeCollectionsPage(env) {
       const lnName = ui.lineF && ((ui.lineList || []).find(x => x.id === ui.lineF) || {}).name;
       const st = r => { const on = dlOnSheet(r);
         if (on >= 0 && (!DL_DONE[r.state] || rp(r).length)) return h("span", { class: "cp-ok" }, "On the sheet · line " + (on + 1));
-        if (rp(r).length) return h("span", { class: "cp-ok" }, rp(r).length + (rp(r).length === 1 ? " payment" : " payments") + " collected – pending post");
+        if (rp(r).length) return h("span", { class: "cp-ok" }, rp(r).length + (rp(r).length === 1 ? " payment" : " payments") + " collected / realised, to post");
         return h("span", { class: r.state === "NOT_COLLECTED" ? "neg" : DL_DONE[r.state] ? "cp-ok" : "s" }, ST_DL[r.state] || r.state); };
       const body = w.err ? h("div", { class: "err" }, w.err) : !w.rows ? h("div", { class: "s" }, "Loading...") : [
         h("div", { class: "cp-chips" }, h("span", {}, "To collect ", h("b", {}, String(free.length))), h("span", {}, "To pay ", h("b", {}, fig(toPay))),

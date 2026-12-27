@@ -44,21 +44,32 @@ export function makeDuesListPage(env) {
   // the list, a phone receipt. PENDING / PART_PENDING are set on the screen from ready_amt (load()); the Collections
   // screen's F7 posts them.
   const ST = { OPEN: ["Open", "dl-open"], PART: ["Part posted", "dl-part"], COLLECTED: ["Posted", "dl-done"], ADJUSTED: ["Adjusted", "dl-adj"], PART_ADJ: ["Part adjusted", "dl-part"],
-    PHONE: ["Collected – pending post · phone", "dl-col"], CHEQUE: ["Collected – pending post · cheque", "dl-col"],
-    PENDING: ["Collected – pending post", "dl-col"], PART_PENDING: ["Part collected – pending post", "dl-part dl-col"],
+    // LIST 1 STATUSES (owner, 27/12/2026: "Open, Presented, [Realized, Bounced (only for cheque presented)], Collected,
+    // Part collected"; Posted / Postponed / Marked NC kept): a cheque line (Desc = the cheque no) goes Open → Presented →
+    // Realised or Bounced; the rest Open → Collected or Part collected; Posted once the Collections sheet is saved
+    PHONE: ["Collected · phone", "dl-col"], CHEQUE: ["Open · cheque in hand", "dl-open"],
+    PENDING: ["Collected", "dl-col"], REALISED: ["Realised", "dl-col"], PART_PENDING: ["Part collected", "dl-part dl-col"],
+    PRESENTED: ["Presented", "dl-pres"], BOUNCED: ["Bounced", "dl-nc"],
     NOT_COLLECTED: ["Marked NC", "dl-nc"], POSTPONED: ["Postponed", "dl-pp"] };
-  const isOpen = r => r.state === "OPEN" || r.state === "PART" || r.state === "PART_ADJ" || r.state === "PART_PENDING";
-  const isCol = r => r.state === "CHEQUE" || r.state === "PHONE" || r.state === "PENDING" || r.state === "PART_PENDING";
+  const isOpen = r => ["OPEN", "PART", "PART_ADJ", "PART_PENDING", "CHEQUE", "PRESENTED", "BOUNCED"].includes(r.state);
+  const isCol = r => r.state === "PHONE" || r.state === "PENDING" || r.state === "REALISED" || r.state === "PART_PENDING";
+  // a CHEQUE LINE (owner: "regardless treat Desc as Cheque no"): Desc filled, a cheque marked in hand, or a cheque payment
+  const isChqLine = r => !!(r.descr || (r.state0 || r.state) === "CHEQUE" || (r.pays || []).some(p => p.mode === "CHEQUE"));
   // what is still left TO COLLECT on the due: a part payment's rest (migration 137 left_now), less the money collected
   // and not posted yet (migration 160)
   const left = r => Math.max(0, (r.left_now == null ? N(r.to_pay) : N(r.left_now)) - N(r.ready_amt));
   // a due's money collected, not posted (realised cheques / collected cash): the state the screen shows
   const pendState = r => { r.state0 = r.state;
-    if (N(r.ready_amt) > 0 && ["OPEN", "PART", "PART_ADJ", "NOT_COLLECTED", "CHEQUE", "PHONE"].includes(r.state)) r.state = left(r) <= 0 ? "PENDING" : "PART_PENDING";
+    if (!["OPEN", "PART", "PART_ADJ", "NOT_COLLECTED", "CHEQUE", "PHONE"].includes(r.state)) return r;
+    const ps = (r.pays || []).filter(p => !p.posted_on), chqClr = ps.some(p => p.mode === "CHEQUE" && p.status === "CLEARED");
+    if (N(r.ready_amt) > 0) r.state = left(r) > 0 ? "PART_PENDING" : chqClr && !ps.some(p => p.mode !== "CHEQUE" && p.status === "CLEARED") ? "REALISED" : "PENDING";
+    else if (ps.some(p => p.status === "PRESENTED")) r.state = "PRESENTED";
+    else { const c = ps.filter(p => p.mode === "CHEQUE"), last = c[c.length - 1];
+      if (last && last.status === "BOUNCED" && r.state !== "NOT_COLLECTED") r.state = "BOUNCED"; }
     return r; };
   // TO ACT (the 🔔 alert): to collect or collected-not-posted, expected today or before
   const toAct = r => (isOpen(r) || isCol(r)) && shown(r) <= today();
-  const SHOW = [["all", "All states"], ["act", "To act (till today)"], ["open", "To collect"], ["col", "Collected – pending post"], ["pp", "Postponed"], ["nc", "Marked NC"], ["posted", "Posted"]];
+  const SHOW = [["all", "All states"], ["act", "To act (till today)"], ["open", "To collect"], ["col", "Collected / Realised (to post)"], ["pp", "Postponed"], ["nc", "Marked NC"], ["posted", "Posted"]];
   const showOk = (ui, r) => ({ all: true, act: toAct(r), open: isOpen(r), col: isCol(r), pp: r.state === "POSTPONED", nc: r.state === "NOT_COLLECTED", posted: r.state === "COLLECTED" || r.state === "ADJUSTED" })[ui.show] ?? true;
   // the date it is expected (a due rescheduled AWAY from the week shows on its own date, with "→ new date")
   const shown = r => r.state === "POSTPONED" ? r.due_date : r.expect_on || r.due_date;
@@ -96,7 +107,11 @@ export function makeDuesListPage(env) {
   const NPAF = [["all", "All loans"], ["live", "Live only"], ["old", "Old arrears only"], ["npa", "NPA only"]];
   const npaOk = (ui, r) => !(ui.wo && ui.wo.has(r.loan_id)) && (!ui.fu || !ui.npaF || ui.npaF === "all" || ui.npaF === stOf(ui, r.loan_id));
   // the Follow-up column now starts with the state (NPA / Old arrears / Live), so the name tag only marks NPA, as a short reminder
-  const custCell = (ui, r) => r._tot ? r.customer : h("span", {}, (r.together || (ui.view !== "past" && ui.view !== "npa" && hasPast(ui, r.loan_id))) && h("span", { class: "dl-tg", title: r.together ? "An older unpaid due of this loan: kept together on Weekly monitoring" : "This loan also has older unpaid dues: they are listed with it" }, "⏪ "), custCell0(ui, r));
+  const custCell = (ui, r) => r._tot ? r.customer : h("span", {}, (r.together || (ui.view !== "past" && ui.view !== "npa" && hasPast(ui, r.loan_id))) && h("span", { class: "dl-tg", title: r.together ? "An older unpaid due of this loan: kept together on Weekly monitoring" : "This loan also has older unpaid dues: they are listed with it" }, "⏪ "), custCell0(ui, r),
+    // LOAN DETAIL FROM EVERY LIST (owner: "add an icon or link (small) to see loan details in all list"; the pop-ups no
+    // longer carry Loan detail / Loan ledger)
+    h("button", { class: "dl-ld noprint", title: "Loan detail of " + r.customer + " (the ledger is a tab there)", "aria-label": "Loan detail",
+      onclick: e => { e.stopPropagation(); e.preventDefault(); if (state.company) loanLink(ui, state.company, r, "detail"); } }, "ⓘ"));
   const custCell0 = (ui, r) => isNpa(ui, r)
     ? h("span", {}, r.customer, h("small", { class: "dl-npa", title: "NPA loan: a due unpaid and no payment for more than the NPA days (Settings > Loans), or marked NPA" }, " NPA"))
     : isOld(ui, r) ? h("span", {}, r.customer, h("small", { class: "dl-npa dl-old", title: "Old arrears: its oldest unpaid due is past the NPA days, but a payment came within them (so not NPA)" }, " Old arrears"))
@@ -165,7 +180,7 @@ export function makeDuesListPage(env) {
   const PST = { EXPECTED: "Expected", IN_HAND: "In hand", PRESENTED: "Presented", CLEARED: "Realised", HELD: "Held – client asked", BOUNCED: "Bounced", RETURNED: "Returned to client" };
   const BY_PICK = ["Line person", "Office", "Other company"];
   const PMODE = { CHEQUE: "Cheque", RTGS: "RTGS", CASH: "Cash" };
-  const pst = p => p.posted_on ? "Posted " + fDs(p.posted_on) : p.status === "CLEARED" && p.mode !== "CHEQUE" ? "Collected – pending post" : p.status === "CLEARED" ? "Realised – pending post" : PST[p.status] || p.status;
+  const pst = p => p.posted_on ? "Posted " + fDs(p.posted_on) : p.status === "CLEARED" && p.mode !== "CHEQUE" ? "Collected" : p.status === "CLEARED" ? "Realised" : PST[p.status] || p.status;
   const pcls = p => p.posted_on || p.status === "CLEARED" ? "cp-ok" : p.status === "BOUNCED" || p.status === "HELD" ? "neg" : p.status === "RETURNED" ? "s" : null;
   const live = p => p.status !== "BOUNCED" && p.status !== "RETURNED";   // still counted towards the due
   let bankList = null;   // bank books for "Presented into", read once per visit, only when a payment form opens
@@ -192,15 +207,34 @@ export function makeDuesListPage(env) {
       const sumLive = pays.filter(live).reduce((a, x) => a + N(x.amount), 0);
       pv = p ? { id: p.id, mode: p.mode, chq: p.cheque_no || "", bank: p.bank || "", amount: String(N(p.amount)), status: p.status, date: p.status_on || "", ledger: p.ledger_id || "", note: p.note || "", by: p.by || "", posted: p.posted_on }
         : { id: null, mode: "CHEQUE", chq: pays.length ? "" : r.descr || "", bank: "", amount: String(Math.max(0, Math.round(N(r.to_pay) - sumLive)) || ""), status: "EXPECTED", date: "", ledger: "", note: "", by: "" };
+      pv.pr = r.pr_name || "";
       mode = "pay"; await banks(); draw(); };
     // 3rd way (owner): money collected by the line person / office / another company, part or full: cash, Collected today
-    const openCollected = async () => { await openPay(null); Object.assign(pv, { mode: "CASH", chq: "", status: "CLEARED", date: today(), by: "Line person",
-      amount: String(Math.max(0, Math.round(left(r)))) || "" }); draw(); };
+    const openCollected = async full => { await openPay(null); Object.assign(pv, { mode: "CASH", chq: "", status: "CLEARED", date: today(), by: "Line person",
+      amount: full ? String(Math.max(0, Math.round(left(r)))) || "" : "" }); draw();
+      if (!full) setTimeout(() => { const i = pop && pop.el.querySelector(".dl-form input.amt"); if (i) i.focus(); }, 0); };
+    // the 3 cheque steps (owner): Presented (cheque no = Desc, under the Pr.Name, today), then Realised or Bounced
+    const chqPay = () => pays.filter(p => p.mode === "CHEQUE" && !p.posted_on && live(p)).pop() || pays.filter(p => p.mode === "CHEQUE" && !p.posted_on).pop();
+    const openStep = async st => { const p = chqPay();
+      if (p && (st !== "PRESENTED" || p.status !== "BOUNCED")) await openPay(p); else await openPay(null);
+      Object.assign(pv, { mode: "CHEQUE", status: st, date: today() });
+      if (!pv.id) Object.assign(pv, { chq: r.descr || r.cheque_no || "", amount: String(Math.max(0, Math.round(left(r)))) || "" });
+      draw(); };
+    // CHEQUE NO / PR.NAME BACK TO LOAN ENTRY (owner: "filling Cheque no and Pr.Name should update Loan entry too",
+    // migration 162): the due line's Desc = the cheque no, Pr.Name = the name it is presented under
+    const lineBack = async (chq, pr) => {
+      const d = chq != null && String(chq).trim() !== String(r.descr || "") ? String(chq).trim() : null, n = pr != null && String(pr).trim() !== String(r.pr_name || "") ? String(pr).trim() : null;
+      if (d == null && n == null) return null;
+      const { error } = await sb.rpc("due_line_info", { p_company: co.id, p_loan: r.loan_id, p_due_no: r.due_no, p_descr: d, p_pr_name: n });
+      return error ? niceError(error) : null; };
     const savePay = async () => {
+      if (pv.mode === "CHEQUE" && ["PRESENTED", "CLEARED", "BOUNCED"].includes(pv.status) && !String(pv.chq || "").trim()) { errEl.textContent = "Type the cheque no (it is saved to the due line's Desc in Loan entry too)."; return; }
       const { error } = await sb.rpc("due_pay_save", { p_company: co.id, p_id: pv.id, p_loan: r.loan_id, p_due_no: r.due_no, p_mode: pv.mode, p_cheque_no: pv.chq || null, p_bank: pv.bank || null,
         p_amount: Math.round(N(String(pv.amount).replace(/,/g, ""))), p_status: pv.status, p_date: pv.date || null, p_ledger: pv.status === "PRESENTED" || pv.status === "CLEARED" ? pv.ledger || null : null, p_note: pv.note || null, p_by: pv.by || null });
       if (error) { errEl.textContent = niceError(error); return; }
-      closePop(); if (toast) toast("Payment saved: " + r.customer + (pv.status === "CLEARED" ? " · collected, pending post (Collections F7)" : "")); load(ui, co, "quiet");
+      const e2 = pv.mode === "CHEQUE" ? await lineBack(pv.chq, pv.pr) : null;
+      closePop(); if (toast) toast("Payment saved: " + r.customer + (pv.status === "CLEARED" ? (pv.mode === "CHEQUE" ? " · Realised" : " · Collected") + ", post it on Collections (F7)" : pv.status === "PRESENTED" ? " · Presented" : pv.status === "BOUNCED" ? " · Bounced" : "")
+        + (e2 ? " · Loan entry not updated: " + e2 : pv.mode === "CHEQUE" ? " · cheque no / Pr.Name in Loan entry" : "")); load(ui, co, "quiet");
     };
     const delPay = async () => {
       const { error } = await sb.rpc("due_pay_delete", { p_company: co.id, p_id: pv.id });
@@ -217,7 +251,7 @@ export function makeDuesListPage(env) {
     const inp = (k, ph, max) => h("input", { value: v[k], placeholder: ph, maxlength: max, oninput: e => { v[k] = e.target.value; },
       onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); go(); } } });
     const go = () => {
-      if (mode === "chq") act(ui, co, r, "CHEQUE", v, "Cheque collected: " + r.customer);
+      if (mode === "chq") { lineBack(v.chq, null).then(e => { if (e && toast) toast("Loan entry not updated: " + e); }); act(ui, co, r, "CHEQUE", v, "Cheque in hand: " + r.customer + " · cheque no in Loan entry"); }
       else if (mode === "nc") act(ui, co, r, "NOT_COLLECTED", v, "Not collected: " + r.customer);
       else if (mode === "pp") { if (!v.note.trim()) { errEl.textContent = "Type a note: what the customer said and agreed (needed to postpone)"; const n = pop && pop.el.querySelector(".dl-form input:not(.dtb-in)"); if (n) n.focus(); return; }
         act(ui, co, r, "POSTPONE", v, "Postponed to " + fD(v.date) + ": " + r.customer); }
@@ -235,6 +269,7 @@ export function makeDuesListPage(env) {
         const sts = Object.keys(PST).filter(k => pv.mode === "CHEQUE" || k === "EXPECTED" || k === "CLEARED").map(k => [k, k === "CLEARED" && pv.mode !== "CHEQUE" ? "Collected" : PST[k]]);
         const dl = { PRESENTED: "Presented on", CLEARED: pv.mode === "CHEQUE" ? "Realised on" : "Collected on", HELD: "Client promised by", BOUNCED: "Bounced on", RETURNED: "Returned on", IN_HAND: "Received on" }[pv.status];
         const form = [field("Mode", sel("mode", Object.entries(PMODE), true)), pv.mode === "CHEQUE" && field("Cheque no", pin("chq", "Cheque number", 30)),
+          pv.mode === "CHEQUE" && field("Pr.Name (presented under)", pin("pr", "The name it is presented under", 60)),
           pv.mode !== "CASH" && field("Bank", pin("bank", "Customer's bank", 60)), field("Amount", pin("amount", "Amount", 14, { inputmode: "numeric", class: "amt" })),
           field("Status", sel("status", sts, true)), dl && field(dl, dateBox(h, { key: "dl-pd", value: pv.date || "", self: true, onChange: d => { pv.date = d; }, onEnter: () => go() })),
           (pv.status === "PRESENTED" || pv.status === "CLEARED") && pv.mode !== "CASH" && bankList.length > 0 && field("Into our bank book", sel("ledger", [["", "—"]].concat(bankList.map(b => [b.id, b.name])))),
@@ -245,7 +280,7 @@ export function makeDuesListPage(env) {
           field(pv.status === "HELD" ? "Note (needed)" : "Note", pin("note", pv.status === "HELD" ? "Why held, what the client promised" : "Note (optional)", 200))];
         return h("div", {}, h("div", { class: "dl-form" }, form), errEl,
           pv.posted && h("div", { class: "s" }, "Posted in the Collections of " + fD(pv.posted) + ": only the cheque no, bank, date and note can change here."),
-          h("div", { class: "s" }, "Realised / Collected = collected, pending post: the Collections screen loads it (F7 Dues this week); nothing is posted until that sheet is saved."),
+          h("div", { class: "s" }, "Realised / Collected: the Collections screen loads it (F7 Dues this week); it reads Posted once that sheet is saved." + (pv.mode === "CHEQUE" ? " The cheque no and Pr.Name are saved to the due line in Loan entry (Desc / Pr.Name) too." : "")),
           h("div", { class: "cs-btns" }, h("button", { class: "btn sec", onclick: () => { mode = null; draw(); } }, "Back"),
             pv.id && !pv.posted && h("button", { class: "btn sec", onclick: delPay }, "Remove"), h("button", { class: "btn", onclick: go }, "Save payment")));
       }
@@ -260,18 +295,26 @@ export function makeDuesListPage(env) {
       const b = [];
       // PART PAYMENT (owner: "how to handle part payment?"): a Part posted row stays to collect for what is LEFT; the
       // same actions apply to the rest: Cheque collected, Not collected (Marked NC), Postpone the rest to a date
-      if (isOpen(r)) b.push(btn("Cheque collected", "C", () => { mode = "chq"; draw(); }), btn("Not collected", "N", () => { mode = "nc"; draw(); }, "sec"));
+      // THE STEPS (owner): a cheque line (Desc = cheque no) → Presented → Realised or Bounced; the rest → Collected or
+      // Part collected (cash or RTGS, by the line person / office / another company); a bounced cheque can be paid in cash
+      const chqL = isChqLine(r), canCol = isOpen(r) || r.state === "NOT_COLLECTED" || r.state === "POSTPONED";
+      if (r.state === "PRESENTED") b.push(btn("Realised", "I", () => openStep("CLEARED")), btn("Bounced", "O", () => openStep("BOUNCED"), "sec"));
+      // (owner: "current imported data all desc field is empty, so only at setting the status we can decide whether it
+      // is cheque or not"): every open line offers both; a line with a cheque no (Desc) starts with Presented
+      else if (canCol) {
+        const pres = btn(r.state === "BOUNCED" ? "Presented again" : "Presented", "S", () => openStep("PRESENTED"), chqL ? "" : "sec");
+        const col = [btn("Collected", "O", () => openCollected(true), chqL ? "sec" : ""), btn("Part collected", "Y", () => openCollected(false), "sec")];
+        if (chqL) b.push(pres, ...col); else b.push(...col, pres); }
+      if (isOpen(r) && !chqL) b.push(btn("Cheque in hand", "C", () => { mode = "chq"; draw(); }, "sec"));
+      if (isOpen(r) && r.state !== "PRESENTED") b.push(btn("Not collected", "N", () => { mode = "nc"; draw(); }, "sec"));
       if (isOpen(r) || r.state === "POSTPONED") b.push(btn(r.state === "PART" || r.state === "PART_ADJ" ? "Postpone the rest" : "Postpone", "P", () => { mode = "pp"; draw(); }, "sec"));
-      if ((r.state0 || r.state) === "CHEQUE" || (r.state0 || r.state) === "NOT_COLLECTED") b.push(btn((r.state0 || r.state) === "CHEQUE" ? "Undo cheque collected" : "Undo marked NC", "U", () => act(ui, co, r, "UNDO", {}, "Undone: " + r.customer), "sec"));
+      if ((r.state0 || r.state) === "CHEQUE" || (r.state0 || r.state) === "NOT_COLLECTED") b.push(btn((r.state0 || r.state) === "CHEQUE" ? "Undo cheque in hand" : "Undo marked NC", "U", () => act(ui, co, r, "UNDO", {}, "Undone: " + r.customer), "sec"));
       else if (r.added || r.expect_on) b.push(btn(r.added ? "Take off the list" : "Undo postpone", "U", () => act(ui, co, r, "UNDO", {}, (r.added ? "Taken off: " : "Postpone undone: ") + r.customer), "sec"));
       // NOTES (owner: "how to add notes"): on every row, whatever its state
       b.push(btn("Text note", "T", () => { v.note = r.note || ""; mode = "note"; draw(); }, "sec"));
-      // the 3rd way (owner): collected by the line person or another source, part or full
-      if (isOpen(r) || r.state === "NOT_COLLECTED" || r.state === "POSTPONED") b.push(btn("Collected by line / other", "B", openCollected, "sec"));
       b.push(btn("A payment", "A", () => openPay(null), "sec"));
       if (canAct()) b.push(btn("Move to…", "M", () => { closePop(); openMove(ui, co, [r]); }, "sec"));
-      b.push(btn("Dues status", "D", () => { closePop(); loanLink(ui, co, r, "dues"); }, "sec"), btn("Receipts", "R", () => { closePop(); loanLink(ui, co, r, "recs"); }, "sec"),
-        btn("Loan detail", "E", () => { closePop(); loanLink(ui, co, r, "detail"); }, "sec"), btn("Loan ledger", "L", () => { closePop(); loanLink(ui, co, r, "ledger"); }, "sec"));
+      b.push(btn("Dues status", "D", () => { closePop(); loanLink(ui, co, r, "dues"); }, "sec"), btn("Receipts", "R", () => { closePop(); loanLink(ui, co, r, "recs"); }, "sec"));
       const sumBy = st => pays.filter(st).reduce((a, x) => a + N(x.amount), 0);
       const payBox = pays.length > 0 && h("div", { class: "dl-pays" },
         h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "Payment"), h("th", { class: "n" }, "Amount"), h("th", {}, "Status"), h("th", {}, "Note"))),
@@ -281,8 +324,8 @@ export function makeDuesListPage(env) {
             h("td", {}, [p.by ? "by " + p.by : "", p.note || ""].filter(Boolean).join(" · "))))),
           h("tfoot", {}, h("tr", {}, h("td", {}, "Collected"), h("td", { class: "n" }, M(sumBy(p => p.status === "CLEARED"))), h("td", { colspan: 2 }, "of " + M(r.to_pay) + (sumBy(live) < N(r.to_pay) ? " · not covered " + M(N(r.to_pay) - sumBy(live)) : ""))))));
       return h("div", { class: "dl-pin" }, h("div", { class: "cs-btns dl-acts" }, b), payBox, errEl,
-        r.state === "PHONE" && h("div", { class: "s" }, "Collected – pending post: a phone receipt of this loan is in this week; it reads Posted once approved."),
-        (r.state === "PENDING" || r.state === "PART_PENDING") && h("div", { class: "s" }, "Collected – pending post " + M(r.ready_amt) + (r.state === "PART_PENDING" ? " · still to collect " + M(left(r)) : "") + ": post it on the Collections screen (F7 Dues this week)."),
+        r.state === "PHONE" && h("div", { class: "s" }, "Collected: a phone receipt of this loan is in this week; it reads Posted once approved."),
+        (r.state === "PENDING" || r.state === "REALISED" || r.state === "PART_PENDING") && h("div", { class: "s" }, (r.state === "REALISED" ? "Realised " : "Collected ") + M(r.ready_amt) + (r.state === "PART_PENDING" ? " · still to collect " + M(left(r)) : "") + ": post it on the Collections screen (F7 Dues this week)."),
         r.state === "COLLECTED" && h("div", { class: "s" }, "Posted: the saved Collections cover this due."),
         r.state === "ADJUSTED" && h("div", { class: "s" }, "Adjusted: this week's payments cover this due; in the books (Loan detail) the money went to an older due first."),
         r.state === "PART_ADJ" && h("div", { class: "s" }, "Part adjusted: this week's payments cover part of this due; in the books (Loan detail) the money went to an older due first."));
@@ -473,8 +516,7 @@ export function makeDuesListPage(env) {
           btn("Note", () => { mode = "NOTE"; draw(); }, "sec"),
           canWo() && N(r.balance) > 0 && btn("Write off…", () => { close(); openWriteOff(ui, co, [r]); }, "sec"),
           r.mark && btn("Undo mark", () => run("UNDO"), "sec"),
-          btn("Dues status", () => { close(); loanLink(ui, co, r, "dues"); }, "sec"), btn("Receipts", () => { close(); loanLink(ui, co, r, "recs"); }, "sec"),
-          btn("Loan detail", () => { close(); loanLink(ui, co, r, "detail"); }, "sec"), btn("Loan ledger", () => { close(); loanLink(ui, co, r, "ledger"); }, "sec")));
+          btn("Dues status", () => { close(); loanLink(ui, co, r, "dues"); }, "sec"), btn("Receipts", () => { close(); loanLink(ui, co, r, "recs"); }, "sec")));
       const n = popup(h, { title: "Past dues · " + r.customer, sub: "Loan of " + fD(r.loan_date) + " · " + M(r.loan_amount) + " · balance " + M(r.balance),
         chips: [["Past dues", pastWords(r) + " · " + M(r.past_amt), "neg"], ["Since", fD(r.since)], ["Last paid", r.last_coll ? fD(r.last_coll) : "none"],
           N(r.wk_due) > 0 && ["This week", M(r.wk_paid) + " of " + M(r.wk_due)]].filter(Boolean), body, cls: "dl-big", onClose: close });
@@ -579,13 +621,13 @@ export function makeDuesListPage(env) {
       // TO DECIDE (migration 156): Past dues is the decision desk; the aim is to bring this to zero each week
       ui.view === "npa" ? null : ui.view === "past" && ui.past ? h("div", { class: "fb-note" }, h("b", {}, "To decide: " + ui.past.filter(r => !r.removed && !(ui.wo && ui.wo.has(r.loan_id)) && listOf(ui, r) === "PAST").length + " loans"), " · " + M(ui.past.filter(r => !r.removed && !(ui.wo && ui.wo.has(r.loan_id)) && listOf(ui, r) === "PAST").reduce((a, r) => a + N(r.past_amt), 0))
         + " past dues · give each one Outcome: Move to weekly list, or park it · " + ui.past.filter(r => r.removed && r.mark === "WEEKLY").length + " on the weekly list")
-      : ui.data && h("div", { class: "fb-note" }, weekIds(ui).size + " loans" + (ui.data.some(r => r.together) ? " (" + new Set(ui.data.filter(r => r.together).map(r => r.loan_id)).size + " ⏪ with older dues)" : "") + " · " + open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected – pending post · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
+      : ui.data && h("div", { class: "fb-note" }, weekIds(ui).size + " loans" + (ui.data.some(r => r.together) ? " (" + new Set(ui.data.filter(r => r.together).map(r => r.loan_id)).size + " ⏪ with older dues)" : "") + " · " + open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + (all.some(r => r.state === "PRESENTED") ? all.filter(r => r.state === "PRESENTED").length + " presented · " : "") + (all.some(r => r.state === "BOUNCED") ? all.filter(r => r.state === "BOUNCED").length + " bounced · " : "") + colN + " collected / realised (to post) · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
     // PRINT (owner: "how to print?"): the Print button prints the list as shown (this Line and Show choice, Full / Short);
     // on paper the bar is replaced by one heading line
     const showName = (SHOW.find(x => x[0] === ui.show) || SHOW[0])[1];
     const ptitle = h("div", { class: "gd-ptitle dl-ptitle" }, h("b", {}, "Dues list · " + co.name), h("span", {}, "Week " + fD(ui.from) + " – " + fD(to)),
       ui.line && h("span", {}, "Line " + ui.line), ui.view === "past" && h("span", {}, "Past dues · " + (QS.find(x => x[0] === (ui.q || "B")) || [])[1]),
-      ui.view !== "past" && ui.view !== "npa" && ui.npaF && ui.npaF !== "all" && h("span", {}, ui.npaF === "npa" ? "NPA loans only" : ui.npaF === "old" ? "Old arrears only" : "Live loans only"), ui.show !== "all" && h("span", {}, showName), ui.data && h("span", {}, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected – pending post · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
+      ui.view !== "past" && ui.view !== "npa" && ui.npaF && ui.npaF !== "all" && h("span", {}, ui.npaF === "npa" ? "NPA loans only" : ui.npaF === "old" ? "Old arrears only" : "Live loans only"), ui.show !== "all" && h("span", {}, showName), ui.data && h("span", {}, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + (all.some(r => r.state === "PRESENTED") ? all.filter(r => r.state === "PRESENTED").length + " presented · " : "") + (all.some(r => r.state === "BOUNCED") ? all.filter(r => r.state === "BOUNCED").length + " bounced · " : "") + colN + " collected / realised (to post) · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
     { const d = new Date(), p2 = n => String(n).padStart(2, "0");
       ptitle.append(h("span", { class: "dl-pon" }, "Printed " + p2(d.getDate()) + "/" + p2(d.getMonth() + 1) + "/" + d.getFullYear() + " " + p2(d.getHours()) + ":" + p2(d.getMinutes()))); }
     bar.classList.add("noprint"); const top = [ptitle, bar];
@@ -593,9 +635,11 @@ export function makeDuesListPage(env) {
     if (ui.view === "past" || ui.view === "npa") return pastPage(ui, co, top);
     if (!ui.data) return h("div", { class: "gd-page" }, top, h("div", { class: "card s" }, "Loading…"));
     if (!rs.length) return h("div", { class: "gd-page" }, top, h("div", { class: "card s" }, all.length ? "Nothing to show with this choice." : "No dues expected in this week."));
-    const pill = r => { const s = ST[r.state] || [r.state, ""]; return h("span", {}, h("span", { class: "dl-st " + s[1] }, s[0]), r.note ? h("small", { class: "dl-note", title: r.note }, " 📝 " + r.note) : null); };
+    const pill = r => { const s = ST[r.state] || [r.state, ""], pp = r.state === "PRESENTED" && (r.pays || []).filter(p => p.status === "PRESENTED" && !p.posted_on).pop();
+      return h("span", {}, h("span", { class: "dl-st " + s[1], title: pp ? "Cheque " + (pp.cheque_no || "") + " presented " + (pp.status_on ? fD(pp.status_on) : "") + (r.pr_name ? " under " + r.pr_name : "") : null },
+        s[0] + (pp ? (r.pr_name ? " · " + r.pr_name : "") + (pp.status_on ? " · " + fDs(pp.status_on).slice(0, 5) : "") : "")), r.note ? h("small", { class: "dl-note", title: r.note }, " 📝 " + r.note) : null); };
     // To pay = what is still LEFT on the due (a Part posted row: the rest, "of <due>" under it)
-    const payCell = r => r._tot ? M(r.to_pay) : r.state === "PART" || r.state === "PART_ADJ" || r.state === "PART_PENDING" ? h("span", { title: r.state === "PART_PENDING" ? "Collected, pending post " + M(r.ready_amt) + " of " + M(r.to_pay) : (r.state === "PART" ? "Posted " : "Adjusted ") + M(r.paid_week) + " of " + M(r.to_pay) }, M(left(r)), h("small", { class: "dl-tag" }, " of " + M(r.to_pay))) : M(left(r));
+    const payCell = r => r._tot ? M(r.to_pay) : r.state === "PART" || r.state === "PART_ADJ" || r.state === "PART_PENDING" ? h("span", { title: r.state === "PART_PENDING" ? "Collected (to post) " + M(r.ready_amt) + " of " + M(r.to_pay) : (r.state === "PART" ? "Posted " : "Adjusted ") + M(r.paid_week) + " of " + M(r.to_pay) }, M(left(r)), h("small", { class: "dl-tag" }, " of " + M(r.to_pay))) : M(left(r));
     const exp = r => h("span", { title: fD(shown(r)) }, dayName(shown(r)) + " " + shown(r).slice(8, 10) + "/" + shown(r).slice(5, 7),
       r.carried ? h("small", { class: "dl-tag" + (r.nc_on ? " neg" : "") }, r.nc_on ? " carried · NC " + fDs(r.nc_on) : " carried") : r.state === "POSTPONED" ? h("small", { class: "dl-tag" }, " → " + fDs(r.expect_on)) : r.by_past ? h("small", { class: "dl-tag", title: "Moved in from Past dues (Outcome: Move to weekly list)" }, " from past dues") : r.added ? h("small", { class: "dl-tag" }, " added") : r.expect_on ? h("small", { class: "dl-tag" }, " agreed") : null,
       r.pp_count > 1 ? h("small", { class: "dl-tag neg", title: "Postponed " + r.pp_count + " times: promises not kept" }, " · postponed " + r.pp_count + "\u00D7") : null);
@@ -625,7 +669,7 @@ export function makeDuesListPage(env) {
       { t: "To pay", tip: "Still to pay on this due; only a receipt that reached this due (after the older ones) counts", num: true, v: payCell, val: r => left(r) }, { t: "Col. amt", tip: "Payments cleared / received on the Dues list (a row's pop-up: A payment); Collections loads them", num: true,
         v: r => r._tot ? (N(r.col_amt) ? M(r.col_amt) : "") : !(r.pays || []).length ? "" : h("span", { title: (r.pays || []).map(p => PMODE[p.mode] + (p.cheque_no ? " " + p.cheque_no : "") + " " + M(p.amount) + " · " + pst(p)).join("\n") },
           N(r.col_amt) ? M(r.col_amt) : "", h("small", { class: "dl-tag" + ((r.pays || []).some(p => p.status === "BOUNCED" || p.status === "HELD") ? " neg" : "") },
-            " " + (r.pays || []).length + (N(r.col_amt) ? "" : (r.pays.length === 1 ? " payment" : " payments")) + (N(r.ready_amt) ? " · pending post" : ""))), val: r => N(r.col_amt) },
+            " " + (r.pays || []).length + (N(r.col_amt) ? "" : (r.pays.length === 1 ? " payment" : " payments")) + (N(r.ready_amt) ? " · to post" : ""))), val: r => N(r.col_amt) },
       { t: "State", v: r => r._tot ? "" : pill(r), val: r => (ST[r.state] || [r.state])[0] }].filter(Boolean);
     return h("div", { class: "gd-page" }, top, grid(h, ui.gst, { cols, rows: rs, rowKey: r => r.loan_id + ":" + r.due_no, freeze: 3, key: "dueslist-" + fmt(), tcls: "dl-t" + (rs.some(r => r.descr || r.pr_name) ? "" : " dl-noopt"),
       title: "Dues " + fDs(ui.from) + " – " + fDs(to), onRow: r => openRow(ui, co, r), rowDt: "its actions",
@@ -633,7 +677,7 @@ export function makeDuesListPage(env) {
       total: dd => { const once = new Map(dd.map(r => [r.loan_id, r]));
         return [{ customer: dd.length + (dd.length === 1 ? " due" : " dues"), to_pay: dd.reduce((a, r) => a + left(r), 0), col_amt: dd.reduce((a, r) => a + N(r.col_amt), 0),
           overdue: [...once.values()].reduce((a, r) => a + N(r.overdue), 0), balance: [...once.values()].reduce((a, r) => a + N(r.balance), 0), _tot: true }]; },
-      help: "↑ ↓ choose · Enter (or a second click) = Cheque collected (C) / Not collected (N) / Postpone (P) / Text note (T) / A payment (A) / Dues status (D) / Receipts (R) / Loan detail (E) / Loan ledger (L) / Undo (U) · on Due / " + odW() + ": the loan's dues status · on Balance: its ledger" }));
+      help: "↑ ↓ choose · Enter (or a second click) = Presented (S) → Realised (I) / Bounced (O) · Collected (O) / Part collected (Y) · Cheque in hand (C) / Not collected (N) / Postpone (P) / Text note (T) / A payment (A) / Dues status (D) / Receipts (R) · ⓘ by the name = Loan detail / Undo (U) · on Due / " + odW() + ": the loan's dues status · on Balance: its ledger" }));
   }
   page.refresh = () => { const ui = U(); ui.key = ""; };
   return page;
