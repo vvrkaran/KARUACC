@@ -315,16 +315,88 @@ export function makeDuesListPage(env) {
   // one row per loan: the dues dated more than the follow-up grace before the week still not covered (this week's receipts
   // cover this week's due first, only the rest goes to the past dues); Promise (date + note) / Note / Remove (note;
   // administrator / manager; it comes back by itself when the past dues grow) / Undo; Dues status / Ledger
+  // DUES MASTER LIST: QUEUES (owner: "Build the dues master list three queues"; migration 155): the past dues are sorted
+  // into queues, each looked at at its own pace (first match wins):
+  //   Small balance  balance under 10,000 and no receipt for 180 days → close / adjust, not chased for ever
+  //   C Recovery     NPA, or no receipt for 90 days → decide once (an OUTCOME with a review date), then only on that date
+  //   Slow payers    the dues have ended and it paid within 60 days → a monthly look, not the weekly list
+  //   B Chase        live, 2+ dues behind or more than 14 days late → the weekly list (DEFAULT, biggest past dues first)
+  //   A Reminder     live, 1 due behind, up to 14 days → the agent's reminder; you only see the count
+  //   Parked         an outcome whose review date has not come (back by itself on the date, when it pays, or when it gets worse)
+  const QLIM = { late: 14, rec: 90, small: 10000, smallDays: 180, slow: 60 };
+  const QS = [["B", "B · Chase", "Live, 2 or more dues behind, or more than " + QLIM.late + " days late: the weekly list, biggest past dues first"],
+    ["A", "A · Reminder", "Live, 1 due behind, up to " + QLIM.late + " days late: a reminder call or message is enough"],
+    ["C", "C · Recovery", "NPA, or no receipt for " + QLIM.rec + " days: decide once (Outcome with a review date), biggest balance first"],
+    ["S", "Small balance", "Balance under " + nfLoan(QLIM.small) + " and no receipt for " + QLIM.smallDays + " days: close or adjust"],
+    ["P", "Slow payers", "The dues have ended but it paid within " + QLIM.slow + " days: look at it once a month"],
+    ["X", "Parked", "An outcome was recorded: back on its review date, when it pays, or when its past dues grow"]];
+  const OUTC = [["LEGAL", "Legal"], ["SETTLE", "Settlement offer"], ["WO_CAND", "Write-off candidate"], ["SETTLED_OUT", "Settled outside (entry pending)"],
+    ["WRONG_DATA", "Wrong data (check against DOS)"], ["WATCH", "Not worth watching weekly"]];
+  const outLabel = k => (OUTC.find(x => x[0] === k) || [, k])[1];
+  const daysTo = d => d ? Math.round((Date.parse(today()) - Date.parse(d)) / 864e5) : null;
+  const noRcpt = r => daysTo(r.last_coll || r.loan_date);
+  function queueOf(ui, r) {
+    if (r.removed) return "X";
+    const nr = noRcpt(r);
+    if (N(r.balance) < QLIM.small && nr >= QLIM.smallDays) return "S";
+    if (isNpa(ui, r) || nr >= QLIM.rec) return "C";
+    if (r.last_due && r.last_due < ui.from && r.last_coll && nr <= QLIM.slow) return "P";
+    if (N(r.whole) >= 2 || (r.since && daysTo(r.since) > QLIM.late)) return "B";
+    return "A";
+  }
+  const whyText = (ui, r) => { const q = queueOf(ui, r), nr = noRcpt(r), late = r.since ? daysTo(r.since) : 0;
+    if (q === "X") return r.mark === "OUTCOME" ? "review " + fDs(r.review_on) : "removed";
+    if (q === "S") return "balance " + M(r.balance) + " · no receipt " + nr + "d";
+    if (q === "C") return (isNpa(ui, r) ? "NPA" : "") + (nr >= QLIM.rec ? (isNpa(ui, r) ? " · " : "") + (r.last_coll ? "no receipt " + nr + "d" : "never paid") : "");
+    if (q === "P") return "dues ended " + fDs(r.last_due) + " · paid " + nr + "d ago";
+    return pastWords(r) + " · " + late + "d late"; };
+  const QSORT = { B: (a, b) => N(b.past_amt) - N(a.past_amt), A: (a, b) => String(a.since).localeCompare(String(b.since)), C: (a, b) => N(b.balance) - N(a.balance),
+    S: (a, b) => N(b.balance) - N(a.balance), P: (a, b) => String(a.last_coll).localeCompare(String(b.last_coll)), X: (a, b) => String(a.review_on || "").localeCompare(String(b.review_on || "")) };
+  const BACK = { review: "review date", paid: "paid since", worse: "past dues grew" };
+  // one loan or MANY (ticked): Promise / Note / Outcome / Undo through due_past_mark
+  async function markRun(ui, co, rows, action, o) {
+    const { data, error } = await sb.rpc("due_past_mark", { p_company: co.id, p_loans: rows.map(r => r.loan_id), p_pasts: rows.map(r => N(r.past_amt)),
+      p_action: action, p_outcome: o.outcome || null, p_date: o.date || null, p_note: o.note || "" });
+    if (error) return niceError(error);
+    if (ui.tk) rows.forEach(r => ui.tk.delete(r.loan_id));
+    if (toast) toast((action === "OUTCOME" ? "Outcome saved" : action === "PROMISE" ? "Promise saved" : action === "UNDO" ? "Marks undone" : "Note saved") + ": " + data + (data === 1 ? " loan" : " loans"));
+    load(ui, co, "quiet"); return null;
+  }
+  // the bulk sheet (and the single loan's Outcome): fields by action
+  function openBulk(ui, co, rows, action) {
+    const back = document.activeElement; let el = null;
+    const close = () => { if (el) el.remove(); el = null; if (back && back.isConnected) back.focus({ preventScroll: true }); };
+    const o = { outcome: "", date: action === "OUTCOME" ? addDays(today(), 30) : addDays(today(), 1), note: "" };
+    const err = h("div", { class: "err-s" }), ta = h("textarea", { class: "fu-note", rows: 2, placeholder: rows.length > 1 ? "One note for all (needed)" : "Note (needed)", oninput: e => { o.note = e.target.value; } });
+    const sel = action === "OUTCOME" && h("select", { onchange: e => { o.outcome = e.target.value; } }, h("option", { value: "" }, "Choose the outcome…"), OUTC.map(([k, t]) => h("option", { value: k }, t)));
+    const quick = action === "OUTCOME" && h("span", { class: "dl-qd" }, [[30, "1 month"], [90, "3 months"], [180, "6 months"]].map(([d, t]) =>
+      h("button", { class: "mini", onclick: () => { o.date = addDays(today(), d); const x = el && el.querySelector('.dtb-in[data-dk="dlb-dt"]'); if (x) { x.value = fD(o.date); } } }, t)));
+    const go = async () => { const e = await markRun(ui, co, rows, action, o); if (e) err.textContent = e; else close(); };
+    const sum = rows.reduce((a, r) => a + N(r.past_amt), 0), bal = rows.reduce((a, r) => a + N(r.balance), 0);
+    const body = h("div", { class: "fu-clr" },
+      rows.length > 1 && h("div", { class: "s dl-blist" }, rows.slice(0, 8).map(r => r.customer).join(", ") + (rows.length > 8 ? " and " + (rows.length - 8) + " more" : "")),
+      sel && h("div", { class: "dl-frow" }, h("label", { class: "s" }, "Outcome"), sel),
+      action !== "NOTE" && action !== "UNDO" && h("div", { class: "dl-frow" }, h("label", { class: "s" }, action === "OUTCOME" ? "Review on" : "Promised on"),
+        dateBox(h, { key: "dlb-dt", value: o.date, onChange: v => { o.date = v; } }), quick),
+      action !== "UNDO" && ta,
+      action === "UNDO" && h("div", { class: "s" }, "Their Promise / Note / Outcome marks are taken off; the loans go back to their queues."),
+      err, h("div", { class: "row" }, h("button", { class: "btn sec", onclick: close }, "Cancel"),
+        h("button", { class: "btn", onclick: go }, action === "OUTCOME" ? "Save outcome" : action === "PROMISE" ? "Save promise" : action === "UNDO" ? "Undo marks" : "Save note")));
+    el = popup(h, { title: (action === "OUTCOME" ? "Outcome" : action === "PROMISE" ? "Promise date" : action === "UNDO" ? "Undo marks" : "Note") + " · " + (rows.length === 1 ? rows[0].customer : rows.length + " loans"),
+      sub: action === "OUTCOME" ? "The loans leave the queues until the review date, unless they pay or their past dues grow" : null,
+      chips: [["Past dues", M(sum), "neg"], ["Balance", M(bal)]], body, cls: "dl-big", onClose: close });
+    document.body.append(el); guard(el); setTimeout(() => { const f = sel || ta; if (f) f.focus(); }, 0);
+  }
   const canRemove = () => ["admin", "manager"].includes(state.me && state.me.role) && state.company && state.company.company_type !== "BRANCH";
   const pastWords = r => N(r.whole) >= 1 ? N(r.whole) + (N(r.whole) === 1 ? " due" : " dues") + (N(r.part) > 0 ? " + " + M(r.part) : "") : "part " + M(r.past_amt);
-  const markText = r => !r.mark ? "" : r.mark === "PROMISED" ? "Promised " + fDs(r.mark_on) + " · " + (r.mark_note || "") : r.mark === "REMOVED" ? "Removed · " + (r.mark_note || "") : "📝 " + (r.mark_note || "");
+  const markText = r => !r.mark ? "" : r.mark === "OUTCOME" ? "⚑ " + outLabel(r.outcome) + " · review " + fDs(r.review_on) + (r.back_why ? " · back: " + BACK[r.back_why] : "") + (r.mark_note ? " · " + r.mark_note : "") : r.mark === "PROMISED" ? "Promised " + fDs(r.mark_on) + " · " + (r.mark_note || "") : r.mark === "REMOVED" ? "Removed · " + (r.mark_note || "") : "📝 " + (r.mark_note || "");
   function openPast(ui, co, r) {
     const back = document.activeElement; let el = null, mode = null, dt = r.mark_on || addDays(today(), 1);
     const close = () => { if (el) el.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
     const ta = h("textarea", { class: "fu-note", rows: 2, placeholder: "Note (needed)" }), err = h("div", { class: "err-s" });
     const run = async (action) => {
-      const { error } = await sb.rpc("due_past_set", { p_company: co.id, p_loan: r.loan_id, p_action: action, p_date: action === "PROMISE" ? dt : null, p_note: ta.value, p_past: N(r.past_amt) });
-      if (error) { err.textContent = niceError(error); return; } close(); load(ui, co, "quiet"); };
+      const e = await markRun(ui, co, [r], action, { date: action === "PROMISE" ? dt : null, note: ta.value });
+      if (e) { err.textContent = e; return; } close(); };
     const btn = (t, on, cls) => h("button", { class: "btn " + (cls || ""), onclick: on }, t);
     const draw = () => {
       const fu = ui.fu && ui.fu.get(r.loan_id), ft = fu ? fuText(fu) : null;
@@ -333,10 +405,10 @@ export function makeDuesListPage(env) {
         r.mark && h("div", { class: "s dl-note" }, markText(r) + (r.mark_by ? " · " + r.mark_by : "")),
         mode && [mode === "PROMISE" && h("div", { class: "row" }, h("label", { class: "s" }, "Promised on"), dateBox(h, { key: "dlp-dt", value: dt, onChange: v => { dt = v; } })),
           ta, err, h("div", { class: "row" }, btn("Cancel", () => { mode = null; draw(); }, "sec"),
-            btn(mode === "PROMISE" ? "Save promise" : mode === "REMOVE" ? "Remove from the list" : "Save note", () => run(mode)))],
+            btn(mode === "PROMISE" ? "Save promise" : "Save note", () => run(mode)))],
         !mode && h("div", { class: "row fu-acts" },
           btn("Promise date", () => { mode = "PROMISE"; draw(); }), btn("Note", () => { mode = "NOTE"; draw(); }, "sec"),
-          canRemove() && btn("Remove (note)", () => { mode = "REMOVE"; draw(); }, "sec"),
+          canRemove() && btn("Outcome…", () => { close(); openBulk(ui, co, [r], "OUTCOME"); }, "sec"),
           r.mark && btn("Undo mark", () => run("UNDO"), "sec"),
           btn("Dues status", () => { close(); loanLink(ui, co, r, "dues"); }, "sec"), btn("Receipts", () => { close(); loanLink(ui, co, r, "recs"); }, "sec"),
           btn("Loan detail", () => { close(); loanLink(ui, co, r, "detail"); }, "sec"), btn("Loan ledger", () => { close(); loanLink(ui, co, r, "ledger"); }, "sec")));
@@ -347,13 +419,35 @@ export function makeDuesListPage(env) {
     draw();
   }
   function pastPage(ui, co, top) {
-    const all = (ui.past || []).filter(r => (!ui.line || (r.line_name || "(no line)") === ui.line) && npaOk(ui, r));
-    const rs = all.filter(r => ui.pastRm ? r.removed : !r.removed);
+    const all = (ui.past || []).filter(r => (!ui.line || (r.line_name || "(no line)") === ui.line) && !(ui.wo && ui.wo.has(r.loan_id)));
     if (!ui.past) return h("div", { class: "gd-page" }, top, h("div", { class: "card s" }, "Loading…"));
-    if (!rs.length) return h("div", { class: "gd-page" }, top, h("div", { class: "card s" }, ui.pastRm ? "No removed loans." : "No past dues to follow up for this week."));
+    const q = ui.q || "B", qn = k => all.filter(r => queueOf(ui, r) === k);
+    const rs = qn(q).sort(QSORT[q]);
+    ui.tk ||= new Set(); const shownIds = new Set(rs.map(r => r.loan_id)); [...ui.tk].forEach(id => { if (!shownIds.has(id)) ui.tk.delete(id); });
+    const ticked = rs.filter(r => ui.tk.has(r.loan_id));
+    const qbar = h("div", { class: "dl-qbar" }, h("span", { class: "seg-g" }, QS.map(([k, t, tip]) => { const l = qn(k);
+        return h("button", { class: "seg" + (q === k ? " on" : ""), title: tip, onclick: () => { ui.q = k; ui.tk.clear(); render(); } },
+          t + " ", h("b", {}, String(l.length)), l.length && k !== "A" && k !== "X" ? h("small", { class: "s" }, " " + M(l.reduce((a, r) => a + N(k === "B" || k === "P" ? r.past_amt : r.balance), 0))) : null); })),
+      h("span", { class: "s dl-qtip" }, (QS.find(x => x[0] === q) || [])[2]),
+      h("span", { class: "grow" }),
+      can() && rs.length && h("button", { class: "mini", onclick: () => { if (ticked.length === rs.length) ui.tk.clear(); else rs.forEach(r => ui.tk.add(r.loan_id)); render(); } },
+        ticked.length === rs.length ? "Untick all" : "Tick all " + rs.length));
+    // BULK (owner's plan: "tick many loans, choose an outcome and write one note for all of them")
+    const bulk = ticked.length > 0 && h("div", { class: "dl-bulk" }, h("b", {}, ticked.length + (ticked.length === 1 ? " loan ticked" : " loans ticked")),
+      h("span", { class: "s" }, " · past dues " + M(ticked.reduce((a, r) => a + N(r.past_amt), 0)) + " · balance " + M(ticked.reduce((a, r) => a + N(r.balance), 0))),
+      canRemove() && h("button", { class: "btn", onclick: () => openBulk(ui, co, ticked, "OUTCOME") }, "Outcome…"),
+      h("button", { class: "btn sec", onclick: () => openBulk(ui, co, ticked, "PROMISE") }, "Promise…"),
+      h("button", { class: "btn sec", onclick: () => openBulk(ui, co, ticked, "NOTE") }, "Note…"),
+      ticked.some(r => r.mark) && h("button", { class: "btn sec", onclick: () => openBulk(ui, co, ticked.filter(r => r.mark), "UNDO") }, "Undo marks"),
+      h("button", { class: "mini", onclick: () => { ui.tk.clear(); render(); } }, "Untick"));
+    if (!rs.length) return h("div", { class: "gd-page" }, top, qbar, h("div", { class: "card s" }, q === "X" ? "No parked loans." : "No loans in this queue this week."));
     const typ = r => r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D";
+    const tickCell = r => r._tot || !can() ? "" : h("input", { type: "checkbox", class: "dl-tk", checked: ui.tk.has(r.loan_id), title: "Tick for a bulk Outcome / Promise / Note",
+      onclick: e => { e.stopPropagation(); if (e.target.checked) ui.tk.add(r.loan_id); else ui.tk.delete(r.loan_id); render(); } });
     const cols = [{ t: "#", v: (r, n) => n === "" ? "" : String(n), k: false },
+      can() && { t: "✓", v: tickCell, k: false, cls: "dl-tkc", hcls: "dl-tkc" },
       { t: "Customer", v: r => custCell(ui, r), val: r => r.customer, cls: "nm" },
+      { t: "Why", v: r => r._tot ? "" : h("span", { class: "s" }, whyText(ui, r)), val: r => whyText(ui, r) },
       { t: "Follow-up", v: r => r._tot ? "" : fuCell(ui, r), val: r => { const x = ui.fu && ui.fu.get(r.loan_id); return x ? x.sev : 9; } },
       { t: "Loan date", v: r => r._tot ? "" : h("span", {}, fDs(r.loan_date), h("small", { class: "dl-tag" }, " " + typ(r))), val: r => r.loan_date },
       { t: "Past dues", num: true, tip: "Dues dated more than the follow-up grace before this week still not paid" + (getDisplay().duewk === "week" ? "; this week's receipts first pay this week's due" : " (oldest first, as Loan detail)"),
@@ -366,10 +460,10 @@ export function makeDuesListPage(env) {
         N(r.wk_paid) >= N(r.wk_due) ? h("span", { class: "cp-ok" }, "✓ " + M(r.wk_due)) : N(r.wk_paid) > 0 ? M(r.wk_paid) + " of " + M(r.wk_due) : h("span", { class: "s" }, "due " + M(r.wk_due)) },
       { t: "Balance", num: true, v: r => M(r.balance), val: r => N(r.balance) },
       { t: "Mark", v: r => r._tot ? "" : h("span", { class: "s", title: r.mark_by ? "By " + r.mark_by : "" }, markText(r)), val: r => r.mark || "" }];
-    return h("div", { class: "gd-page" }, top, grid(h, ui.gst, { cols, rows: rs, rowKey: r => r.loan_id, freeze: 2, key: "dueslist-past", tcls: "dl-t" + (rs.some(r => r.descr || r.pr_name) ? "" : " dl-noopt"),
-      title: "Past dues to follow up · week " + fDs(ui.from), onRow: r => openPast(ui, co, r), rowDt: "Promise / Note / Remove",
+    return h("div", { class: "gd-page" }, top, qbar, bulk, grid(h, ui.gst, { cols: cols.filter(Boolean), rows: rs, rowKey: r => r.loan_id, freeze: can() ? 3 : 2, key: "dueslist-past-" + q, tcls: "dl-t" + (rs.some(r => r.descr || r.pr_name) ? "" : " dl-noopt"),
+      title: (QS.find(x => x[0] === q) || [])[1] + " · week " + fDs(ui.from), onRow: r => openPast(ui, co, r), rowDt: "Promise / Note / Outcome",
       total: dd => [{ customer: dd.length + (dd.length === 1 ? " loan" : " loans"), past_amt: dd.reduce((a, r) => a + N(r.past_amt), 0), balance: dd.reduce((a, r) => a + N(r.balance), 0), _tot: true }],
-      help: "↑ ↓ choose · Enter (or a second click) = Promise date / Note / Remove (with a note) / Dues status / Ledger · on Past dues: the loan's dues; on Last paid: the receipts" }));
+      help: "↑ ↓ choose · Enter (or a second click) = Promise date / Note / Outcome (with a review date) / Dues status / Ledger · tick lines for a bulk Outcome / Promise / Note · on Past dues: the loan's dues; on Last paid: the receipts" }));
   }
 
   // ---------- the list ----------
@@ -396,7 +490,7 @@ export function makeDuesListPage(env) {
         h("button", { class: "seg" + (ui.view === "past" ? " on" : ""), title: "Older dues still to follow up (Enter on a line: Promise / Note / Remove)", onclick: () => { ui.view = "past"; render(); } },
           "Past dues" + (ui.past ? " (" + ui.past.filter(r => !r.removed && !(ui.wo && ui.wo.has(r.loan_id))).length + ")" : ""))),
       h("label", { class: "s" }, "Line"), h("select", { onchange: e => { ui.line = e.target.value; render(); } }, h("option", { value: "" }, "All lines"), lines.map(l => h("option", { value: l, selected: ui.line === l }, l))),
-      h("label", { class: "s" }, "Loans"), h("select", { title: "Live loans, NPA loans or both", onchange: e => { ui.npaF = e.target.value; render(); } },
+      ui.view !== "past" && h("label", { class: "s" }, "Loans"), ui.view !== "past" && h("select", { title: "Live loans, NPA loans or both", onchange: e => { ui.npaF = e.target.value; render(); } },
         NPAF.map(([k, t]) => { const src = ui.view === "past" ? (ui.past || []).filter(r => !r.removed) : ui.data || [], ids = new Set(src.map(r => r.loan_id).filter(id => !(ui.wo && ui.wo.has(id))));
           const n = !ui.fu ? null : k === "all" ? null : [...ids].filter(id => { const x = ui.fu.get(id); return (k === "npa") === !!(x && x.npa); }).length;
           return h("option", { value: k, selected: (ui.npaF || "all") === k }, t + (n == null ? "" : " (" + n + ")")); })),
@@ -408,15 +502,15 @@ export function makeDuesListPage(env) {
       excelBtn(h), h("button", { class: "mini rp-print", title: "Print the list as shown", onclick: () => printAsk(h) }, "Print"),
       can() && h("button", { class: "mini", title: "Alt+A", onclick: () => addOld(ui, co) }, "+ Add old dues")),
       // FILTER BAR TEXT ON ITS OWN SMALL LINE (owner: "the filter line keeps wrapping; any text, make it small in the next line")
-      ui.view === "past" && ui.past ? h("div", { class: "fb-note" }, ui.past.filter(r => !r.removed).length + " loans with past dues · " + M(ui.past.filter(r => !r.removed).reduce((a, r) => a + N(r.past_amt), 0)) + " · ",
-        h("button", { class: "mini" + (ui.pastRm ? " on" : ""), title: "Loans removed from the list (they come back by themselves when the past dues grow)", onclick: () => { ui.pastRm = !ui.pastRm; render(); } },
-          ui.pastRm ? "‹ Back to the list" : "Removed (" + ui.past.filter(r => r.removed).length + ")"))
+      ui.view === "past" && ui.past ? h("div", { class: "fb-note" }, ui.past.filter(r => !r.removed).length + " loans with past dues · " + M(ui.past.filter(r => !r.removed).reduce((a, r) => a + N(r.past_amt), 0))
+        + " · sorted into queues: B Chase is the weekly list")
       : ui.data && h("div", { class: "fb-note" }, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
     // PRINT (owner: "how to print?"): the Print button prints the list as shown (this Line and Show choice, Full / Short);
     // on paper the bar is replaced by one heading line
     const showName = (SHOW.find(x => x[0] === ui.show) || SHOW[0])[1];
     const ptitle = h("div", { class: "gd-ptitle dl-ptitle" }, h("b", {}, "Dues list · " + co.name), h("span", {}, "Week " + fD(ui.from) + " – " + fD(to)),
-      ui.line && h("span", {}, "Line " + ui.line), ui.npaF && ui.npaF !== "all" && h("span", {}, ui.npaF === "npa" ? "NPA loans only" : "Live loans only"), ui.show !== "all" && h("span", {}, showName), ui.data && h("span", {}, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
+      ui.line && h("span", {}, "Line " + ui.line), ui.view === "past" && h("span", {}, "Past dues · " + (QS.find(x => x[0] === (ui.q || "B")) || [])[1]),
+      ui.view !== "past" && ui.npaF && ui.npaF !== "all" && h("span", {}, ui.npaF === "npa" ? "NPA loans only" : "Live loans only"), ui.show !== "all" && h("span", {}, showName), ui.data && h("span", {}, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
     { const d = new Date(), p2 = n => String(n).padStart(2, "0");
       ptitle.append(h("span", { class: "dl-pon" }, "Printed " + p2(d.getDate()) + "/" + p2(d.getMonth() + 1) + "/" + d.getFullYear() + " " + p2(d.getHours()) + ":" + p2(d.getMinutes()))); }
     bar.classList.add("noprint"); const top = [ptitle, bar];

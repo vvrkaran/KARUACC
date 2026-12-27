@@ -2928,3 +2928,19 @@ html[data-noprint] .rp-print,html[data-noexcel] .xl-btn{display:none!important}
 .cp-two>div:last-child{flex:1 1 auto;min-width:0}
 .cp-two .cp-t td,.cp-two .cp-t th{padding:3px 5px}
 .cp-two>div:last-child .cp-t td:last-child{white-space:normal}
+
+/* DUES QUEUES (dueslist.js, migration 155) */
+.dl-qbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px}
+.dl-qbar .seg small{font-weight:400}
+.dl-qtip{font-size:12px}
+.dl-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px;padding:6px 10px;border:1px solid var(--accent);border-radius:8px;background:var(--accent-soft)}
+.dl-bulk .btn{height:30px;padding:0 12px}
+.dl-tkc{width:1%;text-align:center}
+.dl-tk{width:16px;height:16px;margin:0;cursor:pointer}
+.dl-qd{display:inline-flex;gap:4px;margin-left:6px}
+.dl-blist{margin-bottom:6px}
+@media print{.dl-qbar,.dl-bulk,.dl-tkc,.dl-tk{display:none!important}}
+.dl-frow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0}
+.dl-frow>label{min-width:90px}
+.dl-frow>select{flex:1;min-width:200px;height:34px}
+.dl-qbar .seg{height:30px;padding:0 12px;font-size:13px}
