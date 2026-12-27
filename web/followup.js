@@ -51,7 +51,9 @@ export function fuLabel(r) {
     case "LATE": return "Pays late · ~" + N(r.late_avg) + "d";
     case "SMALL": return "Small short";
     case "AHEAD": return "Paid ahead";
-    default: return "On track";
+    case "OK": return "On track";
+    // a status this app version does not know yet (the database is newer): never say "On track" for it
+    default: return "Update the app (⟳) to see this status";
   }
 }
 
