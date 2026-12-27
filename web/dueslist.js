@@ -14,7 +14,7 @@ import { grid } from "./grid.js";
 import { dateBox, weekStartOf, weekDayNo, weekDayNames } from "./datebox.js";
 import { popup, textHas } from "./popup.js";
 import { loanPop } from "./loanpop.js";   // the loan's dues status / receipts pop-up (as Loan reports)
-import { FU, fuLabel, fuText } from "./followup.js";   // the follow-up analyser (migration 145)
+import { FU, fuLabel, fuText, ageWords } from "./followup.js";   // the follow-up analyser (migration 145)
 import { printAsk } from "./print.js";
 
 export function makeDuesListPage(env) {
@@ -273,7 +273,9 @@ export function makeDuesListPage(env) {
     return bk + whyQ(ui, r, q, nr, late); };
   const whyQ = (ui, r, q, nr, late) => {
     if (q === "S") return "balance " + M(r.balance) + " · no receipt " + nr + "d";
-    if (q === "C") return (isNpa(ui, r) ? "NPA" : "") + (nr >= QLIM.rec ? (isNpa(ui, r) ? " · " : "") + (r.last_coll ? "no receipt " + nr + "d" : "never paid") : "");
+    // the age of the arrears too (migration 157): "NPA · arrears 2y 10m" when it still pays now and then
+    if (q === "C") return (isNpa(ui, r) ? "NPA" : "") + (nr >= QLIM.rec ? (isNpa(ui, r) ? " · " : "") + (r.last_coll ? "no receipt " + nr + "d" : "never paid")
+      : r.since ? (isNpa(ui, r) ? " · " : "") + "arrears " + ageWords(daysTo(r.since)) : "");
     if (q === "P") return "dues ended " + fDs(r.last_due) + " · paid " + nr + "d ago";
     return pastWords(r) + " · " + late + "d late"; };
   const QSORT = { B: (a, b) => N(b.past_amt) - N(a.past_amt), A: (a, b) => String(a.since).localeCompare(String(b.since)), C: (a, b) => N(b.balance) - N(a.balance),
