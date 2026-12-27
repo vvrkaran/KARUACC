@@ -387,6 +387,38 @@ export function makeDuesListPage(env) {
       chips: [["Past dues", M(sum), "neg"], ["Balance", M(bal)]], body, cls: "dl-big", onClose: close });
     document.body.append(el); guard(el); setTimeout(() => { const f = sel || ta; if (f) f.focus(); }, 0);
   }
+  // WRITE OFF FROM THE LIST (owner: "I need to act from the list" for "not worth chasing: write it off"): the same
+  // loan_writeoff as Loan reports > Loan detail > Write off… (migration 153), for ONE loan (its pop-up) or the TICKED loans
+  // (one date and one reason for all, done one by one; a loan that cannot be written off, e.g. a receipt after the date,
+  // is named and the rest go on); administrator only, not in a branch
+  const canWo = () => state.me && state.me.role === "admin" && state.company && state.company.company_type !== "BRANCH";
+  function openWriteOff(ui, co, rows) {
+    const back = document.activeElement; let el = null, busy = false;
+    const last = rows.reduce((a, r) => (r.last_coll || "") > a ? r.last_coll : a, "");
+    let dt = last > today() ? last : today();
+    const close = () => { if (el) el.remove(); el = null; if (back && back.isConnected) back.focus({ preventScroll: true }); };
+    const tot = rows.reduce((a, r) => a + N(r.balance), 0);
+    const ta = h("textarea", { class: "fu-note", rows: 2, placeholder: "Reason (needed): e.g. small leftover, customer not traceable" }), err = h("div", { class: "err-s" });
+    const btn = h("button", { class: "btn" }, "Write off " + (rows.length > 1 ? rows.length + " loans · " : "") + M(tot));
+    btn.onclick = async () => { if (busy) return; if (!ta.value.trim()) { err.textContent = "Type the reason."; ta.focus(); return; }
+      busy = true; btn.disabled = true; err.textContent = ""; const bad = []; let ok = 0;
+      for (const r of rows) { btn.textContent = "Writing off " + (ok + bad.length + 1) + " of " + rows.length + "…";
+        const { error } = await sb.rpc("loan_writeoff", { p_loan: r.loan_id, p_date: dt, p_reason: ta.value.trim() });
+        if (error) bad.push(r.customer + ": " + niceError(error)); else { ok++; if (ui.tk) ui.tk.delete(r.loan_id); } }
+      busy = false; load(ui, co, "quiet");
+      if (toast && ok) toast("Written off: " + ok + (ok === 1 ? " loan" : " loans") + " · see Loan reports > Written off");
+      if (bad.length) { err.textContent = (ok ? ok + " written off. " : "") + "Not written off: " + bad.join(" · "); btn.textContent = "Done"; btn.disabled = false; btn.onclick = close; }
+      else close(); };
+    const body = h("div", { class: "fu-clr" },
+      rows.length > 1 && h("div", { class: "s dl-blist" }, rows.slice(0, 8).map(r => r.customer + " " + M(r.balance)).join(", ") + (rows.length > 8 ? " and " + (rows.length - 8) + " more" : "")),
+      h("div", { class: "dl-frow" }, h("label", { class: "s" }, "Write-off date"), dateBox(h, { key: "dl-wodt", value: dt, onChange: v => { dt = v; } })),
+      h("div", { class: "s lr-assume" }, "The balance leaves the books: Loan write-off Dr / Loan A/C Cr. The customer still owes it: the loan stays in Loan reports > Written off, and anything collected later goes to Bad debts recovered (income). It leaves the Dues list and the live reports. Undo: Loan reports > Loan detail (while nothing was recovered)."),
+      ta, err, h("div", { class: "row fu-acts" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), btn));
+    el = popup(h, { title: "Write off · " + (rows.length === 1 ? rows[0].customer : rows.length + " loans"),
+      sub: rows.length === 1 ? "Loan of " + fD(rows[0].loan_date) + " · " + M(rows[0].loan_amount) + (rows[0].last_coll ? " · last receipt " + fD(rows[0].last_coll) : " · no receipt yet") : null,
+      chips: [["Balance to write off", M(tot), "neg"]], body, cls: "dl-big", onClose: close });
+    document.body.append(el); guard(el); setTimeout(() => ta.focus(), 0);
+  }
   const canRemove = () => ["admin", "manager"].includes(state.me && state.me.role) && state.company && state.company.company_type !== "BRANCH";
   const pastWords = r => N(r.whole) >= 1 ? N(r.whole) + (N(r.whole) === 1 ? " due" : " dues") + (N(r.part) > 0 ? " + " + M(r.part) : "") : "part " + M(r.past_amt);
   const markText = r => !r.mark ? "" : r.mark === "OUTCOME" ? "⚑ " + outLabel(r.outcome) + " · review " + fDs(r.review_on) + (r.back_why ? " · back: " + BACK[r.back_why] : "") + (r.mark_note ? " · " + r.mark_note : "") : r.mark === "PROMISED" ? "Promised " + fDs(r.mark_on) + " · " + (r.mark_note || "") : r.mark === "REMOVED" ? "Removed · " + (r.mark_note || "") : "📝 " + (r.mark_note || "");
@@ -409,6 +441,7 @@ export function makeDuesListPage(env) {
         !mode && h("div", { class: "row fu-acts" },
           btn("Promise date", () => { mode = "PROMISE"; draw(); }), btn("Note", () => { mode = "NOTE"; draw(); }, "sec"),
           canRemove() && btn("Outcome…", () => { close(); openBulk(ui, co, [r], "OUTCOME"); }, "sec"),
+          canWo() && N(r.balance) > 0 && btn("Write off…", () => { close(); openWriteOff(ui, co, [r]); }, "sec"),
           r.mark && btn("Undo mark", () => run("UNDO"), "sec"),
           btn("Dues status", () => { close(); loanLink(ui, co, r, "dues"); }, "sec"), btn("Receipts", () => { close(); loanLink(ui, co, r, "recs"); }, "sec"),
           btn("Loan detail", () => { close(); loanLink(ui, co, r, "detail"); }, "sec"), btn("Loan ledger", () => { close(); loanLink(ui, co, r, "ledger"); }, "sec")));
@@ -439,6 +472,7 @@ export function makeDuesListPage(env) {
       h("button", { class: "btn sec", onclick: () => openBulk(ui, co, ticked, "PROMISE") }, "Promise…"),
       h("button", { class: "btn sec", onclick: () => openBulk(ui, co, ticked, "NOTE") }, "Note…"),
       ticked.some(r => r.mark) && h("button", { class: "btn sec", onclick: () => openBulk(ui, co, ticked.filter(r => r.mark), "UNDO") }, "Undo marks"),
+      canWo() && h("button", { class: "btn sec", title: "Write off the ticked loans' balances (one date and reason for all)", onclick: () => openWriteOff(ui, co, ticked.filter(r => N(r.balance) > 0)) }, "Write off…"),
       h("button", { class: "mini", onclick: () => { ui.tk.clear(); render(); } }, "Untick"));
     if (!rs.length) return h("div", { class: "gd-page" }, top, qbar, h("div", { class: "card s" }, q === "X" ? "No parked loans." : "No loans in this queue this week."));
     const typ = r => r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D";
@@ -463,7 +497,7 @@ export function makeDuesListPage(env) {
     return h("div", { class: "gd-page" }, top, qbar, bulk, grid(h, ui.gst, { cols: cols.filter(Boolean), rows: rs, rowKey: r => r.loan_id, freeze: can() ? 3 : 2, key: "dueslist-past-" + q, tcls: "dl-t" + (rs.some(r => r.descr || r.pr_name) ? "" : " dl-noopt"),
       title: (QS.find(x => x[0] === q) || [])[1] + " · week " + fDs(ui.from), onRow: r => openPast(ui, co, r), rowDt: "Promise / Note / Outcome",
       total: dd => [{ customer: dd.length + (dd.length === 1 ? " loan" : " loans"), past_amt: dd.reduce((a, r) => a + N(r.past_amt), 0), balance: dd.reduce((a, r) => a + N(r.balance), 0), _tot: true }],
-      help: "↑ ↓ choose · Enter (or a second click) = Promise date / Note / Outcome (with a review date) / Dues status / Ledger · tick lines for a bulk Outcome / Promise / Note · on Past dues: the loan's dues; on Last paid: the receipts" }));
+      help: "↑ ↓ choose · Enter (or a second click) = Promise date / Note / Outcome (with a review date) / Write off / Dues status / Ledger · tick lines for a bulk Outcome / Promise / Note · on Past dues: the loan's dues; on Last paid: the receipts" }));
   }
 
   // ---------- the list ----------
