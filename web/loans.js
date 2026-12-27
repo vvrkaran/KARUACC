@@ -5,13 +5,14 @@ import { askLeave, footButtons, WORDS, nav as leaveNav, gate, blocked } from "./
 import { grid } from "./grid.js";   // the standard table (Edit: choose the customer, then the loan)
 import { pickPop } from "./popup.js";
 import { pickCols } from "./pickcols.js";
+import { openChequeFill, fillDown, hintFor, descKeys, nextChq } from "./chqfill.js";   // cheque numbers into the dues' Desc (Fill cheques / Alt+Q, Ctrl+D)
 import { custCounts, staleCustCounts } from "./loancounts.js";   // Live / NPA / Total chips in the customer pop-ups   // the search boxes' columns (owner's Developer settings)   // ✎ Edit: the customer, then the loan, in the pick pop-up
 // the "⌨ Keys" lists ([keys, what]; a row with one item is a heading)
 const LOAN_KEYS = [["Moving"], ["Enter", "Next field (Loan date → Loan type → Customer → Amount → Interest → Documents → Mediator → Number of dues → Narration → Split shares (Common company) → Payout (when the company chooses it) → Save)"], ["↑", "Back to the previous field (not in a date)"],
   ["Tab / Shift+Tab", "Next / previous field"],
   ["Dates"], ["5 · 5/11 · 05112026", "Type the date (dd/mm/yyyy); t = today"], ["↑ / ↓", "In a date: one day later / earlier"], ["PgUp / PgDn", "In a date: one month later / earlier"],
   ["Choosing"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose"], ["↓ or Alt+↓", "On Loan type: the next type / open the list"],
-  ["Right side"], ["F2", "Change dues (dates, amounts, add / delete) · F2 again = back to the list"], ["Alt+1", "Dues"], ["Alt+2 …", "Payout (company: Choose each time) · Shares · Accounting · Status of a saved loan"],
+  ["Right side"], ["F2", "Change dues (dates, amounts, add / delete) · F2 again = back to the list"], ["Alt+Q", "Fill cheques: cheque numbers into the dues' Desc"], ["Ctrl+D", "In a Desc: the cheque numbers carry on into the empty Descs below"], ["Alt+1", "Dues"], ["Alt+2 …", "Payout (company: Choose each time) · Shares · Accounting · Status of a saved loan"],
   ["Split shares window"], ["Enter", "The box below; on the last row: OK"], ["Tab", "Loan → Interest → Docs → Mediator"], ["Space", "Tick / untick the branch"], ["Alt+Q", "Equal between the ticked branches"], ["Alt+P", "The split of the last loan"], ["Esc", "Cancel"],
   ["Other loans"], ["Alt+E", "Edit: choose the customer, then the loan"], ["Save"], ["Ctrl+S or F10", "Save and stay on the loan"], ["Shift+F10", "Save & close (back to the list)"], ["Esc", "Close a list / close the form (asks if not saved)"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"], ["F9", "Calculator (from an amount: Enter twice puts the answer there)"]];
 const LIST_KEYS = [["N", "New loan"], ["Alt+E", "Edit: customer, then the loan"], ["Alt+L", "Loans from any screen"], ["Enter", "On a loan: open it"]];
@@ -507,8 +508,15 @@ export function makeLoansPage(env) {
         const same = i => sameAs(i).length > 0;
         const noCell = i => h("span", { class: "c-no" + (same(i) ? " same" : "") }, same(i) && markEl(h, "mkdate", sameAs(i).length + 1, "Same date as due " + sameAs(i).join(", ")), String(i + 1));
         const badRow = (r, i) => !r.date || !r.amt || r.date < f.date || (i && r.date < rows0[i - 1].date);
+        // CHEQUES (chqfill.js): an empty Desc shows the next cheque number after the one above in grey (Enter / Tab takes it);
+        // Ctrl+D carries a Desc's number on into the empty Descs below
+        const dxHint = i => !String(rows0[i].desc || "").trim() && hintFor(rows0, i);
         const txtIn = (i, r, key, cls, label, max) => h("input", { class: cls + " ln2-dx", "data-k": key + i, "aria-label": label + " " + (i + 1), maxlength: max, value: r[key === "dx" ? "desc" : "pr"] || "", disabled: !post,
-          list: key === "dp" ? "ln2-prnames" : null, autocomplete: "off",
+          list: key === "dp" ? "ln2-prnames" : null, autocomplete: "off", placeholder: key === "dx" ? dxHint(i) || null : null,
+          onkeydown: key !== "dx" ? null : e => { const t = descKeys(e, { hint: dxHint(i),
+              take: v => setRows(rows0.map((x, k) => k === i ? { ...x, desc: v } : x)),
+              down: v => chqDown(rows0.map((x, k) => k === i ? { ...x, desc: v } : x), i) });
+            if (t === true && e.key === "Tab") { e.preventDefault(); const p = document.querySelector('.ln2 [data-k="dp' + i + '"]'); if (p) { p.focus(); p.select(); } } },
           onchange: e => setRows(rows0.map((x, k) => k === i ? { ...x, [key === "dx" ? "desc" : "pr"]: e.target.value } : x)) });
         const rowsOf = k => page.slice(k * per, k * per + per).map((r, j) => {
         const i = pg * PS + k * per + j;
@@ -540,14 +548,29 @@ export function makeLoansPage(env) {
         h("button", { class: "btn sec", disabled: pg === 0, onclick: () => set({ pg: pg - 1 }) }, "Prev"),
         h("span", { class: "s" }, (pg * PS + 1) + " to " + Math.min(cnt, pg * PS + PS) + " of " + cnt),
         h("button", { class: "btn sec", disabled: pg >= pages - 1, onclick: () => set({ pg: pg + 1 }) }, "Next")));
+    // FILL CHEQUES (Alt+Q) / Ctrl+D (chqfill.js): nothing is saved until Save
+    const chqMsg = (l, below) => "Filled " + l.length + (l.length === 1 ? " due" : " dues") + (below ? " below" : "") + ": " + l[0].desc + (l.length > 1 ? " – " + l[l.length - 1].desc : "") + " · not saved yet";
+    const chqDown = (rows, i) => { const l = fillDown(rows, i);
+      if (!l.length) { setRows(rows); toast(nextChq(rows[i].desc) ? "No empty Desc below to fill" : "Type a cheque number (with digits) first"); return; }
+      const m = new Map(l.map(x => [x.i, x.desc])); setRows(rows.map((x, k) => m.has(k) ? { ...x, desc: m.get(k) } : x));
+      setTimeout(() => { const x = document.querySelector('.ln2 [data-k="dx' + i + '"]'); if (x) x.focus(); }, 0); toast(chqMsg(l, true)); };
+    const fillChq = () => { if (!post || !cnt || document.querySelector(".modal")) return;
+      const a = document.activeElement; if (a && a.tagName === "INPUT" && a.closest(".ln2")) a.dispatchEvent(new Event("change", { bubbles: true }));
+      const rs = (f.edited ? f.rowsE : rows0);
+      openChequeFill(h, { dues: rs.map((r, i) => ({ no: i + 1, date: dmy(r.date), desc: String(r.desc || "").trim() })), prList: "ln2-prnames",
+        onFill: l => { const m = new Map(l.map(x => [x.i, x]));
+          set({ edited: true, rowsE: (f.edited ? f.rowsE : rs).map((x, k) => m.has(k) ? { ...x, desc: m.get(k).desc, ...(m.get(k).pr ? { pr: m.get(k).pr } : {}) } : x) });
+          toast(chqMsg(l)); } }); };
+    ui.fillChq = fillChq;
+    const chqBtn = () => post && cnt > 0 && h("button", { class: "ln2-btn", tabIndex: -1, title: "Fill cheque numbers into the dues' Desc, one per due (Alt+Q)", onclick: fillChq }, "Fill cheques");
     const changeDues = on => { f.duesEdit = on; f.tab = "dues"; render();
       if (on) setTimeout(() => { const d = document.querySelector('.ln2 .ln2-body .dtb-in[data-dk="dd0"]'); if (d) { d.focus(); d.select && d.select(); } }, 0); };
     ui.changeDues = () => wideL && post && changeDues(!f.duesEdit);
     const closeEl = () => cnt > 0 && h("div", { class: "ln2-close" }, "Closing date ", h("b", {}, dmy(rows0[cnt - 1].date)));
     const duesTools = () => wideL && !f.duesEdit ? h("div", { class: "ln2-tools" }, closeEl(),
-        post && h("button", { class: "ln2-btn", tabIndex: -1, title: "Change the dues: dates, amounts, add / delete, regenerate (F2)", onclick: () => changeDues(true) }, "✎ Change dues"))
+        chqBtn(), post && h("button", { class: "ln2-btn", tabIndex: -1, title: "Change the dues: dates, amounts, add / delete, regenerate (F2)", onclick: () => changeDues(true) }, "✎ Change dues"))
       : h("div", { class: "ln2-tools" }, wideL && closeEl(),
-      post && h("button", { class: "ln2-btn blue", onclick: addRow }, "Add due"),
+      post && h("button", { class: "ln2-btn blue", onclick: addRow }, "Add due"), chqBtn(),
       // REGENERATE (owner: "not working for an existing loan"): a figure typed just before the click is taken first
       // (mousedown: the box's change would redraw the screen and the click got lost); nothing to make = a message
       post && h("button", { class: "ln2-btn", title: "Make the dues again from the loan amount, number of dues, loan type and DUE 1's date",
@@ -1093,6 +1116,7 @@ export function makeLoansPage(env) {
     }
     if (ui.mode !== "form" || !ui.form) return;
     if (e.key === "F2" && !e.ctrlKey && !e.altKey && ui.changeDues) { e.preventDefault(); ui.changeDues(); }
+    else if (e.altKey && (e.key === "q" || e.key === "Q") && ui.fillChq) { e.preventDefault(); ui.fillChq(); }
     else if (e.key === "F10" && e.shiftKey) { e.preventDefault(); ui.save && ui.save(true); }
     else if (e.key === "F10" || ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S"))) { e.preventDefault(); ui.save && ui.save(); }
     // ESC (owner: "Esc always cancels; in any edit or entry screen double Esc goes back to Home"): a menu / the keys list

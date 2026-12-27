@@ -8,6 +8,7 @@
 import { nfLoan, markEl } from "./display.js";
 import { grid } from "./grid.js";
 import { dateBox } from "./datebox.js";
+import { openChequeFill, fillDown, hintFor, descKeys, nextChq } from "./chqfill.js";   // cheque numbers into Desc (Fill cheques, Ctrl+D)
 
 export function makeDuesReconPage(env) {
   const { h, sb, state, render, niceError, toast } = env;
@@ -75,6 +76,7 @@ export function makeDuesReconPage(env) {
       h("button", { class: "mini back-btn", onclick: () => closeAsk(ui) }, "‹ Back to Dues reconciliation"),
       h("div", { class: "dr-who" }, h("b", {}, r.customer), h("span", { class: "s" }, " · Loan of " + fD(r.loan_date) + " · " + M(r.loan_amount) + " · " + rep6(r).split(" ")[1] + " · " + r.n_dues + " dues")),
       h("span", { class: "grow" }),
+      L.dues && can && h("button", { class: "btn sec", title: "Fill cheque numbers into the dues' Desc, one per due (Alt+Q)", onclick: () => fillChq(ui) }, "Fill cheques"),
       L.dues && can && [h("button", { class: "btn sec", onclick: () => closeAsk(ui) }, "Close"),
         h("button", { class: "btn sec", disabled: !!badOf(L) || L.saving, onclick: () => save(ui, co, true) }, "Save & close"),
         h("button", { class: "btn", disabled: !!badOf(L) || L.saving || !changed(L).length, onclick: () => save(ui, co, false) }, L.saving ? "Saving…" : "Save")]);
@@ -100,8 +102,14 @@ export function makeDuesReconPage(env) {
         h("td", { class: "n" }, String(d.no)), h("td", { class: "s" }, d.date ? dayName(d.date) : ""),
         h("td", {}, db), h("td", { class: "n" }, M(d.amt)),
         h("td", {}, h("input", { class: "dr-in dr-dx", "data-dx": String(i), value: d.desc, maxlength: 100, disabled: !can, placeholder: "Desc",
-          oninput: e => { d.desc = e.target.value; refresh(); }, onkeydown: next })),
-        h("td", {}, h("input", { class: "dr-in dr-dp", value: d.pr, maxlength: 60, disabled: !can, placeholder: "Pr.Name", list: "dr-prnames",
+          // the grey hint = the next cheque number after the Desc above; Enter / Tab takes it; Ctrl+D fills the empty ones below
+          onfocus: e => { e.target.placeholder = (!d.desc.trim() && hintFor(ds, i)) || "Desc"; },
+          oninput: e => { d.desc = e.target.value; refresh(); },
+          onkeydown: e => { const r = descKeys(e, { hint: !d.desc.trim() && hintFor(ds, i), take: v => { d.desc = v; refresh(); }, down: v => { d.desc = v; downFrom(ui, i); } });
+            if (r === "down") return;
+            if (r && e.key === "Tab") { e.preventDefault(); const p = document.querySelector('.dr-t [data-dp="' + i + '"]'); if (p) p.focus(); return; }
+            next(e); } })),
+        h("td", {}, h("input", { class: "dr-in dr-dp", "data-dp": String(i), value: d.pr, maxlength: 60, disabled: !can, placeholder: "Pr.Name", list: "dr-prnames",
           oninput: e => { d.pr = e.target.value; refresh(); }, onkeydown: next })));
     });
     return h("div", { class: "dr-page" }, head, L.err && h("div", { class: "err" }, L.err), noteEl,
@@ -109,8 +117,26 @@ export function makeDuesReconPage(env) {
       h("div", { class: "dr-wrap" }, h("table", { class: "dr-t cp-t" },
         h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", { class: "n" }, "No"), h("th", {}, "Day"), h("th", {}, "Due date"), h("th", { class: "n" }, "Amount"), h("th", {}, "Desc"), h("th", {}, "Pr.Name"))),
         h("tbody", {}, rows))),
-      h("div", { class: "s dr-note" }, "Shaded: dues in the next " + ui.months + (ui.months === 1 ? " month" : " months") + " (" + fDs(addMonths(today(), 0)) + " – " + fDs(to) + "). Enter moves Date → Desc → Pr.Name → the next due."));
+      h("div", { class: "s dr-note" }, "Shaded: dues in the next " + ui.months + (ui.months === 1 ? " month" : " months") + " (" + fDs(addMonths(today(), 0)) + " – " + fDs(to) + "). Enter moves Date → Desc → Pr.Name → the next due. Cheques: Fill cheques (Alt+Q), Ctrl+D in a Desc fills the empty ones below, Enter on a grey number takes it."));
   }
+
+  // ---------- cheque numbers (chqfill.js) ----------
+  const fillChq = ui => { const L = ui.loan; if (!L || !L.dues || document.querySelector(".modal")) return;
+    openChequeFill(h, { dues: L.dues.map(d => ({ no: d.no, date: fDs(d.date), desc: d.desc.trim() })), prList: "dr-prnames",
+      onFill: list => { list.forEach(x => { const d = L.dues[x.i]; d.desc = x.desc; if (x.pr) d.pr = x.pr; }); render();
+        if (toast) toast("Filled " + list.length + (list.length === 1 ? " due" : " dues") + ": " + list[0].desc + (list.length > 1 ? " – " + list[list.length - 1].desc : "") + " · not saved yet"); } }); };
+  function downFrom(ui, i) {
+    const L = ui.loan, list = fillDown(L.dues, i);
+    if (!list.length) { if (toast) toast(nextChq(L.dues[i].desc) ? "No empty Desc below to fill" : "Type a cheque number (with digits) first"); return; }
+    list.forEach(x => { L.dues[x.i].desc = x.desc; }); render();
+    setTimeout(() => { const x = document.querySelector('.dr-t [data-dx="' + i + '"]'); if (x) x.focus(); }, 0);
+    if (toast) toast("Filled " + list.length + (list.length === 1 ? " due" : " dues") + " below: " + list[0].desc + (list.length > 1 ? " – " + list[list.length - 1].desc : "") + " · not saved yet");
+  }
+  document.addEventListener("keydown", e => {
+    const ui = state.ui.duesrec;
+    if (state.view !== "duesrec" || !ui || !ui.loan || document.querySelector(".modal")) return;
+    if (e.altKey && (e.key === "q" || e.key === "Q") && ["admin", "manager", "agent"].includes(state.me && state.me.role)) { e.preventDefault(); fillChq(ui); }
+  });
 
   // ---------- the list ----------
   function page() {

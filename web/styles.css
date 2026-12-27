@@ -2908,6 +2908,18 @@ html[data-noprint] .rp-print,html[data-noexcel] .xl-btn{display:none!important}
 .ctag-npa.ctag-wo{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .lr-wobtn{margin-left:6px;border-color:var(--bad);color:var(--bad)}
 
+/* FILL CHEQUES sheet (chqfill.js) */
+.sheet.cpop.cf-pop{width:min(560px,94vw);max-width:none}
+.cf-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:6px 0}
+.cf-grid label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.cf-grid input,.cf-grid select{height:32px;font-size:14px;color:var(--ink)}
+.cf-tick{display:flex;align-items:center;gap:6px;font-size:13px;margin:2px 0 6px;width:auto}
+.cf-tick input{width:16px;height:16px;flex:0 0 auto;margin:0}
+.cf-prev{max-height:40vh;overflow:auto;margin:4px 0}
+.cf-prev td b{font-weight:700}
+.cf-foot{display:flex;align-items:center;gap:8px;margin-top:8px}
+.ln2-dx::placeholder,.dr-dx::placeholder{color:var(--muted);opacity:.75}
+@media (max-width:760px){.cf-grid{grid-template-columns:1fr}}
 /* LOAN DETAIL POP-UP: NO SIDEWAYS SCROLL (owner: "remove horizontal space strictly"): the Collections side takes only its own
    width, the Dues side the rest; nothing scrolls sideways (the status text wraps if the window is narrow); only up and down */
 .sheet.cpop.wide:has(.cp-two){width:min(1120px,97vw)}
