@@ -121,7 +121,9 @@ function tableRows(table, out, capText) {
   const rowCells = tr => { const cells = [];
     for (const td of tr.children) { if (td.tagName !== "TD" && td.tagName !== "TH") continue;
       if (priv && td.classList.contains("sens")) continue;
-      if (!vis(td) && !td.closest(".gd-t")) continue;   // a hidden column (a grid's off-view rows are still taken)
+      // a hidden column is left out; a long grid's rows that are not drawn just now (not in the page, grid.js) are all taken
+      // (owner: "only one line subheading exporting in Loan status; total 180 but I have only 51")
+      if (td.isConnected && !vis(td)) continue;
       const span = Math.max(1, Number(td.getAttribute("colspan")) || 1);
       const inp = td.querySelector("input:not([type=checkbox]):not([type=radio]), select");
       const t = inp ? (inp.tagName === "SELECT" ? (inp.selectedOptions[0] ? txt(inp.selectedOptions[0]) : "") : inp.value) : cellText(td, priv);
