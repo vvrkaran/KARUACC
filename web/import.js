@@ -74,9 +74,9 @@ export function makeImportPage(env) {
     return "1";                                            // bank, cash, advances, debtors
   };
   const HEADS = [["cash", /^CASH\b/], ["loan", /^LOAN\b/], ["interest", /^INT/], ["documents", /^DOC/], ["collections", /^COLL/],
-    ["mediator_commission", /^MEDIAT/], ["pending_loans", /^PENDING/], ["loan_writeoff", /WRITE.?OFF/]];
+    ["mediator_commission", /^MEDIAT/], ["loan_writeoff", /^PENDING|WRITE.?OFF/]];   // the old "Pending loans A/c" IS the write-off account (migration 154)
   const HEAD_LABEL = { cash: "Cash", loan: "Loan", interest: "Interest", documents: "Document charges", collections: "Collections",
-    mediator_commission: "Mediator commission", pending_loans: "Pending loans", loan_writeoff: "Loan write-off" };
+    mediator_commission: "Mediator commission", loan_writeoff: "Loan write-off (Pending loans)" };
 
   // the files this import reads (shown on the screen); the loans files come with the loans import
   const NEED = [["COMPANY", "the financial year"], ["SITEMAS", "companies: Common, its branches, companies on their own"],

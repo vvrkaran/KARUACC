@@ -14,11 +14,29 @@
 --     bad_recovered       Bad Debts Recovered   (chart line 7 Income)
 --   an ACTIVE account of the workspace with one of the usual names is used as it is (no double); else the account is made
 --   in a group of that chart line (a usual name first; none: the standard group is made). A head that is set is never
---   changed. (collections / pending_loans are not used by any posting now and are left as they are.)
+--   changed. (collections is not used by any posting now and is left as it is.)
+-- PENDING LOANS A/C = LOAN WRITE-OFF (owner: "Pending loans A/C means the same as Loan write-off; no need to add another,
+-- rename it"): the old DOS "Pending loans" head IS the write-off account. So the separate head pending_loans goes away:
+-- where a workspace has it and no Loan write-off head yet, its account BECOMES the Loan write-off head (the account itself
+-- keeps its name); then every pending_loans head is removed and the key is no longer allowed. ensure_std_heads also takes an
+-- account named "Pending loans (A/c)" for Loan write-off, and the import maps the old PENDING account to it.
 -- Run: by owner_create_workspace, after every new company (trigger), by the app after an import (ensure_my_heads), and
 -- once here for every workspace.
 -- A posting account cannot be deleted (trigger; switching it off was already refused), and the app no longer offers
 -- "Not set" for the needed heads (Settings > Posting Accounts Assignment).
+
+-- Pending loans head -> Loan write-off head, then the key goes
+insert into account_heads (workspace_id, head_key, ledger_id)
+select p.workspace_id, 'loan_writeoff', p.ledger_id from account_heads p
+ where p.head_key = 'pending_loans'
+   and not exists (select 1 from account_heads w where w.workspace_id = p.workspace_id and w.head_key = 'loan_writeoff')
+on conflict do nothing;
+delete from account_heads where head_key = 'pending_loans';
+do $$ begin
+  alter table account_heads drop constraint if exists account_heads_head_key_check;
+  alter table account_heads add constraint account_heads_head_key_check check (head_key in
+    ('cash','loan','interest','documents','collections','mediator_commission','loan_writeoff','bad_recovered'));
+end $$;
 
 create or replace function std_group(p_ws uuid, p_chart text, p_pref text[], p_new text, p_side text) returns uuid
 language plpgsql security definer set search_path = public as $$
@@ -55,7 +73,7 @@ begin
       ('interest',            'Interest Received',   array['interest received','interest','interest income','interest a/c','interest account'], '7', array['income','direct income','indirect income','other income','incomes'], 'Income', 'CR'),
       ('documents',           'Document Charges',    array['document charges','documents','document charge','document charges a/c','doc charges'], '7', array['income','direct income','indirect income','other income','incomes'], 'Income', 'CR'),
       ('mediator_commission', 'Mediator Commission', array['mediator commission','mediator','mediator commission a/c'], '8', array['expenses','indirect expenses','direct expenses','expense'], 'Expenses', 'DR'),
-      ('loan_writeoff',       'Loan Write-off',      array['loan write-off','loan write off','loan writeoff','bad debts','bad debts written off','loan write-off a/c'], '8', array['expenses','indirect expenses','direct expenses','expense'], 'Expenses', 'DR'),
+      ('loan_writeoff',       'Loan Write-off',      array['loan write-off','loan write off','loan writeoff','pending loans a/c','pending loans','pending loan a/c','pending loan','pending loans account','bad debts','bad debts written off','loan write-off a/c'], '8', array['expenses','indirect expenses','direct expenses','expense'], 'Expenses', 'DR'),
       ('bad_recovered',       'Bad Debts Recovered', array['bad debts recovered','bad debt recovered','bad debts recovery'], '7', array['income','other income','indirect income','direct income','incomes'], 'Income', 'CR')
     ) v(k, nm, alts, chart, gpref, gnew, side)
   loop
