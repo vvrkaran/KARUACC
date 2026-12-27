@@ -2944,3 +2944,9 @@ html[data-noprint] .rp-print,html[data-noexcel] .xl-btn{display:none!important}
 .dl-frow>label{min-width:90px}
 .dl-frow>select{flex:1;min-width:200px;height:34px}
 .dl-qbar .seg{height:30px;padding:0 12px;font-size:13px}
+/* DUES LIST MAIN SCREEN (migration 156 refine): the Line / Loans / Show boxes take the width of their text (no "All li…"),
+   their labels go (each box says what it is), and "Open" is quiet text, so only states that need attention stand out */
+.dl-bar .fb-row select{flex:none !important;min-width:0 !important;width:auto !important}
+.dl-bar .fb-row > label.s{display:none}
+.dl-st.dl-open{border-color:transparent;font-weight:400;color:var(--muted);padding:0}
+@media (max-width:760px){.dl-bar .fb-row{flex-wrap:wrap;row-gap:6px}.dl-bar .fb-row .grow{display:none}}
