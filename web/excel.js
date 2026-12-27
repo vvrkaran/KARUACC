@@ -8,7 +8,24 @@
 // A long report grid draws only the rows in view (grid.js); its full row list (table._allRows) is used, so every row goes.
 // Private figures (class "sens", e.g. loan rates) follow the Print tick "Leave out private details" (print.js).
 // Allowed or not per login: Users > Print / Excel (migration 149); the buttons hide and Alt+X says so when it is off.
-import { leaveOutPrivate } from "./print.js";
+import { leaveOutPrivate, allow } from "./print.js";
+let ENV = null;
+// app.js gives the screen's context once: { co, fy, screen, who, toast }
+export function setExcelEnv(env) { ENV = env; }
+const NO_XL = "Excel export is turned off for your login. Ask your administrator (Settings > Users).";
+// the "⬇ Excel" button (beside each Print, in the top bar and every screen's bar); none when not allowed
+export function excelBtn(h, cls) {
+  if (!allow.excel) return null;
+  return h("button", { class: (cls || "mini") + " xl-btn", title: "Export what is on the screen (or the open pop-up) to Excel, with the company, year and filters in the heading (Alt+X)",
+    "aria-label": "Export to Excel", onclick: () => runExport() }, cls && /tb-ic|disp-btn/.test(cls) ? "\u2B07" : "\u2B07 Excel");
+}
+export function runExport() {
+  if (!ENV) return;
+  if (!allow.excel) return ENV.toast(NO_XL);
+  try { exportExcel(ENV); } catch (e) { console.error(e); ENV.toast("Could not make the Excel file: " + (e.message || e)); }
+}
+document.addEventListener("keydown", e => {
+  if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyX") { e.preventDefault(); e.stopImmediatePropagation(); runExport(); } }, true);
 
 // ---------- a small .xlsx writer (a zip of a few XML files, stored without compression) ----------
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -78,6 +95,14 @@ export function xlsxBlob(rows, sheetName) {
 // ---------- reading the screen ----------
 const vis = el => !!(el && (el.offsetParent || el.getClientRects().length)) && getComputedStyle(el).visibility !== "hidden";
 const txt = el => (el.innerText != null ? el.innerText : el.textContent || "").replace(/\s+/g, " ").trim();
+// a table cell: its text parts with a space between them ("Chitra Mohan" + tag "NPA" = "Chitra Mohan NPA"); private
+// parts (.sens) left out when the Print tick says so; also works for grid rows not drawn on the screen
+const cellText = (td, priv) => { const out = [], w = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) { const p = n.parentElement;
+    if (p && p !== td && (p.closest("button.noexcel, .noprint, .gd-tip") || (priv && p.closest(".sens")))) continue;
+    if (p && p.isConnected && p !== td && p.getClientRects && !p.getClientRects().length && td.getClientRects().length) continue;
+    out.push(n.nodeValue); }
+  return out.join(" ").replace(/\s+/g, " ").replace(/\s+([,.)])/g, "$1").trim(); };
 // a cell's text as Excel wants it: a figure -> a number (Indian or international commas, (500) or -500, ₹ dropped);
 // a code with leading zeros, a date, a "12/30" count stay text
 export function cellOf(t) {
@@ -99,7 +124,7 @@ function tableRows(table, out, capText) {
       if (!vis(td) && !td.closest(".gd-t")) continue;   // a hidden column (a grid's off-view rows are still taken)
       const span = Math.max(1, Number(td.getAttribute("colspan")) || 1);
       const inp = td.querySelector("input:not([type=checkbox]):not([type=radio]), select");
-      const t = inp ? (inp.tagName === "SELECT" ? (inp.selectedOptions[0] ? txt(inp.selectedOptions[0]) : "") : inp.value) : txt(td);
+      const t = inp ? (inp.tagName === "SELECT" ? (inp.selectedOptions[0] ? txt(inp.selectedOptions[0]) : "") : inp.value) : cellText(td, priv);
       cells.push(cellOf(t)); for (let k = 1; k < span; k++) cells.push({ v: "" }); }
     return cells; };
   const heads = table.tHead ? [...table.tHead.rows] : [];
@@ -113,16 +138,20 @@ function tableRows(table, out, capText) {
   if (table.tFoot) for (const tr of table.tFoot.rows) { const c = rowCells(tr); if (c.some(x => x.v !== "")) out.push({ cells: c, style: "total" }); }
 }
 // the filters shown above the first table: "Label: value" (dates, lists, ticked boxes, the chosen tab / switch)
-function filtersOf(root, first) {
+function filtersOf(root, first, co) {
   const before = el => !first || (el.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING);
   const seen = new Set(), out = [];
   const labelOf = el => { const lb = el.closest("label");
       if (lb) { const t = txt(lb).replace(txt(el), "").replace(/[:·]+$/, "").trim(); if (t && t.length < 30) return t; }
-      const p = el.previousElementSibling; if (p && /^(SPAN|LABEL|B|SMALL)$/.test(p.tagName)) { const t = txt(p); if (t && t.length < 30 && !p.querySelector("input,select,button")) return t.replace(/:$/, ""); }
-      return el.getAttribute("aria-label") || ""; };
+      for (let x = el, up = 0; x && up < 3; x = x.parentElement, up++) { const p = x.previousElementSibling;
+        if (p && /^(SPAN|LABEL|B|SMALL|DIV)$/.test(p.tagName) && !p.querySelector("input,select,button")) { const t = txt(p); if (t && t.length < 30) return t.replace(/[:·]+$/, "").trim(); }
+        if (p) break; }
+      return (el.getAttribute("aria-label") || "").replace(/\s*\(dd\/mm\/yyyy\)/, ""); };
   const add = (l, v) => { v = String(v || "").trim(); if (!v || v === "—" || v === "-") return; const k = (l + ":" + v).toLowerCase(); if (seen.has(k)) return; seen.add(k); out.push(l ? l + ": " + v : v); };
   for (const el of root.querySelectorAll("select, input, button.on, .seg.on")) {
-    if (!vis(el) || el.closest("table, .cp-hd, .tm-bar, .noexcel") || !before(el)) continue;
+    if (!vis(el) || el.closest("table, .cp-hd, .tm-bar, .noexcel, .rp-paise, .gd-bar, .fbar") || !before(el)) continue;
+    if (el.type === "date" || el.classList.contains("rp-paise")) continue;
+    if (el.tagName === "SELECT" && co && el.selectedOptions[0] && txt(el.selectedOptions[0]) === co.name) continue;   // the company: already in the heading
     if (el.tagName === "SELECT") add(labelOf(el), el.selectedOptions[0] ? txt(el.selectedOptions[0]) : "");
     else if (el.tagName === "INPUT") { const ty = (el.type || "text").toLowerCase();
       if (ty === "checkbox" || ty === "radio") { if (el.checked) add("", labelOf(el) || (el.closest("label") ? txt(el.closest("label")) : "")); }
@@ -147,15 +176,21 @@ export function exportExcel(env) {
       const p = t.closest(".cdl-wrap, .cp-two > div, .lr-wrap, .card") || t; const hd = p.querySelector(".cp-h, h3, h4, .gd-ttl");
       const ht = hd && !t.contains(hd) ? txt(hd) : ""; if (ht && ht.length < 80) data.push({ cells: [{ v: ht }], style: "total" }); }
     tableRows(t, data, capText); });
-  const title = pops.length ? txt(root.querySelector(".cp-hd b, .mp-hd b, b") || root) : (txt(root.querySelector("h2, .rp-ttl, .gd-ttl, .rs-ttl") || { innerText: "" }) || env.screen());
+  // the title: the pop-up's, else the report's (grid bar title, the chosen report tab, the page heading)
+  const first = sel => { for (const el of root.querySelectorAll(sel)) { const t = txt(el); if (t && vis(el)) return t; } return ""; };
+  const title = pops.length ? first(".cp-hd b, .mp-hd b, b")
+    : (() => { const g = root.querySelector(".gd-title"); return g ? txt(g) || g.textContent.trim() : ""; })() || first(".rep-title, .rp-ttl") || [first("h2"), first(".seg button.on, .seg .on")].filter(Boolean).join(" · ") || env.screen();
   const co = env.co(), fy = env.fy();
   const sub = pops.length ? txt(root.querySelector(".cp-sub") || { innerText: "" }) : "";
   const parts = [title || env.screen(), co ? "Company: " + co.name + (co.code ? " (" + co.code + ")" : "") : "", fy ? "FY " + fy : "",
-    sub, ...capText, ...filtersOf(root, tables[0]), "Exported " + nowText() + (env.who() ? " by " + env.who() : "")].filter(Boolean);
-  const head = [...new Set(parts)].join("  ·  ");
+    sub, ...capText, ...filtersOf(root, tables[0], co), "Exported " + nowText() + (env.who() ? " by " + env.who() : "")].filter(Boolean);
+  // the company's name alone (a grid's context line, the title's first part) is already in "Company: ..."
+  const noCo = t => co ? t.split(" · ").filter(x => x.trim() !== co.name).join(" · ") : t;
+  const head = [...new Set(parts.map((t, i) => i && t.startsWith("Company: ") ? t : noCo(t)).filter(Boolean))].join("  ·  ");
   const rows = [{ cells: [{ v: head }], style: "title" }, { cells: [] }, ...data];
-  const blob = xlsxBlob(rows, title || "Export");
-  const fname = [(title || env.screen() || "Export"), co && (co.code || co.name), new Date().toISOString().slice(0, 10)].filter(Boolean).join(" ").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) + ".xlsx";
+  const short = noCo(title) || env.screen() || "Export";
+  const blob = xlsxBlob(rows, short.split(" · ")[0]);
+  const fname = [short.replace(/ · as on .*/, ""), co && (co.code || co.name), new Date().toISOString().slice(0, 10)].filter(Boolean).join(" ").replace(/[\\/:*?"<>|·]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) + ".xlsx";
   const url = URL.createObjectURL(blob), a = document.createElement("a");
   a.href = url; a.download = fname; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);

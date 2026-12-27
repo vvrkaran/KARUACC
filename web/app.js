@@ -144,6 +144,8 @@ const journalPage = makeJournalPage({ h, sb, state, render, toast, niceError, ye
 const loansPage = makeLoansPage({ h, sb, state, render, toast, niceError, years, picker });
 import { makeAgentColl } from "./agentcoll.js";
 import { makeBackup } from "./backup.js";   // Settings > Backup: the workspace's data as one downloadable file (migration 112)
+import { setExcelEnv, excelBtn } from "./excel.js";   // Export to Excel on every screen (Alt+X)
+import { setAllow } from "./print.js";
 import "./rows.js";   // whole rows only in every list box (pick pop-ups, grids, report tables)
 const collectionsPage = makeCollectionsPage({ h, sb, state, render, toast, niceError, years, picker });
 const importPage = makeImportPage({ h, sb, state, render, niceError,
@@ -1354,6 +1356,11 @@ function usersPage() {
         h("select", { style: "width:120px", onchange: e => upd(r, { role: e.target.value }), value: r.role },
           ["admin", "manager", "agent", "viewer"].map(x => h("option", { value: x, selected: x === r.role }, x))),
         r.role !== "admin" && h("button", { class: "btn sec", style: "width:130px", onclick: () => openUserCompanies(r, ui) }, "Companies"),
+        // Print / Excel allowed (migration 149; an administrator always may)
+        r.role !== "admin" && ["can_print", "can_excel"].map(k => { const on = r[k] !== false, w = k === "can_print" ? "Print" : "Excel";
+          return h("button", { class: on ? "btn sec" : "btn sec off-perm", style: "width:110px", "aria-pressed": on ? "true" : "false",
+            title: (on ? w + " allowed" : w + " turned off") + " for this login · tap to " + (on ? "turn it off" : "allow it"), onclick: () => upd(r, { [k]: !on }) },
+            (on ? "\u2713 " : "\u2715 ") + w); }),
         h("button", { class: r.active ? "btn sec" : "btn", style: "width:110px", disabled: r.user_id === state.me.user_id,
           onclick: () => upd(r, { active: !r.active }) }, r.active ? "Switch off" : "Switch on"),
         h("button", { class: "btn sec", style: "width:130px", onclick: () => logins.changeName(r, reload) }, "Change name"),
@@ -1926,6 +1933,13 @@ const calcBtn = cls => h("button", { class: "calc-btn" + (cls ? " " + cls : ""),
   onmousedown: e => e.preventDefault(),            // keep the cursor in the amount box, so the answer can go back there
   onclick: () => toggleCalc(h) }, "🧮");
 window.calcBtn = calcBtn;
+window.excelBtn = cls => excelBtn(h, cls);
+window.appToast = t => toast(t);
+setExcelEnv({ toast: t => toast(t),
+  co: () => state.company ? { name: state.company.name, code: state.company.code } : null,
+  fy: () => { const y = state.company && years.currentYear(state.company.id); return y ? y.label : ""; },
+  screen: () => { const p = PAGES.find(x => x.id === state.page); return p ? p.label : ""; },
+  who: () => state.me ? (state.me.login_name || state.me.mobile || String(state.me.email || "").split("@")[0] || logins.person(state.me)) : "" });
 // Aa, SETTINGS AND FULL SCREEN IN EVERY BAR (owner, the Dashboard in focus: "keep Aa and settings visible like this;
 // similarly switching between full screen / normal"): the focus bar, the top bar and the Collections bar all have
 // Aa (text size, colours), ⚙ (App settings) and ⛶ (the browser's full screen on / off; Esc or F11 also leaves it)
@@ -2019,7 +2033,7 @@ function focusBar() {
   const bar = h("span", { class: "fbar" },
     h("button", { class: "btn sec fbar-menu", title: "Not focus: show the side menu and the top bar", "aria-label": "Show the menu", onclick: () => setFocus(false) }, "☰"),
     h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂"),
-    calcBtn(), pendBtn("btn sec fbar-tool"), barTools("btn sec fbar-tool"), updateBtn(),
+    calcBtn(), excelBtn(h, "btn sec fbar-tool"), pendBtn("btn sec fbar-tool"), barTools("btn sec fbar-tool"), updateBtn(),
     h("button", { class: "fbar-co", title: state.company.name + " · change company", onclick: changeCompany }, state.company.name + (isBranch() ? " (branch)" : "")));
   const t = main.querySelector("h2, .ln2-head > div:first-child");
   if (!t || t.closest(".modal")) { main.prepend(h("div", { class: "fbar-line" }, bar)); return; }
@@ -2057,7 +2071,7 @@ function build() {
       h("span", { class: "who", title: [logins.person(state.me), state.ws && state.ws.name, state.ws && state.ws.acting ? "admin (setting up)" : state.me.role].filter(Boolean).join(" · ") },
         state.me.login_name || state.me.mobile || String(state.me.email || "").split("@")[0] || logins.person(state.me)),
       pendBtn("disp-btn"),
-      calcBtn("disp-btn"),
+      calcBtn("disp-btn"), excelBtn(h, "disp-btn"),
       barTools("disp-btn")[0],
       h("button", { class: "disp-btn upd-icon" + (updateReady ? " ready" : ""), title: updateReady ? "A new version is ready: tap to update (asks first if something is not saved)" : "Get the latest version: reload the app with the newest build (asks first if something is not saved)", "aria-label": "Get the latest version", onclick: updateApp }, "\u27F3"),
       barTools("disp-btn").slice(1),
@@ -2119,6 +2133,7 @@ function offlineStart() {
   state.me = b.me; state.ws = b.ws || null; state.layout = b.layout || {}; state.companies = b.companies || []; state.years = b.years || [];
   setSideUser(state.me.user_id || state.session.user.id);
   useWorkspaceSettings(state.ws && state.ws.settings || null, null);
+  setAllow(state.me.role === "admin" || state.me.can_print !== false, state.me.role === "admin" || state.me.can_excel !== false);
   startLang(getSides().lang, () => Promise.resolve([]), () => true);   // offline: the words only (no customer names fetched)
   let saved = null; try { saved = localStorage.getItem(workKey()); } catch (e) {}
   state.company = state.companies.find(c => c.id === saved && c.active) || null;
@@ -2156,6 +2171,9 @@ async function loadMe() {
     logSignin();
     if (state.ws && state.ws.acting) state.me.role = "admin";   // the owner sets up a customer's workspace as its administrator
     else if (state.ws && state.ws.role) state.me.role = state.ws.role;   // the role in THIS workspace (a member of another one, migration 088)
+    // Print / Excel allowed for this login (migration 149; an administrator and the owner always)
+    { const free = state.me.role === "admin" || (state.ws && (state.ws.owner || state.ws.acting || state.ws.role === "admin"));
+      setAllow(free || state.me.can_print !== false, free || state.me.can_excel !== false); }
     // the Settings screen's choices belong to the workspace (migration 035); only the administrator saves them
     if (state.ws && state.ws.settings) {   // (no settings key = database not updated yet: keep the device's own)
       const isAdmin = state.me.role === "admin";

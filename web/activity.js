@@ -134,7 +134,7 @@ export function makeActivityPage(env) {
       h("div", { class: "row act-top" }, h("h2", {}, "Activity log"),
         h("span", { class: "s" }, ui.loading ? "Loading…" : list.length + (list.length === 1 ? " action" : " actions") + (rows.length >= 5000 ? " (the newest 5,000: choose a shorter period)" : "")),
         h("span", { class: "act-acts" },
-          h("button", { class: "btn sec mini", disabled: !list.length, title: "Save this list (with its filters) as a spreadsheet",
+          h("button", { class: "btn sec mini xl-btn", disabled: !list.length, title: "Save this list (with its filters) as a spreadsheet",
             onclick: () => downloadCsv(list, "activity-log-" + ui.from + "-to-" + ui.to + ".csv") }, "⬇ Download"),
           state.me && state.me.role === "admin" && !ui.purge ? h("button", { class: "btn sec mini", title: "Download and remove activity records older than 12 months (money entries are kept for ever)",
             onclick: () => { ui.purge = { before: purgeLimit(), confirm: "" }; render(); } }, "Clear old records…") : null)),

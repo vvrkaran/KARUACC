@@ -5,9 +5,26 @@
 // Ctrl+P follows the last choice (html data-privprint). A NEW private figure in a report gets class "sens".
 const KEY = "printPrivate";
 const leaveOut = () => { try { return localStorage.getItem(KEY) !== "show"; } catch { return true; } };
+export const leaveOutPrivate = leaveOut;
+// PRINT / EXCEL ALLOWED PER LOGIN (owner: "make setting = Print / Excel allowed at user level"; migration 149
+// app_users.can_print / can_excel, Settings > Users): the app hides the Print / Excel buttons, Ctrl+P and Alt+X say so
+// and a browser print shows only a note. An administrator and the owner are always allowed. (In the app only: what is
+// on the screen can still be photographed or copied.)
+export const allow = { print: true, excel: true };
+const NO_PRINT = "Printing is turned off for your login. Ask your administrator (Settings > Users).";
+const say = t => { if (window.appToast) window.appToast(t); else alert(t); };
+export function setAllow(print, excel) {
+  allow.print = print !== false; allow.excel = excel !== false;
+  const d = document.documentElement.dataset;
+  if (allow.print) delete d.noprint; else d.noprint = "1";
+  if (allow.excel) delete d.noexcel; else d.noexcel = "1";
+}
+document.addEventListener("keydown", e => {
+  if (!allow.print && (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "p") { e.preventDefault(); e.stopImmediatePropagation(); say(NO_PRINT); } }, true);
 export function applyPriv() { document.documentElement.dataset.privprint = leaveOut() ? "hide" : "show"; }
 applyPriv();
 export function printAsk(h) {
+  if (!allow.print) return say(NO_PRINT);
   if (!document.querySelector(".main .sens")) { window.print(); return; }
   const tick = h("input", { type: "checkbox", id: "pp-tick" }); tick.checked = leaveOut();
   const close = () => box.remove();

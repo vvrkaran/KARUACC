@@ -2846,3 +2846,12 @@ html[data-nrsize="l"] :is(.rp-nr,.dbk-r .pt .nr){font-size:1em !important}
 .tm-fly .tm-i:hover{background:none;color:var(--ink)}
 .tm-fly .tm-i:focus,.tm-fly .tm-i:focus:hover{background:var(--accent);color:var(--card);outline:none}
 .tm-fly .tm-i:focus .tm-k,.tm-fly .tm-i:focus small{color:inherit;opacity:.85}
+
+/* EXPORT TO EXCEL / PRINT ALLOWED PER LOGIN (migration 149, print.js setAllow, excel.js): the buttons go when it is
+   off for the login, and a browser print shows only a note */
+html[data-noprint] .rp-print,html[data-noexcel] .xl-btn{display:none!important}
+@media print{
+  html[data-noprint] body > *{display:none!important}
+  html[data-noprint] body::before{content:"Printing is turned off for your login.";display:block;font:16px sans-serif;padding:20mm}
+}
+.btn.sec.off-perm{color:var(--bad);border-color:var(--bad);text-decoration:line-through}

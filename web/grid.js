@@ -268,6 +268,7 @@ export function grid(h, st, o) {
   // table-layout fixed) and only about 100 lines around the view stay in the table, between two spacer rows of the
   // measured height. Scrolling, the arrows and Find swap lines in and out (no data is fetched). Print puts every line
   // back. Short lists (VMIN lines or fewer) stay as they are.
+  table._allRows = trs;   // Export to Excel (excel.js) takes every row, also the ones not drawn
   const VMIN = 150, PAD = 50;
   let V = null;   // { tops, hts, s, e }: each body row's top and height (CSS px of the table), the drawn range s..e
   const spacer = hgt => h("tr", { class: "gd-sp", "aria-hidden": "true" }, h("td", { colspan: cols.length, style: "height:" + hgt + "px;padding:0;border:0;background:none" }));
