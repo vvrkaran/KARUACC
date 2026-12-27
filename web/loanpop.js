@@ -28,7 +28,7 @@ export function loanPop(env, kind, r, ason, companyId) {
   const title = ({ dues: "Dues", detail: "Loan detail", ledger: "Loan ledger" }[kind] || "Receipts") + " · " + r.customer;
   const show = o => { if (gone) return; const n = popup(h, { title, sub, onClose: close, wide: kind === "detail" || kind === "ledger", ...o }); if (el) el.replaceWith(n); else document.body.append(n); el = n;
     const x = n.querySelector(".cp-hd button"); if (x) x.focus({ preventScroll: true }); };
-  const tbl = (cols, rows, foot) => h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, cols.map(c => h("th", { class: c.n ? "n" : null }, c.t)))),
+  const tbl = (cols, rows, foot) => h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, cols.map(c => h("th", { class: c.n ? "n" : null, title: c.tip || null }, c.t)))),
     h("tbody", {}, rows.map(x => h("tr", { class: x.cls || null }, x.cells.map((v, i) => h("td", { class: cols[i].n ? "n" : null }, v == null ? "" : v))))),
     foot && h("tfoot", {}, h("tr", {}, foot.map((v, i) => h("td", { class: cols[i].n ? "n" : null }, v)))));
   const chipLine = cs => h("div", { class: "cp-chips" }, cs.filter(Boolean).map(([l, v, c]) => h("span", { class: c || null }, l + " ", h("b", {}, v))));
@@ -50,12 +50,17 @@ export function loanPop(env, kind, r, ason, companyId) {
   function ledgerBody(d) {
     const L = d.loan || {}, ds = d.dues || [], cs = [...(d.collections || [])].sort((a, b) => (a.coll_date || "").localeCompare(b.coll_date || "") || N(a.line_no) - N(b.line_no));
     const amt = N(L.loan_amount || r.loan_amount), da = ds.length ? N(ds[0].amount) : 0;
-    let run = amt; const rows = [{ cells: [sd(L.loan_date || r.loan_date), "", "Loan · " + typeOf(L.frequency ? L : r) + " · " + ds.length + " × " + F(da) + " = " + F(sum(ds, "amount")), F(amt), "", F(run)] }];
+    let run = amt;
+    // LOAN LEDGER DATES (owner: "a generalized heading (Eff. Date / Posting Date); eff. date is the same as the posting date for
+    // old loans"): the loan row = its EFFECTIVE date (the day the money was given; old loans: the loan date) and its posting
+    // date = the loan date (the accounts); a receipt = the day collected and the Collections sheet's date
+    const ld = L.loan_date || r.loan_date, ed = L.eff_date || ld;
+    const rows = [{ cells: [sd(ed), sd(ld), "Loan · " + typeOf(L.frequency ? L : r) + " · " + ds.length + " × " + F(da) + " = " + F(sum(ds, "amount")), F(amt), "", F(run)] }];
     cs.forEach(x => { run -= N(x.amount); rows.push({ cells: [sd(x.coll_date), x.posted_on ? sd(x.posted_on) : "", "Receipt" + (x.line_no == null ? "" : " · Sl." + x.line_no) + (modeName(x.mode) ? " · " + modeName(x.mode) : "") + (x.narration ? " · " + x.narration : ""), "", F(x.amount), F(run)] }); });
     const col = sum(cs, "amount"), last = cs.length ? cs[cs.length - 1].coll_date : null;
     return h("div", {}, chipLine([["Loan", F(amt)], ["Receipts", String(cs.length)], ["Collected", F(col)], ["Closing balance", F(amt - col), amt - col > 0 ? null : "cp-ok"],
         amt - col <= 0 && last && ["Closed on", fD(last)]]),
-      tbl([{ t: "Collected Dt" }, { t: "Posting Date" }, { t: "Description" }, { t: "Loan", n: true }, { t: "Receipt", n: true }, { t: "Balance", n: true }], rows, ["", "", "Total", F(amt), F(col), F(amt - col)]));
+      tbl([{ t: "Eff. Date", tip: "Loan: the effective date (the day the money was given) · Receipt: the day it was collected" }, { t: "Posting Date", tip: "The date in the accounts: the loan date, or the Collections sheet's date" }, { t: "Description" }, { t: "Loan", n: true }, { t: "Receipt", n: true }, { t: "Balance", n: true }], rows, ["", "", "Total", F(amt), F(col), F(amt - col)]));
   }
   show({ body: h("div", { class: "s" }, "Loading..."), wide: kind === "detail" || kind === "ledger" || kind === "recs" });
   sb.rpc("rpt_loan_detail", { p_loan: r.loan_id, p_ason: ason, p_company: companyId }).then(({ data, error }) => {
