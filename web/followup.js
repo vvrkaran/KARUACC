@@ -3,7 +3,7 @@
 // 1 due, skipped partial amount ...; a week (6 days) tolerance; real dues (not based on the loan due date) to follow up"
 // and "we can follow the dues with the person who is paying at least but behind dues".
 // Used by Loan reports > Follow-up, the Dues list and Loan detail. Pure functions: figures in, words out.
-import { nfLoan } from "./display.js";
+import { nfLoan, getDisplay } from "./display.js";
 
 const N = n => Number(n) || 0;
 const M = n => nfLoan(N(n));
@@ -35,7 +35,8 @@ export function ageWords(d) {
   const y = Math.floor(m / 12), r = m % 12; return y + "y" + (r ? " " + r + "m" : "");
 }
 // the arrears' age next to a Stopped / Never paid label, only when it is old (more than 3 months)
-const oldTag = r => N(r.days_behind) > 90 ? " · " + ageWords(r.days_behind) : "";
+// the workspace NPA days (Settings > Loans; owner set 150), not a fixed 90
+const oldTag = r => N(r.days_behind) > (Number(getDisplay().npa_days) || 90) ? " · " + ageWords(r.days_behind) : "";
 
 // the short label in the Status column
 export function fuLabel(r) {

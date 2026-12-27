@@ -249,10 +249,11 @@ export function makeDuesListPage(env) {
   //   B Chase        live, 2+ dues behind or more than 14 days late → the weekly list (DEFAULT, biggest past dues first)
   //   A Reminder     live, 1 due behind, up to 14 days → the agent's reminder; you only see the count
   //   Parked         an outcome whose review date has not come (back by itself on the date, when it pays, or when it gets worse)
-  const QLIM = { late: 14, rec: 90, small: 10000, smallDays: 180, slow: 60 };
+  // rec = the workspace NPA days (Settings > Loans > Flag NPA after; owner set 150): never a fixed 90
+  const QLIM = { late: 14, get rec() { return Number(getDisplay().npa_days) || 90; }, small: 10000, smallDays: 180, slow: 60 };
   const QS = [["B", "B · Chase", "Live, 2 or more dues behind, or more than " + QLIM.late + " days late: the weekly list, biggest past dues first"],
     ["A", "A · Reminder", "Live, 1 due behind, up to " + QLIM.late + " days late: a reminder call or message is enough"],
-    ["C", "C · Recovery", "NPA, Old arrears, or no receipt for " + QLIM.rec + " days: decide once (Outcome with a review date), biggest balance first"],
+    ["C", "C · Recovery", () => "NPA, Old arrears, or no receipt for " + QLIM.rec + " days: decide once (Outcome with a review date), biggest balance first"],
     ["S", "Small balance", "Balance under " + nfLoan(QLIM.small) + " and no receipt for " + QLIM.smallDays + " days: close or adjust"],
     ["P", "Slow payers", "The dues have ended but it paid within " + QLIM.slow + " days: look at it once a month"],
     ["W", "On weekly list", "Moved to the weekly list: their old dues are on the Dues list until paid; back here if the promise is broken (2 weeks missed or postponed twice)"],
@@ -414,9 +415,9 @@ export function makeDuesListPage(env) {
     ui.tk ||= new Set(); const shownIds = new Set(rs.map(r => r.loan_id)); [...ui.tk].forEach(id => { if (!shownIds.has(id)) ui.tk.delete(id); });
     const ticked = rs.filter(r => ui.tk.has(r.loan_id));
     const qbar = h("div", { class: "dl-qbar" }, h("span", { class: "seg-g" }, QS.map(([k, t, tip]) => { const l = qn(k);
-        return h("button", { class: "seg" + (q === k ? " on" : ""), title: tip, onclick: () => { ui.q = k; ui.tk.clear(); render(); } },
+        return h("button", { class: "seg" + (q === k ? " on" : ""), title: typeof tip === "function" ? tip() : tip, onclick: () => { ui.q = k; ui.tk.clear(); render(); } },
           t + " ", h("b", {}, String(l.length)), l.length && k !== "A" && k !== "X" && k !== "W" ? h("small", { class: "s" }, " " + M(l.reduce((a, r) => a + N(k === "B" || k === "P" ? r.past_amt : r.balance), 0))) : null); })),
-      h("span", { class: "s dl-qtip" }, (QS.find(x => x[0] === q) || [])[2]),
+      h("span", { class: "s dl-qtip" }, (t => typeof t === "function" ? t() : t)((QS.find(x => x[0] === q) || [])[2])),
       h("span", { class: "grow" }),
       can() && rs.length && h("button", { class: "mini", onclick: () => { if (ticked.length === rs.length) ui.tk.clear(); else rs.forEach(r => ui.tk.add(r.loan_id)); render(); } },
         ticked.length === rs.length ? "Untick all" : "Tick all " + rs.length));
