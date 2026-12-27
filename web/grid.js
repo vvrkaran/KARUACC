@@ -117,7 +117,7 @@ export function grid(h, st, o) {
     // required; if there is no heading, simply the company name"): with o.cap the company (o.ctx) goes at the start of its
     // first line, "COMPANY · <heading>"; without, the o.ctx line stays on its own (just the name)
     h("thead", {}, o.ctx && !(o.cap && o.cap.length) ? h("tr", { class: "gd-cap gd-ctx" }, h("th", { colspan: cols.length }, ctxLine(h, o.ctx))) : null,
-      (o.cap || []).map((x, k) => h("tr", { class: "gd-cap" }, h("th", { colspan: cols.length }, k === 0 && o.ctx ? h("div", { class: "gd-capco" }, ctxLine(h, o.ctx), h("span", { class: "s" }, "·"), x) : x))), h("tr", {}, cols.map((c, i) => h("th", { class: [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.drill ? "gd-dr" : "", c.sens ? "sens" : ""].join(" ").trim() || null,
+      (o.cap || []).map((x, k) => h("tr", { class: "gd-cap" }, h("th", { colspan: cols.length }, k === 0 && o.ctx ? h("div", { class: "gd-capco" }, ctxLine(h, o.ctx), h("span", { class: "s" }, "·"), x) : x))), h("tr", {}, cols.map((c, i) => h("th", { class: [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.drill ? "gd-dr" : "", c.sens ? "sens" : "", c.hcls || ""].join(" ").trim() || null,
       title: [c.tip, c.drill ? "Enter: " + (c.dt || "details") : null].filter(Boolean).join(" · ") || null, style: c.w ? "min-width:" + c.w : null }, c.t))), fRow),
     tbody,
     (tot || o.capFoot) && h("tfoot", {}, (tot || []).map(t => h("tr", { class: "tot" }, cols.map((c, i) => h("td", { class: cellCls(c, i, t) }, c.v(t, ""))))),

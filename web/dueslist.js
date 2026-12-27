@@ -357,7 +357,7 @@ export function makeDuesListPage(env) {
         N(r.wk_paid) >= N(r.wk_due) ? h("span", { class: "cp-ok" }, "✓ " + M(r.wk_due)) : N(r.wk_paid) > 0 ? M(r.wk_paid) + " of " + M(r.wk_due) : h("span", { class: "s" }, "due " + M(r.wk_due)) },
       { t: "Balance", num: true, v: r => M(r.balance), val: r => N(r.balance) },
       { t: "Mark", v: r => r._tot ? "" : h("span", { class: "s", title: r.mark_by ? "By " + r.mark_by : "" }, markText(r)), val: r => r.mark || "" }];
-    return h("div", { class: "gd-page" }, top, grid(h, ui.gst, { cols, rows: rs, rowKey: r => r.loan_id, freeze: 2, key: "dueslist-past", tcls: "dl-t",
+    return h("div", { class: "gd-page" }, top, grid(h, ui.gst, { cols, rows: rs, rowKey: r => r.loan_id, freeze: 2, key: "dueslist-past", tcls: "dl-t" + (rs.some(r => r.descr || r.pr_name) ? "" : " dl-noopt"),
       title: "Past dues to follow up · week " + fDs(ui.from), onRow: r => openPast(ui, co, r), rowDt: "Promise / Note / Remove",
       total: dd => [{ customer: dd.length + (dd.length === 1 ? " loan" : " loans"), past_amt: dd.reduce((a, r) => a + N(r.past_amt), 0), balance: dd.reduce((a, r) => a + N(r.balance), 0), _tot: true }],
       help: "↑ ↓ choose · Enter (or a second click) = Promise date / Note / Remove (with a note) / Dues status / Ledger · on Past dues: the loan's dues; on Last paid: the receipts" }));
@@ -402,8 +402,10 @@ export function makeDuesListPage(env) {
     // PRINT (owner: "how to print?"): the Print button prints the list as shown (this Line and Show choice, Full / Short);
     // on paper the bar is replaced by one heading line
     const showName = (SHOW.find(x => x[0] === ui.show) || SHOW[0])[1];
-    const ptitle = h("div", { class: "gd-ptitle dl-ptitle" }, h("b", {}, "Dues list · " + co.name), h("span", {}, fD(ui.from) + " – " + fD(to)),
+    const ptitle = h("div", { class: "gd-ptitle dl-ptitle" }, h("b", {}, "Dues list · " + co.name), h("span", {}, "Week " + fD(ui.from) + " – " + fD(to)),
       ui.line && h("span", {}, "Line " + ui.line), ui.show !== "all" && h("span", {}, showName), ui.data && h("span", {}, open.length + " to collect · " + M(open.reduce((a, r) => a + left(r), 0)) + " · " + colN + " collected · " + posted + " posted" + (adjN ? " · " + adjN + " adjusted" : "")));
+    { const d = new Date(), p2 = n => String(n).padStart(2, "0");
+      ptitle.append(h("span", { class: "dl-pon" }, "Printed " + p2(d.getDate()) + "/" + p2(d.getMonth() + 1) + "/" + d.getFullYear() + " " + p2(d.getHours()) + ":" + p2(d.getMinutes()))); }
     bar.classList.add("noprint"); const top = [ptitle, bar];
     if (ui.err) return h("div", { class: "gd-page" }, top, h("div", { class: "err" }, ui.err));
     if (ui.view === "past") return pastPage(ui, co, top);
@@ -437,13 +439,13 @@ export function makeDuesListPage(env) {
       full && { t: "Closing", v: r => r._tot ? "" : fDs(r.last_due), val: r => r.last_due },
       { t: "Balance", tip: "As on today, after every receipt · Enter or a second click: the loan's ledger (every receipt)", num: true, v: r => M(r.balance), val: r => r.balance,
         drill: r => r._tot ? null : () => loanLink(ui, co, r, "ledger"), dt: "the loan ledger" },
-      { t: "Desc", v: r => r._tot ? "" : r.descr || "" }, { t: "Pr.Name", v: r => r._tot ? "" : r.pr_name || "" },
+      { t: "Desc", v: r => r._tot ? "" : r.descr || "", cls: "dl-opt", hcls: "dl-opt" }, { t: "Pr.Name", v: r => r._tot ? "" : r.pr_name || "", cls: "dl-opt", hcls: "dl-opt" },
       { t: "To pay", tip: "Still to pay on this due; only a receipt that reached this due (after the older ones) counts", num: true, v: payCell, val: r => left(r) }, { t: "Col. amt", tip: "Payments cleared / received on the Dues list (a row's pop-up: A payment); Collections loads them", num: true,
         v: r => r._tot ? (N(r.col_amt) ? M(r.col_amt) : "") : !(r.pays || []).length ? "" : h("span", { title: (r.pays || []).map(p => PMODE[p.mode] + (p.cheque_no ? " " + p.cheque_no : "") + " " + M(p.amount) + " · " + pst(p)).join("\n") },
           N(r.col_amt) ? M(r.col_amt) : "", h("small", { class: "dl-tag" + ((r.pays || []).some(p => p.status === "BOUNCED" || p.status === "HELD") ? " neg" : "") },
             " " + (r.pays || []).length + (N(r.col_amt) ? "" : (r.pays.length === 1 ? " payment" : " payments")) + (N(r.ready_amt) ? " · ready" : ""))), val: r => N(r.col_amt) },
       { t: "State", v: r => r._tot ? "" : pill(r), val: r => (ST[r.state] || [r.state])[0] }].filter(Boolean);
-    return h("div", { class: "gd-page" }, top, grid(h, ui.gst, { cols, rows: rs, rowKey: r => r.loan_id + ":" + r.due_no, freeze: 3, key: "dueslist-" + fmt(), tcls: "dl-t",
+    return h("div", { class: "gd-page" }, top, grid(h, ui.gst, { cols, rows: rs, rowKey: r => r.loan_id + ":" + r.due_no, freeze: 3, key: "dueslist-" + fmt(), tcls: "dl-t" + (rs.some(r => r.descr || r.pr_name) ? "" : " dl-noopt"),
       title: "Dues " + fDs(ui.from) + " – " + fDs(to), onRow: r => openRow(ui, co, r), rowDt: "its actions",
       // a loan with several dues on the list counts its overdue / balance once in the total
       total: dd => { const once = new Map(dd.map(r => [r.loan_id, r]));
