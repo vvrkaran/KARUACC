@@ -88,7 +88,8 @@ export function makeThisWeekPage(env) {
         // THE WEEK IS CHOSEN BY THE OWNER (owner, 28/12/2026: "they take the as-on date on their own: they will select say
         // 14 Dec to see the statuses instead of 21 Dec, as they know it is pending; they don't want an alert or finish-up-to")
         h("label", { class: "row tw-pick", title: "Any day of the week to see; a week whose collections are still pending can be skipped by picking an earlier one" },
-          h("span", { class: "s" }, "Week of"), dateBox(h, { key: "twdate", value: ui.end, label: "Week of", onChange: pick, onEnter: pick })),
+          h("span", { class: "s" }, "Week of"), dateBox(h, { key: "twdate", value: from, label: "Week of (Monday)",   // the START day (owner: "always go with the start day, Monday; users are used to it")
+             onChange: pick, onEnter: pick })),
         h("button", { class: "btn sec sq", "aria-label": "Next week", disabled: isLast, onclick: () => go(7) }, "›"),
         h("span", { class: "s" }, isLast ? "last full week" : ""), h("span", { class: "grow" }),
         h("button", { class: "mini", title: "Read the figures again", onclick: () => { ui.key = ""; render(); } }, "⟳")),
