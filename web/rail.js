@@ -35,7 +35,7 @@ export function makeRail(env) {
     trans: ["p:vouchers", "v:bank", "p:journals", "p:opening", "-", "p:loans", "p:collections", "p:dueslist", "p:npawo", "p:agentcoll", "p:agentapprove", "-", "p:bankimport", "p:ledgeredit",
       "-", "p:parties", "p:lines", "-", "p:ledgers", "p:groups", "p:coa", "p:heads", "-", "p:companies", "p:standing"],
     racc: ["r:ledger", "r:daybook", "-", "r:tb", "r:pl", "r:bs", "r:wc"],
-    rloan: ["l:status", "l:lines", "l:detail", "l:ledger", "l:closed", "-", "l:forecast", "l:npl", "l:wo", "p:npawo", "-", "l:sum", "l:coll"],
+    rloan: ["p:thisweek", "-", "l:status", "l:lines", "l:detail", "l:ledger", "l:closed", "-", "l:forecast", "l:npl", "l:wo", "p:npawo", "-", "l:sum", "l:coll"],
     rext: [],
     set: ["p:prefs", "p:layout", "p:devset", "-", "p:users", "p:workspaces", "-", "p:lock", "p:import", "p:backup", "p:activity"],
     extra: ["p:recent", "p:stmtan", "p:statements", "-", "a:calc", "a:upd"] };
