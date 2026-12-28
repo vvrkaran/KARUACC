@@ -3034,3 +3034,14 @@ html body .gd-t.cm-g td.cm-line,html body .cm-tbl tr.line td{font-style:normal!i
 .cfin{white-space:nowrap;flex:none}.cfin.ok{color:var(--ok,var(--accent));border-color:var(--ok,var(--accent))}
 .cfin.due{color:var(--warn,var(--bad));border-color:var(--warn,var(--bad));font-weight:700}
 .cfin-late{color:var(--bad)}.cfin-b{display:flex;flex-direction:column;gap:10px;padding:4px 2px}.cfin-b label{gap:8px;align-items:center}
+/* THIS WEEK (web/thisweek.js): five plain cards and one small table */
+.tw-page{display:flex;flex-direction:column;gap:10px}.tw-hd{gap:8px;align-items:center}.tw-wk{font-size:15px}
+.tw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.tw-card{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.tw-card.good{border-left-color:var(--ok,var(--accent))}.tw-card.mid{border-left-color:var(--warn,var(--accent))}.tw-card.bad{border-left-color:var(--bad)}
+.tw-wide{grid-column:1/-1}.tw-q{font-size:13px;color:var(--muted);font-weight:600}.tw-big{font-size:22px;font-weight:700;color:var(--ink)}
+.tw-line{font-size:13px;color:var(--ink)}.tw-go{align-self:flex-start;margin-top:auto}
+.tw-chips{display:flex;flex-wrap:wrap;gap:6px}.tw-chip{border:1px solid var(--line);border-radius:14px;padding:3px 10px;font-size:13px;background:var(--card);color:var(--ink);cursor:pointer}
+.tw-chip.ok{border-color:var(--ok,var(--accent));color:var(--ok,var(--accent))}.tw-chip.due{border-color:var(--warn,var(--bad));color:var(--warn,var(--bad));font-weight:700}
+.tw-late{color:var(--bad)}.tw-tab .cp-t{max-width:720px}.tw-tab tr.tw-r1 td:first-child{color:var(--warn,var(--ink))}
+.tw-tab{overflow-x:auto}.tw-tab>.s{font-size:12px;color:var(--muted)}.tw-hd{flex-wrap:wrap}
