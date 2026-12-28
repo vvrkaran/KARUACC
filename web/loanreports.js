@@ -10,6 +10,7 @@
 //   Closed loans    loans fully collected, when, and how early or late against the last due
 // Dues are paid OLDEST FIRST from what was collected (as on the Collections screen). Read only, every role.
 import { excelBtn } from "./excel.js";   // ⬇ Excel beside Print (Alt+X)
+import { loanNote, noteText } from "./loannote.js";   // the short loan note "10/08–25/01/27 · 2WK · 20L · 9(12) 1↓"
 import { dateBox, periodQuick, weekStartOf, weekDayNames } from "./datebox.js";
 import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
 import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay, paiseSwitch, paidInOk, odW } from "./display.js";   // figures: Settings > Figures
@@ -493,6 +494,12 @@ export function makeLoanReportsPage(env) {
   //   #, Customer, Type, Date, Loan, Rate   -> the loan's Loan detail ("‹ Back to Loan status")
   //   Due till now, Pending, Last due       -> its DUES pop-up (paid / late / to pay)
   //   Paid, Balance                         -> its RECEIPTS pop-up (every collection with its Sl.No)
+  // SHORT LOAN NOTE (owner: "short version of loan details, hovering shows full details, to avoid multiple long columns"):
+  // one "Loan" column (loannote.js) instead of Type / Date / Loan / Last due; the total row keeps the loans total
+  function noteCol(extra) {
+    return { t: "Loan", v: r => r._k || !r.loan_id ? (r.loan_amount != null ? "Loans " + M(r.loan_amount) : "") : loanNote(h, r, extra && extra(r)), txt: r => r._k || !r.loan_id ? "" : noteText(r), cls: "lr-lnote" };
+  }
+  const overTag = over => r => over(r) ? h("span", { class: "ln-over" }, " · " + over(r) + "d over") : null;
   function statusGrid(ui, rows, full, rt, rtTip, over, tot, openLoan, closeOf, odCell) {
     const st = (ui.gst ||= {}).status ||= {};
     if (st.fmt !== ui.fmt) { st.fmt = ui.fmt; st.flt = {}; st.c = null; }   // other columns: the column searches start again
@@ -504,23 +511,19 @@ export function makeLoanReportsPage(env) {
     const cols = full ? [
       { t: "#", v: (r, n) => n, k: false, ...D },
       { t: "Customer", v: r => r._k ? r.customer : [custL(r), npaTag(r)], txt: custTxt, cls: "nm", ...D },
-      { t: "Type", v: r => r._k ? "" : typeOf(r), txt: typeOf, ...D },
-      { t: "Date", v: r => r._k ? "" : fDs(r.loan_date), txt: r => fDs(r.loan_date), ...D },
-      { t: "Loan", num: true, v: r => M(r.loan_amount), val: r => N(r.loan_amount), ...D },
+      { ...noteCol(overTag(over)), ...D },
       { t: "Due till now", num: true, v: r => r._k ? Mz(r.to_pay) : r.dues_now ? r.dues_now + " · " + M(r.to_pay) : "", val: r => N(r.to_pay), ...DU },
       { t: "Paid", num: true, v: r => r._k ? Mz(r.collected) : N(r.collected) ? (r.paid_dues ? r.paid_dues + " · " : "") + M(r.collected) : "", val: r => N(r.collected), ...RC },
       { t: "Pending", num: true, v: r => r._k ? Mz(r.pending) : r.pending_dues ? r.pending_dues + " · " + M(r.pending) : "", val: r => N(r.pending), cls: r => N(r.pending) > 0 ? "bad" : "", ...DU },
       { t: "Balance", num: true, v: r => Mz(r.balance), val: r => N(r.balance), ...RC },
-      { t: "Last due", v: r => r._k ? "" : [fDs(r.last_due), over(r) ? h("div", { class: "lr-sub" }, over(r) + "d over") : null], txt: r => fDs(r.last_due), cls: r => over(r) ? "bad" : "", ...DU },
       { t: "Rate %", sens: true, num: true, val: r => { const x = rt(r); return x && x.now != null ? x.now * 100 : 0; }, txt: r => { const x = rt(r); return x ? num2(x.given) + " " + num2(x.now) : ""; },
         v: r => { const x = rt(r); if (r._k) return ""; if (x === undefined) return "…";
           return h("span", { class: "lr-rate", title: "Rate given " + pct2(x.given) + " (" + rtTip(r, "given") + ") · rate " + (N(r.balance) > 0 ? "now " : "earned ") + pct2(x.now) + " (" + rtTip(r, "now") + ")" },
             num2(x.given), h("span", { class: "s" }, " → "), h("span", { class: x.low ? "bad" : "" }, num2(x.now))); }, ...D }]
       : [{ t: "#", v: (r, n) => n, k: false, ...D }, { t: "Customer", v: r => r._k ? r.customer : [custL(r), npaTag(r)], txt: custTxt, cls: "nm", ...D },
-        { t: "Date", v: r => r._k ? "" : fDs(r.loan_date), txt: r => fDs(r.loan_date), ...D }, { t: "Loan", num: true, v: r => M(r.loan_amount), val: r => N(r.loan_amount), ...D },
+        { ...noteCol(overTag(over)), ...D },
         { t: "Balance", num: true, v: r => Mz(r.balance), val: r => N(r.balance), ...RC },
-        { t: odW(), num: true, v: odCell, val: r => N(r.pending), cls: r => N(r.pending) > 0 ? "bad" : "", ...DU },
-        { t: "Closing date", v: r => r._k ? "" : fDs(closeOf(r)), txt: r => fDs(closeOf(r)), cls: r => over(r) ? "bad" : "", ...DU }];
+        { t: odW(), num: true, v: odCell, val: r => N(r.pending), cls: r => N(r.pending) > 0 ? "bad" : "", ...DU },];
     return h("div", {},
       grid(h, st, { key: "status", ctx: coCtx(state.company), cols, title: [h("b", {}, state.company.name), " · " + (state.company.company_type === "BRANCH" ? "Branch share · " : "") + "Loan status" + (ui.line ? " · " + ui.line : "") + " · as on " + fD(ui.ason) + (unitNote() ? " · " + unitNote() : "")], rows, tcls: "lr-t", freeze: 2, rowKey: r => r.loan_id, onRow: r => openLoan(r.loan_id), rowDt: "Loan detail",
         group: lineOf, groupText: (l, rs) => l + " · " + rs.length + (rs.length === 1 ? " loan" : " loans"),
@@ -667,8 +670,8 @@ export function makeLoanReportsPage(env) {
     return h("div", {},
       h("div", { class: "lr-chips lr-npachips" }, chips.map(([t, v, tip, cls]) => h("span", { class: "lr-chip" + ((t === "NPA loans" && npa.length) || cls === "bad" ? " bad" : "") + (/^Rate/.test(t) ? " sens" : ""), title: tip || null }, h("small", {}, t), v))),
       npa.length ? h("div", { class: "lr-assume" }, ASSUME, h("span", { class: "sens" }, " " + ASSUME_RATE)) : null,
-      npa.length ? table([{ t: "Customer", v: r => r._k ? r.customer : [custL(r), npaTag(r)], cls: "nm" }, { t: "Loan date", v: r => fDs(r.loan_date), ph: false }, { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false },
-        { t: "Loan", num: true, v: r => M(r.loan_amount), ph: false }, { t: "Balance", num: true, v: r => M(r.balance) },
+      npa.length ? table([{ t: "Customer", v: r => r._k ? r.customer : [custL(r), npaTag(r)], cls: "nm" }, { ...noteCol(), ph: false }, { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false },
+        { t: "Balance", num: true, v: r => M(r.balance) },
         { t: "Eff. loss", num: true, v: r => { const c = r._k ? r.cap : capital(r), po = r._k ? r.po : paidOut(r); return c ? [M(c), h("div", { class: "lr-sub" }, pct(c, po) + " of paid out")] : "0"; }, cls: "bad" },
         { t: "Rate if no more", sens: true, num: true, v: r => { const q = r._k ? allStop : stopOf(r); return q === undefined ? "…" : pmSigned(q); }, cls: r => { const q = r._k ? allStop : stopOf(r); return q != null && q < 0 ? "bad" : ""; } },
         { t: "NPA since", v: r => r._k ? "" : since(r), ph: false },
@@ -683,7 +686,7 @@ export function makeLoanReportsPage(env) {
         { t: "Balance", num: true, v: r => Mz(r.bal) }, { t: "%", num: true, v: r => r.n ? pct(r.bal, allBal) : "" }], sumRows,
         [{ t: "Total", n: all.length, pend: sum(all, "pending"), bal: allBal }], "lr-sum"),
       ui.bucket && h("div", { class: "s lr-note" }, "Showing " + B.find(b => b[0] === ui.bucket)[1] + " · tap it again to close."),
-      list.length ? table([{ t: "Customer", v: r => [custL(r), npaTag(r)], cls: "nm" }, { t: "Loan date", v: r => fDs(r.loan_date), ph: false }, { t: "Line", v: r => lineOf(r), ph: false },
+      list.length ? table([{ t: "Customer", v: r => [custL(r), npaTag(r)], cls: "nm" }, { ...noteCol(), ph: false }, { t: "Line", v: r => lineOf(r), ph: false },
         { t: "Pending", num: true, v: r => N(r.pending) > 0 ? r.pending_dues + " · " + M(r.pending) : "–", cls: r => N(r.pending) > 0 ? "bad" : "" },
         { t: "Balance", num: true, v: r => M(r.balance) }, { t: "Days", num: true, v: r => od(r) || "–", cls: r => od(r) > nd ? "bad b" : "" },
         { t: "Last receipt", v: r => r.last_coll ? fDs(r.last_coll) + " · " + days(r.last_coll, ui.ason) + "d ago" : "none", ph: false }],
@@ -905,8 +908,7 @@ export function makeLoanReportsPage(env) {
       const rs = loans.filter(r => L.key == null || lk(r) === L.key).sort((a, b) => String(a.loan_date).localeCompare(String(b.loan_date)) || a.customer.localeCompare(b.customer));
       if (!rs.length) return h("div", {}, back, empty("No loans."));
       return h("div", {}, back, ttl, table([
-        { t: "Date", v: r => fDs(r.loan_date) }, { t: "Customer", v: r => r._k ? r.customer : [custL(r), npaTag(r)], cls: "nm" }, { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false },
-        { t: "Type", v: r => r._k ? "" : typeOf(r), ph: false }, { t: "Loan", num: true, v: r => M(r.loan_amount) },
+        { t: "Customer", v: r => r._k ? r.customer : [custL(r), npaTag(r)], cls: "nm" }, noteCol(), { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false },
         { t: "Interest", num: true, v: r => Mz(r.interest), ph: false }, { t: "Documents", num: true, v: r => Mz(r.documents), ph: false },
         { t: "Collected", num: true, v: r => Mz(r.collected), ph: false }, { t: "Balance", num: true, v: r => r._k ? Mz(r.balance) : N(r.balance) > 0 ? M(r.balance) : "Closed" }],
         rs.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })),
@@ -1004,7 +1006,7 @@ export function makeLoanReportsPage(env) {
         .map(([k, v]) => h("span", { class: "lr-chip" }, h("small", {}, k), v))),
       table([
       { t: "Customer", v: r => custL(r), cls: "nm" }, { t: "Line", v: r => lineOf(r), ph: false },
-      { t: "Loan date", v: r => fDs(r.loan_date), ph: false }, { t: "Loan", num: true, v: r => M(r.loan_amount), ph: false },
+      { ...noteCol(), ph: false },
       { t: "Written off", v: r => fDs(r.wo_date) }, { t: "Amount", num: true, v: r => M(r.wo_amount) },
       { t: "Recovered", num: true, v: r => N(r.recovered) ? M(r.recovered) : "", title: "Collected after the write-off (Bad debts recovered)" },
       { t: "Claim", num: true, v: r => M(r.claim), cls: r => N(r.claim) > 0 ? "bad" : "", title: "Still owed by the customer" },
@@ -1022,7 +1024,7 @@ export function makeLoanReportsPage(env) {
     const diff = r => (r.closed_on && r.last_due ? days(r.last_due, r.closed_on) : 0);
     return h("div", {}, table([
       { t: "Customer", v: r => custL(r), cls: "nm" }, { t: "Line", v: r => lineOf(r), ph: false },
-      { t: "Date", v: r => fDs(r.loan_date) }, { t: "Loan", num: true, v: r => M(r.loan_amount) }, { t: "Last due", v: r => fDs(r.last_due), ph: false },
+      noteCol(),
       { t: "Closed on", v: r => fDs(r.closed_on) },
       { t: "", v: r => !r.closed_on ? "" : diff(r) > 0 ? diff(r) + " days late" : diff(r) < 0 ? -diff(r) + " days early" : "on time", cls: r => !r.closed_on ? "" : diff(r) > 0 ? "bad" : "ok" },
       { t: "Receipts", num: true, v: r => r.receipts, ph: false },
@@ -1083,10 +1085,9 @@ export function makeLoanReportsPage(env) {
     const rows = ls.slice().sort((a, b) => (N(b.balance) > 0) - (N(a.balance) > 0) || String(b.loan_date).localeCompare(String(a.loan_date)));
     if (!rows.length) return empty("No loans of this customer up to this date.");
     return h("div", {}, h("div", { class: "s lr-note noprint" }, rows[0].customer + " has " + rows.length + " loans: choose one (Enter, or tap it)."), table([
-      { t: "Loan date", v: r => r._k ? r.loan_date : fDs(r.loan_date) }, { t: "Type", v: r => r._k ? "" : typeOf(r) }, { t: "Loan", num: true, v: r => M(r.loan_amount) },
+      { ...noteCol(), v: r => r._k ? r.loan_date + " · " + M(r.loan_amount) : loanNote(h, r) },
       { t: "Collected", num: true, v: r => M(r.collected) }, { t: "Balance", num: true, v: r => Mz(r.balance) },
       { t: "Pending", num: true, v: r => r._k ? Mz(r.pending) : N(r.pending) > 0 ? r.pending_dues + " · " + M(r.pending) : "–", cls: r => !r._k && N(r.pending) > 0 ? "bad" : "" },
-      { t: "Last due", v: r => fDs(r.last_due), ph: false },
       { t: "Status", v: r => r._k ? "" : N(r.balance) > 0 ? (isNpa(r) ? "Running · NPA" : isOld(r) ? "Running · Old arrears" : "Running") : "Closed " + fDs(r.closed_on), cls: r => !r._k && N(r.balance) <= 0 ? "muted" : "" }],
       rows.map(r => Object.assign({}, r, { _go: () => pick(r.loan_id) })),
       [{ loan_date: rows.length + " loans", loan_amount: sum(rows, "loan_amount"), collected: sum(rows, "collected"), balance: sum(rows, "balance"), pending: sum(rows, "pending"), last_due: "", _k: "tot" }]));

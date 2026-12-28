@@ -3056,3 +3056,13 @@ html body .gd-t.cm-g td.cm-line,html body .cm-tbl tr.line td{font-style:normal!i
 .ln2-netwide b.sm{font-size:16px;display:block;margin-top:3px}
 .ln2-netwide .ln2-paidby{margin:0;color:inherit}
 
+/* SHORT LOAN NOTE (loannote.js): "10/08–25/01/27 · 2WK · 20L · 9(12) 1↓"; paid green when nothing is late, the late count red */
+.ln-note{white-space:nowrap}
+.ln-note .ln-ok{color:var(--good,var(--accent));font-weight:700}
+.ln-note .ln-pd{font-weight:700}
+.ln-note .ln-n{color:var(--muted)}
+.ln-note .ln-late,.ln-note .ln-over{color:var(--bad);font-weight:700}
+.ln-note .ln-over{font-weight:400;font-size:.9em}
+/* "Past due" / "This week" + "Part · 591d late" on ONE line (owner: "Past due - this week dont wrap. Accommodate with small fonts") */
+td:has(> .lp-tag){white-space:nowrap;font-size:.86em}
+td:has(> .lp-tag) .lp-tag{font-size:.82em;padding:0 5px;margin-right:4px}
