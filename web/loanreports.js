@@ -119,8 +119,11 @@ export function makeLoanReportsPage(env) {
     if (!canHist()) return null;
     const x = ui.data.lh; if (!x || x.loading) return h("div", { class: "card s sens" }, "Loading the activity...");
     const nh = ((ui.data.nh && ui.data.nh.rows) || []).map(g => ({ at: g.at, person: g.by || "?", npa: true, title: "", detail: null,
-      txt: ({ NPA: "NPA by hand", LIVE: "Keep live" }[g.old] || "Automatic") + " → " + ({ NPA: "NPA by hand", LIVE: "Keep live" }[g.new] || "Automatic") + (g.note ? " · " + g.note : "") }));
-    const rows = [...(x.rows || []), ...nh].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      txt: ({ NPA: "NPA", LIVE: "Live" }[g.old] || "Live") + " → " + ({ NPA: "NPA", LIVE: "Live" }[g.new] || "Live") + (g.note ? " · " + g.note : "") }));
+    // ONE LINE PER NPA MARK (owner: "why 2 activity log?"): set_loan_npa also writes an Activity log row (Loan changed ·
+    // npa / note); the NPA history line says the same, so that row is left out here (the Activity log screen keeps it)
+    const npaOnly = r => r.area === "Loans" && r.detail && typeof r.detail === "object" && Object.keys(r.detail).length > 0 && Object.keys(r.detail).every(k => k === "npa" || k === "note");
+    const rows = [...(x.rows || []).filter(r => !npaOnly(r)), ...nh].sort((a, b) => String(b.at).localeCompare(String(a.at)));
     const filt = ui.lhOnly || "all";
     const shown = rows.filter(r => filt === "all" || (filt === "coll" ? r.area === "Collection lines" : r.area !== "Collection lines"));
     const chip = (k, t) => h("button", { class: "seg" + (filt === k ? " on" : ""), onclick: () => { ui.lhOnly = k; render(); } }, t);

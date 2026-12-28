@@ -2994,3 +2994,14 @@ tr.dl-sub td{color:var(--muted);background:color-mix(in srgb,var(--muted) 6%,tra
 :is(.gd-t.rp-gt,.gd-t.rp-stm) tfoot tr.tot td{font-weight:700!important;border-top:1.5px solid var(--ink)!important;border-bottom:3px double var(--ink)!important}
 :is(.gd-t.rp-gt,.gd-t.rp-stm) tfoot tr.tot td *{font-weight:700}
 @media print{:is(.gd-t.rp-gt,.gd-t.rp-stm) tfoot tr.tot td{border-top:1.5px solid #000!important;border-bottom:3px double #000!important}}
+/* TOTALS AS THE LAST LINE (owner, 28/12/2026: "Day book: now closing is showing as freezed, but I need it to be the last
+   line inside the table"; "make it same for PL / WC"): in the accounting report grids the total rows (Day book closing
+   balance, Ledger period total / closing, Trial Balance, statements) are NOT frozen at the bottom of the box: they come
+   after the last line and scroll with the table */
+:is(.gd-t.rp-gt,.gd-t.rp-stm) tfoot td{position:static!important;bottom:auto!important}
+/* statements: an open group like the Trial Balance (heading tinted and bold, the group total bold under a line) */
+html body .gd-t.rp-stm tbody tr>td.st-grp,html body .gd-t.rp-stm tbody tr>td.st-grp *{font-weight:700!important;color:var(--tb-ink,var(--accent))!important}
+html body .gd-t.rp-stm tbody tr>td.st-grp{background:color-mix(in srgb,var(--tb,var(--accent)) 9%,var(--card))!important}
+html body .gd-t.rp-stm tbody tr>td.st-gtot{font-weight:700!important;border-top:1px solid var(--ink)!important}
+.stm-r.grp .nm{font-weight:700;color:var(--accent)}.stm-r.gtot .am{font-weight:700;border-top:1px solid var(--ink)}
+@media print{.gd-t.rp-stm td.st-grp{color:#000;background:#eee}}
