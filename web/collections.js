@@ -766,15 +766,21 @@ export function makeCollectionsPage(env) {
     // be posted (other list)"; migration 167): the Dues list's own order: moved to Weekly monitoring by hand > Old arrears
     // by the rule (r.oa; unless moved to Past dues) > a due in the week (a row not "together"); any due with a payment
     // collected / realised not posted yet stays, whatever its list
+    // BOTH WEEKLY MONITORING TABS (owner, 28/12/2026: "Collections would load both tabs; give options 'Due this week' -
+    // 'Arrears' while loading"; migration 170): Due this week = a due falls in the week; Arrears = the Rest tab (🔄 paying
+    // recently, ✋ moved here by hand). The pop-up's choice Both (standard) / Due this week / Arrears (ui.dlKind)
     const dlWeekly = rows => { const wk = new Set(rows.filter(r => !r.together).map(r => r.loan_id));
-      return r => r.wlist === "WEEKLY" || (!(r.oa && r.wlist !== "PAST") && wk.has(r.loan_id)); };
-    const dlRows = () => { if (!ui.dlw) return []; const rs = ui.dlw.rows || [];
-      if (ui.dlw.wkf !== rs) { ui.dlw.wkf = rs; const ok = dlWeekly(rs); ui.dlw.wkRows = rs.filter(r => ok(r) || rp(r).length > 0); }
+      return r => r.wlist !== "NPA" && (wk.has(r.loan_id) || r.wlist === "WEEKLY" || (r.oa && r.wlist !== "PAST")); };
+    const dlRowsAll = () => { if (!ui.dlw) return []; const rs = ui.dlw.rows || [];
+      if (ui.dlw.wkf !== rs) { ui.dlw.wkf = rs; const ok = dlWeekly(rs); ui.dlw.wkRows = rs.filter(r => ok(r) || rp(r).length > 0);
+        ui.dlw.wkIds = new Set(rs.filter(r => !r.together).map(r => r.loan_id)); }
       return ui.dlw.wkRows.filter(dlLine); };
+    const dlKindOk = (r, k) => !k || k === "both" || (k === "week") === ui.dlw.wkIds.has(r.loan_id);
+    const dlRows = k => dlRowsAll().filter(r => dlKindOk(r, k === undefined ? ui.dlKind : k));
     const dlToGet = r => rp(r).length > 0 || (!DL_DONE[r.state] && r.state !== "POSTPONED");
     const dlText = () => { if (!ui.dlw || !ui.dlw.rows) return "Dues this week …";
       // counted per LOAN, as the pop-up (one row per loan)
-      const rs = dlRows(), wantR = rs.filter(dlToGet), ids = new Set(wantR.map(r => r.loan_id)), onIds = new Set(wantR.filter(r => dlOnSheet(r) >= 0).map(r => r.loan_id));
+      const rs = dlRows("both"), wantR = rs.filter(dlToGet), ids = new Set(wantR.map(r => r.loan_id)), onIds = new Set(wantR.filter(r => dlOnSheet(r) >= 0).map(r => r.loan_id));
       const want = [...ids], on = want.filter(id => onIds.has(id) && !wantR.some(r => r.loan_id === id && dlOnSheet(r) < 0)).length, done = new Set(rs.filter(r => r.state === "COLLECTED" || r.state === "ADJUSTED").map(r => r.loan_id)).size;
       return "Dues this week: " + (want.length - on) + " to collect" + (on ? " · " + on + " on the sheet" : "") + " · " + done + " posted ›"; };
     if (ready && (!ui.dlw || ui.dlw.key !== dlKey)) {
@@ -887,6 +893,10 @@ export function makeCollectionsPage(env) {
         const r = x.fr[0] || x.main;
         return h("span", { class: r.state === "NOT_COLLECTED" ? "neg" : DL_DONE[r.state] ? "cp-ok" : "s" }, ST_DL[r.state] || r.state); };
       const body = w.err ? h("div", { class: "err" }, w.err) : !w.rows ? h("div", { class: "s" }, "Loading...") : [
+        h("div", { class: "seg-g cdl-kind" }, [["both", "Both"], ["week", "Due this week"], ["arr", "Arrears"]].map(([k, t]) => {
+          const n = new Set(dlRows(k).map(r => r.loan_id)).size;
+          return h("button", { class: "seg" + ((ui.dlKind || "both") === k ? " on" : ""), title: k === "week" ? "Loans with a due in this week (Dues list > Due this week)" : k === "arr" ? "Loans with no due this week: 🔄 paying recently, ✋ moved to Weekly monitoring by hand (Dues list > Rest)" : "Both tabs of Weekly monitoring",
+            onclick: () => { ui.dlKind = k; ui.dlI = 0; render(); } }, t + " (" + n + ")"); })),
         h("div", { class: "cp-chips" }, h("span", {}, "To collect ", h("b", {}, free.length + (free.length === 1 ? " loan" : " loans"))), h("span", {}, "To pay ", h("b", {}, fig(toPay))),
           h("span", {}, "On the sheet ", h("b", {}, String(rows.filter(x => x.rk === 1).length))), h("span", {}, "Posted ", h("b", {}, String(rows.filter(x => x.main.state === "COLLECTED").length))),
           picked.length > 0 && h("span", { class: "cdl-pk" }, "Ticked ", h("b", {}, picked.length + " · " + fig(picked.reduce((a, x) => a + x.sheet, 0))))),
