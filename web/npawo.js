@@ -12,6 +12,7 @@ import { nfLoan } from "./display.js";
 import { grid } from "./grid.js";
 import { dateBox } from "./datebox.js";
 import { popup } from "./popup.js";
+import { loanPop } from "./loanpop.js";   // the loan ledger / detail pop-up (as the Dues list)
 
 export function makeNpaWoPage(env) {
   const { h, sb, state, render, niceError, toast } = env;
@@ -85,6 +86,7 @@ export function makeNpaWoPage(env) {
     : isNpa(r) ? h("span", { class: "lr-tag npa", title: (r.npa_note || "") + (r.npa_by ? " · by " + r.npa_by : "") }, "NPA " + fDs((r.npa_at || "").slice(0, 10)))
     : r.suggest ? h("span", { class: "nw-sug", title: "Closing date or last payment more than the NPA days ago" }, "Suggested") : h("span", { class: "s" }, "Live");
 
+  const ledger = r => { if (state.company) loanPop(env, "ledger", r, today(), state.company.id); };
   function page() {
     const co = state.company; if (!co) return h("div", { class: "card" }, "Choose a company.");
     const ui = U(); load(ui, co);
@@ -125,13 +127,17 @@ export function makeNpaWoPage(env) {
       canTick && { t: "✓", v: r => r._tot ? "" :
         h("input", { type: "checkbox", class: "dl-tk", checked: ui.tk.has(r.loan_id), title: "Tick · Shift+click = every loan from the last tick",
           onclick: e => { e.stopPropagation(); if (e.shiftKey) tickRange(r); else { tick(r, e.target.checked); ui.a = r.loan_id; } render(); } }), k: false, cls: "dl-tkc", hcls: "dl-tkc" },
-      { t: "Customer", v: r => r.customer, val: r => r.customer, cls: "nm" },
+      // LEDGER LINK (owner, 28/12/2026: "give me ledger link"): 📒 Ledger by the name = the loan ledger pop-up (every receipt,
+      // running balance); a second click on Last paid / Balance opens it too
+      { t: "Customer", v: r => r._tot ? r.customer : h("span", {}, r.customer,
+          h("button", { class: "dl-ld noprint", title: "Loan ledger of " + r.customer + " (every receipt, running balance)", "aria-label": "Loan ledger",
+            onclick: e => { e.stopPropagation(); e.preventDefault(); ledger(r); } }, h("span", { "aria-hidden": "true" }, "📒"), " Ledger")), val: r => r.customer, cls: "nm" },
       { t: "Line", v: r => r._tot ? "" : r.line_name || "", val: r => r.line_name || "" },
       { t: "Loan date", v: r => r._tot ? "" : h("span", {}, fDs(r.loan_date), h("small", { class: "dl-tag" }, " " + typ(r))), val: r => r.loan_date },
       { t: "Loan amt", num: true, v: r => r._tot ? "" : M(r.loan_amount), val: r => N(r.loan_amount) },
       { t: "Closing", tip: "The loan's last due date", v: r => r._tot ? "" : fDs(r.closing), val: r => r.closing || "" },
-      { t: "Last paid", v: r => r._tot ? "" : r.last_paid ? fDs(r.last_paid) : h("span", { class: "s" }, "never"), val: r => r.last_paid || "" },
-      { t: "Balance", num: true, v: r => M(r.balance), val: r => N(r.balance) },
+      { t: "Last paid", v: r => r._tot ? "" : r.last_paid ? fDs(r.last_paid) : h("span", { class: "s" }, "never"), val: r => r.last_paid || "", drill: r => r._tot ? null : () => ledger(r), dt: "the loan ledger" },
+      { t: "Balance", num: true, v: r => M(r.balance), val: r => N(r.balance), drill: r => r._tot ? null : () => ledger(r), dt: "the loan ledger" },
       { t: "Status", v: r => r._tot ? "" : status(r), val: r => isWo(r) ? 3 : isNpa(r) ? 2 : r.suggest ? 1 : 0 },
       { t: "Note", v: r => r._tot ? "" : h("small", { class: "s" }, isWo(r) ? "" : r.npa_note || ""), val: r => r.npa_note || "" }].filter(Boolean);
     return h("div", { class: "gd-page" }, bar, grid(h, ui.gst, { key: "npawo", cols, rows: rs, rowKey: r => r.loan_id, freeze: 3, title: "NPA & Write-off",
