@@ -770,7 +770,9 @@ export function makeCollectionsPage(env) {
       return ui.dlw.wkRows.filter(dlLine); };
     const dlToGet = r => rp(r).length > 0 || (!DL_DONE[r.state] && r.state !== "POSTPONED");
     const dlText = () => { if (!ui.dlw || !ui.dlw.rows) return "Dues this week …";
-      const rs = dlRows(), want = rs.filter(dlToGet), on = want.filter(r => dlOnSheet(r) >= 0).length, done = rs.filter(r => r.state === "COLLECTED" || r.state === "ADJUSTED").length;
+      // counted per LOAN, as the pop-up (one row per loan)
+      const rs = dlRows(), wantR = rs.filter(dlToGet), ids = new Set(wantR.map(r => r.loan_id)), onIds = new Set(wantR.filter(r => dlOnSheet(r) >= 0).map(r => r.loan_id));
+      const want = [...ids], on = want.filter(id => onIds.has(id) && !wantR.some(r => r.loan_id === id && dlOnSheet(r) < 0)).length, done = new Set(rs.filter(r => r.state === "COLLECTED" || r.state === "ADJUSTED").map(r => r.loan_id)).size;
       return "Dues this week: " + (want.length - on) + " to collect" + (on ? " · " + on + " on the sheet" : "") + " · " + done + " posted ›"; };
     if (ready && (!ui.dlw || ui.dlw.key !== dlKey)) {
       const w = ui.dlw = { key: dlKey, rows: null, err: "" };   // the dues of the company week holding the sheet day (Companies > Week start day)
@@ -790,7 +792,7 @@ export function makeCollectionsPage(env) {
       for (const r of rs) {
         const lo = loanOf(r.loan_id);
         if (!lo) { if (!quiet) toast("This loan is not open for collections"); continue; }
-        const on = dlOnSheet(r); if (on >= 0) { if (!quiet) toast("Already on the sheet: line " + (on + 1)); continue; }
+        const on = dlOnSheet(r); if (on >= 0) { if (!quiet && !add.includes(r.loan_id)) toast("Already on the sheet: line " + (on + 1)); continue; }   // (the loan's other dues: on its one line)
         const clampCo = d => { let c = d || ui.date; if (!showCo || c < ui.date) c = ui.date; if (c > coMax) c = coMax; return c; };
         const ps = rp(r).filter(p => !ui.lines.some(l => l.dp === p.id));
         if (ps.length) { for (const p of ps) {
@@ -815,75 +817,94 @@ export function makeCollectionsPage(env) {
       if (!ui.dlOpen) { dlKeyH = null; return null; }
       const close = popClose = () => { ui.dlOpen = false; popClose = null; dlKeyH = null; ui.dlSel = null; ui.dlA = ui.dlDayA = null; const b = ui.lines.findIndex(isBlank); ui.refocus = { i: b >= 0 ? b : Math.max(0, ui.lines.length - 1), c: "cu" }; render(); };
       const w = ui.dlw || {}, all = dlRows();
-      // to collect (not on the sheet) first, then on the sheet, then done / postponed; each by the expected date
+      // ONE ROW PER LOAN (owner, 28/12/2026: "make it a bit easy · old dues also coming, while collection is always meant
+      // for the loan only · can it be smart"): the loan's dues of the list are ONE row: its due in the week (else its
+      // latest), This week = what is left on the week's dues, Past = on its older dues (⏪), To collect = both; → Sheet
+      // puts ONE line for the loan with that total (a payment collected / realised to post keeps its own line, as before).
+      // The day chips are the week's days (by the loan's due in the week) and "Earlier" (only older dues).
       const rank = r => rp(r).length ? (dlOnSheet(r) >= 0 ? 1 : 0) : DL_DONE[r.state] || r.state === "POSTPONED" ? 2 : dlOnSheet(r) >= 0 ? 1 : 0;
-      const rows = all.map((r, k) => [r, k]).sort((a, b) => rank(a[0]) - rank(b[0]) || (dlExp(a[0]) < dlExp(b[0]) ? -1 : dlExp(a[0]) > dlExp(b[0]) ? 1 : a[1] - b[1])).map(x => x[0]);
-      const free = rows.filter(r => rank(r) === 0);
+      const rowLeft = r => rp(r).length ? rp(r).reduce((a, p) => a + (Number(p.amount) || 0), 0) : Number(r.left_now == null ? r.to_pay : r.left_now) || 0;
+      const wS = weekStartOf(ui.date), byL = new Map();
+      all.forEach(r => { if (!byL.has(r.loan_id)) byL.set(r.loan_id, []); byL.get(r.loan_id).push(r); });
+      const items = [...byL.values()].map(rs => {
+        const inWk = r => !r.together && dlExp(r) >= wS;
+        const wk = rs.filter(inWk).sort((a, b) => dlExp(a) < dlExp(b) ? -1 : dlExp(a) > dlExp(b) ? 1 : 0), nt = rs.filter(r => !r.together);
+        const main = wk[0] || nt[nt.length - 1] || rs[rs.length - 1], fr = rs.filter(r => rank(r) === 0);
+        const frWk = fr.filter(inWk), frPast = fr.filter(r => !inWk(r));
+        return { id: rs[0].loan_id, rs, main, fr, rk: fr.length ? 0 : rs.some(r => rank(r) === 1) ? 1 : 2,
+          day: dlExp(main) >= wS ? dlExp(main) : "", wk: frWk.reduce((a, r) => a + rowLeft(r), 0), past: frPast.reduce((a, r) => a + rowLeft(r), 0), nPast: frPast.length,
+          total: fr.reduce((a, r) => a + rowLeft(r), 0), pend: rs.some(r => rp(r).length > 0) }; });
+      const rows = items.map((x, k) => [x, k]).sort((a, b) => a[0].rk - b[0].rk || (dlExp(a[0].main) < dlExp(b[0].main) ? -1 : dlExp(a[0].main) > dlExp(b[0].main) ? 1 : a[1] - b[1])).map(x => x[0]);
+      const free = rows.filter(x => x.rk === 0);
       if (ui.dlI >= rows.length) ui.dlI = Math.max(0, rows.length - 1);
-      const putAll = async () => { const n = await toSheet(free, true); toast(n ? n + (n === 1 ? " due" : " dues") + " put on the sheet (not saved yet)" : "Nothing left to put on the sheet"); };
-      // CHOOSE WHICH DUES GO TO THE SHEET (owner: "give provision (smart way) like I can select from this list for collection
-      // or one particular or range of due dates to collection sheet, so that I can clear them"): a tick on each due to
-      // collect (Space ticks the current row, Shift+click ticks every row from the last ticked one), the header tick = all,
-      // a chip per expected day ticks that day's dues (Shift+click a second chip = every day between); "Put N ticked on the
-      // sheet" (Alt+S) loads only those. The ticks stay while the pop-up is open; what goes on the sheet leaves them
-      const dk = r => r.loan_id + ":" + r.due_no, sel = (ui.dlSel ||= new Set());
-      for (const k of [...sel]) if (!free.some(r => dk(r) === k)) sel.delete(k);   // on the sheet / gone: not ticked any more
-      const picked = free.filter(r => sel.has(dk(r)));
-      const tick = (r, on) => { if (on === undefined ? !sel.has(dk(r)) : on) sel.add(dk(r)); else sel.delete(dk(r)); };
-      const tickRange = r => { const a = free.findIndex(x => dk(x) === ui.dlA), b = free.indexOf(r);
-        if (a < 0 || b < 0) tick(r); else for (let i = Math.min(a, b); i <= Math.max(a, b); i++) tick(free[i], true); ui.dlA = dk(r); };
-      const putSel = async () => { if (!picked.length) { toast("Tick the dues to put on the sheet (Space, or the day chips)"); return; }
-        const n = await toSheet(picked, true); picked.forEach(r => sel.delete(dk(r)));
-        toast(n ? n + (n === 1 ? " due" : " dues") + " put on the sheet (not saved yet)" : "Nothing put on the sheet"); render(); };
+      const lft = x => x.rs ? x.total : rowLeft(x);
+      const putAll = async () => { const n = await toSheet(free.flatMap(x => x.fr), true); toast(n ? n + (n === 1 ? " loan" : " loans") + " put on the sheet (not saved yet)" : "Nothing left to put on the sheet"); };
+      // CHOOSE WHICH LOANS GO TO THE SHEET: a tick on each (Space, Shift+click = a range), the header tick = all, a chip per
+      // day of the week (Shift+click a second chip = every day between); "Put N ticked on the sheet" (Alt+S)
+      const dk = x => x.id, sel = (ui.dlSel ||= new Set());
+      for (const k of [...sel]) if (!free.some(x => dk(x) === k)) sel.delete(k);   // on the sheet / gone: not ticked any more
+      const picked = free.filter(x => sel.has(dk(x)));
+      const tick = (x, on) => { if (on === undefined ? !sel.has(dk(x)) : on) sel.add(dk(x)); else sel.delete(dk(x)); };
+      const tickRange = x => { const a = free.findIndex(y => dk(y) === ui.dlA), b = free.indexOf(x);
+        if (a < 0 || b < 0) tick(x); else for (let i = Math.min(a, b); i <= Math.max(a, b); i++) tick(free[i], true); ui.dlA = dk(x); };
+      const putSel = async () => { if (!picked.length) { toast("Tick the loans to put on the sheet (Space, or the day chips)"); return; }
+        const n = await toSheet(picked.flatMap(x => x.fr), true); picked.forEach(x => sel.delete(dk(x)));
+        toast(n ? n + (n === 1 ? " loan" : " loans") + " put on the sheet (not saved yet)" : "Nothing put on the sheet"); render(); };
       const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], wd = d => WD[new Date(d + "T00:00:00Z").getUTCDay()];
-      const days = [...new Set(free.map(dlExp))].sort();
-      const dayRows = d => free.filter(r => dlExp(r) === d);
-      const dayOn = d => dayRows(d).every(r => sel.has(dk(r)));
+      const days = [...new Set(free.map(x => x.day))].sort();
+      const dayRows = d => free.filter(x => x.day === d);
+      const dayOn = d => dayRows(d).every(x => sel.has(dk(x)));
       const pickDay = (d, shift) => { const a = days.indexOf(ui.dlDayA), b = days.indexOf(d);
-        if (shift && a >= 0) { for (let i = Math.min(a, b); i <= Math.max(a, b); i++) dayRows(days[i]).forEach(r => tick(r, true)); }
-        else { const on = !dayOn(d); dayRows(d).forEach(r => tick(r, on)); }
+        if (shift && a >= 0) { for (let i = Math.min(a, b); i <= Math.max(a, b); i++) dayRows(days[i]).forEach(x => tick(x, true)); }
+        else { const on = !dayOn(d); dayRows(d).forEach(x => tick(x, on)); }
         ui.dlDayA = d; render(); };
       dlKeyH = e => {
         if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); ui.dlI = Math.max(0, Math.min(rows.length - 1, (ui.dlI || 0) + (e.key === "ArrowDown" ? 1 : -1))); render(); return true; }
-        if (e.key === "Enter") { e.preventDefault(); const r = rows[ui.dlI || 0]; if (r && rank(r) === 0) toSheet([r]); else if (r) toast(rank(r) === 1 ? "Already on the sheet" : "This due is " + (ST_DL[r.state] || r.state).toLowerCase()); return true; }
+        if (e.key === "Enter") { e.preventDefault(); const x = rows[ui.dlI || 0]; if (x && x.rk === 0) toSheet(x.fr); else if (x) toast(x.rk === 1 ? "Already on the sheet" : "This loan's dues are " + (ST_DL[x.main.state] || x.main.state).toLowerCase()); return true; }
         if (e.altKey && (e.key || "").toLowerCase() === "a") { e.preventDefault(); putAll(); return true; }
         if (e.altKey && (e.key || "").toLowerCase() === "s") { e.preventDefault(); putSel(); return true; }
-        if (e.key === " " && !e.altKey && !e.ctrlKey) { e.preventDefault(); const r = rows[ui.dlI || 0];
-          if (r && rank(r) === 0) { tick(r); ui.dlA = dk(r); ui.dlI = Math.min(rows.length - 1, (ui.dlI || 0) + 1); render(); } return true; }
+        if (e.key === " " && !e.altKey && !e.ctrlKey) { e.preventDefault(); const x = rows[ui.dlI || 0];
+          if (x && x.rk === 0) { tick(x); ui.dlA = dk(x); ui.dlI = Math.min(rows.length - 1, (ui.dlI || 0) + 1); render(); } return true; }
         return false;
       };
       const ST_DL = { OPEN: "Open", PART: "Part posted", COLLECTED: "Posted", ADJUSTED: "Adjusted", PART_ADJ: "Part adjusted", PHONE: "Collected · phone", CHEQUE: "Collected", NOT_COLLECTED: "Marked NC", POSTPONED: "Postponed" };   // the Dues list's words
-      const lft = r => rp(r).length ? rp(r).reduce((a, p) => a + (Number(p.amount) || 0), 0) : Number(r.left_now == null ? r.to_pay : r.left_now) || 0, toPay = free.reduce((a, r) => a + lft(r), 0);
+      const toPay = free.reduce((a, x) => a + x.total, 0);
       const lnName = ui.lineF && ((ui.lineList || []).find(x => x.id === ui.lineF) || {}).name;
-      const st = r => { const on = dlOnSheet(r);
-        if (on >= 0 && (!DL_DONE[r.state] || rp(r).length)) return h("span", { class: "cp-ok" }, "On the sheet · line " + (on + 1));
-        if (rp(r).length) return h("span", { class: "cp-ok" }, rp(r).length + (rp(r).length === 1 ? " payment" : " payments") + " collected / realised, to post");
+      const st = x => { const on = x.rs.map(dlOnSheet).find(i => i >= 0);
+        if (on != null && x.rk === 1) return h("span", { class: "cp-ok" }, "On the sheet · line " + (on + 1));
+        const np = x.rs.reduce((a, r) => a + rp(r).length, 0);
+        if (np) return h("span", { class: "cp-ok" }, np + (np === 1 ? " payment" : " payments") + " collected / realised, to post");
+        const r = x.fr[0] || x.main;
         return h("span", { class: r.state === "NOT_COLLECTED" ? "neg" : DL_DONE[r.state] ? "cp-ok" : "s" }, ST_DL[r.state] || r.state); };
       const body = w.err ? h("div", { class: "err" }, w.err) : !w.rows ? h("div", { class: "s" }, "Loading...") : [
-        h("div", { class: "cp-chips" }, h("span", {}, "To collect ", h("b", {}, String(free.length))), h("span", {}, "To pay ", h("b", {}, fig(toPay))),
-          h("span", {}, "On the sheet ", h("b", {}, String(rows.filter(r => rank(r) === 1).length))), h("span", {}, "Posted ", h("b", {}, String(rows.filter(r => r.state === "COLLECTED").length))),
-          picked.length > 0 && h("span", { class: "cdl-pk" }, "Ticked ", h("b", {}, picked.length + " · " + fig(picked.reduce((a, r) => a + lft(r), 0))))),
-        post && days.length > 1 && h("div", { class: "cdl-days", title: "Tick a day's dues; Shift+click a second day = every day between" },
-          h("span", { class: "s" }, "Tick by day:"), days.map(d => { const rs = dayRows(d), on = dayOn(d), some = !on && rs.some(r => sel.has(dk(r)));
-            return h("button", { class: "mini cdl-day" + (on ? " on" : some ? " some" : ""), onclick: e => pickDay(d, e.shiftKey) },
-              shortD(d) + " " + wd(d), h("small", {}, " " + rs.length + " · " + fig(rs.reduce((a, r) => a + lft(r), 0)))); }),
+        h("div", { class: "cp-chips" }, h("span", {}, "To collect ", h("b", {}, free.length + (free.length === 1 ? " loan" : " loans"))), h("span", {}, "To pay ", h("b", {}, fig(toPay))),
+          h("span", {}, "On the sheet ", h("b", {}, String(rows.filter(x => x.rk === 1).length))), h("span", {}, "Posted ", h("b", {}, String(rows.filter(x => x.main.state === "COLLECTED").length))),
+          picked.length > 0 && h("span", { class: "cdl-pk" }, "Ticked ", h("b", {}, picked.length + " · " + fig(picked.reduce((a, x) => a + x.total, 0))))),
+        post && days.length > 1 && h("div", { class: "cdl-days", title: "Tick a day's loans (by their due in the week); Shift+click a second day = every day between" },
+          h("span", { class: "s" }, "Tick by day:"), days.map(d => { const rs = dayRows(d), on = dayOn(d), some = !on && rs.some(x => sel.has(dk(x)));
+            return h("button", { class: "mini cdl-day" + (on ? " on" : some ? " some" : ""), title: d ? "" : "Loans with only older dues (moved to Weekly monitoring, carried)", onclick: e => pickDay(d, e.shiftKey) },
+              d ? shortD(d) + " " + wd(d) : "Earlier", h("small", {}, " " + rs.length + " · " + fig(rs.reduce((a, x) => a + x.total, 0)))); }),
           sel.size > 0 && h("button", { class: "mini", onclick: () => { sel.clear(); render(); } }, "Clear ticks")),
         rows.length ? h("div", { class: "cdl-wrap" }, h("table", { class: "cp-t cdl-t" },
           h("thead", {}, h("tr", {}, post && h("th", { class: "cdl-ck" }, free.length > 0 && h("input", { type: "checkbox", title: "Tick all to collect", checked: picked.length === free.length,
-              onclick: e => { e.stopPropagation(); const on = picked.length !== free.length; free.forEach(r => tick(r, on)); render(); } })), h("th", {}, "Expected"), h("th", {}, "Customer"), wasWide && h("th", {}, "Line"), wasWide && h("th", {}, "Loan"), h("th", {}, "Due"), h("th", { class: "n" }, "To pay"), h("th", {}, "State"))),
-          h("tbody", {}, rows.map((r, k) => h("tr", { class: [k === ui.dlI ? "sel" : "", rank(r) ? "done" : "", sel.has(dk(r)) ? "pk" : ""].join(" ").trim() || null,
-              onclick: e => { ui.dlI = k; if (e.shiftKey && rank(r) === 0 && post) { tickRange(r); if (document.getSelection) document.getSelection().removeAllRanges(); } render(); } },
+              onclick: e => { e.stopPropagation(); const on = picked.length !== free.length; free.forEach(x => tick(x, on)); render(); } })), h("th", {}, "Expected"), h("th", {}, "Customer"), wasWide && h("th", {}, "Line"), wasWide && h("th", {}, "Loan"), h("th", {}, "Due"),
+            h("th", { class: "n" }, "This week"), h("th", { class: "n", title: "What is left on its older dues (⏪)" }, "Past"), h("th", { class: "n" }, "To collect"), h("th", {}, "State"))),
+          h("tbody", {}, rows.map((x, k) => { const r = x.main;
+            return h("tr", { class: [k === ui.dlI ? "sel" : "", x.rk ? "done" : "", sel.has(dk(x)) ? "pk" : ""].join(" ").trim() || null,
+              onclick: e => { ui.dlI = k; if (e.shiftKey && x.rk === 0 && post) { tickRange(x); if (document.getSelection) document.getSelection().removeAllRanges(); } render(); } },
             // FIRST COLUMN: the tick and → Sheet (owner: "Sheet button go into hiding. Give that first column")
-            post && h("td", { class: "cdl-ck" }, rank(r) === 0 && [h("input", { type: "checkbox", checked: sel.has(dk(r)), title: "Tick (Space) · Shift+click a row = every row from the last tick",
-              onclick: e => { e.stopPropagation(); if (e.shiftKey) tickRange(r); else { tick(r); ui.dlA = dk(r); } ui.dlI = k; render(); } }),
-              h("button", { class: "mini cdl-go", title: "Put it on the sheet (Enter)", onclick: e => { e.stopPropagation(); toSheet([r]); } }, "→ Sheet")]),
+            post && h("td", { class: "cdl-ck" }, x.rk === 0 && [h("input", { type: "checkbox", checked: sel.has(dk(x)), title: "Tick (Space) · Shift+click a row = every row from the last tick",
+              onclick: e => { e.stopPropagation(); if (e.shiftKey) tickRange(x); else { tick(x); ui.dlA = dk(x); } ui.dlI = k; render(); } }),
+              h("button", { class: "mini cdl-go", title: "One line for the loan with To collect (Enter)", onclick: e => { e.stopPropagation(); toSheet(x.fr); } }, "→ Sheet")]),
             h("td", {}, shortD(dlExp(r)) + (r.expect_on && r.expect_on !== r.due_date ? " ↻" : r.carried ? " ⟲" : "")), h("td", {}, r.customer || ""),
             wasWide && h("td", {}, r.line_name || ""), wasWide && h("td", {}, d6(r.loan_date) + " " + (r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D")),
-            h("td", {}, r.due_no + "/" + (r.n_dues || "?")), h("td", { class: "n" }, fig(lft(r))), h("td", {}, st(r), r.note ? h("small", { class: "s", title: r.note }, " 📝") : null)))))) : h("div", { class: "s" }, "No dues this week" + (lnName ? " on " + lnName : "") + ".")];
+            h("td", {}, r.due_no + "/" + (r.n_dues || "?")), h("td", { class: "n" }, x.wk ? fig(x.wk) : ""),
+            h("td", { class: "n" }, x.past ? h("span", { class: "neg", title: x.nPast + (x.nPast === 1 ? " older due" : " older dues") }, "⏪ " + x.nPast + " · " + fig(x.past)) : ""),
+            h("td", { class: "n" }, h("b", {}, fig(x.total))), h("td", {}, st(x), r.note ? h("small", { class: "s", title: r.note }, " 📝") : null)); })))) : h("div", { class: "s" }, "No dues this week" + (lnName ? " on " + lnName : "") + ".")];
       return popup(h, { title: "Dues · " + fD(ui.date) + " – " + fD(addDays(ui.date, 6)), wide: true, cls: "cdl-pop", esc: false, onClose: close,
-        sub: (lnName ? "Line " + lnName + " · " : "") + "Enter or → Sheet = a line with what is left on the due · tick several (Space, Shift+click, a day) then Put ticked (Alt+S)" + (showCo ? ", collected on the expected date" : "") + " · nothing is saved until Save",
+        sub: (lnName ? "Line " + lnName + " · " : "") + "One row per loan · Enter or → Sheet = one line for the loan with To collect (this week + past) · tick several (Space, Shift+click, a day) then Put ticked (Alt+S)" + (showCo ? ", collected on the expected date" : "") + " · nothing is saved until Save",
         body: [body, h("div", { class: "row cdl-foot" }, post && free.length > 0 && h("button", { class: picked.length ? "btn" : "btn sec", title: "Alt+S", disabled: !picked.length, onclick: putSel },
-            picked.length ? "Put " + picked.length + " ticked on the sheet · " + fig(picked.reduce((a, r) => a + lft(r), 0)) : "Put ticked on the sheet"),
+            picked.length ? "Put " + picked.length + " ticked on the sheet · " + fig(picked.reduce((a, x) => a + x.total, 0)) : "Put ticked on the sheet"),
           post && free.length > 0 && h("button", { class: "btn sec", title: "Alt+A", onclick: putAll }, "Put all " + free.length + " on the sheet"),
           h("span", { class: "grow" }), h("button", { class: "btn sec", title: "Not collected, Reschedule, + Add old dues",
             onclick: () => { if (ui.dirty) { toast("Save the sheet first (or Close it), then open the Dues list"); return; }
