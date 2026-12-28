@@ -59,8 +59,11 @@ export function makeLoanReportsPage(env) {
   // 📄 LOAN IN EVERY LOAN REPORT (owner, 28/12/2026: "in all Loan reports and pop-ups add this icon and give a link to the loan
   // details"): the customer cell of a loan row = the name and the small 📄 Loan button (the Loan detail pop-up as on the
   // report's as-on / To date); total and heading rows, and rows without a loan, keep the plain name
+  // AS ON FROM THE REPORT (owner: "Loan details as on should be taken from the source report"): the report's As on date; the
+  // From - To tabs (Collections, Loans & Collections) their To date
+  const srcAsOn = () => { const u = state.ui.loanrep || {}; return (u.tab === "coll" || u.tab === "sum") && u.cto ? (u.cfrom && u.cto < u.cfrom ? u.cfrom : u.cto) : u.ason || todayISO(); };
   const custL = r => r && r.loan_id && !r._k && !r._tot && state.company
-    ? h("span", {}, r.customer, loanBtn(h, () => { const u = state.ui.loanrep || {}; loanPopUp(env, "detail", r, u.ason || todayISO(), state.company.id); }, r.customer))
+    ? h("span", {}, r.customer, loanBtn(h, () => { const u = state.ui.loanrep || {}; loanPopUp(env, "detail", r, srcAsOn(), state.company.id); }, r.customer))
     : cust(r);
   const NOLINE = "(no line)";
   // NO LOAN NUMBERS on screen (owner: the old DOS program never showed one); a loan is its customer + loan date. A search still finds the number.

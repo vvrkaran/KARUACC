@@ -50,8 +50,9 @@ export function makeThisWeekPage(env) {
   function listPop(title, sub, list, extra) {
     const el = popup(h, { title, sub, wide: true, onClose: () => el.remove(),
       cols: [{ t: "Customer" }, { t: "Company" }, { t: "Line" }, { t: "Phone" }, { t: "Loan" }, { t: extra ? extra[0] : "Missed", n: true }, { t: "Balance", n: true }, { t: "Last paid" }],
-      // 📄 LOAN (owner: "I need Loan details instead of Ledger"): the loan's Loan detail as on today, in its own company
-      rows: list.map(x => ({ cells: [h("span", {}, x.customer, loanBtn(h, () => loanPop(env, "detail", x, today(), x.co_id), x.customer)), x.code, x.line || "", x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "",
+      // 📄 LOAN (owner: "I need Loan details instead of Ledger"): the loan's Loan detail AS ON THE WEEK'S LAST DAY (owner: "as on
+      // should be taken from the source report"), in its own company
+      rows: list.map(x => ({ cells: [h("span", {}, x.customer, loanBtn(h, () => loanPop(env, "detail", x, U().end, x.co_id), x.customer)), x.code, x.line || "", x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "",
         fDs(x.loan_date) + " · " + nfLoan(N(x.loan_amount)), extra ? extra[1](x) : String(x.missed), nfLoan(N(x.balance)), x.last_paid ? fD(x.last_paid) : "never"] })),
       empty: "No one this week.",
       foot: list.length ? ["Total " + list.length, "", "", "", "", "", nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), ""] : null });
@@ -83,7 +84,7 @@ export function makeThisWeekPage(env) {
         draw({ chips: [["Customers", String(list.length)], ["Due", nfLoan(tD)], ["Paid", nfLoan(tP)], ["Not paid", nfLoan(tD - tP) + " (" + short.length + ")", tD > tP ? "neg" : null]],
           cols: [{ t: "Customer" }].concat(done.length > 1 ? [{ t: "Company" }] : [], [{ t: "Line" }, { t: "Phone" }, { t: "Loan" }, { t: "Due in the week", n: true }, { t: "Paid of it", n: true }, { t: "Not paid", n: true }, { t: "Balance", n: true }, { t: "Last paid" }]),
           rows: list.map(x => ({ cls: N(x.paid) >= N(x.due) ? "done" : N(x.paid) > 0 ? "" : "late",
-            cells: [h("span", {}, x.customer, loanBtn(h, () => loanPop(env, "detail", x, today(), x.co_id), x.customer))].concat(done.length > 1 ? [x.code] : [],
+            cells: [h("span", {}, x.customer, loanBtn(h, () => loanPop(env, "detail", x, ui.end, x.co_id), x.customer))].concat(done.length > 1 ? [x.code] : [],
               [x.line || "", x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "", fDs(x.loan_date) + " · " + nfLoan(N(x.loan_amount)),
               nfLoan(N(x.due)), N(x.paid) ? nfLoan(N(x.paid)) : "", N(x.due) > N(x.paid) ? nfLoan(N(x.due) - N(x.paid)) : "✓", nfLoan(N(x.balance)), x.last_paid ? fDs(x.last_paid) : "never"]) })),
           foot: ["Total " + list.length].concat(done.length > 1 ? [""] : [], ["", "", "", nfLoan(tD), nfLoan(tP), nfLoan(tD - tP), nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), ""]),

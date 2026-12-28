@@ -86,11 +86,12 @@ export function pickCols(kind, layout, get) {
 }
 
 // ---------- Developer settings (owner only): choose and order each search box's columns ----------
+import { LOAN_ICONS, loanBtnLook } from "./loanpop.js";
 export function makeDevSettings({ h, sb, state, render, toast, niceError }) {
   const L = () => state.layout || {};
   function page() {
     const ui = (state.ui.devset ||= { draft: null, saving: false });
-    const now = () => Object.fromEntries(Object.keys(PICK_KINDS).map(k => [k, pickColIds(k, L())]));
+    const now = () => { const k = loanBtnLook(L()); return Object.assign(Object.fromEntries(Object.keys(PICK_KINDS).map(k => [k, pickColIds(k, L())])), { licon: k.id, lword: k.word ? "y" : "n" }); };
     const d = ui.draft || (ui.draft = now());
     const dirty = JSON.stringify(d) !== JSON.stringify(now());
     const card = k => {
@@ -110,21 +111,34 @@ export function makeDevSettings({ h, sb, state, render, toast, niceError }) {
         h("div", { class: "dv-egw" }, sample),
         h("div", { class: "dv-list" }, on.map((id, i) => row(K.cols.find(c => c.id === id), i, true)), off.map(c => row(c, -1, false))));
     };
+    // 📄 LOAN BUTTON (owner: "give me choices of this icon in settings (developer settings)"): which icon, with or without
+    // the word "Loan"; every loan report / list / pop-up uses it (loanpop.js loanBtn)
+    const iconCard = () => h("div", { class: "card dv-card" },
+      h("div", { class: "dv-h" }, h("b", {}, "Loan detail button"), h("span", { class: "grow" }),
+        h("button", { class: "mini", disabled: d.licon === "doc" && d.lword === "y", onclick: () => { d.licon = "doc"; d.lword = "y"; render(); } }, "Standard")),
+      h("div", { class: "s dv-where" }, "Next to the customer's name in every loan report, the Dues list, NPA & Write-off, This week and the pop-ups: opens the Loan detail"),
+      h("div", { class: "dv-ico" }, LOAN_ICONS.map(([id, ic, nm]) => h("button", { class: "dv-icb" + (d.licon === id ? " on" : ""), title: nm, "aria-pressed": d.licon === id ? "true" : "false",
+        onclick: () => { d.licon = id; render(); } }, h("span", { class: "dv-ici" }, ic), h("small", {}, nm)))),
+      h("div", { class: "dv-seg" }, [["y", "Icon and the word Loan"], ["n", "Icon only"]].map(([v, t]) =>
+        h("button", { class: "seg" + (d.lword === v ? " on" : ""), onclick: () => { d.lword = v; render(); } }, t))),
+      h("div", { class: "dv-egw s" }, "Looks like: ", h("span", {}, "Gopal Raj "), h("span", { class: "dl-ld" + (d.lword === "n" ? " dl-ico" : "") },
+        h("span", { "aria-hidden": "true" }, (LOAN_ICONS.find(x => x[0] === d.licon) || LOAN_ICONS[0])[1]), d.lword === "n" ? null : " Loan")));
     const save = async () => {
       if (ui.saving) return; ui.saving = true; render();
       const lay = { ...L() }; delete lay.saved_at;
-      lay.pick = Object.fromEntries(Object.entries(d).map(([k, a]) => [k, (PICK_KINDS[k].added || []).some(id => !a.includes(id)) ? a.concat("nonew") : a]));
+      lay.licon = d.licon; lay.lword = d.lword;
+      lay.pick = Object.fromEntries(Object.entries(d).filter(([k]) => PICK_KINDS[k]).map(([k, a]) => [k, (PICK_KINDS[k].added || []).some(id => !a.includes(id)) ? a.concat("nonew") : a]));
       const { data, error } = await sb.rpc("owner_set_ui_layout", { p_layout: lay });
       ui.saving = false;
       if (error) { toast(niceError(error)); render(); return; }
-      state.layout = data || {}; ui.draft = null; toast("Saved: the search boxes of every workspace"); render();
+      state.layout = data || {}; ui.draft = null; toast("Saved for every workspace"); render();
     };
     return h("div", { class: "dv" },
       h("div", { class: "lay-top" }, h("h2", {}, "Developer settings"), h("span", { class: "lay-only" }, "only you · applies to all workspaces"),
         h("span", { class: "grow" + (dirty ? " lay-dirty" : "") }, dirty ? "Changes not saved yet." : "Search box columns"),
         h("button", { class: "btn sec", disabled: !dirty, onclick: () => { ui.draft = null; render(); } }, "Undo changes"),
         h("button", { class: "btn", disabled: !dirty || ui.saving, onclick: save }, ui.saving ? "Saving…" : "Save")),
-      h("div", { class: "dv-grid" }, Object.keys(PICK_KINDS).map(card)),
+      h("div", { class: "dv-grid" }, Object.keys(PICK_KINDS).map(card), iconCard()),
       h("div", { class: "pg-desc" }, "Tick the columns each search box shows and set their order (▲ ▼; the first is the leftmost). Laptop and tablet only: the phone keeps its short list. Typing in a search box finds text in every column shown, and also the hidden codes / old numbers."));
   }
   return { page, refresh: () => { if (state.ui.devset) state.ui.devset.draft = null; } };

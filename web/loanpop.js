@@ -21,9 +21,17 @@ const sum = (rows, k) => rows.reduce((a, r) => a + N(r[k]), 0);
 // 📄 LOAN BUTTON (owner, 28/12/2026: "I like this icon; I need Loan details instead of Ledger; in all Loan reports and pop-ups
 // add this icon and give a link to the loan details"): the small "📄 Loan" button next to a customer's name, opening the
 // Loan detail pop-up. Not printed, not in Excel (noprint); the click does not reach the row (no drill, no row cursor).
+// THE LOOK IS THE OWNER'S CHOICE (Developer settings, migration 175; layout keys licon / lword, one for all workspaces)
+export const LOAN_ICONS = [["doc", "📄", "Page"], ["clip", "📋", "Clipboard"], ["folder", "🗂️", "Folder"], ["find", "🔍", "Magnifier"],
+  ["eye", "👁️", "Eye"], ["info", "ℹ️", "Info"], ["open", "↗", "Open arrow"], ["ledger", "📒", "Ledger book"], ["receipt", "🧾", "Receipt"], ["card", "🪪", "Card"]];
+let lookOf = () => ({});
+export function setLoanBtnLook(get) { lookOf = get; }
+export function loanBtnLook(lay) { const L = lay || lookOf() || {}, ic = LOAN_ICONS.find(x => x[0] === L.licon) || LOAN_ICONS[0];
+  return { id: ic[0], icon: ic[1], word: L.lword !== "n" }; }
 export function loanBtn(h, open, name) {
-  return h("button", { class: "dl-ld noprint", title: "Loan detail" + (name ? " of " + name : ""), "aria-label": "Loan detail",
-    onclick: e => { e.stopPropagation(); e.preventDefault(); open(); } }, h("span", { "aria-hidden": "true" }, "📄"), " Loan");
+  const k = loanBtnLook();
+  return h("button", { class: "dl-ld noprint" + (k.word ? "" : " dl-ico"), title: "Loan detail" + (name ? " of " + name : ""), "aria-label": "Loan detail",
+    onclick: e => { e.stopPropagation(); e.preventDefault(); open(); } }, h("span", { "aria-hidden": "true" }, k.icon), k.word ? " Loan" : null);
 }
 const typeOf = r => r.frequency === "MONTHLY" ? "Monthly" : ({ 1: "Daily", 7: "Weekly", 14: "14 days", 15: "15 days", 10: "10 days" }[r.every_days] || "Every " + r.every_days + " days");
 export function loanPop(env, kind, r, ason, companyId) {

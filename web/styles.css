@@ -3042,3 +3042,11 @@ html body .gd-t.cm-g td.cm-line,html body .cm-tbl tr.line td{font-style:normal!i
 .tw-late{color:var(--bad)}.tw-tab .cp-t{max-width:720px}.tw-tab tr.tw-r1 td:first-child{color:var(--warn,var(--ink))}
 .tw-tab{overflow-x:auto}.tw-tab>.s{font-size:12px;color:var(--muted)}.tw-hd{flex-wrap:wrap}
 .tw-pick{gap:6px;align-items:center}
+/* 📄 LOAN BUTTON LOOK (Developer settings, migration 175): icon only = a small round button; the choice cards */
+.dl-ld.dl-ico{padding:1px 5px;gap:0}
+.dv-ico{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.dv-icb{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:70px;padding:6px 4px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
+.dv-icb.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+.dv-icb .dv-ici{font-size:20px;line-height:1.2}
+.dv-icb small{font-size:11px;color:var(--muted)}
+.dv-seg{display:flex;gap:6px;margin:4px 0 6px}
