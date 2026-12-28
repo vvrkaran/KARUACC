@@ -41,7 +41,7 @@ export function makeLoanReportsPage(env) {
   const fDm = s => (s ? s.slice(8, 10) + "/" + s.slice(5, 7) : "");
   // a loan as on the Collections entry screen: the loan date as 6 digits and its repeat (160226 14D, 050126 MLY)
   const loanD = r => (r.loan_date ? r.loan_date.slice(8, 10) + r.loan_date.slice(5, 7) + r.loan_date.slice(2, 4) : "") +
-    (!r.frequency ? "" : r.frequency === "MONTHLY" ? " MLY" : " " + (r.every_days || 1) + "D");
+    (!r.frequency ? "" : r.frequency === "MONTHLY" ? " MLY" : " " + (d => d === 14 ? "2WK" : d + "D")(r.every_days || 1));
   const mon = s => P(s).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
   const dm = s => P(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const N = v => Number(v) || 0;
@@ -599,7 +599,7 @@ export function makeLoanReportsPage(env) {
   const runs = t => { const n = String(t || "").split(",").map(x => Number(x.trim())).filter(x => x > 0), out = [];
     for (let i = 0; i < n.length; i++) { let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++; out.push(j > i + 1 ? n[i] + "–" + n[j] : j === i + 1 ? n[i] + ", " + n[j] : String(n[i])); i = j; }
     return out.join(", "); };
-  const rep6 = r => d6(r.loan_date) + " " + (r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D");
+  const rep6 = r => d6(r.loan_date) + " " + (r.frequency === "MONTHLY" ? "MLY" : (d => d === 14 ? "2WK" : d + "D")(r.every_days || 1));
   function dueListView(ui, rs, openLoan, npa) {
     const back = h("button", { class: "mini noprint back-btn", onclick: () => { const y = ui.fcList.y; ui.fcList = null; render(); scroller().scrollTop = y || 0; } }, "‹ Back to Forecast");
     if (!rs.length) return h("div", {}, back, empty("No customer has a due to pay here."));

@@ -21,7 +21,7 @@ export function makeNpaWoPage(env) {
   const fD = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) : "";
   const fDs = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(2, 4) : "";
   const N = v => Number(v) || 0, M = n => nfLoan(N(n));
-  const typ = r => r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D";
+  const typ = r => r.frequency === "MONTHLY" ? "MLY" : (d => d === 14 ? "2WK" : d + "D")(r.every_days || 1);
   const role = () => state.me && state.me.role;
   const canMark = () => ["admin", "manager"].includes(role()) && state.company && state.company.company_type !== "BRANCH";
   const canWo = () => role() === "admin" && state.company && state.company.company_type !== "BRANCH";

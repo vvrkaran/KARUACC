@@ -20,7 +20,7 @@ export function makeDuesReconPage(env) {
   const fD = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) : "";
   const fDs = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(2, 4) : "";
   const dayName = s => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(s + "T00:00:00Z").getUTCDay()];
-  const rep6 = r => (r.loan_date ? r.loan_date.slice(8, 10) + r.loan_date.slice(5, 7) + r.loan_date.slice(2, 4) : "") + " " + (r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D");
+  const rep6 = r => (r.loan_date ? r.loan_date.slice(8, 10) + r.loan_date.slice(5, 7) + r.loan_date.slice(2, 4) : "") + " " + (r.frequency === "MONTHLY" ? "MLY" : (d => d === 14 ? "2WK" : d + "D")(r.every_days || 1));
   const M = n => nfLoan(Number(n) || 0);
   const U = () => (state.ui.duesrec ||= { months: 3, line: "", show: "all", data: null, key: "", loan: null, gst: {} });
 

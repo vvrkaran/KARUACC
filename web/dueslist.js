@@ -27,7 +27,7 @@ export function makeDuesListPage(env) {
   const fD = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) : "";
   const fDs = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(2, 4) : "";
   const dayName = s => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(s + "T00:00:00Z").getUTCDay()];
-  const rep6 = r => (r.loan_date ? r.loan_date.slice(8, 10) + r.loan_date.slice(5, 7) + r.loan_date.slice(2, 4) : "") + " " + (r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D");
+  const rep6 = r => (r.loan_date ? r.loan_date.slice(8, 10) + r.loan_date.slice(5, 7) + r.loan_date.slice(2, 4) : "") + " " + (r.frequency === "MONTHLY" ? "MLY" : (d => d === 14 ? "2WK" : d + "D")(r.every_days || 1));
   const M = n => nfLoan(Number(n) || 0), N = n => Number(n) || 0;
   // Format Full (default) / Short, kept on this device
   const fmt = () => { try { return localStorage.getItem("duesFmt") === "short" ? "short" : "full"; } catch (e) { return "full"; } };
@@ -597,7 +597,7 @@ export function makeDuesListPage(env) {
       canWo() && h("button", { class: "btn sec", title: "Write off the ticked loans' balances (one date and reason for all)", onclick: () => openWriteOff(ui, co, ticked.filter(r => N(r.balance) > 0)) }, "Write off…"),
       h("button", { class: "mini", onclick: () => { ui.tk.clear(); render(); } }, "Untick"));
     if (!rs.length) return h("div", { class: "gd-page" }, top, qbar, h("div", { class: "card s" }, npaV ? "No loan in NPA – Recovery." : q === "X" ? "No parked loans." : q === "W" ? "No loan moved to the weekly list." : "No loans in this queue this week."));
-    const typ = r => r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D";
+    const typ = r => r.frequency === "MONTHLY" ? "MLY" : (d => d === 14 ? "2WK" : d + "D")(r.every_days || 1);
     const tickCell = r => r._tot || !can() ? "" : h("input", { type: "checkbox", class: "dl-tk", checked: ui.tk.has(r.loan_id), title: "Tick for a bulk Outcome / Promise / Note",
       onclick: e => { e.stopPropagation(); if (e.target.checked) ui.tk.add(r.loan_id); else ui.tk.delete(r.loan_id); render(); } });
     const cols = [{ t: "#", v: (r, n) => n === "" ? "" : String(n), k: false },
@@ -743,7 +743,7 @@ export function makeDuesListPage(env) {
     // FORMAT (owner): Full = Expected, Customer, Loan amt, Loan date, Due, Overdue, Closing, Balance, Desc, Pr.Name, To pay;
     // Short = Expected, Customer, Loan amt, Loan date, Balance, Desc, Pr.Name, To pay; both end with the State (the
     // actions go by it); overdue / balance are AS ON TODAY, receipts paying the oldest dues first, as Loan detail (migration 140)
-    const full = fmt() === "full", typ = r => r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D";
+    const full = fmt() === "full", typ = r => r.frequency === "MONTHLY" ? "MLY" : (d => d === 14 ? "2WK" : d + "D")(r.every_days || 1);
     const fuOf = (ui, r) => (ui.fu && ui.fu.get(r.loan_id)) || {};
     // Rest: what to expect this week: 🔄 the last receipt's amount (recent_amt), ✋ the due amount (at most what is past)
     const expOf = r => { const pa = pastAmt(r), x = fuOf(ui, r); const e = restWhy(ui, r.loan_id) === "pay" ? N(x.recent_amt) || N(x.due_amt) : N(x.due_amt) || N(r.amount);
