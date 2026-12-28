@@ -13,7 +13,7 @@ import { nfLoan, getDisplay, odW } from "./display.js";
 import { grid } from "./grid.js";
 import { dateBox, weekStartOf, weekDayNo, weekDayNames } from "./datebox.js";
 import { popup, textHas } from "./popup.js";
-import { loanPop } from "./loanpop.js";   // the loan's dues status / receipts pop-up (as Loan reports)
+import { loanPop, loanBtn } from "./loanpop.js";   // the loan's dues status / receipts pop-up (as Loan reports)
 import { fuCls, fuLabel, fuText, ageWords } from "./followup.js";   // the follow-up analyser (migration 145)
 import { printAsk } from "./print.js";
 
@@ -133,8 +133,7 @@ export function makeDuesListPage(env) {
   const custCell = (ui, r) => r._tot ? r.customer : r._sub ? h("span", { class: "s", title: "An older unpaid due of " + r.customer }, "↳ " + r.customer) : h("span", {}, r._sub && h("span", { class: "dl-tg", title: "An older unpaid due of this loan" }, "↳ "), custCell0(ui, r),
     // LOAN DETAIL FROM EVERY LIST (owner: "add an icon or link (small) to see loan details in all list"; the pop-ups no
     // longer carry Loan detail / Loan ledger)
-    h("button", { class: "dl-ld noprint", title: "Loan detail of " + r.customer + " (the ledger is a tab there)", "aria-label": "Loan detail",
-      onclick: e => { e.stopPropagation(); e.preventDefault(); if (state.company) loanLink(ui, state.company, r, "detail"); } }, h("span", { "aria-hidden": "true" }, "📄"), " Loan"));
+    loanBtn(h, () => { if (state.company) loanLink(ui, state.company, r, "detail"); }, r.customer));
   const custCell0 = (ui, r) => isNpa(ui, r)
     ? h("span", {}, r.customer, h("small", { class: "dl-npa", title: "NPA loan: marked NPA (Entries > NPA & Write-off)" }, " NPA"))
     : isOld(ui, r) ? h("span", {}, r.customer, h("small", { class: "dl-npa dl-old", title: "Old arrears: its oldest unpaid due is past the NPA days, but a payment came within them (so not NPA)" }, " Old arrears"))

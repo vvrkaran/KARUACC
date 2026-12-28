@@ -18,6 +18,13 @@ const fD = s => (s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) 
 const fDs = s => (s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(2, 4) : "");
 const fDm = s => (s ? s.slice(8, 10) + "/" + s.slice(5, 7) : "");
 const sum = (rows, k) => rows.reduce((a, r) => a + N(r[k]), 0);
+// 📄 LOAN BUTTON (owner, 28/12/2026: "I like this icon; I need Loan details instead of Ledger; in all Loan reports and pop-ups
+// add this icon and give a link to the loan details"): the small "📄 Loan" button next to a customer's name, opening the
+// Loan detail pop-up. Not printed, not in Excel (noprint); the click does not reach the row (no drill, no row cursor).
+export function loanBtn(h, open, name) {
+  return h("button", { class: "dl-ld noprint", title: "Loan detail" + (name ? " of " + name : ""), "aria-label": "Loan detail",
+    onclick: e => { e.stopPropagation(); e.preventDefault(); open(); } }, h("span", { "aria-hidden": "true" }, "📄"), " Loan");
+}
 const typeOf = r => r.frequency === "MONTHLY" ? "Monthly" : ({ 1: "Daily", 7: "Weekly", 14: "14 days", 15: "15 days", 10: "10 days" }[r.every_days] || "Every " + r.every_days + " days");
 export function loanPop(env, kind, r, ason, companyId) {
   const { h, sb, niceError } = env;
@@ -25,7 +32,7 @@ export function loanPop(env, kind, r, ason, companyId) {
   let el = null, gone = false;
   const close = () => { gone = true; if (el) el.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
   const F = n => nfLoan(N(n)), sd = x => fDs(x);
-  const sub = "Loan Date: " + fD(r.loan_date) + " · " + F(r.loan_amount) + " · " + typeOf(r) + " · as on " + fD(ason);
+  let sub = "Loan Date: " + fD(r.loan_date) + " · " + F(r.loan_amount) + " · " + typeOf(r) + " · as on " + fD(ason);
   const title = ({ dues: "Dues", detail: "Loan detail", ledger: "Loan ledger" }[kind] || "Receipts") + " · " + r.customer;
   const show = o => { if (gone) return; const n = popup(h, { title, sub, onClose: close, wide: kind === "detail" || kind === "ledger", ...o }); if (el) el.replaceWith(n); else document.body.append(n); el = n;
     const x = n.querySelector(".cp-hd button"); if (x) x.focus({ preventScroll: true }); };
@@ -69,10 +76,17 @@ export function loanPop(env, kind, r, ason, companyId) {
         amt - col <= 0 && last && ["Closed on", fD(last)]]),
       tbl([{ t: "Eff. Date", tip: "Loan: the effective date (the day the money was given) · Receipt: the day it was collected" }, { t: "Posting Date", tip: "The date in the accounts: the loan date, or the Collections sheet's date" }, { t: "Description" }, { t: "Loan", n: true }, { t: "Receipt", n: true }, { t: "Balance", n: true }], rows, ["", "", "Total", F(amt), F(col), F(amt - col)]));
   }
+  const toDetail = () => h("span", {}, "See the whole loan: ", loanBtn(h, () => { close(); loanPop(env, "detail", r, ason, companyId); }, r.customer));
   show({ body: h("div", { class: "s" }, "Loading..."), wide: kind === "detail" || kind === "ledger" || kind === "recs" });
   sb.rpc("rpt_loan_detail", { p_loan: r.loan_id, p_ason: ason, p_company: companyId }).then(({ data, error }) => {
     if (error) return show({ body: h("div", { class: "err" }, niceError(error)) });
     const d = data || {};
+    // CLOSING DATE (owner: "in Loan details, at the top, add the closing date"): the loan's last due date, and "Closed on"
+    // the day its last receipt cleared it (when the balance is nothing)
+    { const ds = d.dues || [], cs = d.collections || [], lastDue = ds.length ? ds.reduce((m, x) => x.due_date > m ? x.due_date : m, ds[0].due_date) : null;
+      const bal = N((d.loan || {}).loan_amount || r.loan_amount) - sum(cs, "amount"), lastC = cs.reduce((m, x) => x.coll_date > m ? x.coll_date : m, "");
+      sub = "Loan Date: " + fD(r.loan_date) + (lastDue ? " · Closing Date: " + fD(lastDue) : "") + " · " + F(r.loan_amount) + " · " + typeOf(r)
+        + (bal <= 0 && lastC ? " · Closed on " + fD(lastC) : "") + " · as on " + fD(ason); }
     if (kind === "detail" || kind === "ledger") return show({ body: (kind === "detail" ? detailBody : ledgerBody)(d) });
     if (kind === "dues") {
       // SMALL SHORT (migration 144): a due short within the Settings tolerance counts as paid (x.short), the short shown
@@ -87,13 +101,13 @@ export function loanPop(env, kind, r, ason, companyId) {
       show({ chips: [["Paid", paidN + "/" + ds.length], odAmt > 0 && [odW(), F(odAmt) + " (" + od.length + ")", "neg"], ["Balance", F(tt - pd)], sum(ds, "short") > 0 && ["Short", F(sum(ds, "short"))]],
         cols: [{ t: "No" }, { t: "Date" }, { t: "Due", n: true }, { t: "Paid", n: true }, { t: "" }],
         rows: ds.map(x => ({ cls: rowCls(x), cells: [x.due_no, sd(x.due_date), F(x.amount), N(x.paid) ? F(x.paid) : "", stTxt(x)] })),
-        foot: ["", "Total", F(tt), F(pd), ""], empty: "No dues." });
+        foot: ["", "Total", F(tt), F(pd), ""], empty: "No dues.", note: toDetail() });
     } else {
       const cs = d.collections || [], tt = sum(cs, "amount");
       show({ chips: [["Receipts", String(cs.length)], ["Collected", F(tt)], ["Balance", F(N(r.loan_amount) - tt)]],
         cols: [{ t: "Collected Dt" }, { t: "Posting Date" }, { t: "Sl.No", cls: "cp-sl" }, { t: "Amount", n: true }, { t: "Mode" }, { t: "Narration" }], wide: true,
         rows: cs.map(x => ({ cells: [sd(x.coll_date), x.posted_on ? sd(x.posted_on) : "", x.line_no == null ? "" : String(x.line_no), F(x.amount), modeName(x.mode) || x.book || "", x.narration || ""] })),
-        foot: [cs.length + (cs.length === 1 ? " receipt" : " receipts"), "", "", F(tt), "", ""], empty: "No receipts yet." });
+        foot: [cs.length + (cs.length === 1 ? " receipt" : " receipts"), "", "", F(tt), "", ""], empty: "No receipts yet.", note: toDetail() });
     }
   });
 }
