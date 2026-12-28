@@ -14,6 +14,7 @@ import { makeCoaPage } from "./coa.js";
 import { makeActivityPage } from "./activity.js";
 import { makeRecentPage } from "./recent.js";
 import { makeDuesReconPage } from "./duesrecon.js";
+import { makeNpaWoPage } from "./npawo.js";
 import { makeDuesListPage } from "./dueslist.js";
 import { makeDashboardPage } from "./dashboard.js";
 import { makeOpening } from "./opening.js";
@@ -358,6 +359,7 @@ const agentColl = makeAgentColl({ h, sb, state, render, toast, niceError, picker
 const backup = makeBackup({ h, sb, state, render, toast, niceError });   // Settings > Backup
 const recentPage = makeRecentPage(shellNav);
 const duesReconPage = makeDuesReconPage({ ...shellNav, toast });
+const npaWoPage = makeNpaWoPage({ ...shellNav, toast });
 const duesListPage = makeDuesListPage({ ...shellNav, toast });
 
 // ---------- screens definition (master data) ----------
@@ -1636,6 +1638,8 @@ const PAGES = [
   // DUES LIST MASTER (owner; migration 134, web/dueslist.js): the week's dues to collect, old dues added by hand, agreed
   // reschedules, Cheque collected / Not collected; viewers read it
   { id: "dueslist", hide: true, label: "Dues list", group: "Work", needsCompany: true, feature: "main", view: () => duesListPage() },
+  // NPA & WRITE-OFF (owner, 28/12/2026; migration 168, web/npawo.js): tick loans, Mark NPA / Back to Live / Write off (NPA only)
+  { id: "npawo", hide: true, label: "NPA & Write-off", group: "Work", needsCompany: true, feature: "main", roles: ["admin", "manager"], view: () => npaWoPage() },
   // NO MASTERS MENU (owner: "Masters -> completely remove; wherever I want to add, I use the related search box -> Add new"): new rows
   // come from the "+ Add new" button of each search list; the full lists stay under Settings for changes; Account groups is not
   // in the menu at all (menu: false): A/C Master has an "Account groups ›" button
@@ -1828,6 +1832,7 @@ function refreshOnEnter(id) {
   else if (id === "activity") activityPage.refresh();
   else if (id === "recent") recentPage.refresh();
   else if (id === "duesrec") duesReconPage.refresh();
+  else if (id === "npawo") npaWoPage.refresh();
   else if (id === "dueslist") duesListPage.refresh();
   else if (id === "prefs") state.dispLedgers = null, state.dispLedgersStarted = false;
   else if (MASTERS[id] && u[id] && u[id].started && id !== "companies") { Object.assign(u[id], { autoNew: null, q: "", listOn: false });   // opens with a blank New window again
@@ -1994,7 +1999,7 @@ window.barTools = barTools;
 //    seconds brings it back);
 // 3) otherwise the first Esc shows "Esc again = Home" and a second Esc within 2.5 s goes Home (escTwice; also from a
 //    master's empty New window).
-const REPORT_PAGES = new Set(["reports", "loanrep", "statements", "stmtan", "recent", "activity", "duesrec"]);
+const REPORT_PAGES = new Set(["reports", "loanrep", "statements", "stmtan", "recent", "activity", "duesrec", "npawo"]);
 const undoToast = (text, undo) => toast(text, () => { state.toast = null; undo(); render(); });
 const ESC_CANCEL = {
   vouchers: () => { const u = state.ui.voucher; if (!u || !u.dirty || u.saving) return false;
