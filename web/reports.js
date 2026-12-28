@@ -66,12 +66,15 @@ export function makeReportsPage(env) {
         // bold, a line over it; a group of one account has no total line)
         out.push({ k: "grp", name: g.name, amt: null });
         for (const r of g.rows) out.push({ k: "acc", name: r.name, amt: r.amt, id: r.id, indent: true });
-        if (g.rows.length > 1) out.push({ k: "gtot", name: "", amt: gt });
+        if (g.rows.length > 1) out.push({ k: "gtot", name: gtName(g.name), amt: gt });
       }
     }
     return { rows: out, total: r2(total) };
   }
   const line = (name, amt) => ({ k: "line", name, amt, bold: true });
+  // GROUP TOTAL LABEL (owner, 28/12/2026: "add in small letter bold, proper case, 'Advances Total' label for the total; apply
+  // for all"): "ADVANCES" -> "Advances Total" (TB, BS, P&L, WC, Trading)
+  const gtName = n => String(n || "").toLowerCase().replace(/(^|[\s(\-\/&,.])([a-z])/g, (m, a, b) => a + b.toUpperCase()) + " Total";
 
   function sideEl(title, s, total, onAcc, cls) {
     return h("div", { class: "stm-side " + (cls || "") },
@@ -371,7 +374,7 @@ export function makeReportsPage(env) {
     const sum = (list, k) => r2(list.reduce((a, r) => a + (r[k] || 0), 0));
     const groups = [];
     for (const r of rows) { let g = groups.find(x => x.id === r.gid); if (!g) groups.push(g = { id: r.gid, name: r.gname, rows: [] }); g.rows.push(r); }
-    const gx = g => ({ name: "",   // the group total: just the figures under a line (owner: "no need to repeat Total ADVANCES")
+    const gx = g => ({ name: gtName(g.name),   // the group total: just the figures under a line (owner: "no need to repeat Total ADVANCES")
       gname: g.name, op: sum(g.rows, "op"), dr: sum(g.rows, "dr"), cr: sum(g.rows, "cr"), cl: sum(g.rows, "cl"), kind: "gtot" });
     const extra = [];
     const prior = r2(Number(data.prior || 0));
@@ -393,7 +396,7 @@ export function makeReportsPage(env) {
         cdr: filtered ? r2(d.reduce((x, r) => x + (r.cl > 0 ? r.cl : 0), 0)) : tdr, ccr: filtered ? r2(d.reduce((x, r) => x + (r.cl < 0 ? -r.cl : 0), 0)) : tcr }; };
     const go = r => r.kind === "acc" ? () => drill(r.id) : null;
     const L = { drill: go, dt: "the ledger" };
-    const cols = [{ t: "Account", v: r => r.name, cls: r => "nm" + (r.kind === "acc" && !byGroup ? " tbg-acc" : "") + (r.kind === "line" ? " bad" : ""), ...L },
+    const cols = [{ t: "Account", v: r => r.name, cls: r => "nm" + (r.kind === "acc" && !byGroup ? " tbg-acc" : "") + (r.kind === "line" ? " bad" : "") + (r.kind === "gtot" ? " gt-lbl" : ""), ...L },
       ...(full ? [{ t: "Opening", num: true, v: r => opT(r.op), val: r => r.op, ...L },
         ...dcPair({ t: W.dr, num: true, v: r => r.dr == null ? "" : money(r.dr), val: r => r.dr, ...L },
           { t: W.cr, num: true, v: r => r.cr == null ? "" : money(r.cr), val: r => r.cr, ...L })] : []),

@@ -3015,3 +3015,9 @@ html body .gd-t.rp-gt tbody tr.tot>td,html body .gd-t.rp-stm tbody tr>td.st-gtot
 html body .gd-t.rp-gt tbody tr.tot>td.n,.gt-u{text-decoration:underline double;text-underline-offset:4px;text-decoration-thickness:1px;font-weight:700}
 .stm-r.gtot .am{border-top:0!important}
 @media print{html body .gd-t.rp-stm tbody tr>td.st-grp,html body .gd-t.rp-gt tbody tr.grp>td{color:#000!important;background:#fff!important}}
+/* GROUP TOTAL LABEL AND NO ITALICS (owner, 28/12/2026): the group total row says "<Group> Total" in small bold proper case;
+   the statement lines that were italic (Net Profit / Loss, Working Capital, earlier years, Difference) are bold dark text */
+html body .gd-t.rp-gt tbody tr.tot>td.gt-lbl,html body .gd-t.rp-stm tbody tr>td.st-gtot{font-size:.86em;font-weight:700!important;color:var(--ink)!important}
+.stm-r.gtot .nm{font-size:.86em;font-weight:700}
+html body .gd-t.rp-stm td.st-line,html body .tb-r.line,html body .stm-r.line{font-style:normal!important;font-weight:700!important}
+html body .gd-t.rp-stm td.st-line:not(.n){color:var(--ink)!important}
