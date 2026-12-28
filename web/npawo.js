@@ -12,7 +12,7 @@ import { nfLoan } from "./display.js";
 import { grid } from "./grid.js";
 import { dateBox } from "./datebox.js";
 import { popup } from "./popup.js";
-import { loanPop } from "./loanpop.js";   // the loan ledger / detail pop-up (as the Dues list)
+import { loanPop, loanBtn } from "./loanpop.js";   // the loan ledger / detail pop-up (as the Dues list) and the 📄 Loan button
 
 export function makeNpaWoPage(env) {
   const { h, sb, state, render, niceError, toast } = env;
@@ -127,11 +127,9 @@ export function makeNpaWoPage(env) {
       canTick && { t: "✓", v: r => r._tot ? "" :
         h("input", { type: "checkbox", class: "dl-tk", checked: ui.tk.has(r.loan_id), title: "Tick · Shift+click = every loan from the last tick",
           onclick: e => { e.stopPropagation(); if (e.shiftKey) tickRange(r); else { tick(r, e.target.checked); ui.a = r.loan_id; } render(); } }), k: false, cls: "dl-tkc", hcls: "dl-tkc" },
-      // LEDGER LINK (owner, 28/12/2026: "give me ledger link"): 📒 Ledger by the name = the loan ledger pop-up (every receipt,
-      // running balance); a second click on Last paid / Balance opens it too
-      { t: "Customer", v: r => r._tot ? r.customer : h("span", {}, r.customer,
-          h("button", { class: "dl-ld noprint", title: "Loan ledger of " + r.customer + " (every receipt, running balance)", "aria-label": "Loan ledger",
-            onclick: e => { e.stopPropagation(); e.preventDefault(); ledger(r); } }, h("span", { "aria-hidden": "true" }, "📒"), " Ledger")), val: r => r.customer, cls: "nm" },
+      // 📄 LOAN (owner: "I need Loan details instead of Ledger" next to the name; first "give me ledger link"): the Loan detail
+      // pop-up; a second click on Last paid / Balance still opens the loan ledger
+      { t: "Customer", v: r => r._tot ? r.customer : h("span", {}, r.customer, loanBtn(h, () => { if (state.company) loanPop(env, "detail", r, today(), state.company.id); }, r.customer)), val: r => r.customer, cls: "nm" },
       { t: "Line", v: r => r._tot ? "" : r.line_name || "", val: r => r.line_name || "" },
       { t: "Loan date", v: r => r._tot ? "" : h("span", {}, fDs(r.loan_date), h("small", { class: "dl-tag" }, " " + typ(r))), val: r => r.loan_date },
       { t: "Loan amt", num: true, v: r => r._tot ? "" : M(r.loan_amount), val: r => N(r.loan_amount) },

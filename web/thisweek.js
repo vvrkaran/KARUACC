@@ -14,7 +14,7 @@
 import { nfLoan } from "./display.js";
 import { popup } from "./popup.js";
 import { dateBox } from "./datebox.js";
-import { loanPop } from "./loanpop.js";   // the loan ledger pop-up (as the Dues list / NPA & Write-off)
+import { loanPop, loanBtn } from "./loanpop.js";   // the Loan detail pop-up and its 📄 Loan button
 
 export function makeThisWeekPage(env) {
   const { h, sb, state, render, niceError } = env;
@@ -50,9 +50,8 @@ export function makeThisWeekPage(env) {
   function listPop(title, sub, list, extra) {
     const el = popup(h, { title, sub, wide: true, onClose: () => el.remove(),
       cols: [{ t: "Customer" }, { t: "Company" }, { t: "Line" }, { t: "Phone" }, { t: "Loan" }, { t: extra ? extra[0] : "Missed", n: true }, { t: "Balance", n: true }, { t: "Last paid" }],
-      // 📒 LEDGER (owner: "add a Ledger icon so we can see the detail"): the loan's ledger as on today, in its own company
-      rows: list.map(x => ({ cells: [h("span", {}, x.customer, h("button", { class: "dl-ld", title: "Loan ledger (as on today)",
-          onclick: () => loanPop(env, "ledger", x, today(), x.co_id) }, "📒 Ledger")), x.code, x.line || "", x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "",
+      // 📄 LOAN (owner: "I need Loan details instead of Ledger"): the loan's Loan detail as on today, in its own company
+      rows: list.map(x => ({ cells: [h("span", {}, x.customer, loanBtn(h, () => loanPop(env, "detail", x, today(), x.co_id), x.customer)), x.code, x.line || "", x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "",
         fDs(x.loan_date) + " · " + nfLoan(N(x.loan_amount)), extra ? extra[1](x) : String(x.missed), nfLoan(N(x.balance)), x.last_paid ? fD(x.last_paid) : "never"] })),
       empty: "No one this week.",
       foot: list.length ? ["Total " + list.length, "", "", "", "", "", nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), ""] : null });
@@ -74,11 +73,27 @@ export function makeThisWeekPage(env) {
       a.prev += N(x.prev) + N((r.s.buckets_prev_only || {})[k]); return a; }, { n: 0, bal: 0, prev: 0 });
     const isLast = ui.end >= add(monday(today()), -1);
     const go = d => { ui.end = add(ui.end, d); render(); };
-    const perCo = () => { const el = popup(h, { title: "How much came in · by company", sub: "Week " + fD(from) + " – " + fD(ui.end) + "", wide: true, onClose: () => el.remove(),
-        cols: [{ t: "Company" }, { t: "Due in the week", n: true }, { t: "Paid of it", n: true }, { t: "Out of ₹100", n: true }, { t: "All receipts", n: true }, { t: "Lent", n: true }],
-        rows: done.map(r => ({ cells: [r.co.name, nfLoan(N(r.s.due)), nfLoan(N(r.s.paid_due)), N(r.s.due) > 0 ? String(Math.floor(N(r.s.paid_due) / N(r.s.due) * 100)) : "–",
-          nfLoan(N(r.s.collected)), nfLoan(N(r.s.lent))] })),
-        foot: ["Total", nfLoan(due), nfLoan(paid), per == null ? "–" : String(per), nfLoan(sum("collected")), nfLoan(sum("lent"))] }); document.body.append(el); };
+    // BY CUSTOMER (owner, on the By company pop-up: "I need not company, I need customers here"): every loan with dues in the
+    // week, what fell due and how much of it was paid, the biggest shortfall first; read only when opened (week_due_customers
+    // per company, about 1 - 2 s on 12,000 made-up loans), kept while the week stays
+    const perCust = () => { const k = ui.key; let el = null, gone = false;
+      const draw = (body) => { if (gone) return; const n = popup(h, { title: "How much came in · by customer", sub: "Week " + fD(from) + " – " + fD(ui.end) + " · biggest shortfall first", wide: true,
+          onClose: () => { gone = true; if (el) el.remove(); }, ...body }); if (el) el.replaceWith(n); else document.body.append(n); el = n; };
+      const show = list => { const tD = list.reduce((a, x) => a + N(x.due), 0), tP = list.reduce((a, x) => a + N(x.paid), 0), short = list.filter(x => N(x.due) > N(x.paid));
+        draw({ chips: [["Customers", String(list.length)], ["Due", nfLoan(tD)], ["Paid", nfLoan(tP)], ["Not paid", nfLoan(tD - tP) + " (" + short.length + ")", tD > tP ? "neg" : null]],
+          cols: [{ t: "Customer" }].concat(done.length > 1 ? [{ t: "Company" }] : [], [{ t: "Line" }, { t: "Phone" }, { t: "Loan" }, { t: "Due in the week", n: true }, { t: "Paid of it", n: true }, { t: "Not paid", n: true }, { t: "Balance", n: true }, { t: "Last paid" }]),
+          rows: list.map(x => ({ cls: N(x.paid) >= N(x.due) ? "done" : N(x.paid) > 0 ? "" : "late",
+            cells: [h("span", {}, x.customer, loanBtn(h, () => loanPop(env, "detail", x, today(), x.co_id), x.customer))].concat(done.length > 1 ? [x.code] : [],
+              [x.line || "", x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "", fDs(x.loan_date) + " · " + nfLoan(N(x.loan_amount)),
+              nfLoan(N(x.due)), N(x.paid) ? nfLoan(N(x.paid)) : "", N(x.due) > N(x.paid) ? nfLoan(N(x.due) - N(x.paid)) : "✓", nfLoan(N(x.balance)), x.last_paid ? fDs(x.last_paid) : "never"]) })),
+          foot: ["Total " + list.length].concat(done.length > 1 ? [""] : [], ["", "", "", nfLoan(tD), nfLoan(tP), nfLoan(tD - tP), nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), ""]),
+          empty: "No dues this week." }); };
+      if (ui.cust && ui.cust.key === k) return show(ui.cust.list);
+      draw({ body: h("div", { class: "s" }, "Reading the customers...") });
+      Promise.all(done.map(r => sb.rpc("week_due_customers", { p_company: r.co.id, p_from: from, p_to: ui.end })
+          .then(({ data, error }) => { if (error) throw error; return (data || []).map(x => Object.assign({ code: r.co.code, co_id: r.co.id }, x)); })))
+        .then(ls => { const list = [].concat(...ls).sort((a, b) => (N(b.due) - N(b.paid)) - (N(a.due) - N(a.paid)) || String(a.customer).localeCompare(String(b.customer)));
+          ui.cust = { key: k, list }; show(list); }, e => draw({ body: h("div", { class: "err" }, niceError(e)) })); };
     const pick = v => { if (!v) return; let e = add(monday(v), 6); const last = add(monday(today()), -1); if (e > last) e = last; ui.end = e; render(); };
 
     return h("div", { class: "tw-page" },
@@ -99,7 +114,7 @@ export function makeThisWeekPage(env) {
         // 2 how much came in
         card("1. How much came in?", per == null ? "No dues this week" : per + " out of every ₹100",
           due > 0 ? "Due " + M(due) + " · paid " + M(paid) + " · all receipts " + M(sum("collected")) + " (" + sum("receipts") + ")" : "All receipts " + M(sum("collected")),
-          done.length ? ["By company", perCo] : null, per == null ? "" : per >= 95 ? "good" : per >= 85 ? "mid" : "bad"),
+          done.length ? ["By customer", perCust] : null, per == null ? "" : per >= 95 ? "good" : per >= 85 ? "mid" : "bad"),
         // 3 slipping
         card("2. Who is slipping?", slip.length + " customer" + (slip.length === 1 ? "" : "s"), slip.length ? "Now 2 dues missed (this week): call them this week" : "No one reached 2 missed dues",
           slip.length ? ["Call list", () => listPop("Call list · missed 2 dues", "Week " + fD(from) + " – " + fD(ui.end) + " · biggest balance first", slip)] : null, slip.length ? "bad" : "good"),

@@ -15,7 +15,7 @@ import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
 import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay, paiseSwitch, paidInOk, odW } from "./display.js";   // figures: Settings > Figures
 import { grid, filterBar, coCtx } from "./grid.js";     // the standard report grid (TBrowse) and filter bar
 import { popup, textHas } from "./popup.js";
-import { loanPop as loanPopUp } from "./loanpop.js";   // the dues / receipts pop-up of one loan              // the standard pop-up
+import { loanPop as loanPopUp, loanBtn } from "./loanpop.js";   // the dues / receipts pop-up of one loan              // the standard pop-up
 import { printAsk } from "./print.js";
 import { repSwitch } from "./repswitch.js";
 import { FU, FU_GROUPS, FU_STATES, fuGroupOk, fuStateOk, fuLabel, fuText, fuCls } from "./followup.js";   // the follow-up analyser's words (migration 145)
@@ -56,6 +56,12 @@ export function makeLoanReportsPage(env) {
   const phone = () => window.innerWidth / (window.appZoom || 1) < 761;
   const typeOf = r => r.frequency === "MONTHLY" ? "Monthly" : ({ 1: "Daily", 7: "Weekly", 14: "14 days", 15: "15 days", 10: "10 days" }[r.every_days] || "Every " + r.every_days + " days");
   const cust = r => r.customer;   // no customer code on screen (owner); typing it in a search still finds the customer
+  // 📄 LOAN IN EVERY LOAN REPORT (owner, 28/12/2026: "in all Loan reports and pop-ups add this icon and give a link to the loan
+  // details"): the customer cell of a loan row = the name and the small 📄 Loan button (the Loan detail pop-up as on the
+  // report's as-on / To date); total and heading rows, and rows without a loan, keep the plain name
+  const custL = r => r && r.loan_id && !r._k && !r._tot && state.company
+    ? h("span", {}, r.customer, loanBtn(h, () => { const u = state.ui.loanrep || {}; loanPopUp(env, "detail", r, u.ason || todayISO(), state.company.id); }, r.customer))
+    : cust(r);
   const NOLINE = "(no line)";
   // NO LOAN NUMBERS on screen (owner: the old DOS program never showed one); a loan is its customer + loan date. A search still finds the number.
   const lineOf = r => r.line_name || NOLINE;
@@ -446,7 +452,7 @@ export function makeLoanReportsPage(env) {
     if (!rows.length) return empty("No loans to show.");
     const full = ui.fmt === "full";
     const cols = full ? [
-      { t: "#", v: r => r._i, ph: false }, { t: "Customer", v: r => r._k ? cust(r) : [cust(r), npaTag(r)], cls: "nm" },
+      { t: "#", v: r => r._i, ph: false }, { t: "Customer", v: r => r._k ? custL(r) : [custL(r), npaTag(r)], cls: "nm" },
       { t: "Type", v: r => r._k ? "" : typeOf(r), ph: false }, { t: "Date", v: r => fDs(r.loan_date), ph: false }, { t: "Loan", num: true, v: r => M(r.loan_amount) },
       { t: "Due till now", num: true, v: r => r._k === "tot" ? Mz(r.to_pay) : r.dues_now ? r.dues_now + " · " + M(r.to_pay) : "", ph: false },
       { t: "Paid", num: true, v: r => r._k === "tot" ? Mz(r.collected) : N(r.collected) ? (r.paid_dues ? r.paid_dues + " · " : "") + M(r.collected) : "", ph: false },
@@ -457,7 +463,7 @@ export function makeLoanReportsPage(env) {
       { t: "Rate %", sens: true, num: true, ph: false, v: r => { const x = rt(r); if (r._k) return ""; if (x === undefined) return "…";
           return h("span", { class: "lr-rate", title: "Rate given " + pct2(x.given) + " (" + rtTip(r, "given") + ") · rate " + (N(r.balance) > 0 ? "now " : "earned ") + pct2(x.now) + " (" + rtTip(r, "now") + ")" },
             num2(x.given), h("span", { class: "s" }, " → "), h("span", { class: x.low ? "bad" : "" }, num2(x.now))); } }]
-      : [{ t: "#", v: r => r._i }, { t: "Customer", cls: "nm", v: r => r._k ? cust(r) : [cust(r), npaTag(r),
+      : [{ t: "#", v: r => r._i }, { t: "Customer", cls: "nm", v: r => r._k ? custL(r) : [custL(r), npaTag(r),
           // phone: no room for an Overdue column, so it is a red line under the name
           phone() && N(r.pending) > 0 ? h("div", { class: "lr-sub bad" }, odW() + " " + M(r.pending) + (od(r) > 0 ? " · " + od(r) + "d late" : "")) : null] },
         { t: "Date", v: r => fDs(r.loan_date) },
@@ -494,7 +500,7 @@ export function makeLoanReportsPage(env) {
     const custTxt = r => [r.customer, r.party_code, r.loan_no, r.old_no, isNpa(r) ? "npa" : isOld(r) ? "old arrears" : ""].filter(Boolean).join(" ");
     const cols = full ? [
       { t: "#", v: (r, n) => n, k: false, ...D },
-      { t: "Customer", v: r => r._k ? r.customer : [cust(r), npaTag(r)], txt: custTxt, cls: "nm", ...D },
+      { t: "Customer", v: r => r._k ? r.customer : [custL(r), npaTag(r)], txt: custTxt, cls: "nm", ...D },
       { t: "Type", v: r => r._k ? "" : typeOf(r), txt: typeOf, ...D },
       { t: "Date", v: r => r._k ? "" : fDs(r.loan_date), txt: r => fDs(r.loan_date), ...D },
       { t: "Loan", num: true, v: r => M(r.loan_amount), val: r => N(r.loan_amount), ...D },
@@ -507,7 +513,7 @@ export function makeLoanReportsPage(env) {
         v: r => { const x = rt(r); if (r._k) return ""; if (x === undefined) return "…";
           return h("span", { class: "lr-rate", title: "Rate given " + pct2(x.given) + " (" + rtTip(r, "given") + ") · rate " + (N(r.balance) > 0 ? "now " : "earned ") + pct2(x.now) + " (" + rtTip(r, "now") + ")" },
             num2(x.given), h("span", { class: "s" }, " → "), h("span", { class: x.low ? "bad" : "" }, num2(x.now))); }, ...D }]
-      : [{ t: "#", v: (r, n) => n, k: false, ...D }, { t: "Customer", v: r => r._k ? r.customer : [cust(r), npaTag(r)], txt: custTxt, cls: "nm", ...D },
+      : [{ t: "#", v: (r, n) => n, k: false, ...D }, { t: "Customer", v: r => r._k ? r.customer : [custL(r), npaTag(r)], txt: custTxt, cls: "nm", ...D },
         { t: "Date", v: r => r._k ? "" : fDs(r.loan_date), txt: r => fDs(r.loan_date), ...D }, { t: "Loan", num: true, v: r => M(r.loan_amount), val: r => N(r.loan_amount), ...D },
         { t: "Balance", num: true, v: r => Mz(r.balance), val: r => N(r.balance), ...RC },
         { t: odW(), num: true, v: odCell, val: r => N(r.pending), cls: r => N(r.pending) > 0 ? "bad" : "", ...DU },
@@ -606,7 +612,7 @@ export function makeLoanReportsPage(env) {
     }
     const dates = r => r.first_date === r.last_date ? fDs(r.first_date) : fDs(r.first_date) + " – " + fDs(r.last_date);
     return h("div", {}, back,
-      table([{ t: "#", v: r => r._i, ph: false }, { t: "Customer", v: r => cust(r), cls: "nm" },
+      table([{ t: "#", v: r => r._i, ph: false }, { t: "Customer", v: r => custL(r), cls: "nm" },
         { t: "Phone", v: r => r.phone ? h("a", { href: "tel:" + r.phone, onclick: e => e.stopPropagation() }, r.phone) : "" },
         { t: "Loan date", v: r => r.loan_date ? rep6(r) : "", ph: false }, { t: "Due", v: r => r.due_nos ? runs(r.due_nos) + " / " + r.n_dues : "", ph: false }, { t: "Due date", v: r => dates(r), ph: false },
         { t: od ? odW() : "To collect", num: true, v: r => M(r.amount), cls: od ? "bad b" : "b" },
@@ -623,7 +629,7 @@ export function makeLoanReportsPage(env) {
     if (!rs.length) return null;
     const rows = rs.slice().sort((a, b) => lineOf(a).localeCompare(lineOf(b)) || a.customer.localeCompare(b.customer)).map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) }));
     return h("div", { class: "lr-npafol" }, h("h3", { class: "lr-h3" }, "NPA – follow up (no fixed due, not in the totals above)"),
-      table([{ t: "Customer", v: r => [cust(r), npaTag(r)], cls: "nm" },
+      table([{ t: "Customer", v: r => [custL(r), npaTag(r)], cls: "nm" },
         { t: "Phone", v: r => { const p = (NP.get(r.loan_id) || {}).phone; return p ? h("a", { href: "tel:" + p, onclick: e => e.stopPropagation() }, p) : ""; } },
         { t: "Loan date", v: r => r.loan_date ? rep6(r) : "", ph: false }, { t: "Line", v: r => r.loan_date ? lineOf(r) : "", ph: false },
         { t: "Balance", num: true, v: r => M(r.balance) }, { t: "Last paid", v: r => r.loan_date ? fDs(r.last_coll) || "none" : "" },
@@ -658,7 +664,7 @@ export function makeLoanReportsPage(env) {
     return h("div", {},
       h("div", { class: "lr-chips lr-npachips" }, chips.map(([t, v, tip, cls]) => h("span", { class: "lr-chip" + ((t === "NPA loans" && npa.length) || cls === "bad" ? " bad" : "") + (/^Rate/.test(t) ? " sens" : ""), title: tip || null }, h("small", {}, t), v))),
       npa.length ? h("div", { class: "lr-assume" }, ASSUME, h("span", { class: "sens" }, " " + ASSUME_RATE)) : null,
-      npa.length ? table([{ t: "Customer", v: r => r._k ? r.customer : [cust(r), npaTag(r)], cls: "nm" }, { t: "Loan date", v: r => fDs(r.loan_date), ph: false }, { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false },
+      npa.length ? table([{ t: "Customer", v: r => r._k ? r.customer : [custL(r), npaTag(r)], cls: "nm" }, { t: "Loan date", v: r => fDs(r.loan_date), ph: false }, { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false },
         { t: "Loan", num: true, v: r => M(r.loan_amount), ph: false }, { t: "Balance", num: true, v: r => M(r.balance) },
         { t: "Eff. loss", num: true, v: r => { const c = r._k ? r.cap : capital(r), po = r._k ? r.po : paidOut(r); return c ? [M(c), h("div", { class: "lr-sub" }, pct(c, po) + " of paid out")] : "0"; }, cls: "bad" },
         { t: "Rate if no more", sens: true, num: true, v: r => { const q = r._k ? allStop : stopOf(r); return q === undefined ? "…" : pmSigned(q); }, cls: r => { const q = r._k ? allStop : stopOf(r); return q != null && q < 0 ? "bad" : ""; } },
@@ -674,7 +680,7 @@ export function makeLoanReportsPage(env) {
         { t: "Balance", num: true, v: r => Mz(r.bal) }, { t: "%", num: true, v: r => r.n ? pct(r.bal, allBal) : "" }], sumRows,
         [{ t: "Total", n: all.length, pend: sum(all, "pending"), bal: allBal }], "lr-sum"),
       ui.bucket && h("div", { class: "s lr-note" }, "Showing " + B.find(b => b[0] === ui.bucket)[1] + " · tap it again to close."),
-      list.length ? table([{ t: "Customer", v: r => [cust(r), npaTag(r)], cls: "nm" }, { t: "Loan date", v: r => fDs(r.loan_date), ph: false }, { t: "Line", v: r => lineOf(r), ph: false },
+      list.length ? table([{ t: "Customer", v: r => [custL(r), npaTag(r)], cls: "nm" }, { t: "Loan date", v: r => fDs(r.loan_date), ph: false }, { t: "Line", v: r => lineOf(r), ph: false },
         { t: "Pending", num: true, v: r => N(r.pending) > 0 ? r.pending_dues + " · " + M(r.pending) : "–", cls: r => N(r.pending) > 0 ? "bad" : "" },
         { t: "Balance", num: true, v: r => M(r.balance) }, { t: "Days", num: true, v: r => od(r) || "–", cls: r => od(r) > nd ? "bad b" : "" },
         { t: "Last receipt", v: r => r.last_coll ? fDs(r.last_coll) + " · " + days(r.last_coll, ui.ason) + "d ago" : "none", ph: false }],
@@ -861,7 +867,7 @@ export function makeLoanReportsPage(env) {
       { t: pst ? "Posted" : "Collected", v: r => fDs(dOf(r)), ph: by !== "date" ? undefined : false },
       diff && { t: pst ? "Collected" : "Posted", v: r => r._k ? "" : fDs(pst ? r.coll_date : r.posted_on), ph: false, cls: "lr-fill" },
       { t: "Sl.No", v: r => r._k || r.line_no == null ? "" : String(r.line_no), cls: "lr-sl", th: "lr-sl" },   // the line's No on that day's Collections sheet
-      { t: "Customer", v: r => r._k ? r.customer : cust(r), cls: "nm" },
+      { t: "Customer", v: r => r._k ? r.customer : custL(r), cls: "nm" },
       // the same loan information as the Collections ENTRY screen (owner; migration 068): Loan date + repeat ("050126 MLY"),
       // Loan amt, Due ("7/20 · 03/08" = the due this receipt paid into, "Overdue X" in red under it), the balance after it
       { t: "Loan", v: r => r._k || !r.loan_date ? "" : h("span", { title: "Loan Date: " + fD(r.loan_date) }, loanD(r)), cls: "lr-ld", ph: false },
@@ -896,7 +902,7 @@ export function makeLoanReportsPage(env) {
       const rs = loans.filter(r => L.key == null || lk(r) === L.key).sort((a, b) => String(a.loan_date).localeCompare(String(b.loan_date)) || a.customer.localeCompare(b.customer));
       if (!rs.length) return h("div", {}, back, empty("No loans."));
       return h("div", {}, back, ttl, table([
-        { t: "Date", v: r => fDs(r.loan_date) }, { t: "Customer", v: r => r._k ? r.customer : [cust(r), npaTag(r)], cls: "nm" }, { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false },
+        { t: "Date", v: r => fDs(r.loan_date) }, { t: "Customer", v: r => r._k ? r.customer : [custL(r), npaTag(r)], cls: "nm" }, { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false },
         { t: "Type", v: r => r._k ? "" : typeOf(r), ph: false }, { t: "Loan", num: true, v: r => M(r.loan_amount) },
         { t: "Interest", num: true, v: r => Mz(r.interest), ph: false }, { t: "Documents", num: true, v: r => Mz(r.documents), ph: false },
         { t: "Collected", num: true, v: r => Mz(r.collected), ph: false }, { t: "Balance", num: true, v: r => r._k ? Mz(r.balance) : N(r.balance) > 0 ? M(r.balance) : "Closed" }],
@@ -959,7 +965,7 @@ export function makeLoanReportsPage(env) {
     if (!rows.length) return h("div", {}, schips, empty(rowsAll.length ? "No loans in this state as on this date." : "No running loans as on this date."));
     const cols = [
       { t: "Status", v: r => h("span", { class: "fu-st " + fuCls(r) }, fuLabel(r)) },
-      { t: "Customer", v: r => cust(r), cls: "nm" },
+      { t: "Customer", v: r => custL(r), cls: "nm" },
       { t: "Line", v: r => lineOf(r), ph: false },
       { t: "Phone", v: r => r.phone ? h("a", { href: "tel:" + r.phone, onclick: e => e.stopPropagation() }, r.phone) : "", ph: false },
       { t: "What happened · what to do", v: r => { const x = fuText(r); return [h("span", {}, x.t), x.todo ? h("small", { class: "fu-todo" }, " → " + x.todo) : null]; }, cls: "fu-txt" },
@@ -994,7 +1000,7 @@ export function makeLoanReportsPage(env) {
     return h("div", {}, h("div", { class: "lr-chips" }, [["Written off", out.length + (out.length === 1 ? " loan · " : " loans · ") + M(tot.wo)], ["Recovered since", M(tot.rec) + " · " + (pct(tot.rec, tot.wo) || "0%")], ["Claim still open", M(sum(out, "claim"))]]
         .map(([k, v]) => h("span", { class: "lr-chip" }, h("small", {}, k), v))),
       table([
-      { t: "Customer", v: r => cust(r), cls: "nm" }, { t: "Line", v: r => lineOf(r), ph: false },
+      { t: "Customer", v: r => custL(r), cls: "nm" }, { t: "Line", v: r => lineOf(r), ph: false },
       { t: "Loan date", v: r => fDs(r.loan_date), ph: false }, { t: "Loan", num: true, v: r => M(r.loan_amount), ph: false },
       { t: "Written off", v: r => fDs(r.wo_date) }, { t: "Amount", num: true, v: r => M(r.wo_amount) },
       { t: "Recovered", num: true, v: r => N(r.recovered) ? M(r.recovered) : "", title: "Collected after the write-off (Bad debts recovered)" },
@@ -1012,7 +1018,7 @@ export function makeLoanReportsPage(env) {
     if (!rows.length) return empty("No closed loans up to this date.");
     const diff = r => (r.closed_on && r.last_due ? days(r.last_due, r.closed_on) : 0);
     return h("div", {}, table([
-      { t: "Customer", v: r => cust(r), cls: "nm" }, { t: "Line", v: r => lineOf(r), ph: false },
+      { t: "Customer", v: r => custL(r), cls: "nm" }, { t: "Line", v: r => lineOf(r), ph: false },
       { t: "Date", v: r => fDs(r.loan_date) }, { t: "Loan", num: true, v: r => M(r.loan_amount) }, { t: "Last due", v: r => fDs(r.last_due), ph: false },
       { t: "Closed on", v: r => fDs(r.closed_on) },
       { t: "", v: r => !r.closed_on ? "" : diff(r) > 0 ? diff(r) + " days late" : diff(r) < 0 ? -diff(r) + " days early" : "on time", cls: r => !r.closed_on ? "" : diff(r) > 0 ? "bad" : "ok" },
