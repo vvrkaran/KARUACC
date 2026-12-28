@@ -136,7 +136,7 @@ export function makeDuesListPage(env) {
     h("button", { class: "dl-ld noprint", title: "Loan detail of " + r.customer + " (the ledger is a tab there)", "aria-label": "Loan detail",
       onclick: e => { e.stopPropagation(); e.preventDefault(); if (state.company) loanLink(ui, state.company, r, "detail"); } }, h("span", { "aria-hidden": "true" }, "📄"), " Loan"));
   const custCell0 = (ui, r) => isNpa(ui, r)
-    ? h("span", {}, r.customer, h("small", { class: "dl-npa", title: "NPA loan: a due unpaid and no payment for more than the NPA days (Settings > Loans), or marked NPA" }, " NPA"))
+    ? h("span", {}, r.customer, h("small", { class: "dl-npa", title: "NPA loan: marked NPA (Entries > NPA & Write-off)" }, " NPA"))
     : isOld(ui, r) ? h("span", {}, r.customer, h("small", { class: "dl-npa dl-old", title: "Old arrears: its oldest unpaid due is past the NPA days, but a payment came within them (so not NPA)" }, " Old arrears"))
     : r.customer;
   const setWeek = (ui, f) => { ui.from = f; ui.data = null; render(); };
@@ -568,7 +568,7 @@ export function makeDuesListPage(env) {
     const rs = npaV ? all.filter(r => !r.removed || r.mark !== "OUTCOME").sort((a, b) => N(b.balance) - N(a.balance)) : qn(q).sort(QSORT[q]);
     ui.tk ||= new Set(); const shownIds = new Set(rs.map(r => r.loan_id)); [...ui.tk].forEach(id => { if (!shownIds.has(id)) ui.tk.delete(id); });
     const ticked = rs.filter(r => ui.tk.has(r.loan_id));
-    const qbar = npaV ? h("div", { class: "dl-qbar" }, h("span", { class: "s dl-qtip" }, h("b", {}, rs.length + (rs.length === 1 ? " loan" : " loans")), " · balance " + M(rs.reduce((a, r) => a + N(r.balance), 0)) + " · NPA (no payment for more than " + QLIM.rec + " days) and loans moved here (OTS, legal, settlement). Tick lines to move them, or open one."),
+    const qbar = npaV ? h("div", { class: "dl-qbar" }, h("span", { class: "s dl-qtip" }, h("b", {}, rs.length + (rs.length === 1 ? " loan" : " loans")), " · balance " + M(rs.reduce((a, r) => a + N(r.balance), 0)) + " · loans marked NPA and loans moved here (OTS, legal, settlement). Tick lines to move them, or open one."),
         h("span", { class: "grow" }), can() && rs.length && h("button", { class: "mini", onclick: () => { if (ticked.length === rs.length) ui.tk.clear(); else rs.forEach(r => ui.tk.add(r.loan_id)); render(); } },
         ticked.length === rs.length ? "Untick all" : "Tick all " + rs.length))
       : h("div", { class: "dl-qbar" }, h("span", { class: "seg-g" }, QS.map(([k, t, tip]) => { const l = qn(k);
@@ -676,7 +676,7 @@ export function makeDuesListPage(env) {
         h("button", { class: "seg" + (ui.view === "old" ? " on" : ""), title: "Old arrears: started paying again (a receipt within the NPA days) but the oldest unpaid due is older than that – kept off Weekly monitoring. Move one to Weekly monitoring if it is rescheduled.",
           onclick: () => { ui.view = "old"; ui.tk && ui.tk.clear(); render(); } }, "Old arrears" + (ui.data && ui.fu ? " (" + wkLoans(ui, "OLD") + ")" : "")),
         [["past", "PAST", "Past dues", "Past dues worth monitoring: loans behind, not on this week's list and not NPA – decide each one (Outcome, Move to…)"],
-         ["npa", "NPA", "NPA – Recovery", "NPA (no payment for more than the NPA days) and loans moved here (OTS, legal): recovery"]].map(([v, k, t, tip]) =>
+         ["npa", "NPA", "NPA – Recovery", "Loans marked NPA and loans moved here (OTS, legal): recovery"]].map(([v, k, t, tip]) =>
           h("button", { class: "seg" + (ui.view === v ? " on" : ""), title: tip, onclick: () => { ui.view = v; ui.tk && ui.tk.clear(); render(); } },
             t + (ui.past && ui.data ? " (" + ui.past.filter(r => !r.removed && !(ui.wo && ui.wo.has(r.loan_id)) && listOf(ui, r) === k).length + ")" : "")))),
       h("label", { class: "s" }, "Line"), h("select", { title: "Line", onchange: e => { ui.line = e.target.value; render(); } }, h("option", { value: "" }, "All lines"), lines.map(l => h("option", { value: l, selected: ui.line === l }, l))),

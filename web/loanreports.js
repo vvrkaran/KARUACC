@@ -383,8 +383,8 @@ export function makeLoanReportsPage(env) {
   const NPA_CHIPS = [90, 120, 150, 180];
   function npaDaysBox(ui) {
     const eff = effNpa(), admin = state.me && state.me.role === "admin";
-    const tip = "A running loan is NPA when a due is unpaid and NO PAYMENT has come for more than this many days. One number for the whole workspace" + (admin ? "." : ": set by your administrator.");
-    if (!admin) return h("div", { class: "lr-f" }, h("label", { title: tip }, "Flag NPA after"), h("span", { class: "lr-ro", title: tip }, eff + " days without payment"));
+    const tip = "NPA is marked by hand (NPA & Write-off). This number only SUGGESTS loans to mark (closing date or last payment more than this many days ago) and sets Old arrears. One number for the whole workspace" + (admin ? "." : ": set by your administrator.");
+    if (!admin) return h("div", { class: "lr-f" }, h("label", { title: tip }, "Suggest NPA after"), h("span", { class: "lr-ro", title: tip }, eff + " days"));
     const save = async n => {
       if (n === eff) return;
       try { await setDisplay({ npa_days: String(n) }); } catch (e) { ui.err = niceError(e); render(); return; }
@@ -397,7 +397,7 @@ export function makeLoanReportsPage(env) {
       oninput: e => { ui.npaEdit = e.target.value.replace(/[^0-9]/g, "").slice(0, 4); e.target.value = ui.npaEdit; },
       onkeydown: e => { if (e.key === "Enter") typed(); if (e.key === "Escape") { e.preventDefault(); ui.npaEdit = null; render(); } } });
     return h("div", { class: "lr-f lr-npaf" },
-      h("label", { title: tip }, "Flag NPA after (days without payment) ", h("span", { class: "s" }, "· whole workspace")),
+      h("label", { title: tip }, "Suggest NPA after (days) ", h("span", { class: "s" }, "· whole workspace")),
       h("div", { class: "row lr-npachoose" },
         h("div", { class: "seg-g", role: "radiogroup", "aria-label": "Flag NPA after" }, NPA_CHIPS.map(n =>
           h("button", { class: eff === n ? "on" : "", role: "radio", "aria-checked": eff === n ? "true" : "false", onclick: () => save(n) }, String(n)))),
@@ -665,7 +665,7 @@ export function makeLoanReportsPage(env) {
         npa.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })),
         [{ _k: "tot", customer: npa.length + " NPA loans", party_code: "", loan_amount: sum(npa, "loan_amount"), balance: sum(npa, "balance"), cap: sum(npa, capital), po: sum(npa, paidOut), rec: sum(npa, r => x(r).recovered) }])
         : empty("No NPA loans on this date."),
-      h("div", { class: "s lr-note noprint" }, "NPA = a due unpaid and no payment for more than " + nd + " days (a payment makes it Old arrears or Live by itself), or marked by hand (✋) on the Loan detail. Collections stay open: any money can still be entered."),
+      h("div", { class: "s lr-note noprint" }, "NPA = loans marked NPA by hand (Entries > NPA & Write-off, or Loan detail); it stays until put Back to Live. Loans past their closing date or unpaid for more than " + nd + " days are only suggested there. Collections stay open: any money can still be entered."),
       h("h3", { class: "lr-h3" }, odW() + " ageing · every running loan"),
       table([{ t: "Oldest unpaid due", v: r => r.t, cls: "nm" }, { t: "Loans", num: true, v: r => r.n || "" }, { t: odW(), num: true, v: r => Mz(r.pend) },
         { t: "Balance", num: true, v: r => Mz(r.bal) }, { t: "%", num: true, v: r => r.n ? pct(r.bal, allBal) : "" }], sumRows,
@@ -813,7 +813,8 @@ export function makeLoanReportsPage(env) {
   }
   function npaBarLive(ui, L, bal) {
     const x = NP.get(L.id) || {};
-    const st = bal <= 0 ? "Closed" : x.npa ? (x.hand === "NPA" ? "NPA · marked by hand" : "NPA · since " + fDs(x.since)) : x.old ? "Old arrears · still paying, not NPA" + (x.hand === "LIVE" ? " · kept live by hand" : "") : x.hand === "LIVE" ? "Live · kept live by hand" : "Live";
+    // 169 NPA = the hand mark only (owner: "client agreed to manually mark NPA"): Mark NPA / Back to Live
+    const st = bal <= 0 ? "Closed" : x.npa ? "NPA · marked " + fDs(x.since) : x.old ? "Old arrears · still paying, not NPA" : "Live";
     const mark = async (mode, what) => {
       const note = window.prompt(what + " - type the reason:");
       if (note == null) return;
@@ -827,12 +828,11 @@ export function makeLoanReportsPage(env) {
     // marks (by user …) and the system's own changes by the days rule (by system), newest first
     const word = m => m === "NPA" ? "NPA by hand" : m === "LIVE" ? "Keep live" : m === "NPA_SYS" ? "NPA" : m === "AUTO" ? "Live / Old arrears" : "Automatic";
     const line = g => g.sys ? (g.new === "NPA_SYS" ? "NPA" : "Out of NPA") + " by system on " + fDs(String(g.at).slice(0, 10)) + ": " + (g.note || "")
-      : (g.new === "NPA" ? "Marked NPA" : g.new === "LIVE" ? "Kept live" : "Back to automatic") + " by user " + (g.by || "?") + " on " + fDs(String(g.at).slice(0, 10)) + ": " + (g.note || "");
+      : (g.new === "NPA" ? "Marked NPA" : g.new === "LIVE" ? "Kept live" : "Back to Live") + " by user " + (g.by || "?") + " on " + fDs(String(g.at).slice(0, 10)) + ": " + (g.note || "");
     return h("span", { class: "lr-npabar" },
       h("span", { class: "lr-tag " + (x.npa ? "npa" : x.old && bal > 0 ? "old" : "live") }, st),
       bal > 0 && canMark() && [x.hand !== "NPA" && h("button", { class: "mini noprint", onclick: () => mark("NPA", "Mark this loan NPA") }, "Mark NPA"),
-        x.hand !== "LIVE" && h("button", { class: "mini noprint", onclick: () => mark("LIVE", "Keep this loan live") }, "Keep live"),
-        x.hand && h("button", { class: "mini noprint", onclick: () => mark(null, "Back to automatic (by days late)") }, "Automatic")],
+        x.hand === "NPA" && h("button", { class: "mini noprint", onclick: () => mark(null, "Back to Live (take the NPA mark off)") }, "Back to Live")],
       hist.length ? h("span", { class: "s lr-npahist", title: "NPA history (newest first):\n" + hist.map(line).join("\n") },
         " · " + line(hist[0]), hist.length > 1 && h("button", { class: "mini noprint", onclick: () => { ui.nhAll = !ui.nhAll; render(); } }, ui.nhAll ? "Hide history" : "NPA history (" + hist.length + ")"),
         ui.nhAll && h("ol", { class: "s lr-nhlist" }, hist.map(g => h("li", {}, line(g))))) : null);
