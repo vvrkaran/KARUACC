@@ -14,6 +14,7 @@
 import { nfLoan } from "./display.js";
 import { popup } from "./popup.js";
 import { dateBox } from "./datebox.js";
+import { loanPop } from "./loanpop.js";   // the loan ledger pop-up (as the Dues list / NPA & Write-off)
 
 export function makeThisWeekPage(env) {
   const { h, sb, state, render, niceError } = env;
@@ -49,7 +50,9 @@ export function makeThisWeekPage(env) {
   function listPop(title, sub, list, extra) {
     const el = popup(h, { title, sub, wide: true, onClose: () => el.remove(),
       cols: [{ t: "Customer" }, { t: "Company" }, { t: "Line" }, { t: "Phone" }, { t: "Loan" }, { t: extra ? extra[0] : "Missed", n: true }, { t: "Balance", n: true }, { t: "Last paid" }],
-      rows: list.map(x => ({ cells: [x.customer, x.code, x.line || "", x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "",
+      // 📒 LEDGER (owner: "add a Ledger icon so we can see the detail"): the loan's ledger as on today, in its own company
+      rows: list.map(x => ({ cells: [h("span", {}, x.customer, h("button", { class: "dl-ld", title: "Loan ledger (as on today)",
+          onclick: () => loanPop(env, "ledger", x, today(), x.co_id) }, "📒 Ledger")), x.code, x.line || "", x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "",
         fDs(x.loan_date) + " · " + nfLoan(N(x.loan_amount)), extra ? extra[1](x) : String(x.missed), nfLoan(N(x.balance)), x.last_paid ? fD(x.last_paid) : "never"] })),
       empty: "No one this week.",
       foot: list.length ? ["Total " + list.length, "", "", "", "", "", nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), ""] : null });
@@ -63,7 +66,7 @@ export function makeThisWeekPage(env) {
     const loading = rows.filter(r => r.wait).length, errs = rows.filter(r => !r.wait && r.err);
     const sum = k => done.reduce((a, r) => a + N(r.s[k]), 0);
     const due = sum("due"), paid = sum("paid_due"), per = due > 0 ? Math.floor(paid / due * 100) : null;
-    const tag = (r, l) => (r.s[l] || []).map(x => Object.assign({ code: r.co.code }, x));
+    const tag = (r, l) => (r.s[l] || []).map(x => Object.assign({ code: r.co.code, co_id: r.co.id }, x));
     const slip = [].concat(...done.map(r => tag(r, "slipping"))).sort((a, b) => N(b.balance) - N(a.balance));
     const back = [].concat(...done.map(r => tag(r, "back"))).sort((a, b) => N(b.paid) - N(a.paid));
     const B = [["b0", "Paying on time"], ["b1", "Missed 1 due"], ["b2", "Missed 2 dues"], ["b3", "Missed 3 or more"], ["npa", "NPA"]];
