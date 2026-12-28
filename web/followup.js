@@ -63,7 +63,7 @@ const oldTag = r => N(r.days_behind) > (Number(getDisplay().npa_days) || 90) ? "
 export function fuLabel(r) {
   const c = fuCat(r), sub = subLabel(r);
   if (c === "OLD") return sub;
-  return (c === "NPA" ? (byHand(r) ? "NPA ✋" : "NPA") : "Live") + " · " + sub;
+  return (c === "NPA" ? "NPA" : "Live") + " · " + sub;
 }
 function subLabel(r) {
   const w = N(r.whole);
@@ -112,7 +112,7 @@ export function fuText(r) {
   if (r.ended) t += " Past the last due (" + fD(r.last_due) + "); " + M(r.balance) + " still to close.";
   // the broad state in words first, so the text and the label say the same
   const c = fuCat(r);
-  t = (c === "NPA" ? (byHand(r) ? "NPA (marked by hand). " : "NPA: no payment for more than " + npaDays() + " days. ")
+  t = (c === "NPA" ? "NPA (marked). "
     : c === "OLD" ? "Old arrears (not NPA): oldest due more than " + npaDays() + " days late, but a payment came within " + npaDays() + " days. " : "Live. ") + t;
   return { t, todo };
 }

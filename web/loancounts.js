@@ -47,7 +47,7 @@ export function loanChips(c) {
   if (!c) { box.textContent = c === null ? "…" : ""; return box; }
   const add = (cls, txt, tip) => { const s = document.createElement("span"); s.className = cls; s.textContent = txt; s.title = tip; box.append(s); };
   if (c.live) add("lc-live", c.live + " live", "Running loans, not NPA");
-  if (c.npa) add("lc-npa", c.npa + " NPA", "Running loans flagged NPA (no payment for the NPA days, or marked by hand)");
+  if (c.npa) add("lc-npa", c.npa + " NPA", "Running loans marked NPA");
   add("lc-tot", String(c.total), "All loans of the customer");
   if (c.closed) add("lc-cl", c.closed + " closed", "Closed loans");
   return box;
