@@ -31,6 +31,7 @@ import { makeLogins } from "./logins.js";
 import { makeLedgerEditPage } from "./ledgeredit.js";
 import { makeLayout, GROUPS } from "./layout.js";
 import { makeDevSettings, pickCols } from "./pickcols.js";
+import { setLoanBtnLook } from "./loanpop.js";   // the 📄 Loan button look (Developer settings)
 import { focusDateBox, dateField } from "./datebox.js";
 import { pwBox } from "./pwbox.js";
 import { grid } from "./grid.js";
@@ -219,7 +220,8 @@ const activityPage = makeActivityPage({ h, sb, state, render, niceError, toast }
 const ledgerEditPage = makeLedgerEditPage({ h, sb, state, render, toast, niceError, picker, years });
 // Dashboard -> "Open in the Cash / Bank book": show that book on that date
 // Menu & Dashboard layout (migration 045): one for all workspaces, set by the owner
-const devset = makeDevSettings({ h, sb, state, render, toast, niceError });   // Developer settings: search box columns (owner)
+const devset = makeDevSettings({ h, sb, state, render, toast, niceError });
+setLoanBtnLook(() => state.layout);   // the 📄 Loan button follows the owner's Developer settings choice   // Developer settings: search box columns (owner)
 const layout = makeLayout({ h, sb, state, render, toast, niceError, pages: () => PAGES, rail: () => rail });   // rail: the laptop menu's lists (arranged on the same screen)
 // MENU RAIL (rail.js): the groups Dashboard / Master / Transactions / Reports - Accounts / Loans / Common / Settings / Extras /
 // Under Dev / Recent; only screens pageAllowed lets through
