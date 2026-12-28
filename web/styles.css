@@ -2984,3 +2984,7 @@ tr.dl-sub td{color:var(--muted);background:color-mix(in srgb,var(--muted) 6%,tra
 .lp-cur{background:#e0ecff;color:#1d4ed8}
 .cp-t tr.lp-currow td{background:#f3f7ff}
 @media print{.lp-tag{background:none;border:1px solid currentColor}}
+
+/* NPA & Write-off screen (owner, 28/12/2026) */
+.nw-sug{display:inline-block;border-radius:999px;padding:0 7px;font-size:.82em;background:#fff4e0;color:#9a5b00}
+.gd-t tr.nw-pk td{background:color-mix(in srgb, var(--accent) 10%, transparent)}
