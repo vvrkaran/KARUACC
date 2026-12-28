@@ -41,7 +41,7 @@ export function makeLoanReportsPage(env) {
   const fDm = s => (s ? s.slice(8, 10) + "/" + s.slice(5, 7) : "");
   // a loan as on the Collections entry screen: the loan date as 6 digits and its repeat (160226 14D, 050126 MLY)
   const loanD = r => (r.loan_date ? r.loan_date.slice(8, 10) + r.loan_date.slice(5, 7) + r.loan_date.slice(2, 4) : "") +
-    (!r.frequency ? "" : r.frequency === "MONTHLY" ? " MLY" : " " + (r.every_days || 1) + "D");
+    (!r.frequency ? "" : r.frequency === "MONTHLY" ? " MLY" : " " + (d => d === 14 ? "2WK" : d + "D")(r.every_days || 1));
   const mon = s => P(s).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
   const dm = s => P(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const N = v => Number(v) || 0;
@@ -54,7 +54,7 @@ export function makeLoanReportsPage(env) {
   const pct2 = r => (r == null ? "" : (r * 100).toFixed(2) + "%");   // a rate per month, the column title says which
   const pct = (a, b) => (N(b) ? Math.round(N(a) * 1000 / N(b)) / 10 + "%" : "");
   const phone = () => window.innerWidth / (window.appZoom || 1) < 761;
-  const typeOf = r => r.frequency === "MONTHLY" ? "Monthly" : ({ 1: "Daily", 7: "Weekly", 14: "14 days", 15: "15 days", 10: "10 days" }[r.every_days] || "Every " + r.every_days + " days");
+  const typeOf = r => r.frequency === "MONTHLY" ? "Monthly" : ({ 1: "Daily", 7: "Weekly", 14: "Every 2 weeks", 15: "15 days", 10: "10 days" }[r.every_days] || "Every " + r.every_days + " days");
   const cust = r => r.customer;   // no customer code on screen (owner); typing it in a search still finds the customer
   // 📄 LOAN IN EVERY LOAN REPORT (owner, 28/12/2026: "in all Loan reports and pop-ups add this icon and give a link to the loan
   // details"): the customer cell of a loan row = the name and the small 📄 Loan button (the Loan detail pop-up as on the
@@ -599,7 +599,7 @@ export function makeLoanReportsPage(env) {
   const runs = t => { const n = String(t || "").split(",").map(x => Number(x.trim())).filter(x => x > 0), out = [];
     for (let i = 0; i < n.length; i++) { let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++; out.push(j > i + 1 ? n[i] + "–" + n[j] : j === i + 1 ? n[i] + ", " + n[j] : String(n[i])); i = j; }
     return out.join(", "); };
-  const rep6 = r => d6(r.loan_date) + " " + (r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D");
+  const rep6 = r => d6(r.loan_date) + " " + (r.frequency === "MONTHLY" ? "MLY" : (d => d === 14 ? "2WK" : d + "D")(r.every_days || 1));
   function dueListView(ui, rs, openLoan, npa) {
     const back = h("button", { class: "mini noprint back-btn", onclick: () => { const y = ui.fcList.y; ui.fcList = null; render(); scroller().scrollTop = y || 0; } }, "‹ Back to Forecast");
     if (!rs.length) return h("div", {}, back, empty("No customer has a due to pay here."));

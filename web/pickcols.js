@@ -9,7 +9,7 @@ const fD = s => { if (!s) return ""; const [y, m, d] = String(s).slice(0, 10).sp
 const day = s => s ? new Date(String(s).slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" }) : "";
 const M = n => (n == null || n === "" ? "" : nfLoan(Number(n)));
 const C = n => (n == null || n === "" ? "" : String(n));
-const typeOf = r => !r.frequency ? "" : r.frequency === "MONTHLY" ? "Monthly" : (d => d === 7 ? "Weekly" : d === 1 ? "Daily" : "Every " + d + " days")(Number(r.every_days) || (r.frequency === "WEEKLY" ? 7 : 1));
+const typeOf = r => !r.frequency ? "" : r.frequency === "MONTHLY" ? "Monthly" : (d => d === 7 ? "Weekly" : d === 14 ? "Every 2 weeks" : d === 1 ? "Daily" : "Every " + d + " days")(Number(r.every_days) || (r.frequency === "WEEKLY" ? 7 : 1));
 
 // id, heading, figure column (n), the cell, and where the figure is known (shown on the Developer settings screen)
 const CUST = [

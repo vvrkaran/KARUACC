@@ -33,7 +33,7 @@ export function loanBtn(h, open, name) {
   return h("button", { class: "dl-ld noprint" + (k.word ? "" : " dl-ico"), title: "Loan detail" + (name ? " of " + name : ""), "aria-label": "Loan detail",
     onclick: e => { e.stopPropagation(); e.preventDefault(); open(); } }, h("span", { "aria-hidden": "true" }, k.icon), k.word ? " Loan" : null);
 }
-const typeOf = r => r.frequency === "MONTHLY" ? "Monthly" : ({ 1: "Daily", 7: "Weekly", 14: "14 days", 15: "15 days", 10: "10 days" }[r.every_days] || "Every " + r.every_days + " days");
+const typeOf = r => r.frequency === "MONTHLY" ? "Monthly" : ({ 1: "Daily", 7: "Weekly", 14: "Every 2 weeks", 15: "15 days", 10: "10 days" }[r.every_days] || "Every " + r.every_days + " days");
 export function loanPop(env, kind, r, ason, companyId) {
   const { h, sb, niceError } = env;
   const back = document.activeElement;

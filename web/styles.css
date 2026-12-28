@@ -3050,3 +3050,4 @@ html body .gd-t.cm-g td.cm-line,html body .cm-tbl tr.line td{font-style:normal!i
 .dv-icb .dv-ici{font-size:20px;line-height:1.2}
 .dv-icb small{font-size:11px;color:var(--muted)}
 .dv-seg{display:flex;gap:6px;margin:4px 0 6px}
+.tw-grace{color:var(--muted);font-weight:normal}

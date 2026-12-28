@@ -307,7 +307,7 @@ export function makeCommonReports(env) {
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   // a loan as on the Collections entry screen: the loan date as 6 digits and its repeat (160226 14D, 050126 MLY)
   const loanD = r => (r.loan_date ? r.loan_date.slice(8, 10) + r.loan_date.slice(5, 7) + r.loan_date.slice(2, 4) : "") +
-    (!r.frequency ? "" : r.frequency === "MONTHLY" ? " MLY" : " " + (r.every_days || 1) + "D");
+    (!r.frequency ? "" : r.frequency === "MONTHLY" ? " MLY" : " " + (d => d === 14 ? "2WK" : d + "D")(r.every_days || 1));
 
   // the Common company of the working company (itself, or its parent) and its branches; null when it has none
   function group(co) {

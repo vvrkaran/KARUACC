@@ -17,7 +17,7 @@ const modeName = m => (MODES.find(x => x[0] === m) || [m, m])[1];
 const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const fmtD = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(2, 4) : "";
 const time = s => { try { return new Date(s).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } };
-const loanShort = r => { const d = String(r.loan_date || ""); const t = r.frequency === "MONTHLY" ? "MLY" : (r.every_days || (r.frequency === "WEEKLY" ? 7 : 1)) + "D";
+const loanShort = r => { const d = String(r.loan_date || ""); const t = r.frequency === "MONTHLY" ? "MLY" : (d => d === 14 ? "2WK" : d + "D")(r.every_days || (r.frequency === "WEEKLY" ? 7 : 1));
   return d.slice(8, 10) + d.slice(5, 7) + d.slice(2, 4) + " " + t; };
 const R = n => nfLoan(Number(n || 0));
 const ST = { WAITING: ["Waiting", "ag-w"], APPROVED: ["Approved", "ag-ok"], REJECTED: ["Rejected", "ag-no"] };

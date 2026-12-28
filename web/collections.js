@@ -30,7 +30,7 @@ export function makeCollectionsPage(env) {
   const fmtD = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "";
   // the loan date as 6 digits like the old DOS screen (160226) and its repeat: MLY / 7D / 14D ...
   const d6 = iso => iso ? iso.slice(8, 10) + iso.slice(5, 7) + iso.slice(2, 4) : "";
-  const freq = lo => !lo.frequency ? "" : lo.frequency === "MONTHLY" ? "MLY" : (lo.every_days || 1) + "D";
+  const freq = lo => !lo.frequency ? "" : lo.frequency === "MONTHLY" ? "MLY" : (d => d === 14 ? "2WK" : d + "D")(lo.every_days || 1);
   const loanD = lo => (d6(lo.loan_date) + " " + freq(lo)).trim();
   const shortD = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : "";
   const fD = iso => iso ? String(iso).slice(8, 10) + "/" + String(iso).slice(5, 7) + "/" + String(iso).slice(0, 4) : "";   // 07/12/2026 (the marks pop-up)
@@ -917,7 +917,7 @@ export function makeCollectionsPage(env) {
               onclick: e => { e.stopPropagation(); if (e.shiftKey) tickRange(x); else { tick(x); ui.dlA = dk(x); } ui.dlI = k; render(); } }),
               h("button", { class: "mini cdl-go", title: "One line for the loan with the due amount (Enter); the older dues (Past) are not added", onclick: e => { e.stopPropagation(); toSheet(x.send); } }, "→ Sheet")]),
             h("td", {}, shortD(dlExp(r)) + (r.expect_on && r.expect_on !== r.due_date ? " ↻" : r.carried ? " ⟲" : "")), h("td", {}, r.customer || ""),
-            wasWide && h("td", { class: "n" }, r.loan_amount != null ? fig(r.loan_amount) : ""), wasWide && h("td", {}, d6(r.loan_date) + " " + (r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D")),
+            wasWide && h("td", { class: "n" }, r.loan_amount != null ? fig(r.loan_amount) : ""), wasWide && h("td", {}, d6(r.loan_date) + " " + (r.frequency === "MONTHLY" ? "MLY" : (d => d === 14 ? "2WK" : d + "D")(r.every_days || 1))),
             h("td", {}, r.due_no + "/" + (r.n_dues || "?")), h("td", { class: "n" }, x.wk ? fig(x.wk) : ""),
             h("td", { class: "n" }, x.past ? h("span", { class: "neg", title: x.nPast + (x.nPast === 1 ? " older due" : " older dues") }, "⏪ " + x.nPast + " · " + fig(x.past)) : ""),
             h("td", { class: "n" }, h("b", {}, fig(x.sheet))), h("td", {}, st(x), r.note ? h("small", { class: "s", title: r.note }, " 📝") : null)); })))) : h("div", { class: "s" }, "No dues this week" + (lnName ? " on " + lnName : "") + ".")];
