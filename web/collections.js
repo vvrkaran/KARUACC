@@ -844,7 +844,7 @@ export function makeCollectionsPage(env) {
       const free = rows.filter(x => x.rk === 0);
       if (ui.dlI >= rows.length) ui.dlI = Math.max(0, rows.length - 1);
       const lft = x => x.rs ? x.sheet : rowLeft(x);
-      const putAll = async () => { const n = await toSheet(free.flatMap(x => x.send), true); toast(n ? n + (n === 1 ? " loan" : " loans") + " put on the sheet (not saved yet)" : "Nothing left to put on the sheet"); };
+      const putAll = async () => { const n = await toSheet(free.flatMap(x => x.send), true); toast(n ? n + (n === 1 ? " line" : " lines") + " put on the sheet (not saved yet)" : "Nothing left to put on the sheet"); if (n) close(); };
       // CHOOSE WHICH LOANS GO TO THE SHEET: a tick on each (Space, Shift+click = a range), the header tick = all, a chip per
       // day of the week (Shift+click a second chip = every day between); "Put N ticked on the sheet" (Alt+S)
       const dk = x => x.id, sel = (ui.dlSel ||= new Set());
@@ -855,7 +855,8 @@ export function makeCollectionsPage(env) {
         if (a < 0 || b < 0) tick(x); else for (let i = Math.min(a, b); i <= Math.max(a, b); i++) tick(free[i], true); ui.dlA = dk(x); };
       const putSel = async () => { if (!picked.length) { toast("Tick the loans to put on the sheet (Space, or the day chips)"); return; }
         const n = await toSheet(picked.flatMap(x => x.send), true); picked.forEach(x => sel.delete(dk(x)));
-        toast(n ? n + (n === 1 ? " loan" : " loans") + " put on the sheet (not saved yet)" : "Nothing put on the sheet"); render(); };
+        toast(n ? n + (n === 1 ? " line" : " lines") + " put on the sheet (not saved yet)" : "Nothing put on the sheet");
+        if (n) close(); else render(); };   // (owner, 28/12/2026: "Put ticked into Sheet and Close") back to the sheet
       const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], wd = d => WD[new Date(d + "T00:00:00Z").getUTCDay()];
       const days = [...new Set(free.map(x => x.day))].sort();
       const dayRows = d => free.filter(x => x.day === d);
@@ -910,8 +911,8 @@ export function makeCollectionsPage(env) {
       return popup(h, { title: "Dues · " + fD(ui.date) + " – " + fD(addDays(ui.date, 6)), wide: true, cls: "cdl-pop", esc: false, onClose: close,
         sub: (lnName ? "Line " + lnName + " · " : "") + "One row per loan · Enter or → Sheet = one line for the loan with the due amount (Past shown, not added) · tick several (Space, Shift+click, a day) then Put ticked (Alt+S)" + (showCo ? ", collected on the expected date" : "") + " · nothing is saved until Save",
         body: [body, h("div", { class: "row cdl-foot" }, post && free.length > 0 && h("button", { class: picked.length ? "btn" : "btn sec", title: "Alt+S", disabled: !picked.length, onclick: putSel },
-            picked.length ? "Put " + picked.length + " ticked on the sheet · " + fig(picked.reduce((a, x) => a + x.sheet, 0)) : "Put ticked on the sheet"),
-          post && free.length > 0 && h("button", { class: "btn sec", title: "Alt+A", onclick: putAll }, "Put all " + free.length + " on the sheet"),
+            picked.length ? "Put " + picked.length + " ticked on the sheet & close · " + fig(picked.reduce((a, x) => a + x.sheet, 0)) : "Put ticked on the sheet & close"),
+          post && free.length > 0 && h("button", { class: "btn sec", title: "Alt+A", onclick: putAll }, "Put all " + free.length + " on the sheet & close"),
           h("span", { class: "grow" }), h("button", { class: "btn sec", title: "Not collected, Reschedule, + Add old dues",
             onclick: () => { if (ui.dirty) { toast("Save the sheet first (or Close it), then open the Dues list"); return; }
               state.ui.dueslist = Object.assign(state.ui.dueslist || { line: "", show: "all", gst: {} }, { from: ui.date, data: null, key: "" });
