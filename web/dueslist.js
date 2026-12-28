@@ -112,7 +112,7 @@ export function makeDuesListPage(env) {
       if (ui.loading === key) ui.loading = null;
       // the 🔔 = exactly this week's Weekly monitoring tab with Show "To act", all lines, all loans (owner, 28/12/2026)
       if (window.duesAlertFrom && ui.fu) { const a = Object.assign({}, ui, { show: "act", line: "", npaF: "all", _wkSrc: null });
-        const ids = new Set(a.data.filter(r => (!a.wo || !a.wo.has(r.loan_id)) && showOk(a, r) && ["WEEKLY", "REST"].includes(listOf(a, r))).map(r => r.loan_id));
+        const ids = new Set(a.data.filter(r => (!a.wo || !a.wo.has(r.loan_id)) && showOk(a, r) && listOf(a, r) === "WEEKLY").map(r => r.loan_id));   // the 🔔 = Due this week only (owner)
         window.duesAlertFrom(co.id, ui.from, ids.size, new Set(a.data.filter(r => ids.has(r.loan_id) && (r.state0 || r.state) === "CHEQUE" && showOk(a, r)).map(r => r.loan_id)).size); }
       if (state.view === "dueslist") render(); });
   }
