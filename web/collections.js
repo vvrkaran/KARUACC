@@ -894,7 +894,7 @@ export function makeCollectionsPage(env) {
           sel.size > 0 && h("button", { class: "mini", onclick: () => { sel.clear(); render(); } }, "Clear ticks")),
         rows.length ? h("div", { class: "cdl-wrap" }, h("table", { class: "cp-t cdl-t" },
           h("thead", {}, h("tr", {}, post && h("th", { class: "cdl-ck" }, free.length > 0 && h("input", { type: "checkbox", title: "Tick all to collect", checked: picked.length === free.length,
-              onclick: e => { e.stopPropagation(); const on = picked.length !== free.length; free.forEach(x => tick(x, on)); render(); } })), h("th", {}, "Expected"), h("th", {}, "Customer"), wasWide && h("th", {}, "Line"), wasWide && h("th", {}, "Loan"), h("th", {}, "Due"),
+              onclick: e => { e.stopPropagation(); const on = picked.length !== free.length; free.forEach(x => tick(x, on)); render(); } })), h("th", {}, "Expected"), h("th", {}, "Customer"), wasWide && h("th", { class: "n" }, "Loan amount"), wasWide && h("th", {}, "Loan"), h("th", {}, "Due"),
             h("th", { class: "n" }, "This week"), h("th", { class: "n", title: "What is left on its older dues (⏪)" }, "Past"), h("th", { class: "n", title: "What goes on the sheet line: the due amount (and any payment to post); the older dues are not added" }, "To sheet"), h("th", {}, "State"))),
           h("tbody", {}, rows.map((x, k) => { const r = x.main;
             return h("tr", { class: [k === ui.dlI ? "sel" : "", x.rk ? "done" : "", sel.has(dk(x)) ? "pk" : ""].join(" ").trim() || null,
@@ -904,7 +904,7 @@ export function makeCollectionsPage(env) {
               onclick: e => { e.stopPropagation(); if (e.shiftKey) tickRange(x); else { tick(x); ui.dlA = dk(x); } ui.dlI = k; render(); } }),
               h("button", { class: "mini cdl-go", title: "One line for the loan with the due amount (Enter); the older dues (Past) are not added", onclick: e => { e.stopPropagation(); toSheet(x.send); } }, "→ Sheet")]),
             h("td", {}, shortD(dlExp(r)) + (r.expect_on && r.expect_on !== r.due_date ? " ↻" : r.carried ? " ⟲" : "")), h("td", {}, r.customer || ""),
-            wasWide && h("td", {}, r.line_name || ""), wasWide && h("td", {}, d6(r.loan_date) + " " + (r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D")),
+            wasWide && h("td", { class: "n" }, r.loan_amount != null ? fig(r.loan_amount) : ""), wasWide && h("td", {}, d6(r.loan_date) + " " + (r.frequency === "MONTHLY" ? "MLY" : (r.every_days || 1) + "D")),
             h("td", {}, r.due_no + "/" + (r.n_dues || "?")), h("td", { class: "n" }, x.wk ? fig(x.wk) : ""),
             h("td", { class: "n" }, x.past ? h("span", { class: "neg", title: x.nPast + (x.nPast === 1 ? " older due" : " older dues") }, "⏪ " + x.nPast + " · " + fig(x.past)) : ""),
             h("td", { class: "n" }, h("b", {}, fig(x.sheet))), h("td", {}, st(x), r.note ? h("small", { class: "s", title: r.note }, " 📝") : null)); })))) : h("div", { class: "s" }, "No dues this week" + (lnName ? " on " + lnName : "") + ".")];
