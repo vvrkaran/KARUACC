@@ -59,8 +59,12 @@ export function makeReportsPage(env) {
         const gt = r2(g.rows.reduce((a, r) => a + r.amt, 0));
         const isOpen = g.id in open ? !!open[g.id] : dflt;
         if (!isOpen) { out.push({ k: "line", name: "▸ " + g.name, amt: gt, tog: tog(g.id, false) }); continue; }
-        out.push({ k: "grp", name: "▾ " + g.name, amt: gt, tog: tog(g.id, true) });
+        // AN OPEN GROUP LIKE THE TRIAL BALANCE (owner, 28/12/2026: "group total for Balance Sheet / PL / WC all should look
+        // like Trial Balance group totals"): the heading (no figure), its accounts, then the group total (just the figure,
+        // bold, a line over it; a group of one account has no total line)
+        out.push({ k: "grp", name: "▾ " + g.name, amt: null, tog: tog(g.id, true) });
         for (const r of g.rows) out.push({ k: "acc", name: r.name, amt: r.amt, id: r.id, indent: true });
+        if (g.rows.length > 1) out.push({ k: "gtot", name: "", amt: gt });
       }
     }
     return { rows: out, total: r2(total) };
