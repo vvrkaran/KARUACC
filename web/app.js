@@ -291,8 +291,13 @@ function refreshDuesAlert(force) {
   if (duesBusy || (!force && k === duesKey && Date.now() - duesAt < 1800000)) return;
   duesBusy = true; duesAt = Date.now(); duesKey = k;
   const m = mondayOf(t), d6 = new Date(m + "T00:00:00"); d6.setDate(d6.getDate() + 6);
-  Promise.all([sb.rpc("dues_list", { p_company: co.id, p_from: m, p_to: isoDay(d6) }), sb.rpc("loan_wo_ids", { p_company: co.id })]).then(([d, wo]) => { duesBusy = false; if (d.error) return;
-    const nx = Object.assign({ co: co.id }, weeklyAct(d.data || [], new Set(((wo && wo.data) || []).map(x => x.loan_id)), t));
+  // FINISH LAST WEEK (owner, 28/12/2026; migration 171): the 🔔 also reminds when this company's collections are not marked
+  // finished up to the end of last week (one more tiny read, coll_finish_info, a few ms)
+  const lastEnd = (() => { const x = new Date(m + "T00:00:00"); x.setDate(x.getDate() - 1); return isoDay(x); })();
+  Promise.all([sb.rpc("dues_list", { p_company: co.id, p_from: m, p_to: isoDay(d6) }), sb.rpc("loan_wo_ids", { p_company: co.id }),
+    sb.rpc("coll_finish_info", { p_company: co.id })]).then(([d, wo, fi]) => { duesBusy = false; if (d.error) return;
+    const fu = fi && !fi.error && fi.data && fi.data[0] ? fi.data[0].upto : null;
+    const nx = Object.assign({ co: co.id, fin: fi && !fi.error && !(fu && fu >= lastEnd) ? lastEnd : null }, weeklyAct(d.data || [], new Set(((wo && wo.data) || []).map(x => x.loan_id)), t));
     const before = JSON.stringify(state.duesAlert || null); state.duesAlert = nx; if (JSON.stringify(nx) !== before) render(); }, () => { duesBusy = false; });
 }
 // THE 🔔 = THE WEEKLY MONITORING COUNT (owner, 28/12/2026: "Put alert count 70 · always go with the Weekly monitoring
@@ -313,7 +318,7 @@ window.refreshDuesAlert = refreshDuesAlert;
 window.duesAlertFrom = (coId, from, n, chq) => {
   if (!duesOk() || !state.company || state.company.id !== coId) return;
   const t = isoDay(new Date()); if (from !== mondayOf(t)) return;
-  state.duesAlert = { co: coId, n, chq }; duesAt = Date.now(); duesKey = coId + "|" + t; };
+  state.duesAlert = { co: coId, n, chq, fin: state.duesAlert && state.duesAlert.co === coId ? state.duesAlert.fin : null }; duesAt = Date.now(); duesKey = coId + "|" + t; };
 setInterval(() => refreshDuesAlert(), 300000);
 const openDuesAct = () => { const t = isoDay(new Date());
   state.ui.dueslist = Object.assign(state.ui.dueslist || { line: "", gst: {} }, { from: mondayOf(t), show: "act", view: "week", line: "", npaF: "all", data: null, key: "" }); state.page = "dueslist"; render(); };
@@ -324,20 +329,24 @@ function alertInfo() {
   refreshDuesAlert();
   const L = boss ? (state.agentPending || []) : [], na = L.reduce((t, x) => t + Number(x.n || 0), 0);
   const d = duesOk() && state.duesAlert && state.duesAlert.co === state.company.id ? state.duesAlert : null, nd = d ? d.n : 0;
+  const fin = d && d.fin ? d.fin : null, nf1 = fin ? 1 : 0;
+  const fText = fin ? "Finish last week's collections (up to " + fin.slice(8, 10) + "/" + fin.slice(5, 7) + ")" : "";
+  const openColl = () => { state.page = "collections"; render(); };   // the "Finish week" chip is in its bar
   if (!boss && !d) return null;
   const openAppr = () => { if (na && !L.some(x => state.company && x.company_id === state.company.id)) { const c = (state.companies || []).find(x => x.id === L[0].company_id); if (c) shellNav.switchCompany(c); }
     state.page = "agentapprove"; render(); };
   const dText = nd + " loan" + (nd === 1 ? "" : "s") + " due this week to act" + (d && d.chq ? " (" + d.chq + " with a cheque to post)" : "");
   const aText = na + " collection(s) from agents waiting for approval" + (na ? ": " + L.map(x => x.code + " " + x.n).join(", ") : "");
-  const title = [na && aText, nd && dText].filter(Boolean).join(" · ") || (boss ? "No collections waiting for approval" : "No dues to act today");
+  const title = [na && aText, nd && dText, fin && fText].filter(Boolean).join(" · ") || (boss ? "No collections waiting for approval" : "No dues to act today");
   const open = () => {
-    if (na && nd) { const el = popup(h, { title: "Alerts", onClose: () => el.remove(), body: h("div", { class: "cs-btns alert-ch" },
-        h("button", { class: "btn", onclick: () => { el.remove(); openAppr(); } }, "🔔 " + aText),
-        h("button", { class: "btn sec", onclick: () => { el.remove(); openDuesAct(); } }, "📋 " + dText)) });
+    if ((na ? 1 : 0) + (nd ? 1 : 0) + nf1 > 1) { const el = popup(h, { title: "Alerts", onClose: () => el.remove(), body: h("div", { class: "cs-btns alert-ch" },
+        na && h("button", { class: "btn", onclick: () => { el.remove(); openAppr(); } }, "🔔 " + aText),
+        nd && h("button", { class: "btn sec", onclick: () => { el.remove(); openDuesAct(); } }, "📋 " + dText),
+        fin && h("button", { class: "btn sec", onclick: () => { el.remove(); openColl(); } }, "✓ " + fText)) });
       document.body.append(el); setTimeout(() => { const b = el.querySelector(".alert-ch button"); if (b) b.focus(); }, 20); return; }
-    if (nd && !na) openDuesAct(); else if (boss) openAppr(); else openDuesAct();
+    if (fin && !na && !nd) openColl(); else if (nd && !na) openDuesAct(); else if (boss) openAppr(); else openDuesAct();
   };
-  return { n: na + nd, title, open, label: na && !nd ? " to approve" : nd && !na ? " to act" : "" };
+  return { n: na + nd + nf1, title, open, label: na && !nd && !fin ? " to approve" : (nd || fin) && !na ? " to act" : "" };
 }
 // THE TOP BAR, OPTION A (topbar.js; laptop / tablet; the phone keeps its bar below in build())
 const topBar = makeTopBar({ h, sb, state, render, years, person: m => logins.person(m),
