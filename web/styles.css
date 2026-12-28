@@ -3030,10 +3030,6 @@ html body .gd-t.cm-g tbody tr.tot>td.gt-n{text-decoration:underline double;text-
 html body .gd-t.cm-g td.cm-line,html body .cm-tbl tr.line td{font-style:normal!important;font-weight:700}
 .cm-tbl tr.gtot td{border-top:0!important;font-weight:700}.cm-tbl tr.gtot td.nm{font-size:.86em}.cm-tbl tr.gtot td.am{text-decoration:underline double;text-underline-offset:4px}
 @media print{html body .gd-t.cm-g tbody tr.grp>td{color:#000!important;background:#fff!important}}
-/* COLLECTIONS FINISHED UP TO chip (collections.js finChip; migration 171) */
-.cfin{white-space:nowrap;flex:none}.cfin.ok{color:var(--ok,var(--accent));border-color:var(--ok,var(--accent))}
-.cfin.due{color:var(--warn,var(--bad));border-color:var(--warn,var(--bad));font-weight:700}
-.cfin-late{color:var(--bad)}.cfin-b{display:flex;flex-direction:column;gap:10px;padding:4px 2px}.cfin-b label{gap:8px;align-items:center}
 /* THIS WEEK (web/thisweek.js): five plain cards and one small table */
 .tw-page{display:flex;flex-direction:column;gap:10px}.tw-hd{gap:8px;align-items:center}.tw-wk{font-size:15px}
 .tw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
@@ -3045,3 +3041,4 @@ html body .gd-t.cm-g td.cm-line,html body .cm-tbl tr.line td{font-style:normal!i
 .tw-chip.ok{border-color:var(--ok,var(--accent));color:var(--ok,var(--accent))}.tw-chip.due{border-color:var(--warn,var(--bad));color:var(--warn,var(--bad));font-weight:700}
 .tw-late{color:var(--bad)}.tw-tab .cp-t{max-width:720px}.tw-tab tr.tw-r1 td:first-child{color:var(--warn,var(--ink))}
 .tw-tab{overflow-x:auto}.tw-tab>.s{font-size:12px;color:var(--muted)}.tw-hd{flex-wrap:wrap}
+.tw-pick{gap:6px;align-items:center}
