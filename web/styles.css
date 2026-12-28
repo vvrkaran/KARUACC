@@ -3021,3 +3021,12 @@ html body .gd-t.rp-gt tbody tr.tot>td.gt-lbl,html body .gd-t.rp-stm tbody tr>td.
 .stm-r.gtot .nm{font-size:.86em;font-weight:700}
 html body .gd-t.rp-stm td.st-line,html body .tb-r.line,html body .stm-r.line{font-style:normal!important;font-weight:700!important}
 html body .gd-t.rp-stm td.st-line:not(.n){color:var(--ink)!important}
+/* COMMON REPORTS, GROUP TOTALS LIKE REPORTS (owner, 28/12/2026): group headings plain bold, "<Group> Total" in small bold,
+   each figure double-underlined (no line across the row), the italic lines bold */
+html body .gd-t.cm-g tbody tr.grp>td,html body .gd-t.cm-g tbody tr.grp>td *{font-weight:700!important;color:var(--ink)!important;background:var(--card)!important}
+html body .gd-t.cm-g tbody tr.tot>td.gt-lbl,html body .gd-t.cm-g tbody tr.tot>td.gt-n,html body .gd-t.cm-g tbody tr.tot:has(>td.gt-lbl)>td{border-top:0!important;font-weight:700!important;color:var(--ink)!important}
+html body .gd-t.cm-g tbody tr.tot>td.gt-lbl{font-size:.86em}
+html body .gd-t.cm-g tbody tr.tot>td.gt-n{text-decoration:underline double;text-underline-offset:4px;text-decoration-thickness:1px}
+html body .gd-t.cm-g td.cm-line,html body .cm-tbl tr.line td{font-style:normal!important;font-weight:700}
+.cm-tbl tr.gtot td{border-top:0!important;font-weight:700}.cm-tbl tr.gtot td.nm{font-size:.86em}.cm-tbl tr.gtot td.am{text-decoration:underline double;text-underline-offset:4px}
+@media print{html body .gd-t.cm-g tbody tr.grp>td{color:#000!important;background:#fff!important}}

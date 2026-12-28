@@ -419,6 +419,7 @@ export function makeCommonReports(env) {
   // the "Common: X and its branches" line on top of every Common report (or the one company and its A/C: ui.cCtx)
   const groupCtx = () => { const g = group(state.company); return state.ui.reports && state.ui.reports.cCtx ? state.ui.reports.cCtx
     : g && g.common ? [["", g.common.name + " and its " + g.branches.length + " branches"]] : null; };   // no "Common:" (owner)
+  const gtName = n => String(n || "").toLowerCase().replace(/(^|[\s(\-\/&,.])([a-z])/g, (m, a, b) => a + b.toUpperCase()) + " Total";
   function tableGrid(cols, rows, fmt, first, key, title) {
     const head = r => r.k === "sec" || (r.k === "grp" && !Object.keys(r.v || {}).length);
     const isTot = r => /^(tot|gtot)/.test(r.k);
@@ -428,9 +429,9 @@ export function makeCommonReports(env) {
       const v = {}; for (const c of cols) { const ns = d.map(r => r.v[c.key]).filter(n => typeof n === "number"); v[c.key] = ns.length ? r2(ns.reduce((a, n) => a + n, 0)) : ""; }
       return { k: "tot", name: d.length + " of " + data.length + " found", v, plain: true }; };
     const cell = (c, r) => { const v = r.v[c.key]; return v === undefined || v === null ? "" : typeof v === "string" ? v : fmt(v, r); };
-    const gcols = [{ t: first || "Account", v: r => r.name, cls: r => "nm" + (r.k === "acc" ? " cm-acc" : "") + (/line/.test(r.k) ? " cm-line" : "") + (/\bbr\b/.test(r.k) ? " cm-br" : "") + (r.go && /diff/.test(r.k) ? " cm-golink" : "") },
+    const gcols = [{ t: first || "Account", v: r => r.name, cls: r => "nm" + (r.k === "gtot" ? " gt-lbl" : "") + (r.k === "acc" ? " cm-acc" : "") + (/line/.test(r.k) ? " cm-line" : "") + (/\bbr\b/.test(r.k) ? " cm-br" : "") + (r.go && /diff/.test(r.k) ? " cm-golink" : "") },
       ...cols.map(c => ({ t: c.label, num: true, v: r => cell(c, r), txt: r => { const v = r.v[c.key]; return typeof v === "number" ? String(v) : v || ""; },
-        val: r => typeof r.v[c.key] === "number" ? r.v[c.key] : 0, cls: r => (c.cls || "") + (/diff/.test(r.k) || (c.neg && !r.nored && typeof r.v[c.key] === "number" && r.v[c.key] < 0) || (c.red && typeof r.v[c.key] === "number") ? " bad" : "") }))];
+        val: r => typeof r.v[c.key] === "number" ? r.v[c.key] : 0, cls: r => (c.cls || "") + (/diff/.test(r.k) || (c.neg && !r.nored && typeof r.v[c.key] === "number" && r.v[c.key] < 0) || (c.red && typeof r.v[c.key] === "number") ? " bad" : "") + (r.k === "gtot" && typeof r.v[c.key] === "number" ? " gt-n" : "") }))];
     return grid(h, gst(key), { key: "cm-" + key, ctx: groupCtx(), cols: gcols, rows: data, layout, total, freeze: 1, title, tcls: "cm-tbl cm-g" + (/^cash/.test(key) ? " cm-cash" : ""), rowKey: r => r.name, help: HELP,
       onRow: r => r.go && r.go(), natural: /^cash/.test(key) });
   }
@@ -502,7 +503,9 @@ export function makeCommonReports(env) {
       if (ui.cMode === "groups") { out.push({ k: "grp1", name: gr.name, v: gv }); continue; }
       out.push({ k: "grp", name: gr.name, v: {} });
       out.push(...rowsA);
-      if (rowsA.length > 1) out.push({ k: "gtot", name: "", v: gv });   // owner: just the line, no "Total <group>"
+      // GROUP TOTAL LIKE REPORTS (owner, 28/12/2026: "apply the same group total style in Common reports"): "<Group> Total"
+      // in small bold proper case, the figures double-underlined (no line across the row)
+      if (rowsA.length > 1) out.push({ k: "gtot", name: gtName(gr.name), v: gv });
     }
     return out;
   }
