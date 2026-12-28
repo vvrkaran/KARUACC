@@ -742,7 +742,6 @@ export function makeCollectionsPage(env) {
       if (andClose === true) closeScreen(); else render();
       toast(lines.length ? "Collections saved" : "Collections of the day deleted");
       if (window.refreshDuesAlert) window.refreshDuesAlert(true);   // the 🔔 dues to act
-      ui.finCo = null;   // the "Finished up to" chip: a late entry may have been added
       staleCustCounts(sb, co);   // a loan may have closed: the customer pop-ups' counts are read again in the background
     };
 
@@ -933,45 +932,6 @@ export function makeCollectionsPage(env) {
               ui.dlOpen = false; popClose = null; dlKeyH = null; state.page = "dueslist"; render(); } }, "Open the Dues list ›"))] });
     };
 
-    // ----- COLLECTIONS FINISHED UP TO (owner, 28/12/2026: "partial entry or full entry we can't decide by the data; there should
-    // be some input from the user that we finished all collections"; migration 171) -----
-    // one small read per company (coll_finish_info, a few ms), again after a save or a mark; the chip says up to when this
-    // company's collections are finished, and asks for last week when it is not finished yet
-    const lastWeekEnd = () => addDays(weekStartOf(todayISO()), -1);
-    if (ui.finCo !== co.id && !ui.finBusy) { ui.finBusy = true;
-      sb.rpc("coll_finish_info", { p_company: co.id }).then(({ data, error }) => { ui.finBusy = false; ui.finCo = co.id;
-        ui.fin = error ? null : (data && data[0]) || null; render(); }, () => { ui.finBusy = false; }); }
-    const markFinished = () => {
-      const f = ui.fin || {}, yday = addDays(todayISO(), -1);
-      const def = !f.upto || f.upto < lastWeekEnd() ? lastWeekEnd() : f.upto < yday ? yday : f.upto;   // last week, else up to yesterday
-      let upto = def, busy = false;
-      const note = h("div", { class: "s" });
-      const go = async () => { if (busy) return; busy = true;
-        const { error } = await sb.rpc("set_coll_finished", { p_company: co.id, p_upto: upto }); busy = false;
-        if (error) { note.textContent = niceError(error); note.className = "err"; return; }
-        el.remove(); ui.finCo = null; toast("Collections marked finished up to " + fD(upto)); render(); };
-      const el = popup(h, { title: "Collections finished · " + co.name,
-        sub: f.upto ? "Now finished up to " + fD(f.upto) + (f.set_by_name ? " · by " + f.set_by_name : "") : "Not marked finished yet",
-        onClose: () => el.remove(),
-        body: h("div", { class: "cfin-b" },
-          h("label", { class: "row" }, h("span", {}, "All receipts entered up to"),
-            dateBox(h, { key: "cfin", value: upto, label: "Finished up to", onChange: v => { upto = v; }, onEnter: go })),
-          h("p", { class: "s" }, "Mark this only when every collection up to this date (all lines, all collectors) is entered. The owner's weekly figures count this company up to this date. A receipt that comes later can still be entered: it is shown as a late entry."),
-          note,
-          h("div", { class: "cs-btns" }, h("button", { class: "btn sec", onclick: () => el.remove() }, "Cancel"),
-            h("button", { class: "btn", onclick: go }, "✓ Mark finished"))) });
-      document.body.append(el); setTimeout(() => { const b = el.querySelector(".cs-btns .btn:not(.sec)"); if (b) b.focus(); }, 20);
-    };
-    const finChip = () => { if (ui.finCo !== co.id || !["admin", "manager", "agent", "viewer"].includes((state.me || {}).role)) return null;
-      const f = ui.fin || {}, ok = f.upto && f.upto >= lastWeekEnd(), can = ["admin", "manager", "agent"].includes(state.me.role);
-      const late = Number(f.late_n || 0);
-      return h("button", { class: "mini cfin " + (ok ? "ok" : "due"), disabled: !can, onclick: can ? markFinished : null,
-          title: (f.upto ? "Collections finished up to " + fD(f.upto) + (f.set_by_name ? " (by " + f.set_by_name + ")" : "") : "Not marked finished yet") +
-            (late ? " · " + late + " late entr" + (late === 1 ? "y" : "ies") + " (" + nf(Number(f.late_amt || 0)) + ") entered after it was marked" : "") + (can ? " · click to mark" : "") },
-        ok ? "✓ Finished to " + fD(f.upto).slice(0, 5) : "Finish week to " + fD(lastWeekEnd()).slice(0, 5) + "?",
-        late ? h("span", { class: "cfin-late" }, " · " + late + " late") : null);
-    };
-
     // ----- the page -----
     const missing = ui.staticDone && (!ui.cashId || !ui.collId);
     const t0 = totals();
@@ -1001,7 +961,6 @@ export function makeCollectionsPage(env) {
           (ui.lineList || []).length > 0 && h("select", { class: "cline", "aria-label": "Line", title: "Show the customers of one line in the pick lists",
             onchange: e => { ui.lineF = e.target.value; render(); } },
             h("option", { value: "" }, "All lines"), ui.lineList.map(x => h("option", { value: x.id, selected: ui.lineF === x.id }, x.name))),
-          post && finChip(),
           ready && h("button", { class: "mini cdl-strip", title: "Dues of the week " + fD(weekStartOf(ui.date)) + " – " + fD(addDays(weekStartOf(ui.date), 6)) + " (F7)", onclick: openDL }, (ui.dlEl = h("span", {}, dlText()))),
           slim && [h("span", { class: "grow" }), keysButton(h, ui, render, "Collections - keys", COLL_KEYS),
             post ? footButtons(h, { canSave: canSave(), why, saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,
