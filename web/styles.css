@@ -2988,3 +2988,9 @@ tr.dl-sub td{color:var(--muted);background:color-mix(in srgb,var(--muted) 6%,tra
 /* NPA & Write-off screen (owner, 28/12/2026) */
 .nw-sug{display:inline-block;border-radius:999px;padding:0 7px;font-size:.82em;background:#fff4e0;color:#9a5b00}
 .gd-t tr.nw-pk td{background:color-mix(in srgb, var(--accent) 10%, transparent)}
+/* GRAND TOTAL OF THE ACCOUNTING REPORTS (owner, 28/12/2026: "Balance Sheet: make it like Trial Balance Total with line
+   (double) (bold)"): Trial Balance, Ledger, Day book and the statements (Trading, P&L, Balance Sheet, Working Capital):
+   the total row in bold, a line over it and a double line under it, in every table look; the last row of the table */
+:is(.gd-t.rp-gt,.gd-t.rp-stm) tfoot tr.tot td{font-weight:700!important;border-top:1.5px solid var(--ink)!important;border-bottom:3px double var(--ink)!important}
+:is(.gd-t.rp-gt,.gd-t.rp-stm) tfoot tr.tot td *{font-weight:700}
+@media print{:is(.gd-t.rp-gt,.gd-t.rp-stm) tfoot tr.tot td{border-top:1.5px solid #000!important;border-bottom:3px double #000!important}}
