@@ -3000,8 +3000,18 @@ tr.dl-sub td{color:var(--muted);background:color-mix(in srgb,var(--muted) 6%,tra
    after the last line and scroll with the table */
 :is(.gd-t.rp-gt,.gd-t.rp-stm) tfoot td{position:static!important;bottom:auto!important}
 /* statements: an open group like the Trial Balance (heading tinted and bold, the group total bold under a line) */
-html body .gd-t.rp-stm tbody tr>td.st-grp,html body .gd-t.rp-stm tbody tr>td.st-grp *{font-weight:700!important;color:var(--tb-ink,var(--accent))!important}
-html body .gd-t.rp-stm tbody tr>td.st-grp{background:color-mix(in srgb,var(--tb,var(--accent)) 9%,var(--card))!important}
-html body .gd-t.rp-stm tbody tr>td.st-gtot{font-weight:700!important;border-top:1px solid var(--ink)!important}
-.stm-r.grp .nm{font-weight:700;color:var(--accent)}.stm-r.gtot .am{font-weight:700;border-top:1px solid var(--ink)}
+
+
+.stm-r.grp .nm{font-weight:700;color:var(--ink)}.stm-r.gtot .am{font-weight:700;border-top:1px solid var(--ink)}
 @media print{.gd-t.rp-stm td.st-grp{color:#000;background:#eee}}
+
+/* FLAT GROUPS (owner, 28/12/2026: "non expandable, flat heading (bold), with totals double line ... not full line, only
+   under the total figures a double line"; Trial Balance, Balance Sheet, P&L, Working Capital): the group heading is plain
+   bold text (no tint, no arrow), the group total is the figure in bold with a double underline under the figure only (no
+   line across the row); the grand total stays at the bottom with its lines */
+html body .gd-t.rp-stm tbody tr>td.st-grp,html body .gd-t.rp-gt tbody tr.grp>td{font-weight:700!important;color:var(--ink)!important;background:var(--card)!important;letter-spacing:0}
+html body .gd-t.rp-gt tbody tr.grp>td *{color:var(--ink)!important}
+html body .gd-t.rp-gt tbody tr.tot>td,html body .gd-t.rp-stm tbody tr>td.st-gtot{border-top:0!important;font-weight:700!important}
+html body .gd-t.rp-gt tbody tr.tot>td.n,.gt-u{text-decoration:underline double;text-underline-offset:4px;text-decoration-thickness:1px;font-weight:700}
+.stm-r.gtot .am{border-top:0!important}
+@media print{html body .gd-t.rp-stm tbody tr>td.st-grp,html body .gd-t.rp-gt tbody tr.grp>td{color:#000!important;background:#fff!important}}

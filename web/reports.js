@@ -52,17 +52,19 @@ export function makeReportsPage(env) {
     for (const r of rows) { let s = secs.find(x => x.code === r.chart_code); if (!s) secs.push(s = { code: r.chart_code, name: r.chart_name, rows: [] }); s.rows.push(r); }
     for (const s of secs) {
       const st = r2(s.rows.reduce((a, r) => a + r.amt, 0)); total += st;
-      if (secs.filter(x => !/m$/.test(x.code)).length > 1 && !/m$/.test(s.code)) out.push({ k: "sec", name: s.name, amt: st });   // moved groups: no heading
+      // FLAT GROUPS (owner, 28/12/2026: "non expandable, flat heading (bold), with totals double line, without COA totals,
+      // grand total in the bottom; Trial Balance, BS, PL, WC all"): no chart line (COA) heading / total rows any more
       const gs = [];
       for (const r of s.rows) { let g = gs.find(x => x.id === r.group_id); if (!g) gs.push(g = { id: r.group_id, name: r.group_name, rows: [] }); g.rows.push(r); }
       for (const g of gs) {
         const gt = r2(g.rows.reduce((a, r) => a + r.amt, 0));
-        const isOpen = g.id in open ? !!open[g.id] : dflt;
-        if (!isOpen) { out.push({ k: "line", name: "▸ " + g.name, amt: gt, tog: tog(g.id, false) }); continue; }
+        // not expandable: Settings "Statement groups" / Show decide; closed = one line per group with its total
+        const isOpen = dflt;
+        if (!isOpen) { out.push({ k: "line", name: g.name, amt: gt }); continue; }
         // AN OPEN GROUP LIKE THE TRIAL BALANCE (owner, 28/12/2026: "group total for Balance Sheet / PL / WC all should look
         // like Trial Balance group totals"): the heading (no figure), its accounts, then the group total (just the figure,
         // bold, a line over it; a group of one account has no total line)
-        out.push({ k: "grp", name: "▾ " + g.name, amt: null, tog: tog(g.id, true) });
+        out.push({ k: "grp", name: g.name, amt: null });
         for (const r of g.rows) out.push({ k: "acc", name: r.name, amt: r.amt, id: r.id, indent: true });
         if (g.rows.length > 1) out.push({ k: "gtot", name: "", amt: gt });
       }
@@ -77,7 +79,7 @@ export function makeReportsPage(env) {
       s.map(r => r.k === "pad" ? h("div", { class: "stm-r sp" }, " ") :
         h("div", { class: "stm-r " + r.k + (r.bold ? " bold" : "") + (r.id || r.tog ? " click" : ""), onclick: r.id ? () => onAcc(r.id) : r.tog || null, role: r.id || r.tog ? "button" : null },
           h("span", { class: "nm" + (r.indent ? " ind" : "") }, r.name),
-          h("span", { class: "am" }, r.amt == null ? "" : (r2(r.amt) < 0 ? "(" + moneyZ(r.amt) + ")" : moneyZ(r.amt))))),
+          h("span", { class: "am" }, r.amt == null ? "" : h("span", { class: r.k === "gtot" ? "gt-u" : null }, r2(r.amt) < 0 ? "(" + moneyZ(r.amt) + ")" : moneyZ(r.amt))))),
       h("div", { class: "stm-r tot" }, h("span", { class: "nm" }, "Total"), h("span", { class: "am" }, moneyZ(total))));
   }
   // one two-sided block; left and right are display-row lists, kept the same length for the wide layout
@@ -96,7 +98,7 @@ export function makeReportsPage(env) {
     const cl = x => !x ? "" : ["nm", "st-" + x.k, x.bold || x.k === "sec" ? "b" : "", x.indent ? "st-ind" : "", x.id || x.tog ? "st-go" : ""].join(" ");
     const act = x => !x ? null : x.id ? () => onAcc(x.id) : x.tog || null;
     const side = (k, t) => [{ t, v: p => p.tot ? "Total" : nm(p[k]), txt: p => nm(p[k]), cls: p => p.tot ? "nm" : cl(p[k]), drill: p => p.tot ? null : act(p[k]), dt: "the ledger / open the group", w: "200px" },
-      { t: "Amount", num: true, v: p => p.tot ? moneyZ(T) : amtT(p[k]), val: p => p[k] && p[k].amt, cls: p => p.tot ? "" : cl(p[k]).replace("nm", ""), drill: p => p.tot ? null : act(p[k]), dt: "the ledger / open the group" }];
+      { t: "Amount", num: true, v: p => p.tot ? moneyZ(T) : p[k] && p[k].k === "gtot" ? h("span", { class: "gt-u" }, amtT(p[k])) : amtT(p[k]), val: p => p[k] && p[k].amt, cls: p => p.tot ? "" : cl(p[k]).replace("nm", ""), drill: p => p.tot ? null : act(p[k]), dt: "the ledger / open the group" }];
     const ui = state.ui.reports;
     return h("div", { class: "stm-g" }, head && h("div", { class: "stm-title" }, head),
       grid(h, ((ui.gst ||= {})["stm-" + kind + (head || "")] ||= {}), { key: "rp-stm-" + kind + (head ? "-" + head.length : ""), ctx: coCtx(state.company), cols: [...side("l", titleL), ...side("r", titleR)],
