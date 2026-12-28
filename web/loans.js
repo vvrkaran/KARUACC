@@ -451,7 +451,7 @@ export function makeLoansPage(env) {
         else if (v === "other") setRepeat({ mode: "days", every: f.mode === "days" ? f.every : 30, otherDays: true });
         else setRepeat({ mode: "days", every: Number(v.slice(1)), otherDays: false });
       } },
-      [["d7", "Weekly"], ["d10", "Every 10 days"], ["d14", "Every 2 weeks (2WK)"], ["d15", "Every 15 days"], ["month", "Monthly"], ["other", "Custom"]]
+      [["d7", "Weekly"], ["d10", "Every 10 days"], ["d14", "Every 2 weeks"], ["d15", "Every 15 days"], ["month", "Monthly"], ["other", "Custom"]]
         .map(([v, t]) => h("option", { value: v, selected: v === typeVal }, t)));
     const typeIn = () => h("div", { class: "row", style: "gap:6px;flex-wrap:nowrap;margin-top:4px" }, typeSel(),
       typeVal === "other" && everyIn(), typeVal === "other" && h("span", { class: "s" }, "days"));
