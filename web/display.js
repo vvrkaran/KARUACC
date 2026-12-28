@@ -33,7 +33,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["backclr", "books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside", "mkdate", "mkdup", "mkover", "mkbook", "nrbold", "nrsize", "collgap", "ppdays", "shortpct", "shortcap", "fugrace", "duewk", "odword"];
+export const WS_KEYS = ["backclr", "books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside", "mkdate", "mkdup", "mkover", "mkbook", "nrbold", "nrsize", "collgap", "ppdays", "shortpct", "shortcap", "fugrace", "duewk", "odword", "rpdays"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -111,6 +111,7 @@ function normDisplay(d) {
     duewk: d.duewk === "week" ? "week" : "old",
     odword: d.odword === "pend" ? "pend" : "over",
     fugrace: ["0", "3", "6", "10"].includes(String(d.fugrace ?? "")) ? String(d.fugrace) : "6",
+    rpdays: ["15", "30", "45", "60"].includes(String(d.rpdays ?? "")) ? String(d.rpdays) : "30",
     collgap: /^[0-9]{1,2}$/.test(String(d.collgap ?? "")) && Number(d.collgap) <= 31 ? String(Number(d.collgap)) : "0",
     colltot: d.colltot === "mode" ? "mode" : "line",   // Collections totals at the bottom: per Line (default) / per Mode (Cash / RTGS / Bank / GPay)   // Collections lines: overdue shown in red (default) / hidden
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
@@ -563,6 +564,9 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       // SMALL SHORT (owner: a due paid 100 short made every later due look late; "% tolerance, for a 500 due 100 is 20%")
       row("Small short: % of the due", "shortpct", [["0", "Off", "A due is paid only when paid in full (standard): a short of even 1 rupee keeps it Part paid and makes the later dues look late."],
         ...["0.5", "1", "2"].map(p => [p, p + "%", "A due short by at most " + p + "% of it (and at most the cap below) counts as PAID on the day its money came: status, days late, NPA days, Forecast and the Dues list. The short still shows (\"short 100\") and stays in the balance and Pending. The last due must be paid in full."])]),
+      // PAYING RECENTLY (owner, 28/12/2026; migration 170): Dues list > Weekly monitoring > Rest
+      row("Paying recently (Weekly monitoring · Rest)", "rpdays", ["15", "30", "45", "60"].map(n => [n, n + " days",
+        "Dues list: a loan with an unpaid past due and a receipt within the last " + n + " days stays on Weekly monitoring (🔄 on the Rest tab when no due falls in the week)." + (n === "30" ? " (standard)" : "")])),
       row("Follow-up: a due is behind after", "fugrace", ["0", "3", "6", "10"].map(n => [n, n === "0" ? "Its date" : n + " days",
         "Loan reports > Follow-up and the Dues list: a due counts as behind " + (n === "0" ? "the day after its date" : n + " days after its date") + "; paid within that, it is not chased." + (n === "6" ? " (standard)" : "")])),
       // THE WORD (owner: "everywhere Pending / Overdue as a setting; in their language overdue is Pending"): odW()

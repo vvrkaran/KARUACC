@@ -301,7 +301,8 @@ function refreshDuesAlert(force) {
 // (dues_list oa, migration 167) out. The Dues list sends its own exact count when it reads this week (duesAlertFrom).
 function weeklyAct(rows, wo, t) {
   const wk = new Set(rows.filter(r => !r.together).map(r => r.loan_id));
-  const weekly = r => r.wlist === "WEEKLY" || (r.wlist !== "NPA" && !(r.oa && r.wlist !== "PAST") && wk.has(r.loan_id));
+  // both Weekly monitoring tabs (migration 170): Due this week + Rest (🔄 paying recently, ✋ by hand)
+  const weekly = r => r.wlist !== "NPA" && (wk.has(r.loan_id) || r.wlist === "WEEKLY" || (r.oa && r.wlist !== "PAST"));
   const act = r => (["OPEN", "PART", "PART_ADJ", "CHEQUE", "PHONE"].includes(r.state) || Number(r.ready_amt) > 0) && (r.expect_on || r.due_date) <= t;
   const ok = rows.filter(r => !wo.has(r.loan_id) && weekly(r) && act(r));
   return { n: new Set(ok.map(r => r.loan_id)).size, chq: new Set(ok.filter(r => r.state === "CHEQUE").map(r => r.loan_id)).size };
