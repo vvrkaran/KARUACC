@@ -333,6 +333,8 @@ export function makeLoansPage(env) {
     const net = f.amount - f.interest - f.documents;
     const rows0 = f.edited ? f.rowsE : gen(f);
     const cnt = rows0.length, total = rows0.reduce((a, r) => a + r.amt, 0), diff = f.amount - total;
+    // CLOSING DATE (owner, 29/12/2026: "in the loan entry, wherever you find space, show the loan closing date") = the last due's date
+    const closeD = rows0.reduce((m, r) => r.date && r.date > m ? r.date : m, "");
     const pays0 = f.payEdited ? f.pays : [{ ledger: cashId || "", amt: Math.max(0, net), ref: "" }];
     const payTotal = pays0.reduce((a, r) => a + r.amt, 0), payDiff = net - payTotal;
     // branch shares: by % (the amounts follow) or by AMOUNT (the % follows, 2 decimals, the last branch takes the rest so they total 100);
@@ -900,9 +902,17 @@ export function makeLoansPage(env) {
       lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()),
       showMed && medIn(), showMed && medAmtIn(),
       lbl("Number of dues", nIn()),
-      h("div", { class: "ln2-netbox sm" }, h("div", {}, "Net paid to the customer"), h("b", {}, R(net)), h("div", { class: "s" }, "Eff. interest " + effText),
-        wideL && h("div", { class: "s ln2-paidby" + (payDiff !== 0 || badPay ? " neg" : "") }, "Paid from " + (fullCash ? "Cash" : pays0.map(p => ledgerName(p.ledger) || "?").join(" + ")),
+      // NET PAID ACROSS THE BLOCK (owner: "make the net paid box fill the whole area with closing date / Eff. int., without
+      // empty space"): one wide box: Net paid · Eff. interest · Closing date (the last due) · Paid from
+      h("div", { class: "ln2-netbox sm span2 ln2-netwide" },
+        h("div", { class: "ln2-nw" }, h("div", {}, "Net paid to the customer"), h("b", {}, R(net),
           payChoose && post && h("button", { class: "ln2-elink", tabIndex: -1, title: "Change the payout (Cash / bank lines)", onclick: () => openPayout() }, "✎"))),
+        h("div", { class: "ln2-nw" }, h("div", {}, "Eff. interest"), h("b", { class: "sm" }, effText)),
+        closeD && h("div", { class: "ln2-nw", title: "The last due's date" }, h("div", {}, "Closing date"), h("b", { class: "sm" }, fmtD(closeD)),
+          h("div", { class: "s" }, wday(closeD).replace(", ", "") + " · due " + cnt + " of " + cnt)),
+        // "Paid from Cash is not required" (owner): shown only for a bank payout or a payout that does not match
+        wideL && (!fullCash || payDiff !== 0 || badPay) && h("div", { class: "ln2-nw s ln2-paidby" + (payDiff !== 0 || badPay ? " neg" : "") }, h("div", {}, "Paid from"),
+          h("b", { class: "sm" }, fullCash ? "Cash" : pays0.map(p => ledgerName(p.ledger) || "?").join(" + ")))),
       h("div", { class: "span2" }, narIn()),
       // the branch shares in one line (the Split shares window opens from ✎; red while they do not match)
       wideL && branches.length > 0 && h("div", { class: "span2 ln2-shline" + (okShare ? "" : " bad") },

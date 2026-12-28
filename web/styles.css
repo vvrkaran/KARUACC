@@ -3051,3 +3051,8 @@ html body .gd-t.cm-g td.cm-line,html body .cm-tbl tr.line td{font-style:normal!i
 .dv-icb small{font-size:11px;color:var(--muted)}
 .dv-seg{display:flex;gap:6px;margin:4px 0 6px}
 .tw-grace{color:var(--muted);font-weight:normal}
+.ln2-netbox.ln2-netwide{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:4px 12px}
+.ln2-netwide .ln2-nw{min-width:0}
+.ln2-netwide b.sm{font-size:16px;display:block;margin-top:3px}
+.ln2-netwide .ln2-paidby{margin:0;color:inherit}
+
