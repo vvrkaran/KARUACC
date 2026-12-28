@@ -289,22 +289,32 @@ function refreshDuesAlert(force) {
   const co = state.company, t = isoDay(new Date()), k = co.id + "|" + t;
   if (duesBusy || (!force && k === duesKey && Date.now() - duesAt < 1800000)) return;
   duesBusy = true; duesAt = Date.now(); duesKey = k;
-  sb.rpc("dues_list", { p_company: co.id, p_from: mondayOf(t), p_to: t }).then(({ data, error }) => { duesBusy = false; if (error) return;
-    const rows = (data || []).filter(r => ["OPEN", "PART", "PART_ADJ", "CHEQUE"].includes(r.state) && (r.expect_on || r.due_date) <= t);
-    const nx = { co: co.id, n: rows.length, chq: rows.filter(r => r.state === "CHEQUE").length };
-    const before = JSON.stringify(state.duesAlert || null); state.duesAlert = nx; if (JSON.stringify(nx) !== before) render(); });
+  const m = mondayOf(t), d6 = new Date(m + "T00:00:00"); d6.setDate(d6.getDate() + 6);
+  Promise.all([sb.rpc("dues_list", { p_company: co.id, p_from: m, p_to: isoDay(d6) }), sb.rpc("loan_wo_ids", { p_company: co.id })]).then(([d, wo]) => { duesBusy = false; if (d.error) return;
+    const nx = Object.assign({ co: co.id }, weeklyAct(d.data || [], new Set(((wo && wo.data) || []).map(x => x.loan_id)), t));
+    const before = JSON.stringify(state.duesAlert || null); state.duesAlert = nx; if (JSON.stringify(nx) !== before) render(); }, () => { duesBusy = false; });
+}
+// THE 🔔 = THE WEEKLY MONITORING COUNT (owner, 28/12/2026: "Put alert count 70 · always go with the Weekly monitoring
+// count"): the LOANS on Weekly monitoring with a due to act (to collect, or collected not posted, expected today or
+// before), all lines, written-off loans left out; as the tab: hand-moved Weekly monitoring in, hand NPA / Old arrears
+// (dues_list oa, migration 167) out. The Dues list sends its own exact count when it reads this week (duesAlertFrom).
+function weeklyAct(rows, wo, t) {
+  const wk = new Set(rows.filter(r => !r.together).map(r => r.loan_id));
+  const weekly = r => r.wlist === "WEEKLY" || (r.wlist !== "NPA" && !(r.oa && r.wlist !== "PAST") && wk.has(r.loan_id));
+  const act = r => (["OPEN", "PART", "PART_ADJ", "CHEQUE", "PHONE"].includes(r.state) || Number(r.ready_amt) > 0) && (r.expect_on || r.due_date) <= t;
+  const ok = rows.filter(r => !wo.has(r.loan_id) && weekly(r) && act(r));
+  return { n: new Set(ok.map(r => r.loan_id)).size, chq: new Set(ok.filter(r => r.state === "CHEQUE").map(r => r.loan_id)).size };
 }
 window.refreshDuesAlert = refreshDuesAlert;
 // THE SAME READ (owner, 28/12/2026: no extra load on the Dues list): when the Dues list reads THIS week, the 🔔 count is
 // taken from those rows (no second dues_list call after each action); the Dues list draws right after, so no render here
-window.duesAlertFrom = (coId, from, data) => {
+window.duesAlertFrom = (coId, from, n, chq) => {
   if (!duesOk() || !state.company || state.company.id !== coId) return;
   const t = isoDay(new Date()); if (from !== mondayOf(t)) return;
-  const rows = (data || []).filter(r => ["OPEN", "PART", "PART_ADJ", "CHEQUE"].includes(r.state) && (r.expect_on || r.due_date) <= t);
-  state.duesAlert = { co: coId, n: rows.length, chq: rows.filter(r => r.state === "CHEQUE").length }; duesAt = Date.now(); duesKey = coId + "|" + t; };
+  state.duesAlert = { co: coId, n, chq }; duesAt = Date.now(); duesKey = coId + "|" + t; };
 setInterval(() => refreshDuesAlert(), 300000);
 const openDuesAct = () => { const t = isoDay(new Date());
-  state.ui.dueslist = Object.assign(state.ui.dueslist || { line: "", gst: {} }, { from: mondayOf(t), show: "act", data: null, key: "" }); state.page = "dueslist"; render(); };
+  state.ui.dueslist = Object.assign(state.ui.dueslist || { line: "", gst: {} }, { from: mondayOf(t), show: "act", view: "week", line: "", npaF: "all", data: null, key: "" }); state.page = "dueslist"; render(); };
 // the 🔔's items: collections to approve (administrator / manager) and dues to act; one item opens at once, both a small choice
 function alertInfo() {
   const p = PAGES.find(x => x.id === "agentapprove"), boss = isBoss() && !!p && pageAllowed(p);
@@ -315,7 +325,7 @@ function alertInfo() {
   if (!boss && !d) return null;
   const openAppr = () => { if (na && !L.some(x => state.company && x.company_id === state.company.id)) { const c = (state.companies || []).find(x => x.id === L[0].company_id); if (c) shellNav.switchCompany(c); }
     state.page = "agentapprove"; render(); };
-  const dText = nd + " due" + (nd === 1 ? "" : "s") + " to act today" + (d && d.chq ? " (" + d.chq + " cheque" + (d.chq === 1 ? "" : "s") + " to post)" : "");
+  const dText = nd + " loan" + (nd === 1 ? "" : "s") + " on Weekly monitoring to act" + (d && d.chq ? " (" + d.chq + " with a cheque to post)" : "");
   const aText = na + " collection(s) from agents waiting for approval" + (na ? ": " + L.map(x => x.code + " " + x.n).join(", ") : "");
   const title = [na && aText, nd && dText].filter(Boolean).join(" · ") || (boss ? "No collections waiting for approval" : "No dues to act today");
   const open = () => {

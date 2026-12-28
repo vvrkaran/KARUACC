@@ -103,14 +103,17 @@ export function makeDuesListPage(env) {
     }).then(([d, pa, wl, wo, fu]) => {
       if (ui.key !== key) return;                          // another week was chosen meanwhile
       const err = [d, pa].map(x => x && x.error).find(Boolean); if (err) ui.err = niceError(err);
-      if (d) { if (window.duesAlertFrom) window.duesAlertFrom(co.id, ui.from, d.data || []);   // before pendState changes r.state
-        ui.data = (d.data || []).map(pendState); }
+      if (d) ui.data = (d.data || []).map(pendState);
       if (pa) ui.past = pa.data || [];
       if (wl) ui.wl = new Map((wl.data || []).map(x => [x.loan_id, x]));
       if (wo) ui.wo = new Set((wo.data || []).map(x => x.loan_id));
       if (fu) ui.fu = new Map((fu.data || []).map(x => [x.loan_id, x]));
       if (!ui.data) ui.data = []; if (!ui.past) ui.past = [];
       if (ui.loading === key) ui.loading = null;
+      // the 🔔 = exactly this week's Weekly monitoring tab with Show "To act", all lines, all loans (owner, 28/12/2026)
+      if (window.duesAlertFrom && ui.fu) { const a = Object.assign({}, ui, { show: "act", line: "", npaF: "all", _wkSrc: null });
+        const ids = new Set(a.data.filter(r => (!a.wo || !a.wo.has(r.loan_id)) && showOk(a, r) && listOf(a, r) === "WEEKLY").map(r => r.loan_id));
+        window.duesAlertFrom(co.id, ui.from, ids.size, new Set(a.data.filter(r => ids.has(r.loan_id) && (r.state0 || r.state) === "CHEQUE" && showOk(a, r)).map(r => r.loan_id)).size); }
       if (state.view === "dueslist") render(); });
   }
   // the loan's follow-up status: a coloured label, its suggested text as the tip
