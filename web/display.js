@@ -33,7 +33,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["backclr", "books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside", "mkdate", "mkdup", "mkover", "mkbook", "nrbold", "nrsize", "collgap", "ppdays", "shortpct", "shortcap", "fugrace", "duewk", "odword", "rpdays"];
+export const WS_KEYS = ["backclr", "books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside", "mkdate", "mkdup", "mkover", "mkbook", "nrbold", "nrsize", "collgap", "ppdays", "shortpct", "shortcap", "fugrace", "duewk", "odword", "rpdays", "grw", "gr10", "gr14", "grm"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -112,6 +112,11 @@ function normDisplay(d) {
     odword: d.odword === "pend" ? "pend" : "over",
     fugrace: ["0", "3", "6", "10"].includes(String(d.fugrace ?? "")) ? String(d.fugrace) : "6",
     rpdays: ["15", "30", "45", "60"].includes(String(d.rpdays ?? "")) ? String(d.rpdays) : "30",
+    // GRACE DAYS BY LOAN TYPE (migration 176): This week counts a due as missed only after these days
+    grw: ["0", "1", "2", "3"].includes(String(d.grw ?? "")) ? String(d.grw) : "0",
+    gr10: ["0", "2", "3", "5"].includes(String(d.gr10 ?? "")) ? String(d.gr10) : "3",
+    gr14: ["0", "2", "3", "5", "7"].includes(String(d.gr14 ?? "")) ? String(d.gr14) : "3",
+    grm: ["0", "3", "5", "7", "10"].includes(String(d.grm ?? "")) ? String(d.grm) : "7",
     collgap: /^[0-9]{1,2}$/.test(String(d.collgap ?? "")) && Number(d.collgap) <= 31 ? String(Number(d.collgap)) : "0",
     colltot: d.colltot === "mode" ? "mode" : "line",   // Collections totals at the bottom: per Line (default) / per Mode (Cash / RTGS / Bank / GPay)   // Collections lines: overdue shown in red (default) / hidden
     screen: d.screen === "std" ? "std" : "full",   // laptop: the side menu and the top bar hidden on every screen (full, default) / always shown   // a ledger line of a group entry (loan, journal, collection) opens the whole entry: off (default) / on
@@ -567,6 +572,16 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       // PAYING RECENTLY (owner, 28/12/2026; migration 170): Dues list > Weekly monitoring > Rest
       row("Paying recently (Weekly monitoring · Rest)", "rpdays", ["15", "30", "45", "60"].map(n => [n, n + " days",
         "Dues list: a loan with an unpaid past due and a receipt within the last " + n + " days stays on Weekly monitoring (🔄 on the Rest tab when no due falls in the week)." + (n === "30" ? " (standard)" : "")])),
+      // GRACE DAYS BY LOAN TYPE (owner, 28/12/2026: a monthly due on Sunday paid on Monday showed as missed; "apply grace
+      // logic for monthly or every 2 weeks loans"; migration 176). Daily: none; any other N days: about N / 4 (at most 7)
+      row("Grace · Weekly", "grw", ["0", "1", "2", "3"].map(n => [n, n === "0" ? "None" : n + (n === "1" ? " day" : " days"),
+        "This week, Weekly loans: a due counts as missed " + (n === "0" ? "the day after its date" : "only when it is still unpaid " + n + (n === "1" ? " day" : " days") + " after its date") + "." + (n === "0" ? " (standard)" : "")])),
+      row("Grace · Every 10 days", "gr10", ["0", "2", "3", "5"].map(n => [n, n === "0" ? "None" : n + (n === "1" ? " day" : " days"),
+        "This week, Every 10 days loans: a due counts as missed " + (n === "0" ? "the day after its date" : "only when it is still unpaid " + n + (n === "1" ? " day" : " days") + " after its date") + "." + (n === "3" ? " (standard)" : "")])),
+      row("Grace · Every 2 weeks / 15 days", "gr14", ["0", "2", "3", "5", "7"].map(n => [n, n === "0" ? "None" : n + (n === "1" ? " day" : " days"),
+        "This week, Every 2 weeks / 15 days loans: a due counts as missed " + (n === "0" ? "the day after its date" : "only when it is still unpaid " + n + (n === "1" ? " day" : " days") + " after its date") + "." + (n === "3" ? " (standard)" : "")])),
+      row("Grace · Monthly", "grm", ["0", "3", "5", "7", "10"].map(n => [n, n === "0" ? "None" : n + (n === "1" ? " day" : " days"),
+        "This week, Monthly loans: a due counts as missed " + (n === "0" ? "the day after its date" : "only when it is still unpaid " + n + (n === "1" ? " day" : " days") + " after its date") + "." + (n === "7" ? " (standard)" : "")])),
       row("Follow-up: a due is behind after", "fugrace", ["0", "3", "6", "10"].map(n => [n, n === "0" ? "Its date" : n + " days",
         "Loan reports > Follow-up and the Dues list: a due counts as behind " + (n === "0" ? "the day after its date" : n + " days after its date") + "; paid within that, it is not chased." + (n === "6" ? " (standard)" : "")])),
       // THE WORD (owner: "everywhere Pending / Overdue as a setting; in their language overdue is Pending"): odW()

@@ -54,7 +54,7 @@ export function makeLoanReportsPage(env) {
   const pct2 = r => (r == null ? "" : (r * 100).toFixed(2) + "%");   // a rate per month, the column title says which
   const pct = (a, b) => (N(b) ? Math.round(N(a) * 1000 / N(b)) / 10 + "%" : "");
   const phone = () => window.innerWidth / (window.appZoom || 1) < 761;
-  const typeOf = r => r.frequency === "MONTHLY" ? "Monthly" : ({ 1: "Daily", 7: "Weekly", 14: "14 days", 15: "15 days", 10: "10 days" }[r.every_days] || "Every " + r.every_days + " days");
+  const typeOf = r => r.frequency === "MONTHLY" ? "Monthly" : ({ 1: "Daily", 7: "Weekly", 14: "Every 2 weeks", 15: "15 days", 10: "10 days" }[r.every_days] || "Every " + r.every_days + " days");
   const cust = r => r.customer;   // no customer code on screen (owner); typing it in a search still finds the customer
   // 📄 LOAN IN EVERY LOAN REPORT (owner, 28/12/2026: "in all Loan reports and pop-ups add this icon and give a link to the loan
   // details"): the customer cell of a loan row = the name and the small 📄 Loan button (the Loan detail pop-up as on the

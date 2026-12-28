@@ -134,7 +134,7 @@ export function makeLoansPage(env) {
   }
   let searchT = null;
   const searchSoon = ui => { clearTimeout(searchT); searchT = setTimeout(() => loadList(ui), 300); };
-  const repeatText = f => f.mode === "month" ? "Every month" : f.every === 7 ? "Every week" : f.every === 1 ? "Every day" : "Every " + f.every + " days";
+  const repeatText = f => f.mode === "month" ? "Every month" : f.every === 7 ? "Every week" : f.every === 14 ? "Every 2 weeks" : f.every === 1 ? "Every day" : "Every " + f.every + " days";
 
   // ---------- list ----------
   function listView(ui) {
@@ -443,15 +443,15 @@ export function makeLoansPage(env) {
         "\u26A0 " + d + " · the company week starts " + w); };
     // repeat
     const setRepeat = patch => { const g = { ...f, ...patch }; set({ ...patch, edited: false, first: f.firstTouched ? f.first : (g.mode === "month" ? addMonths(base, 1) : addDays(base, g.every)) }); };
-    // Loan type: Weekly / 10 days / 15 days / Monthly, or every N days (1-365)
-    const typeVal = f.mode === "month" ? "month" : !f.otherDays && [7, 10, 15].includes(f.every) ? "d" + f.every : "other";
+    // Loan type: Weekly / 10 days / Every 2 weeks (owner, 28/12/2026: "add Every 2 weeks option for 14d loans") / 15 days / Monthly, or every N days (1-365)
+    const typeVal = f.mode === "month" ? "month" : !f.otherDays && [7, 10, 14, 15].includes(f.every) ? "d" + f.every : "other";
     const typeSel = () => h("select", { "data-k": "type", disabled: !post, onchange: e => {
         const v = e.target.value;
         if (v === "month") setRepeat({ mode: "month", otherDays: false });
         else if (v === "other") setRepeat({ mode: "days", every: f.mode === "days" ? f.every : 30, otherDays: true });
         else setRepeat({ mode: "days", every: Number(v.slice(1)), otherDays: false });
       } },
-      [["d7", "Weekly"], ["d10", "Every 10 days"], ["d15", "Every 15 days"], ["month", "Monthly"], ["other", "Custom"]]
+      [["d7", "Weekly"], ["d10", "Every 10 days"], ["d14", "Every 2 weeks"], ["d15", "Every 15 days"], ["month", "Monthly"], ["other", "Custom"]]
         .map(([v, t]) => h("option", { value: v, selected: v === typeVal }, t)));
     const typeIn = () => h("div", { class: "row", style: "gap:6px;flex-wrap:nowrap;margin-top:4px" }, typeSel(),
       typeVal === "other" && everyIn(), typeVal === "other" && h("span", { class: "s" }, "days"));
