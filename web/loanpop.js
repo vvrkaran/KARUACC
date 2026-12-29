@@ -88,7 +88,7 @@ export function loanPop(env, kind, r, ason, companyId) {
     const od = ds.filter(x => x.due_date <= ason && !okDue(x)), odAmt = od.reduce((a, x) => a + N(x.amount) - N(x.paid) - N(x.short), 0);
     const st = x => okDue(x) ? h("span", { class: "cp-ok" }, "✓ " + fDm(x.paid_on) + (x.paid_on && days(x.due_date, x.paid_on) > 0 ? " +" + days(x.due_date, x.paid_on) + "d" : ""))
       : [tag(x), x.due_date < wS ? h("span", { class: "neg" }, (N(x.paid) ? "Part · " : "") + days(x.due_date, ason) + "d late") : x.due_date <= wE ? (N(x.paid) ? h("span", { class: "s" }, "Part") : null) : h("span", { class: "s" }, N(x.paid) ? "Part" : "–")];
-    return h("div", {}, chipLine([["Loan", F(L.loan_amount || r.loan_amount)], ["Interest", F(L.interest)], N(L.documents) > 0 && ["Documents", F(L.documents)],
+    return h("div", {}, chipLine([["Loan", F(L.loan_amount || r.loan_amount)], ["Interest", F(L.interest), "agsens"], N(L.documents) > 0 && ["Documents", F(L.documents), "agsens"],   // agent screen: hidden (body.agent-mode)
         ["Paid", ds.filter(okDue).length + "/" + ds.length], odAmt > 0 && [odW(), F(odAmt) + " (" + od.length + ")", "neg"], ["Collected", F(col)], ["Balance", F(bal), bal > 0 && od.length ? "neg" : null]]),
       h("div", { class: "cp-two" },
         h("div", {}, h("div", { class: "cp-h" }, "Collections · " + cs.length), cs.length ? tbl([{ t: "Collected Dt" }, { t: "Posting Date" }, { t: "Sl.No" }, { t: "Amount", n: true }, { t: "Mode" }],

@@ -1640,6 +1640,8 @@ const PAGES = [
   { id: "loans", hide: true, label: "Loans", group: "Work", needsCompany: true, feature: "main", view: loansPage },
   { id: "collections", hide: true, label: "Collections", group: "Work", needsCompany: true, feature: "main", view: collectionsPage },
   { id: "agentcoll", hide: true, label: "My collections", group: "Work", needsCompany: true, feature: "main", roles: ["admin", "manager", "agent"], view: () => agentColl.myPage() },
+  { id: "agenthist", menu: false, label: "My collections report", group: "Work", needsCompany: true, feature: "main", roles: ["admin", "manager", "agent"], view: () => agentColl.histPage() },
+  { id: "agentloan", menu: false, label: "Loan details", group: "Work", needsCompany: true, feature: "main", roles: ["admin", "manager", "agent"], view: () => agentColl.loanPage() },
   { id: "agentapprove", hide: true, label: "Approve collections", group: "Work", needsCompany: true, feature: "main", roles: ["admin", "manager"], view: () => agentColl.approvePage() },
   { id: "loanrep", hide: true, label: "Loan reports", group: "Work", needsCompany: true, feature: "loanrep", view: loanReportsPage },
   { id: "bankimport", hide: true, label: "Bank import", group: "Work", needsCompany: true, roles: ["admin", "manager", "agent"], view: bankImportPage },
@@ -1801,7 +1803,9 @@ function newMenu() {
         cashOnly ? "Settings \u203A Books is Cash book only: bank money is a line in Vouchers." : null),
       grp("Collections", [row(pick("k"), "1", "1. Posting", "Today\u2019s collection sheet \u00B7 posts to the books"),
         row(tempIt, "2", "2. Temporary entries", "Bank (cheque) / Col Ac (cash) \u00B7 waits for approval", waitN ? waitN + " waiting" : null)]),
-      grp("Loans", [row(pick("l"), "+", "New loan", "Customer, amount, dues"), row(pick("u"), "\u263A", "Customer", "Add a new customer")])));
+      grp("Loans", [row(pick("l"), "+", "New loan", "Customer, amount, dues"), row(pick("u"), "\u263A", "Customer", "Add a new customer")]),
+      // AGENT SCREEN (owner, 29/12/2026: "If for Manager/Admin, let them choose the screen")
+      agentCan() && grp("Screen", [row(["a", "Agent screen", () => setPhoneMode("agent")], "\u{1F4F1}", "Agent screen", "Entry \u00B7 My collections \u00B7 Loan details")])));
     document.body.append(qBox); return;
   }
   const box = h("div", { class: "modal leave-modal" }), done = () => { document.removeEventListener("keydown", onKey, true); box.remove(); };
@@ -2167,6 +2171,43 @@ function focusBar() {
   const p = t.parentElement, flex = p && p !== main && /flex/.test(getComputedStyle(p).display);
   if (flex) { p.insertBefore(bar, t); p.classList.add("fbar-row"); } else { t.classList.add("fbar-h"); t.prepend(bar); }
 }
+// PHONE AGENT SCREEN (owner, 29/12/2026: "For Phone: Regular and Agent. Agent: keep Aa. My collections Report (to see his
+// historic collections), My Collections Entry (Customer give link to Loan details), Loan Details (Remove Sensitive
+// Information). Agent means default Agent screen. If for Manager/Admin, let them choose the screen"): on a phone an AGENT
+// always gets the Agent screen; an administrator / manager chooses it (Quick entries › Screen › Agent screen; "⇄ Regular"
+// goes back), kept per person on this phone (localStorage "phmode:<user>"). Only a loan company (not a branch).
+// Top bar: the company, Aa, Sign out; bottom tabs Entry (My collections entry) · My collections (report) · Loan details.
+const AGENT_PAGES = ["agentcoll", "agenthist", "agentloan"];
+const agentCan = () => !!(state.me && ["admin", "manager"].includes(state.me.role));
+function agentMode() {
+  if (window.innerWidth >= 761 || !state.me || !state.company || isBranch() || !loansAllowed(state.company)) return false;
+  if (state.me.role === "agent") return true;
+  return agentCan() && localStorage.getItem("phmode:" + state.me.user_id) === "agent";
+}
+function setPhoneMode(m) {
+  if (!state.me) return;
+  localStorage.setItem("phmode:" + state.me.user_id, m);
+  state.page = m === "agent" ? "agentcoll" : "dashboard"; render();
+}
+function agentShell(cur) {
+  const tab = (id, icon, label) => h("button", { class: "agt-t" + (cur.id === id ? " on" : ""), "aria-current": cur.id === id ? "page" : null, onclick: () => { state.page = id; render(); } },
+    h("span", { class: "agt-i", "aria-hidden": "true" }, icon), h("span", {}, label));
+  return [
+    workspaces.banner(),
+    h("div", { class: "top agt-top" },
+      h("img", { class: "brand-ic", src: "icon.svg", alt: "", "aria-hidden": "true" }),
+      h("button", { class: "chip", title: state.company.name, onclick: changeCompany }, h("span", { class: "chip-t" }, state.company.name), " \u25BE"),
+      h("span", { class: "grow" }),
+      h("button", { class: "disp-btn", title: "Text size and colours", "aria-label": "Text size and colours", onclick: () => { state.display = true; render(); } }, "Aa"),
+      agentCan() && h("button", { class: "btn sec agt-reg", title: "Back to the regular phone screen", onclick: () => setPhoneMode("regular") }, "\u21C4 Regular"),
+      h("button", { class: "btn sec agt-out", title: "Sign out", "aria-label": "Sign out", onclick: signOut }, "\u23FB")),
+    h("div", { class: "shell agt-shell" }, h("div", { class: "main" },
+      state.offline && cur.id !== "agentcoll" && h("div", { class: "warn" }, "📴 No signal: only the Entry tab works now."), cur.view())),
+    h("nav", { class: "agt-nav", "aria-label": "Agent screens" }, tab("agentcoll", "\uFF0B", "Entry"), tab("agenthist", "\u2630", "My collections"), tab("agentloan", "\u{1F4C4}", "Loan details")),
+    state.display && displaySheet(h, () => { state.display = false; render(); }, render, null),
+    state.toast && h("div", { class: "toast" }, state.toast.text, state.toast.undo && h("button", { onclick: state.toast.undo }, "Undo")),
+  ].filter(Boolean);
+}
 function build() {
   if (!configured) return [h("div", { class: "login" }, h("h2", {}, "Almost there"), h("div", { class: "warn" }, "Open web/config.js and paste your Supabase project URL and anon key, then upload the file again."))];
   if (!state.session) return [loginPage()];
@@ -2178,6 +2219,8 @@ function build() {
   const pages = PAGES.filter(pageAllowed);
   let cur = pages.find(p => p.id === state.page) || pages[0];
   if (state.picking || (cur.needsCompany && !state.company)) return [workspaces.banner(), selectCompanyPage()].filter(Boolean);
+  const am = agentMode(); document.body.classList.toggle("agent-mode", am);
+  if (am) { if (!AGENT_PAGES.includes(state.page)) state.page = "agentcoll"; return agentShell(pages.find(p => p.id === state.page) || pages.find(p => p.id === "agentcoll")); }
   const nav = [];
   for (const [g, label] of GROUPS) {                  // the groups and order the owner chose (Settings > Menu & Dashboard)
     const ps = layout.sorted(pages.filter(p => p.menu !== false && layout.groupOf(p) === g));
