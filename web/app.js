@@ -1976,7 +1976,7 @@ function render() {
   // LOAD THE LOAN COUNTS EARLY (owner chose "A"): on the screens with a customer pop-up they are read as the screen opens,
   // so the pop-up has them at once (cheap when already in: custCounts returns the kept map)
   if (state.company && ["loans", "collections", "loanrep", "agentcoll"].includes(state.view)) custCounts(sb, state.company);
-  backInline(); placeMenus(); fitReports();
+  backInline(); placeMenus(); fitReports(); foldFilters();
   if (keep !== null) { const s = $app.querySelector('input[placeholder="Search"]'); if (s) { s.focus(); s.setSelectionRange(keep, keep); } }
   else if (fk) restoreFocus(fk);
 }
@@ -1985,6 +1985,44 @@ function render() {
 // report table must use one of these boxes or add its class to REPORT_BOXES) is made smaller in steps until it fits
 // across; one that still does not fit scrolls in its own box up to the bottom of the window (both scroll bars in view)
 const REPORT_BOXES = ".lr-wrap, .rc-wrap, .act-wrap, .cm-wrap";
+// PHONE FILTERS FOLDED (owner, 29/12/2026: "All Filters - Load with defaults - By opening dot we can set filter. Maintain this
+// in all report screens"): on a phone the filter card of every report screen (.rp-ctl Reports / Loan reports, .act-ctl
+// Activity log, .gd-fb the newer reports) starts FOLDED: one line "⋯ Filters · <the values in use>"; a tap opens it (kept
+// open for that screen and tab until closed). The defaults are what each screen already loads with; nothing else changes.
+const FOLD_SEL = ".main .rp-ctl, .main .act-ctl, .main .gd-fb";
+function foldFilters() {
+  if (window.innerWidth >= 761) return;
+  const open = (state.ui.fold ||= {});
+  document.querySelectorAll(FOLD_SEL).forEach((el, i) => {
+    if (el.closest(".modal") || el.parentElement.closest(".rp-ctl, .act-ctl, .gd-fb")) return;
+    if (!el.querySelector("input, select, .pickfld")) return;
+    const key = (state.view || state.page) + ":" + i + ":" + ((state.ui[state.page] || {}).tab || "");
+    const vals = [];
+    el.querySelectorAll("input, select, .pickfld").forEach(x => {
+      if (x.closest("[hidden]")) return;
+      if (x.tagName === "SELECT") { const o = x.options[x.selectedIndex]; if (o && o.text) vals.push(o.text.trim()); }
+      else if (x.classList && x.classList.contains("pickfld")) { const t = (x.textContent || "").replace(/[▾▼]/g, "").trim(); if (t) vals.push(t); }
+      else if (x.type === "date" && x.value) vals.push(x.value.slice(8, 10) + "/" + x.value.slice(5, 7) + "/" + x.value.slice(2, 4));
+      else if (x.type === "checkbox") { if (x.checked) { const l = x.closest("label"); vals.push((l && l.textContent.trim()) || "✓"); } }
+      else if (x.type !== "hidden" && x.type !== "button" && x.value && x.value.trim()) vals.push("“" + x.value.trim() + "”");
+    });
+    let btn = el.previousElementSibling;
+    if (!btn || !btn.classList.contains("ph-fold")) {
+      btn = document.createElement("button"); btn.type = "button"; btn.className = "ph-fold noprint";
+      btn.addEventListener("click", () => { open[btn.dataset.k] = !open[btn.dataset.k]; foldFilters(); });
+      el.parentNode.insertBefore(btn, el);
+    }
+    btn.dataset.k = key;
+    const on = !!open[key];
+    btn.setAttribute("aria-expanded", String(on));
+    btn.innerHTML = "";
+    const a = document.createElement("span"); a.className = "phf-i"; a.textContent = on ? "✕" : "⋯"; a.setAttribute("aria-hidden", "true");
+    const b = document.createElement("b"); b.textContent = on ? "Hide filters" : "Filters";
+    const c = document.createElement("span"); c.className = "phf-v"; c.textContent = on ? "" : vals.slice(0, 4).join(" · ");
+    btn.append(a, b, c);
+    el.classList.toggle("ph-folded", !on);
+  });
+}
 function fitReports() {
   if (window.innerWidth <= 760) return;
   const main = $app.querySelector(".main"); if (!main) return;
