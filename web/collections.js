@@ -449,7 +449,7 @@ export function makeCollectionsPage(env) {
         h("div", { class: "backdrop", onclick: () => { ui.menu = null; render(); } }),
         h("div", { class: "menu" },
           h("button", { onclick: () => { ui.menu = null; ui.lines.splice(i + 1, 0, newLine(ui.cashId)); ui.dirty = true; render(); } }, "Add row below"),
-          !wasWide && h("div", { class: "cpm-row" }, h("span", { class: "s" }, "Mode"), PMODES.map(([v, n]) => h("button", { class: "cpm-o" + ((ui.lines[i].pm || "CASH") === v ? " on" : ""),
+          false && h("div", { class: "cpm-row" }, h("span", { class: "s" }, "Mode"), PMODES.map(([v, n]) => h("button", { class: "cpm-o" + ((ui.lines[i].pm || "CASH") === v ? " on" : ""),
             onclick: () => { ui.menu = null; setPm(ui.lines[i], v); render(); } }, n))),
           !wasWide && showCo && h("div", { class: "cpm-row cco-row" }, h("span", { class: "s" }, "Collected"),
             Array.from({ length: gap + 1 }, (_, k) => addDays(ui.date, k)).map(v => h("button", { class: "cpm-o" + (ui.lines[i].co === v ? " on" : ""),
@@ -627,9 +627,21 @@ export function makeCollectionsPage(env) {
           tapC(C("due", dueEl), "dues", l, i), (row_bal = tapC(C("bal" + (balBad(i) ? " neg" : ""), balText(i)), "recs", l, i)), C("dr", amtI), showMd && C("md", modeField(l)), C("pm", pmField(l)), C("na", narI), C("mn", rowMenu(i)));
       } else {
         const bank = l.mode && l.mode !== ui.cashId, pmk = l.pm && l.pm !== "CASH" ? ((PMODES.find(m => m[0] === l.pm) || [])[2] || l.pm.slice(0, 1)).toUpperCase() : "";
-        row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
-          C("no", String(i + 1)), C("pt cstack", partyField(l), h("div", { class: "crow2" }, loanField(l), dueEl)), C("dr", amtI),
-          C("mn", rowMenu(i), (l.nar.trim() || bank || pmk) && h("span", { class: "vmarks", "aria-hidden": "true" }, bank && "B", pmk, l.nar.trim() && "✎")));
+        // PHONE CARD (owner, 29/12/2026: "Posting phone look"): line 1 No / Customer / Amount / …; line 2 the loan and its due
+        // in full (tap = dues / receipts); line 3 the Mode as two buttons Bank / Col Ac (was hidden in the … menu), Paid in
+        // when multiple, and the narration ("+ Narration")
+        const narT = l.nar.trim(), cur = l.pm || "CASH";
+        const modeRow = h("div", { class: "cc-mode" },
+          h("div", { class: "cc-seg", role: "group", "aria-label": "Mode" }, PMODES.map(([v, n]) => h("button", { type: "button", class: cur === v ? "on" : "", "aria-pressed": String(cur === v), disabled: !post,
+            onclick: () => { if ((l.pm || "CASH") !== v) { setPm(l, v); render(); } } }, n)),
+            !PMODES.some(m => m[0] === cur) && h("button", { type: "button", class: "on", disabled: true }, pmName(cur))),
+          showMd && h("button", { type: "button", class: "cc-nar", disabled: !post, onclick: () => modeField(l).click() }, bank ? modeName(l.mode) : "Cash"),
+          (post || narT) && h("button", { type: "button", class: "cc-nar" + (narT ? "" : " empty"), disabled: !post && !narT,
+            onclick: () => { ui.menu = null; ui.narEdit = { i, text: l.nar }; render(); } }, narT || "+ Narration"));
+        row = h("div", { class: "vb-r " + lay + " ccard", "data-i": String(i) },
+          C("no", String(i + 1)), C("pt", partyField(l)), C("dr", amtI), C("mn", rowMenu(i)),
+          C("cl2", loanField(l), dueEl), C("cl3", modeRow));
+        void pmk;
       }
       row.dueEl = dueEl; row.balEl = row_bal;
       // MARKS IN THE NO CELL (owner: "duplicate: a small warning icon in the Sl.No area; the (2×) went unnoticed"; "if the due
@@ -963,6 +975,9 @@ export function makeCollectionsPage(env) {
           (ui.lineList || []).length > 0 && h("select", { class: "cline", "aria-label": "Line", title: "Show the customers of one line in the pick lists",
             onchange: e => { ui.lineF = e.target.value; render(); } },
             h("option", { value: "" }, "All lines"), ui.lineList.map(x => h("option", { value: x.id, selected: ui.lineF === x.id }, x.name))),
+          // PHONE: temporary entries waiting for approval (approved ones come into their day's sheet by themselves)
+          !wasWide && env.waiting && env.waiting() > 0 && h("button", { class: "card cc-wait", onclick: () => env.openApprove() },
+            h("b", {}, env.waiting() + " temporary " + (env.waiting() === 1 ? "entry" : "entries") + " waiting"), h("span", {}, "Approve \u203A")),
           ready && h("button", { class: "mini cdl-strip", title: "Dues of the week " + fD(weekStartOf(ui.date)) + " – " + fD(addDays(weekStartOf(ui.date), 6)) + " (F7)", onclick: openDL }, (ui.dlEl = h("span", {}, dlText()))),
           slim && [h("span", { class: "grow" }), keysButton(h, ui, render, "Collections - keys", COLL_KEYS),
             post ? footButtons(h, { canSave: canSave(), why, saving: ui.saving, refs, onSave: () => save(), onSaveClose: () => save(true), onClose: closeAsk,

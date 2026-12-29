@@ -153,7 +153,8 @@ import { setExcelEnv, excelBtn, runExport } from "./excel.js";   // Export to Ex
 import { setAllow } from "./print.js";
 import { setWeekDay, weekStartOf } from "./datebox.js";
 import "./rows.js";   // whole rows only in every list box (pick pop-ups, grids, report tables)
-const collectionsPage = makeCollectionsPage({ h, sb, state, render, toast, niceError, years, picker });
+const collectionsPage = makeCollectionsPage({ h, sb, state, render, toast, niceError, years, picker,
+  waiting: () => (alertInfo() || {}).n || 0, openApprove: () => { state.page = "agentapprove"; render(); } });   // the phone sheet's "N waiting · Approve ›"
 const importPage = makeImportPage({ h, sb, state, render, niceError,
   reload: async () => { Object.keys(cache).forEach(k => delete cache[k]); const keep = state.ui.import; state.ui = { import: keep }; await loadCompanies(); } });
 // the owner opens a customer's workspace to set it up (id), or goes back to their own (null)
