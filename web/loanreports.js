@@ -1124,17 +1124,17 @@ export function makeLoanReportsPage(env) {
     const ddTxt = l => l.due_date ? dayN(l.due_date) + " " + fDs(l.due_date).slice(0, 5) + (l.more ? " +" + l.more : "") : "";
     function linesPop(title, sub, ls, isRec, dayOnly) {
       const collLabel = "Collected";
-      const shown = ls.slice(0, MAXP), T0 = k => ls.reduce((a, l) => a + N(l[k]), 0), T = k => dayOnly && k !== "due" ? NaN : T0(k);
+      const shown = ls.slice(0, MAXP), T = k => ls.reduce((a, l) => a + N(l[k]), 0);
       const el = popup(h, { title: title + " · " + ls.length + (ls.length === 1 ? " loan" : " loans"), wide: true, cls: "tw-pop hl-pop", onClose: () => el.remove(),
         sub: sub + (ls.length > MAXP ? " · first " + MAXP + " shown (the totals are for all)" : ""),
-        chips: dayOnly ? [["Due that day", M(T("due"))]] : [["Due", M(T("due"))], ["Past due pending", M(T("past")), T("past") ? "neg" : null], [collLabel, M(T("coll")) + " (" + T("n") + ")"]],
+        chips: [[dayOnly ? "Due that day" : "Due", M(T("due"))], ["Past due pending", M(T("past")), T("past") ? "neg" : null], [collLabel, M(T("coll")) + " (" + T("n") + ")"]],
         cols: [{ t: "Loan" }, { t: "Loan info" }, { t: "Due date" }, { t: "Due amount", n: true }, { t: "Past due pending", n: true }, { t: collLabel, n: true }],
         rows: shown.map(l => ({ cells: [h("span", {}, l.r.customer, loanBtn(h, () => loanPopUp(env, "detail", l.r, ason(), state.company.id), l.r.customer)),
           loanNote(h, l.r), ddTxt(l), N(l.due) ? M(l.due) : "", N(l.past) ? h("span", { class: "neg" }, M(l.past)) : "",
           N(l.coll) ? [h("b", {}, M(l.coll)), N(l.n) > 1 ? h("span", { class: "s" }, " (" + l.n + ")") : null] : ""] })),
         empty: "No loans here.",
-        foot: ls.length ? ["Total " + ls.length, "", "", M(T("due")), dayOnly ? "" : Mz(T("past")), dayOnly ? "" : M(T("coll")) + " (" + T("n") + ")"] : null,
-        note: dayOnly ? "Due amount = the loan's due on this day. Past due pending (at the week start) and Collected (in the whole week) are the loan's own figures for the week: a loan with dues on several days shows them on each day, so they are not added up here."
+        foot: ls.length ? ["Total " + ls.length, "", "", M(T("due")), Mz(T("past")), M(T("coll")) + " (" + T("n") + ")"] : null,
+        note: dayOnly ? "Due amount = the loan's due on this day. Past due pending = unpaid at the week start; Collected = the loan's receipts in the week (a loan with dues on several days shows these on each of those days)."
           : "Due amount = the loan's dues in the week (+N = more dues that week). Past due pending = unpaid at the week start" + (isRec ? " (a loan with no due in the week: overdue before the receipt)" : "") +
           ". " + collLabel + " = what the loan paid, whatever due the books put it on." });
       document.body.append(el);
