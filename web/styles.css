@@ -3066,3 +3066,7 @@ html body .gd-t.cm-g td.cm-line,html body .cm-tbl tr.line td{font-style:normal!i
 /* "Past due" / "This week" + "Part · 591d late" on ONE line (owner: "Past due - this week dont wrap. Accommodate with small fonts") */
 .cp-t td:has(> .lp-tag),.cp-two>div:last-child .cp-t td:has(> .lp-tag),td:has(> .lp-tag){white-space:nowrap;font-size:.86em}
 td:has(> .lp-tag) .lp-tag{font-size:.82em;padding:0 5px;margin-right:4px}
+/* This week lists (owner: "Try without scroll bar"): a wider sheet, smaller text, one line per customer */
+.sheet.cpop.wide.tw-pop{width:auto;min-width:min(720px,97vw);max-width:97vw}
+.tw-pop .cp-t{font-size:13px}
+.tw-pop .cp-t td,.tw-pop .cp-t th{padding:3px 6px;white-space:nowrap}
