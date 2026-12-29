@@ -3375,3 +3375,7 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
 /* WEEK DUES BY DAY: Collected / All receipts open the day's receipts (loanreports.js recPop) */
 .wd-rc{border:0;background:none;font:inherit;color:var(--accent);font-weight:inherit;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px;font-variant-numeric:tabular-nums}
 .wd-rc:hover{color:var(--ink)}
+/* receipts pop-up split columns (loanreports.js recPop) */
+.wd-recpop .cp-t th.wd-sg,.wd-recpop .cp-t td.wd-sg{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.wd-recpop .cp-t th.wd-dg{color:var(--muted)}
+.wd-recpop .sheet,.wd-recpop.sheet{max-width:min(1180px,96vw)}

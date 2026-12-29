@@ -1138,25 +1138,44 @@ export function makeLoanReportsPage(env) {
     // collected amount"): a tap on a day's Collected or All receipts (or the Total) opens every receipt of that day (the
     // week) from rpt_collections, read on the tap; "Week due ✓" marks the receipts counted in Collected (loans with a due in the week)
     const wkIds = new Set(rs.map(r => r.loan_id));
+    // SPLIT OF EACH RECEIPT (owner: "I need Due amount, Collected like that. Want to know the split up for Collected"): a
+    // week-dues loan's receipts of the week, in order (date, Sl.No), go first to its past dues pending at the week start,
+    // then to this week's dues still open (this week's due - paid ahead), the rest is advance (later dues); another loan's
+    // receipt goes to its overdue on that day (rpt_collections overdue), the rest is advance. The earlier receipts of the
+    // week are read too, so a day's split follows what was already paid that week.
+    const byLoan = new Map(rs.map(r => [r.loan_id, r]));
     async function recPop(from, to) {
       const el0 = popup(h, { title: "Receipts · " + (from === to ? dayN(from) + " " + fD(from) : fD(from) + " – " + fD(to)), body: h("div", { class: "s" }, "Loading…"), onClose: () => el0.remove() });
       document.body.append(el0);
-      const { data, error } = await sb.rpc("rpt_collections", { p_company: state.company.id, p_from: from, p_to: to, p_by: "collected" });
+      const { data, error } = await sb.rpc("rpt_collections", { p_company: state.company.id, p_from: wf, p_to: to, p_by: "collected" });
       if (!el0.isConnected) return;
-      const ls = (data || []).filter(c => N(c.amount) !== 0), inW = ls.filter(c => wkIds.has(c.loan_id)), ason = ui.ason || todayISO();
+      const all = (data || []).filter(c => N(c.amount) !== 0).sort((a, b) => (a.coll_date || "").localeCompare(b.coll_date || "") || N(a.line_no) - N(b.line_no));
+      const left = new Map();   // loan -> [past still open, this week's due still open]
+      for (const c of all) { const w = byLoan.get(c.loan_id), a = N(c.amount);
+        let p = 0, k = 0;
+        if (w) { const L = left.get(c.loan_id) || [N(w.past), Math.max(0, N(w.wk_amt) - N(w.ahead))]; p = Math.min(a, L[0]); k = Math.min(a - p, L[1]); L[0] -= p; L[1] -= k; left.set(c.loan_id, L); }
+        else p = Math.max(0, Math.min(a, N(c.overdue)));
+        Object.assign(c, { sp: p, sk: k, sa: a - p - k }); }
+      const ls = all.filter(c => c.coll_date >= from), inW = ls.filter(c => wkIds.has(c.loan_id)), ason = ui.ason || todayISO();
       const modes = [...new Set(ls.map(c => c.mode || "CASH"))].map(m => [modeName(m) || "Cash", M(sum(ls.filter(c => (c.mode || "CASH") === m), "amount"))]);
-      const multi = from !== to;
-      const el = popup(h, { title: "Receipts · " + (multi ? fD(from) + " – " + fD(to) : dayN(from) + " " + fD(from)) + " · " + ls.length, wide: true, cls: "tw-pop hl-pop", onClose: () => el.remove(),
-        sub: "Every receipt collected " + (multi ? "in the week" : "that day") + " (Collections) · ✓ = a loan with a due in the week, counted in Collected",
-        chips: error ? null : [["All receipts", M(sum(ls, "amount")) + " (" + ls.length + ")"], ["Collected (week dues)", M(sum(inW, "amount")) + " (" + inW.length + ")"],
-          ls.length > inW.length && ["Other loans", M(sum(ls, "amount") - sum(inW, "amount")) + " (" + (ls.length - inW.length) + ")"]].concat(modes),
-        cols: [multi ? { t: "Date" } : null, { t: "Sl.No" }, { t: "Customer" }, { t: "Loan" }, { t: "Due" }, { t: "Mode" }, { t: "Amount", n: true }, { t: "Balance", n: true }, { t: "Week due" }].filter(Boolean),
-        rows: error ? [] : ls.map(c => ({ cells: [multi ? fDs(c.coll_date).slice(0, 5) : null, c.line_no == null ? "" : String(c.line_no),
+      const multi = from !== to, Z = v => N(v) ? M(v) : "";
+      const el = popup(h, { title: "Receipts · " + (multi ? fD(from) + " – " + fD(to) : dayN(from) + " " + fD(from)) + " · " + ls.length, wide: true, cls: "tw-pop hl-pop wd-recpop", onClose: () => el.remove(),
+        sub: "Every receipt collected " + (multi ? "in the week" : "that day") + " · the amount goes to Past dues first, then This week's due, the rest is Advance · ✓ = a loan with a due in the week (counted in Collected)",
+        chips: error ? null : [["All receipts", M(sum(ls, "amount")) + " (" + ls.length + ")"], ["Past dues", M(sum(ls, "sp")), sum(ls, "sp") ? "neg" : null], ["This week", M(sum(ls, "sk"))], ["Advance", M(sum(ls, "sa"))],
+          ["Collected (week dues)", M(sum(inW, "amount")) + " (" + inW.length + ")"]].concat(modes.length > 1 ? modes : [["Mode", modes.length ? modes[0][0] : ""]]),
+        cols: [multi ? { t: "Date" } : null, { t: "Sl.No" }, { t: "Customer" }, { t: "Loan" }, { t: "Due" }, { t: "Past pending", n: true, cls: "wd-dg" }, { t: "Week due", n: true, cls: "wd-dg" },
+          { t: "Amount", n: true }, { t: "→ Past", n: true, cls: "wd-sg" }, { t: "→ This week", n: true, cls: "wd-sg" }, { t: "→ Advance", n: true, cls: "wd-sg" }, { t: "Balance", n: true }, { t: "✓" }].filter(Boolean),
+        rows: error ? [] : ls.map(c => { const w = byLoan.get(c.loan_id);
+          return { cells: [multi ? fDs(c.coll_date).slice(0, 5) : null, c.line_no == null ? "" : String(c.line_no),
             h("span", {}, c.customer, loanBtn(h, () => loanPopUp(env, "detail", c, ason, state.company.id), c.customer)), loanNote(h, c),
-            c.due_no ? c.due_no + " / " + c.n_dues : c.n_dues ? "All paid" : "", modeName(c.mode) || "Cash", h("b", {}, M(c.amount)), M(c.balance),
-            wkIds.has(c.loan_id) ? h("span", { class: "wd-mk ok" }, "✓") : ""].filter((v, i) => multi || i !== 0) })),
+            c.due_no ? c.due_no + " / " + c.n_dues : c.n_dues ? "All paid" : "",
+            w ? (N(w.past) ? h("span", { class: "neg" }, M(w.past)) : "") : N(c.overdue) ? h("span", { class: "neg", title: "Overdue on that day, before this receipt" }, M(c.overdue)) : "",
+            w ? M(w.wk_amt) : h("span", { class: "s", title: "No due in this week" }, "–"),
+            h("b", {}, M(c.amount)), Z(c.sp), Z(c.sk), Z(c.sa), M(c.balance),
+            wkIds.has(c.loan_id) ? h("span", { class: "wd-mk ok" }, "✓") : ""].filter((v, i) => multi || i !== 0) }; }),
         empty: error ? niceError(error) : "No receipts.",
-        foot: ls.length ? [multi ? "" : null, "", "Total " + ls.length, "", "", "", M(sum(ls, "amount")), "", inW.length + " ✓"].filter((v, i) => multi || i !== 0) : null });
+        foot: ls.length ? [multi ? "" : null, "", "Total " + ls.length, "", "", "", "", M(sum(ls, "amount")), Z(sum(ls, "sp")), Z(sum(ls, "sk")), Z(sum(ls, "sa")), "", inW.length + " ✓"].filter((v, i) => multi || i !== 0) : null,
+        note: "Past pending / Week due: the loan's dues for this week (another loan: its overdue that day). The split follows the books: the oldest due is paid first." });
       el0.remove(); document.body.append(el);
     }
     const recCell = (v, from, to) => v ? h("button", { class: "wd-rc", title: "Tap: the receipts", onclick: e => { e.stopPropagation(); recPop(from, to); } }, v) : "";
