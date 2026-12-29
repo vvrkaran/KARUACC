@@ -2420,8 +2420,29 @@ window.addEventListener("resize", () => { applyDisplay(); if (window.appZoom !==
 //     pick list / menu (its ✕ / Close / Cancel, else Esc), else the screen's "‹ Back to …" button, else Home (goHome asks
 //     first about unsaved work); on Home a second Back leaves the app
 const isPhone = () => window.innerWidth < 761;
+// NO POP-UPS ON THE PHONE (owner, 29/12/2026: "In phones, we need to avoid pop ups, instead show it with < back"): every
+// other sheet over the screen (pick lists, forms, the narration box, Quick entries, Aa, calendar day cards ...) is a full
+// screen too, with a top bar "‹ Back · <its title>" (closeLayer: its own ✕ / Cancel / Close, else Esc); the short
+// "Changes not saved?" questions (.leave-sheet) stay small boxes, so a choice cannot be skipped by mistake
+function phoneFull(root) {
+  const ms = root.matches && root.matches(".modal") ? [root] : root.querySelectorAll ? root.querySelectorAll(".modal") : [];
+  ms.forEach(m => { const sh = m.querySelector(":scope > .sheet"); if (!sh || sh.classList.contains("cpop") || sh.classList.contains("ph-full")) return;
+    if (sh.classList.contains("leave-sheet") && !sh.classList.contains("new-sheet")) return;
+    sh.classList.add("ph-full"); m.classList.add("ph-fullm");
+    if (sh.querySelector(".ph-back")) return;
+    const back = () => h("button", { class: "cp-back ph-back", "aria-label": "Back", onclick: e => { e.stopPropagation(); closeLayer(m); } }, "‹ Back");
+    // a sheet with its own title line: ‹ Back goes at its start and the line stays on top
+    const own = [...sh.children].slice(0, 2).find(c => c.matches(".pk-head, .qe-head, .disp-head, .fw-head, .le-head, .cv-head") || (c.tagName === "DIV" && c.querySelector(":scope > h2, :scope > h3")));
+    if (own) { own.classList.add("ph-own"); own.prepend(back()); return; }
+    const first = sh.firstElementChild, ownT = first && first.matches("h2, h3") ? first : null;
+    const t = ownT || sh.querySelector("h2, h3, b"), title = t ? t.textContent.trim().slice(0, 60) : "";
+    if (ownT) ownT.classList.add("ph-hide");
+    sh.prepend(h("div", { class: "ph-bar" }, h("button", { class: "cp-back ph-back", "aria-label": "Back", onclick: e => { e.stopPropagation(); closeLayer(m); } }, "‹ Back"),
+      h("b", { class: "ph-bt" }, title))); });
+}
 function phoneBackBtns(root) {
   if (!isPhone() || !root || !root.querySelectorAll) return;
+  phoneFull(root);
   const hds = root.matches && root.matches(".cpop .cp-hd") ? [root] : root.querySelectorAll(".cpop .cp-hd");
   hds.forEach(hd => { if (hd.querySelector(".cp-back")) return;
     const x = [...hd.querySelectorAll("button")].reverse().find(b => /^\s*(✕|×|x)\s*$/i.test(b.textContent)) || hd.querySelector("button:last-of-type");
@@ -2461,8 +2482,11 @@ new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) i
 function closeTopLayer() {
   const ms = [...document.querySelectorAll(".modal, .calc-panel")].filter(m => m.isConnected && m.offsetParent !== null || getComputedStyle(m).position === "fixed");
   const m = ms[ms.length - 1]; if (!m) return false;
-  const bs = [...m.querySelectorAll("button")];
-  const b = m.querySelector(".cp-back") || bs.find(x => /^\s*(✕|×)\s*$/.test(x.textContent) || /^(close|back)$/i.test(x.getAttribute("aria-label") || ""))
+  return closeLayer(m);
+}
+function closeLayer(m) {
+  const bs = [...m.querySelectorAll("button")].filter(x => !x.classList.contains("ph-back"));
+  const b = m.querySelector(".cp-back:not(.ph-back)") || bs.find(x => /^\s*(✕|×)\s*$/.test(x.textContent) || /^(close|back)$/i.test(x.getAttribute("aria-label") || ""))
     || bs.find(x => /^\s*(Cancel|Close|Keep working)\s*$/i.test(x.textContent));
   if (b) { b.click(); if (!m.isConnected) return true; }
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
