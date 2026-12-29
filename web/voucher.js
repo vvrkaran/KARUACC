@@ -587,9 +587,14 @@ export function makeVoucherPage(env) {
           C("no", dupMark(i), noBtn(i)), C("ty", tyB), C("pt", ptCell(l, i)), amts(drC, crC, cvCol && splitCell(l, i)), C("na", narInp(l)), C("bl", billBtn(l)), C("mn", rowMenu(i)));
       } else {
         // phone: narration and bill live in the … column (marks show they are there)
-        row = h("div", { class: "vb-r " + lay, "data-i": String(i) },
+        // PHONE CARD (owner, 29/12/2026: "Vouchers phone look"): each line is a two-line card: No / Pymt-Rcpt chip /
+        // Particulars / amount / …, and under the account its narration (tap = the narration sheet; "+ Narration" when empty) and 📎
+        const narT = l.nar.trim();
+        const narB = post || narT ? h("button", { class: "vnar" + (narT ? "" : " empty"), disabled: !post && !narT,
+          onclick: () => { ui.menu = null; ui.narEdit = { i, text: l.nar }; render(); } }, narT || (post ? "+ Narration" : ""), l.up ? " …" : l.bill ? " 📎" : "") : null;
+        row = h("div", { class: "vb-r " + lay + " vcard " + (inn ? "in" : "out"), "data-i": String(i) },
           C("no", dupMark(i), String(i + 1)), C("ty", tyB), C("pt", ptCell(l, i)), amts(drC, crC),
-          C("mn", rowMenu(i), (l.nar.trim() || l.bill || l.up) && h("span", { class: "vmarks", "aria-hidden": "true" }, l.nar.trim() && "✎", l.up ? "…" : l.bill && "📎")));
+          C("mn", rowMenu(i)), narB && C("nr", narB));
       }
       row.classList.toggle("bad", lineBad(l));
       (refs.rows ||= [])[i] = row;
