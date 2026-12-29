@@ -77,8 +77,8 @@ export function loanPop(env, kind, r, ason, companyId) {
   // CURRENT / PAST DUE (owner, 28/12/2026: "in the Loan ledger pop-up give some indication like current / past due"): an
   // unpaid due in the as-on date's week (the company's week start) = "This week"; before that week = "Past due"
   const wS = weekStartOf(ason), wE = (() => { const d = new Date(wS + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 6); return d.toISOString().slice(0, 10); })();
-  const tag = x => okDue(x) ? null : x.due_date < wS ? h("span", { class: "lp-tag lp-past", title: "Before this week (" + fD(wS) + " – " + fD(wE) + ")" }, "Past due")
-    : x.due_date <= wE ? h("span", { class: "lp-tag lp-cur", title: "This week (" + fD(wS) + " – " + fD(wE) + ")" }, "This week") : null;
+  // 182 no "Past due" / "This week" words any more (owner: "No need for label"): the coloured due number says it (dueMarks)
+  const tag = () => null;
   const rowCls0 = x => okDue(x) ? "done" : x.due_date < wS ? "late lp-pastrow" : x.due_date <= wE ? "lp-currow" + (x.due_date <= ason ? " late" : "") : "";
   let DM = null;      // the dues marks (dueMarks), made once the dues are read
   const rowCls = x => rowCls0(x) + (DM ? " " + DM.row(x) : "");

@@ -659,8 +659,8 @@ export function makeCollectionsPage(env) {
           if (ok(x)) { const late = x.paid_on ? days(x.due_date, x.paid_on) : 0; return [h("span", { class: "cp-ok" }, "✓ " + shortD(x.paid_on)), late > 0 ? h("span", { class: "s" }, " +" + late + "d") : null,
             +x.short > 0 ? h("span", { class: "s" }, " · short " + fig(+x.short)) : null]; }
           // current / past due (owner, 28/12/2026), as the Loan detail pop-up
-          if (x.due_date < pwS) return [h("span", { class: "lp-tag lp-past" }, "Past due"), h("span", { class: "neg" }, (+x.paid ? "Part · " : "") + days(x.due_date, pp.ason) + "d late")];
-          if (x.due_date <= pwE) return [h("span", { class: "lp-tag lp-cur" }, "This week"), +x.paid ? h("span", { class: "s" }, "Part paid") : null];
+          if (x.due_date < pwS) return [h("span", { class: "neg" }, (+x.paid ? "Part · " : "") + days(x.due_date, pp.ason) + "d late")];
+          if (x.due_date <= pwE) return [+x.paid ? h("span", { class: "s" }, "Part paid") : null];
           return h("span", { class: "s" }, +x.paid ? "Part paid" : "–"); };
         body = [h("div", { class: "cp-chips" }, h("span", {}, "Paid ", h("b", {}, paidN + "/" + ds.length)),
             odAmt > 0 && h("span", { class: "neg" }, odW() + " ", h("b", {}, fig(odAmt)), " (" + od.length + ")"), h("span", {}, "Balance ", h("b", {}, fig(tot - pd)))),
