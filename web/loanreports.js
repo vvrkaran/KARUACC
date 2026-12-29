@@ -266,6 +266,9 @@ export function makeLoanReportsPage(env) {
     // LOAN HEALTH (migration 180): every running loan with its group A / B / C and sub-group (one call)
     // 182 also every report with the group buttons (Loan status, Follow-up, Forecast, NPA)
     if (["health", "status", "follow", "forecast", "npl"].includes(ui.tab)) need.push(["hl", "rpt_loan_health", { p_company: co.id, p_ason: ui.ason }]);
+    // WEEK DUES (owner, 29/12/2026; migration 183): the dues of this / next week (the company's week around the as-on date)
+    if (ui.tab === "health") { const w0 = weekStartOf(ui.ason || todayISO()), w = wdWeek() === "next" ? addDays(w0, 7) : w0;
+      need.push(["wd", "rpt_week_dues", { p_company: co.id, p_from: w, p_to: addDays(w, 6) }]); }
     if (ui.tab === "coll") need.push(["np", "rpt_loan_npa", { p_company: co.id, p_ason: ui.cto < ui.cfrom ? ui.cfrom : ui.cto }]);
     if (ui.tab === "detail" && ui.loan) need.push(["nh", "loan_npa_history", { p_loan: ui.loan }]);
     // 182 one call: every loan of every week (or month) with expected / collected / balance / paid old dues
@@ -288,7 +291,7 @@ export function makeLoanReportsPage(env) {
       const key = fn + JSON.stringify(args), d = ui.data[k];
       if (d && d.key === key) { if (d.loading) loading = true; continue; }
       ui.data[k] = { key, loading: true }; loading = true; ui.err = "";
-      sb.rpc(fn, args).then(({ data, error }) => { if (ui.data[k].key !== key) return; ui.data[k] = { key, rows: data }; if (error) ui.err = niceError(error);
+      sb.rpc(fn, args).then(({ data, error }) => { if (ui.data[k].key !== key) return; ui.data[k] = { key, rows: data, err: error ? niceError(error) : "" }; if (error && k !== "wd") ui.err = niceError(error);   // week dues: its own error, in its card
         if (state.view === "loanrep") render(); });
     }
     WO = new Map(((ui.data.wo && ui.data.wo.rows) || []).map(r => [r.loan_id, r]));
@@ -392,7 +395,8 @@ export function makeLoanReportsPage(env) {
     else if (ui.tab === "status") body = wait("st") || wait("np") || wait("hl") ? loadingEl() : (() => {
       const base = st.filter(r => lnOk(r) && qOk(r) && N(r.balance) > 0), f = hgF(ui);
       return [hgBar(ui, base.map(r => r.loan_id)), ["A", "B"].includes(f.s) && strip(st), woStrip(), statusView(ui, base.filter(r => groupOk(f, HGM, r.loan_id)), openLoan, ratesOf(ui))]; })();
-    else if (ui.tab === "health") body = wait("hl") ? loadingEl() : healthView(ui, ((ui.data.hl && ui.data.hl.rows) || []).filter(r => lnOk(r) && qOk(r)), openLoan);
+    else if (ui.tab === "health") body = wait("hl") ? loadingEl() : healthView(ui, ((ui.data.hl && ui.data.hl.rows) || []).filter(r => lnOk(r) && qOk(r)), openLoan,
+      ui.data.wd && ui.data.wd.rows ? ui.data.wd.rows.filter(r => lnOk(r) && qOk(r)) : ui.data.wd && ui.data.wd.err ? [] : null, ui.data.wd && ui.data.wd.err);
     else if (ui.tab === "follow") body = wait("fu") || wait("hl") ? loadingEl() : followView(ui, ((ui.data.fu && ui.data.fu.rows) || []).filter(r => lnOk(r) && qOk(r)).map(r => Object.assign({}, r, { ason: ui.ason })), openLoan, toNpa);
     else if (ui.tab === "lines") body = wait("st") || wait("np") ? loadingEl() : [strip(st), linesView(ui, st, l => { (ui.hgf ||= {}).status = { s: "all", sub: "" }; go("status", { line: l, show: "run", cond: "all", lv: "run" }); })];
     else if (ui.tab === "forecast" && ui.fcList) body = wait("fl") || wait("st") || wait("np") ? loadingEl() : dueListView(ui, (ui.data.fl.rows || []).filter(r => lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)), openLoan,
@@ -1074,7 +1078,65 @@ export function makeLoanReportsPage(env) {
   // the groups to the total), a tap on a row lists its loans below (the grid): paying lists (B1 / C1, and A) most pending
   // dues first, not paying (B2 / C2) biggest balance first
   const HG = nd => GROUPS(nd).filter(g => g[0] !== "Z");      // 182 the groups live in loangroups.js (Z. Closed is the Forecast's only)
-  function healthView(ui, rows, openLoan) {
+  // WEEK DUES (owner, 29/12/2026: "Add a Card here to show this week or next week (can be set) - Dues list (exact by date order
+  // (with Past dues pending if any) and collected amount within that week (not necessarily adjusted with current due - put
+  // mark). It is an important status like Due total / Collected against that loans). Accordingly develop Mobile screen too";
+  // "In Phone give separate links (Loan Health / Week Dues) then show it separately"; migration 183 rpt_week_dues):
+  // the 4th card (This week / Next week, kept on this device) and, beside the group table, the week's dues by date
+  // (a heading per date), each loan: due no., the week's due, past dues pending at the week start, collected IN the week
+  // (↺ = it went to the past dues first, as the books pay the oldest due first; ✓ = all paid; "ahead" = paid before the
+  // week), still to collect. Phone: two buttons Loan health / Week dues, one view at a time; the list is loan cards.
+  const wdWeek = () => localStorage.getItem("wdWeek") === "next" ? "next" : "this";
+  function weekDues(ui, wrows, wkey) {
+    const w0 = weekStartOf(ui.ason || todayISO()), wf = wdWeek() === "next" ? addDays(w0, 7) : w0, wt = addDays(wf, 6);
+    const rs = wrows || [];
+    const toGet = r => Math.max(0, N(r.past) + N(r.wk_amt) - N(r.ahead) - N(r.coll_wk));
+    const dueT = sum(rs, "wk_amt"), pastT = sum(rs, "past"), aheadT = sum(rs, "ahead"), collT = sum(rs, "coll_wk"), getT = rs.reduce((a, r) => a + toGet(r), 0);
+    const full = rs.filter(r => toGet(r) === 0).length, totDue = dueT + pastT;
+    const dayN = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
+    const seg = h("div", { class: "seg-row wd-seg", role: "group", "aria-label": "Week" }, [["this", "This week"], ["next", "Next week"]].map(([k, t]) =>
+      h("button", { class: "seg" + (wdWeek() === k ? " on" : ""), "aria-pressed": String(wdWeek() === k), onclick: e => { e.stopPropagation(); localStorage.setItem("wdWeek", k); render(); } }, t)));
+    const card = h("div", { class: "tw-card hl-card wd-card" },
+      h("div", { class: "wd-hd" }, h("div", { class: "tw-q" }, "Week dues · " + fDs(wf).slice(0, 5) + " – " + fDs(wt)), seg),
+      wkey ? h("div", { class: "tw-line bad" }, "Week dues could not be read: " + wkey) : !wrows ? h("div", { class: "tw-line s" }, "Loading…") : [
+        h("div", { class: "tw-big" }, "Due " + M(totDue) + " · Collected " + M(collT)),
+        h("div", { class: "tw-line" }, rs.length + (rs.length === 1 ? " loan" : " loans") + " · this week's dues " + M(dueT) + (pastT ? " · past dues pending " + M(pastT) : "") + (aheadT ? " · paid ahead " + M(aheadT) : "")),
+        h("div", { class: "tw-line" + (getT ? " bad" : "") }, "Still to collect " + M(getT) + " · " + full + " paid in full" + (totDue ? " · " + pct(collT + aheadT, totDue) + " in" : ""))]);
+    let list = null;
+    if (wrows) {
+      const out = []; let d = null;
+      // laptop: 150 loans at a time (a big week can have thousands), "Show more"; the phone cards page by 40 themselves
+      const lim = phone() ? rs.length : (ui.wdN || 150), shownRs = rs.slice(0, lim);
+      for (const r of shownRs) {
+        if (r.first_due !== d) { d = r.first_due; const same = rs.filter(x => x.first_due === d);
+          out.push({ _k: "grp", text: dayN(d) + " " + fDs(d) + " · " + same.length + (same.length === 1 ? " loan" : " loans") + " · due " + M(sum(same, "wk_amt")) + " · collected " + M(sum(same, "coll_wk")) }); }
+        out.push(Object.assign({}, r, { _go: () => loanPopUp(env, "detail", r, ui.ason || todayISO(), state.company.id), _cls: toGet(r) === 0 ? "done" : "" }));
+      }
+      const mark = r => { if (!N(r.coll_wk)) return N(r.ahead) && toGet(r) === 0 ? h("span", { class: "wd-mk ok", title: "Paid before the week" }, "ahead ✓") : "";
+        const k = toGet(r) === 0 ? h("span", { class: "wd-mk ok", title: "All paid: past dues and this week's due" }, " ✓")
+          : N(r.past) > 0 ? h("span", { class: "wd-mk adj", title: "Went to the past dues first (the books pay the oldest due first)" }, " ↺") : null;
+        return [M(r.coll_wk), k, N(r.coll_n) > 1 ? h("span", { class: "s" }, " (" + r.coll_n + ")") : null]; };
+      list = h("div", { class: "tw-card tw-tab wd-list" },
+        h("div", { class: "tw-q" }, "Week dues by date · " + fD(wf) + " – " + fD(wt) + " · " + rs.length + " loans"),
+        rs.length ? (gridNext = null, table([
+          { t: "Customer", cls: "nm", v: r => r._k === "tot" ? "Total · " + rs.length : r._k ? "" : [r.customer, h("div", { class: "lr-sub" }, loanNote(h, r))] },
+          { t: "Due", v: r => r._k ? "" : (r.due_from === r.due_to ? r.due_from : r.due_from + "–" + r.due_to) + " / " + r.n_dues + (r.wk_n > 1 ? " (" + r.wk_n + ")" : "") },
+          { t: "This week", num: true, v: r => r._k === "tot" ? M(dueT) : M(r.wk_amt) },
+          { t: "Past pending", num: true, v: r => r._k === "tot" ? Mz(pastT) : N(r.past) ? M(r.past) : "", cls: r => N(r.past) ? "bad" : "" },
+          { t: "Collected", num: true, tip: "Receipts dated in the week, whatever due the books put them on", v: r => r._k === "tot" ? M(collT) : mark(r) },
+          { t: "To collect", num: true, v: r => r._k === "tot" ? M(getT) : toGet(r) ? M(toGet(r)) : "", cls: r => toGet(r) ? "b" : "" }], out,
+          [{ _k: "tot", customer: "Total" }], "wd-t")) : h("div", { class: "s" }, "No dues in this week."),
+        lim < rs.length && h("button", { class: "btn sec lc-more", onclick: () => { ui.wdN = lim + 150; render(); } }, "Show " + Math.min(150, rs.length - lim) + " more · " + (rs.length - lim) + " left"),
+        h("div", { class: "s" }, "Due = this week's dues + past dues pending at the week start. ↺ = collected in the week but the books put it on the past dues first (oldest due first). ✓ = all paid. Tap a loan for its detail."));
+    }
+    void wkey;
+    return { card, list };
+  }
+  function healthView(ui, rows, openLoan, wrows, wkey) {
+    const WD = weekDues(ui, wrows, wkey), ph = phone(), hv = ph && ui.hlv === "week" ? "week" : "health";
+    const phSw = ph && h("div", { class: "wd-phsw", role: "group" }, [["health", "Loan health"], ["week", "Week dues"]].map(([k, t]) =>
+      h("button", { class: "seg" + (hv === k ? " on" : ""), "aria-pressed": String(hv === k), onclick: () => { ui.hlv = k; render(); } }, t)));
+    if (ph && hv === "week") return h("div", { class: "tw-page" }, phSw, WD.card, WD.list);
     // LIKE "THIS WEEK" (owner: "make this design like This week"; "3 cards with table below. Clicking card popup list"):
     // three cards A Live (green) / B Arrears (amber) / C NPA (red), the group table under them (groups and sub-groups,
     // like This week's age table); a tap on a card or a table row opens its loans in the standard pop-up
@@ -1119,9 +1181,9 @@ export function makeLoanReportsPage(env) {
         h("td", { class: top ? "b" : "hl-sub" }, lab), h("td", { class: "n" }, rs.length), h("td", { class: "n" + (top ? " b" : "") }, M(sum(rs, "balance"))),
         h("td", { class: "n" }, pct(sum(rs, "balance"), tot)), h("td", { class: "n" }, sum(rs, "pending_dues") ? M(sum(rs, "pending")) : ""),
         h("td", { class: "n" }, k[0] === "A" ? "" : M(sum(rs, "paid_after"))), h("td", { class: "n" }, rs.length ? rs.length + " ›" : "")); };
-    return h("div", { class: "tw-page" },
-      h("div", { class: "tw-grid hl-grid3" }, card("A", "good"), card("B", "mid"), card("C", "bad")),
-      h("div", { class: "tw-card tw-wide tw-tab" },
+    return h("div", { class: "tw-page" }, phSw,
+      h("div", { class: "tw-grid hl-grid3" + (ph ? "" : " hl-grid4") }, card("A", "good"), card("B", "mid"), card("C", "bad"), !ph && WD.card),
+      h("div", { class: ph ? "" : "hl-row2" }, h("div", { class: "tw-card tw-wide tw-tab" },
         h("div", { class: "tw-q" }, "Running loans by group · as on " + fD(today) + " · " + rows.length + " loans · " + M(tot)),
         h("table", { class: "cp-t" },
           h("thead", {}, h("tr", {}, ["Group", "Loans", "Balance", "% of balance", "Dues behind", "Paid after closing", "List"].map((t, n) => h("th", { class: n ? "n" : "" }, t)))),
@@ -1129,7 +1191,7 @@ export function makeLoanReportsPage(env) {
           h("tfoot", {}, h("tr", { class: "tot" }, h("td", {}, "Total"), h("td", { class: "n" }, rows.length), h("td", { class: "n" }, M(tot)), h("td", { class: "n" }, rows.length ? "100%" : ""),
             h("td", { class: "n" }, M(sum(rows, "pending"))), h("td", { class: "n" }, M(sum(rows, "paid_after"))), h("td", {})))),
         h("div", { class: "s" }, "Closing date = the last due. A Live: closing date today or later. B Arrears: closing date passed 1 – " + nd + " days ago. C NPA: more than " + nd +
-          " days ago (Settings > Loans), or marked NPA by hand (✋). Paying = a receipt after the closing date. Weekly avg = paid after closing ÷ weeks since closing. Written-off loans are left out. Tap a card or a line for its loans.")));
+          " days ago (Settings > Loans), or marked NPA by hand (✋). Paying = a receipt after the closing date. Weekly avg = paid after closing ÷ weeks since closing. Written-off loans are left out. Tap a card or a line for its loans.")), !ph && WD.list));
   }
   function woView(ui, rows, openLoan) {
     if (!rows.length) return empty("No written-off loans up to this date.");
