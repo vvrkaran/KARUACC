@@ -3309,3 +3309,21 @@ body:has(.ag-btns) .ph-fab,body:has(.modal) .ph-fab{display:none}
 @media (min-width:761px){.ph-fold{display:none}.ph-folded{display:revert !important}}
 .lc-v>*{max-width:100%;white-space:normal !important;overflow-wrap:anywhere}
 .lc-list{padding-bottom:70px}
+/* WEEK DUES on Loan health (owner 29/12/2026; loanreports.js weekDues, migration 183) */
+.hl-grid4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:1180px){.hl-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.wd-card{border-left:4px solid var(--accent)}
+.wd-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.wd-seg{display:inline-flex;gap:4px}.wd-seg .seg{height:28px;padding:0 10px;font-size:12px}
+.wd-card .tw-line.bad{color:var(--bad,#b42318);font-weight:600}
+.hl-row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+@media (max-width:1180px){.hl-row2{grid-template-columns:minmax(0,1fr)}}
+.hl-row2>.tw-card{margin:0}
+.wd-list .lr-wrap{max-height:62vh;overflow:auto}
+.wd-list .lr-t tr.done td{color:var(--muted)}
+.wd-list .lr-t thead th{position:sticky;top:0;background:var(--card);z-index:1}
+.wd-mk{font-weight:800}.wd-mk.ok{color:var(--good,#0f766e)}.wd-mk.adj{color:#b45309}
+.wd-phsw{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.wd-phsw .seg{height:40px;font-size:14px;font-weight:700}
+.hl-row2>.tw-wide{grid-column:auto;width:auto;max-width:none}
+.hl-row2 .tw-tab .cp-t{width:100%}
