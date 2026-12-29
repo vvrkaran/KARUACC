@@ -20,7 +20,7 @@ import { nfLoan } from "./display.js";
 import { popup } from "./popup.js";
 import { dateBox } from "./datebox.js";
 import { loanPop, loanBtn } from "./loanpop.js";   // the Loan detail pop-up and its 📄 Loan button
-import { repShort } from "./loannote.js";
+import { repShort, amtShort } from "./loannote.js";
 
 export function makeThisWeekPage(env) {
   const { h, sb, state, render, niceError } = env;
@@ -58,13 +58,19 @@ export function makeThisWeekPage(env) {
   // a list of customers (owner: "Remove Company. Move line to last. Try without scroll bar"): Customer (📄 Loan detail AS ON
   // TODAY, so receipts after the week show) · Phone · Loan · the list's own figures · Balance · Last paid · Line
   const loanTxt = x => fDs(x.loan_date) + " · " + repShort(x) + " · " + nfLoan(N(x.loan_amount));
+  // SINCE LAST PAID / LAST PAID · DUE (owner: "since last payment days, due vs paid details, e.g. '149 days (03/08)',
+  // '(1.5L)2.5L'"; migration 179 last_amt / due_amt): days from the last receipt to today, and the last receipt day's
+  // amount in brackets before the due amount (the oldest due still unpaid)
+  const daysTo = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+  const sinceTxt = x => x.last_paid ? daysTo(x.last_paid, U().today || today()) + " days (" + fDs(x.last_paid) + ")" : "never";
+  const paidDue = x => x.due_amt == null ? "" : [h("span", { class: "s" }, x.last_amt != null ? "(" + amtShort(x.last_amt) + ") " : "(–) "), amtShort(x.due_amt)];
   function listPop(title, sub, list, figs, footFigs) {
     const el = popup(h, { title, sub, wide: true, cls: "tw-pop", onClose: () => el.remove(),
-      cols: [{ t: "Customer" }, { t: "Phone" }, { t: "Loan" }].concat(figs.map(f => ({ t: f[0], n: f[2] !== false }))).concat([{ t: "Balance", n: true }, { t: "Last paid" }, { t: "Line" }]),
+      cols: [{ t: "Customer" }, { t: "Phone" }, { t: "Loan" }].concat(figs.map(f => ({ t: f[0], n: f[2] !== false }))).concat([{ t: "Balance", n: true }, { t: "Since last paid" }, { t: "(Last paid) Due", n: true }, { t: "Line" }]),
       rows: list.map(x => ({ cells: [h("span", {}, x.customer, x.npa ? h("small", { class: "tw-npa" }, " NPA") : null, loanBtn(h, () => loanPop(env, "detail", x, U().today || today(), x.co_id), x.customer)),
-        x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "", loanTxt(x)].concat(figs.map(f => f[1](x))).concat([nfLoan(N(x.balance)), x.last_paid ? fDs(x.last_paid) : "never", x.line || ""]) })),
+        x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "", loanTxt(x)].concat(figs.map(f => f[1](x))).concat([nfLoan(N(x.balance)), sinceTxt(x), paidDue(x), x.line || ""]) })),
       empty: "No one.",
-      foot: list.length ? ["Total " + list.length, "", ""].concat(figs.map((f, i) => footFigs && footFigs[i] != null ? footFigs[i] : "")).concat([nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), "", ""]) : null });
+      foot: list.length ? ["Total " + list.length, "", ""].concat(figs.map((f, i) => footFigs && footFigs[i] != null ? footFigs[i] : "")).concat([nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), "", "", ""]) : null });
     document.body.append(el);
   }
   const sumOf = (l, k) => l.reduce((a, x) => a + N(x[k]), 0);
@@ -102,11 +108,11 @@ export function makeThisWeekPage(env) {
           onClose: () => { gone = true; if (el) el.remove(); }, ...body }); if (el) el.replaceWith(n); else document.body.append(n); el = n; };
       const show = list => { const tD = list.reduce((a, x) => a + N(x.due), 0), tP = list.reduce((a, x) => a + N(x.paid), 0), short = list.filter(x => N(x.due) > N(x.paid));
         draw({ chips: [["Customers", String(list.length)], ["Due", nfLoan(tD)], ["Paid", nfLoan(tP)], ["Not paid", nfLoan(tD - tP) + " (" + short.length + ")", tD > tP ? "neg" : null]],
-          cols: [{ t: "Customer" }, { t: "Phone" }, { t: "Loan" }, { t: "Due in the week", n: true }, { t: "Paid of it", n: true }, { t: "Not paid", n: true }, { t: "Balance", n: true }, { t: "Last paid" }, { t: "Line" }],
+          cols: [{ t: "Customer" }, { t: "Phone" }, { t: "Loan" }, { t: "Due in the week", n: true }, { t: "Paid of it", n: true }, { t: "Not paid", n: true }, { t: "Balance", n: true }, { t: "Since last paid" }, { t: "Line" }],
           rows: list.map(x => ({ cls: N(x.paid) >= N(x.due) ? "done" : "late",
             cells: [h("span", {}, x.customer, loanBtn(h, () => loanPop(env, "detail", x, ui.end, x.co_id), x.customer))].concat(
               [x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "", loanTxt(x),
-              nfLoan(N(x.due)), N(x.paid) ? nfLoan(N(x.paid)) : "", N(x.due) > N(x.paid) ? h("span", {}, nfLoan(N(x.due) - N(x.paid))) : "✓", nfLoan(N(x.balance)), x.last_paid ? fDs(x.last_paid) : "never", x.line || ""]) })),
+              nfLoan(N(x.due)), N(x.paid) ? nfLoan(N(x.paid)) : "", N(x.due) > N(x.paid) ? h("span", {}, nfLoan(N(x.due) - N(x.paid))) : "✓", nfLoan(N(x.balance)), sinceTxt(x), x.line || ""]) })),
           foot: ["Total " + list.length, "", "", nfLoan(tD), nfLoan(tP), nfLoan(tD - tP), nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), "", ""],
           empty: "No dues this week." }); };
       if (ui.cust && ui.cust.key === k) return show(ui.cust.list);
@@ -152,7 +158,7 @@ export function makeThisWeekPage(env) {
           h("div", { class: "tw-line" }, h("span", {}, "No receipt for "), h("span", { class: "tw-qd" }, [15, 30, 60].map(d => h("button", { class: "seg" + (qd === d ? " on" : ""), onclick: () => { ui.qd = d; render(); } }, d + " days"))),
             h("span", {}, " (to " + tdTxt + ")")),
           quiet.length ? h("button", { class: "btn sec tw-go", onclick: () => listPop("No receipt for " + qd + " days or more", "Up to " + fD(ui.today) + " · longest first",
-            quiet, [["Days", x => String(x.days)], ["Unpaid today", x => h("b", { class: "tw-late" }, nfLoan(N(x.unpaid_now)) + " (" + x.dues_now + ")")]], [null, nfLoan(sumOf(quiet, "unpaid_now"))]) }, "See them ›") : null),
+            quiet, [["Unpaid today", x => h("b", { class: "tw-late" }, nfLoan(N(x.unpaid_now)) + " (" + x.dues_now + ")")]], [nfLoan(sumOf(quiet, "unpaid_now"))]) }, "See them ›") : null),
         // 4 money
         card("4. Where is our money?", M(fsum("bal_now")) + " with customers",
           "Live loans · week before " + M(fsum("bal_prev")) + " · new loans " + M(sum("lent")) + " (" + sum("lent_n") + ") · paid off " + M(fsum("closed_amt")) + " (" + fsum("closed_n") + ") · collected " + M(sum("collected")) + " · expected next week " + M(sum("next_due")) + (fsum("npa_n") ? " · NPA (not counted) " + M(fsum("npa_bal")) + " (" + fsum("npa_n") + ")" : ""), null, "")),
