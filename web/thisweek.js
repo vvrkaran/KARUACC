@@ -48,14 +48,15 @@ export function makeThisWeekPage(env) {
     btn && h("button", { class: "btn sec tw-go", onclick: btn[1] }, btn[0] + " ›"));
 
   function listPop(title, sub, list, extra) {
-    const el = popup(h, { title, sub, wide: true, onClose: () => el.remove(),
-      cols: [{ t: "Customer" }, { t: "Company" }, { t: "Line" }, { t: "Phone" }, { t: "Loan" }, { t: extra ? extra[0] : "Missed", n: true }, { t: "Balance", n: true }, { t: "Last paid" }],
+    // owner: "Remove Company. Always we use from one company. Move line to last. Try without scroll bar" (cls tw-pop: wider, smaller text)
+    const el = popup(h, { title, sub, wide: true, cls: "tw-pop", onClose: () => el.remove(),
+      cols: [{ t: "Customer" }, { t: "Phone" }, { t: "Loan" }, { t: extra ? extra[0] : "Missed", n: true }, { t: "Balance", n: true }, { t: "Last paid" }, { t: "Line" }],
       // 📄 LOAN (owner: "I need Loan details instead of Ledger"): the loan's Loan detail AS ON THE WEEK'S LAST DAY (owner: "as on
       // should be taken from the source report"), in its own company
-      rows: list.map(x => ({ cells: [h("span", {}, x.customer, loanBtn(h, () => loanPop(env, "detail", x, U().end, x.co_id), x.customer)), x.code, x.line || "", x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "",
-        fDs(x.loan_date) + " · " + nfLoan(N(x.loan_amount)), extra ? extra[1](x) : String(x.missed), nfLoan(N(x.balance)), x.last_paid ? fD(x.last_paid) : "never"] })),
+      rows: list.map(x => ({ cells: [h("span", {}, x.customer, loanBtn(h, () => loanPop(env, "detail", x, U().end, x.co_id), x.customer)), x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "",
+        fDs(x.loan_date) + " · " + nfLoan(N(x.loan_amount)), extra ? extra[1](x) : String(x.missed), nfLoan(N(x.balance)), x.last_paid ? fDs(x.last_paid) : "never", x.line || ""] })),
       empty: "No one this week.",
-      foot: list.length ? ["Total " + list.length, "", "", "", "", "", nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), ""] : null });
+      foot: list.length ? ["Total " + list.length, "", "", "", nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), "", ""] : null });
     document.body.append(el);
   }
 
@@ -79,16 +80,16 @@ export function makeThisWeekPage(env) {
     // week, what fell due and how much of it was paid, the biggest shortfall first; read only when opened (week_due_customers
     // per company, about 1 - 2 s on 12,000 made-up loans), kept while the week stays
     const perCust = () => { const k = ui.key; let el = null, gone = false;
-      const draw = (body) => { if (gone) return; const n = popup(h, { title: "How much came in · by customer", sub: "Week " + fD(from) + " – " + fD(ui.end) + " · biggest shortfall first", wide: true,
+      const draw = (body) => { if (gone) return; const n = popup(h, { title: "How much came in · by customer", sub: "Week " + fD(from) + " – " + fD(ui.end) + " · biggest shortfall first", wide: true, cls: "tw-pop",
           onClose: () => { gone = true; if (el) el.remove(); }, ...body }); if (el) el.replaceWith(n); else document.body.append(n); el = n; };
       const show = list => { const tD = list.reduce((a, x) => a + N(x.due), 0), tP = list.reduce((a, x) => a + N(x.paid), 0), short = list.filter(x => N(x.due) > N(x.paid));
         draw({ chips: [["Customers", String(list.length)], ["Due", nfLoan(tD)], ["Paid", nfLoan(tP)], ["Not paid", nfLoan(tD - tP) + " (" + short.length + ")", tD > tP ? "neg" : null], short.some(x => x.in_grace) && ["In grace", String(short.filter(x => x.in_grace).length)]],
-          cols: [{ t: "Customer" }].concat(done.length > 1 ? [{ t: "Company" }] : [], [{ t: "Line" }, { t: "Phone" }, { t: "Loan" }, { t: "Due in the week", n: true }, { t: "Paid of it", n: true }, { t: "Not paid", n: true }, { t: "Balance", n: true }, { t: "Last paid" }]),
+          cols: [{ t: "Customer" }, { t: "Phone" }, { t: "Loan" }, { t: "Due in the week", n: true }, { t: "Paid of it", n: true }, { t: "Not paid", n: true }, { t: "Balance", n: true }, { t: "Last paid" }, { t: "Line" }],
           rows: list.map(x => ({ cls: N(x.paid) >= N(x.due) ? "done" : x.in_grace ? "" : "late",
-            cells: [h("span", {}, x.customer, loanBtn(h, () => loanPop(env, "detail", x, ui.end, x.co_id), x.customer))].concat(done.length > 1 ? [x.code] : [],
-              [x.line || "", x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "", fDs(x.loan_date) + " · " + nfLoan(N(x.loan_amount)),
-              nfLoan(N(x.due)), N(x.paid) ? nfLoan(N(x.paid)) : "", N(x.due) > N(x.paid) ? h("span", {}, nfLoan(N(x.due) - N(x.paid)), x.in_grace ? h("small", { class: "tw-grace", title: "Within its " + x.grace + " grace days at the week end: not counted as missed" }, " in grace") : null) : "✓", nfLoan(N(x.balance)), x.last_paid ? fDs(x.last_paid) : "never"]) })),
-          foot: ["Total " + list.length].concat(done.length > 1 ? [""] : [], ["", "", "", nfLoan(tD), nfLoan(tP), nfLoan(tD - tP), nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), ""]),
+            cells: [h("span", {}, x.customer, loanBtn(h, () => loanPop(env, "detail", x, ui.end, x.co_id), x.customer))].concat(
+              [x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "", fDs(x.loan_date) + " · " + nfLoan(N(x.loan_amount)),
+              nfLoan(N(x.due)), N(x.paid) ? nfLoan(N(x.paid)) : "", N(x.due) > N(x.paid) ? h("span", {}, nfLoan(N(x.due) - N(x.paid)), x.in_grace ? h("small", { class: "tw-grace", title: "Within its " + x.grace + " grace days at the week end: not counted as missed" }, " in grace") : null) : "✓", nfLoan(N(x.balance)), x.last_paid ? fDs(x.last_paid) : "never", x.line || ""]) })),
+          foot: ["Total " + list.length, "", "", nfLoan(tD), nfLoan(tP), nfLoan(tD - tP), nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), "", ""],
           empty: "No dues this week." }); };
       if (ui.cust && ui.cust.key === k) return show(ui.cust.list);
       draw({ body: h("div", { class: "s" }, "Reading the customers...") });
