@@ -3411,7 +3411,7 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
   .sheet.ph-full>.ph-own.disp-head>:last-child:not(.row):not(button){flex-basis:100%;font-size:12px;color:var(--muted)}
 }
 /* WEEK DUES TWO BOXES (owner 29/12/2026 "Boxes and Day split"): box 1 this week's dues (day split + status), box 2 money received */
-.hl-row2:has(>.wd-boxes){grid-template-columns:max-content minmax(0,1fr)}
+.hl-row2:has(>.hl-right){grid-template-columns:max-content minmax(0,1fr)}
 .wd-boxes{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
 .wd-boxes>.tw-card{margin:0}
 .wd-boxes .cp-t{width:100%}
@@ -3425,9 +3425,9 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
 @media (max-width:1180px){.wd-boxes{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:760px){.wd-boxes{grid-template-columns:minmax(0,1fr)}}
 @media (min-width:761px){
-  .hl-row2:has(>.wd-boxes) .cp-t{font-size:13px}
-  .hl-row2:has(>.wd-boxes) .cp-t th,.hl-row2:has(>.wd-boxes) .cp-t td{padding-left:4px;padding-right:4px;white-space:nowrap}
-  .hl-row2:has(>.wd-boxes) .tw-card{padding-left:10px;padding-right:10px}
+  .hl-row2:has(>.hl-right) .cp-t{font-size:13px}
+  .hl-row2:has(>.hl-right) .cp-t th,.hl-row2:has(>.hl-right) .cp-t td{padding-left:4px;padding-right:4px;white-space:nowrap}
+  .hl-row2:has(>.hl-right) .tw-card{padding-left:10px;padding-right:10px}
 }
 .wd-boxes>.tw-card{overflow-x:auto}
 /* CRISP LOAN LISTS (owner 29/12/2026 "Make it crisp"): the Loan health / Week dues lists fit their columns, slim rows, a small Loan button */
@@ -3441,3 +3441,24 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
 @media (min-width:761px){.hl-pop>.cp-note{width:0;min-width:100%;box-sizing:border-box}}
 .hl-pop .cp-t tfoot td{position:sticky;bottom:-12px;z-index:3;background:var(--card);box-shadow:0 -1px 0 var(--line)}
 @media (max-width:760px){.hl-pop .cp-t tfoot td{bottom:-24px}}
+/* LOAN HEALTH GROUP TABLE STYLED (owner 29/12/2026 "Make indenting and top in different colour. Make it stylish") */
+.cp-t tr.hl-top td{font-weight:700;border-top:1px solid var(--line)}
+.cp-t tr.hl-top-A td{background:color-mix(in srgb,var(--good,#0f766e) 11%,var(--card))}
+.cp-t tr.hl-top-B td{background:color-mix(in srgb,#d97706 13%,var(--card))}
+.cp-t tr.hl-top-C td{background:color-mix(in srgb,var(--bad,#b42318) 10%,var(--card))}
+.cp-t tr.hl-top-A td:first-child{color:var(--good,#0f766e);box-shadow:inset 4px 0 0 var(--good,#0f766e)}
+.cp-t tr.hl-top-B td:first-child{color:#b45309;box-shadow:inset 4px 0 0 #d97706}
+.cp-t tr.hl-top-C td:first-child{color:var(--bad,#b42318);box-shadow:inset 4px 0 0 var(--bad,#b42318)}
+.cp-t tr.hl-subr td{color:var(--ink);font-weight:400}
+.cp-t tr.hl-subr td.hl-sub{padding-left:24px !important}
+.cp-t tr.hl-subr-A td:first-child{box-shadow:inset 4px 0 0 color-mix(in srgb,var(--good,#0f766e) 35%,transparent)}
+.cp-t tr.hl-subr-B td:first-child{box-shadow:inset 4px 0 0 color-mix(in srgb,#d97706 35%,transparent)}
+.cp-t tr.hl-subr-C td:first-child{box-shadow:inset 4px 0 0 color-mix(in srgb,var(--bad,#b42318) 35%,transparent)}
+.cp-t tr.hl-z td{color:var(--muted)}
+.hl-code{display:inline-block;min-width:22px;font-size:11px;font-weight:700;color:var(--muted)}
+.cp-t td.hl-go{color:var(--accent);font-weight:700;width:14px}
+.hl-right{display:flex;flex-direction:column;gap:8px;min-width:0}.hl-right>.tw-card{margin:0}
+.hl-coll{margin-top:8px}.hl-right .hl-coll{margin-top:0}
+.hl-coll .cp-t{width:100%}
+.hl-ct th.hl-now{color:var(--accent)}
+.hl-ct td .wd-rc{text-decoration:none}.hl-ct td .wd-rc:hover{text-decoration:underline}
