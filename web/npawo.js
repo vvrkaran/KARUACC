@@ -12,7 +12,8 @@ import { nfLoan } from "./display.js";
 import { grid } from "./grid.js";
 import { dateBox } from "./datebox.js";
 import { popup } from "./popup.js";
-import { loanPop, loanBtn } from "./loanpop.js";   // the loan ledger / detail pop-up (as the Dues list) and the 📄 Loan button
+import { loanPop, loanBtn } from "./loanpop.js";
+import { loanNote, noteText } from "./loannote.js";   // 181 the short loan note as in Loan status   // the loan ledger / detail pop-up (as the Dues list) and the 📄 Loan button
 
 export function makeNpaWoPage(env) {
   const { h, sb, state, render, niceError, toast } = env;
@@ -132,10 +133,8 @@ export function makeNpaWoPage(env) {
       // 📄 LOAN (owner: "I need Loan details instead of Ledger" next to the name; first "give me ledger link"): the Loan detail
       // pop-up; a second click on Last paid / Balance still opens the loan ledger
       { t: "Customer", v: r => r._tot ? r.customer : h("span", {}, r.customer, loanBtn(h, () => { if (state.company) loanPop(env, "detail", r, today(), state.company.id); }, r.customer)), val: r => r.customer, cls: "nm" },
-      { t: "Line", v: r => r._tot ? "" : r.line_name || "", val: r => r.line_name || "" },
-      { t: "Loan date", v: r => r._tot ? "" : h("span", {}, fDs(r.loan_date), h("small", { class: "dl-tag" }, " " + typ(r))), val: r => r.loan_date },
-      { t: "Loan amt", num: true, v: r => r._tot ? "" : M(r.loan_amount), val: r => N(r.loan_amount) },
-      { t: "Closing", tip: "The loan's last due date", v: r => r._tot ? "" : fDs(r.closing), val: r => r.closing || "" },
+      // 181 one Loan column as in Loan status (owner); no Line column (the Line filter stays)
+      { t: "Loan", v: r => r._tot ? "" : loanNote(h, r), txt: r => r._tot ? "" : noteText(r), val: r => r.loan_date || "", cls: "lr-lnote" },
       { t: "Last paid", v: r => r._tot ? "" : r.last_paid ? fDs(r.last_paid) : h("span", { class: "s" }, "never"), val: r => r.last_paid || "", drill: r => r._tot ? null : () => ledger(r), dt: "the loan ledger" },
       { t: "Balance", num: true, v: r => M(r.balance), val: r => N(r.balance), drill: r => r._tot ? null : () => ledger(r), dt: "the loan ledger" },
       { t: "Status", v: r => r._tot ? "" : status(r), val: r => isWo(r) ? 3 : isMark(r) ? 2 : isAuto(r) ? 1 : 0 },

@@ -3098,3 +3098,12 @@ td:has(> .lp-tag) .lp-tag{font-size:.82em;padding:0 5px;margin-right:4px}
 .tw-tab tr.hl-top td{border-top:1px solid var(--line)}.tw-tab td.hl-sub{padding-left:20px}
 .sheet.cpop.wide.tw-pop.hl-pop{overflow-x:auto}
 .hl-pop .cp-t{font-size:12px}.hl-pop .cp-t td,.hl-pop .cp-t th{padding:3px 5px}
+/* 181 THE LOAN NOTE CARD (hover a note, or tap its ⓘ) */
+.ln-i{margin-left:4px;font-size:.85em;color:var(--accent);opacity:.65;cursor:help}
+.ln-note:hover .ln-i{opacity:1}
+.ln-card{position:fixed;z-index:9999;min-width:230px;max-width:320px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:8px 12px;font-size:13px;pointer-events:none;white-space:normal}
+.ln-card-h{font-weight:700;font-size:14px;margin-bottom:4px;color:var(--accent)}
+.ln-card-r{display:flex;justify-content:space-between;gap:14px;padding:2px 0;border-top:1px dashed var(--line)}
+.ln-card-r span{color:var(--muted)}.ln-card-r b{font-variant-numeric:tabular-nums;text-align:right}
+.ln-card-r b.bad{color:var(--bad)}.ln-card-r b.ok{color:var(--ok,var(--accent))}
+@media print{.ln-i,.ln-card{display:none!important}}

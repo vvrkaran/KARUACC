@@ -20,7 +20,7 @@ import { nfLoan } from "./display.js";
 import { popup } from "./popup.js";
 import { dateBox } from "./datebox.js";
 import { loanPop, loanBtn } from "./loanpop.js";   // the Loan detail pop-up and its 📄 Loan button
-import { repShort, amtShort } from "./loannote.js";
+import { repShort, amtShort, loanNote } from "./loannote.js";
 
 export function makeThisWeekPage(env) {
   const { h, sb, state, render, niceError } = env;
@@ -57,7 +57,8 @@ export function makeThisWeekPage(env) {
 
   // a list of customers (owner: "Remove Company. Move line to last. Try without scroll bar"): Customer (📄 Loan detail AS ON
   // TODAY, so receipts after the week show) · Phone · Loan · the list's own figures · Balance · Last paid · Line
-  const loanTxt = x => fDs(x.loan_date) + " · " + repShort(x) + " · " + nfLoan(N(x.loan_amount));
+  // 181 the loan as in Loan status (owner: "use the loan details (finalized as per Loan status report)"): the short note
+  const loanTxt = x => loanNote(h, x);
   // SINCE LAST PAID / LAST PAID · DUE (owner: "since last payment days, due vs paid details, e.g. '149 days (03/08)',
   // '(1.5L)2.5L'"; migration 179 last_amt / due_amt): days from the last receipt to today, and the last receipt day's
   // amount in brackets before the due amount (the oldest due still unpaid)
@@ -66,11 +67,11 @@ export function makeThisWeekPage(env) {
   const paidDue = x => x.due_amt == null ? "" : [h("span", { class: "s" }, x.last_amt != null ? "(" + amtShort(x.last_amt) + ") " : "(–) "), amtShort(x.due_amt)];
   function listPop(title, sub, list, figs, footFigs) {
     const el = popup(h, { title, sub, wide: true, cls: "tw-pop", onClose: () => el.remove(),
-      cols: [{ t: "Customer" }, { t: "Phone" }, { t: "Loan" }].concat(figs.map(f => ({ t: f[0], n: f[2] !== false }))).concat([{ t: "Balance", n: true }, { t: "Since last paid" }, { t: "(Last paid) Due", n: true }, { t: "Line" }]),
+      cols: [{ t: "Customer" }, { t: "Phone" }, { t: "Loan" }].concat(figs.map(f => ({ t: f[0], n: f[2] !== false }))).concat([{ t: "Balance", n: true }, { t: "Since last paid" }, { t: "(Last paid) Due", n: true }]),
       rows: list.map(x => ({ cells: [h("span", {}, x.customer, x.npa ? h("small", { class: "tw-npa" }, " NPA") : null, loanBtn(h, () => loanPop(env, "detail", x, U().today || today(), x.co_id), x.customer)),
-        x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "", loanTxt(x)].concat(figs.map(f => f[1](x))).concat([nfLoan(N(x.balance)), sinceTxt(x), paidDue(x), x.line || ""]) })),
+        x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "", loanTxt(x)].concat(figs.map(f => f[1](x))).concat([nfLoan(N(x.balance)), sinceTxt(x), paidDue(x)]) })),
       empty: "No one.",
-      foot: list.length ? ["Total " + list.length, "", ""].concat(figs.map((f, i) => footFigs && footFigs[i] != null ? footFigs[i] : "")).concat([nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), "", "", ""]) : null });
+      foot: list.length ? ["Total " + list.length, "", ""].concat(figs.map((f, i) => footFigs && footFigs[i] != null ? footFigs[i] : "")).concat([nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), "", ""]) : null });
     document.body.append(el);
   }
   const sumOf = (l, k) => l.reduce((a, x) => a + N(x[k]), 0);
@@ -92,7 +93,11 @@ export function makeThisWeekPage(env) {
     if (done.length) ui.today = (done[0].f || {}).today || today();
     // card 2 and the table: tabs Live / NPA (owner: "For second question give 2 tabs: NPA and Live"); Live first
     const c2 = ui.c2 || "live", openAll = [].concat(...done.map(r => tag(r, "open")));
-    const open = openAll.filter(x => !!x.npa === (c2 === "npa")), nOf = w => openAll.filter(x => !!x.npa === (w === "npa") && N(x.unpaid_now) > 0).length;
+    // 181 THREE TABS Live / Arrears / NPA (owner: "all filters should be based on this category only"): by the closing date
+    // (week_facts 'closing') as on today; Arrears = past the closing date, not NPA
+    const stw = x => x.npa ? "npa" : x.closing && x.closing < (ui.today || today()) ? "arr" : "live";
+    const open = openAll.filter(x => stw(x) === c2), nOf = w => openAll.filter(x => stw(x) === w && N(x.unpaid_now) > 0).length;
+    const C2W = { live: "Live loans", arr: "Arrears", npa: "NPA loans" };
     const still = open.filter(x => N(x.unpaid_now) > 0).sort((a, b) => (a.oldest || "").localeCompare(b.oldest || "") || N(b.unpaid_now) - N(a.unpaid_now));
     const settled = open.filter(x => N(x.unpaid_now) <= 0);
     const qd = ui.qd || 30, quiet = [].concat(...done.map(r => tag(r, "quiet"))).filter(x => N(x.days) >= qd).sort((a, b) => N(b.days) - N(a.days) || N(b.balance) - N(a.balance));
@@ -108,12 +113,12 @@ export function makeThisWeekPage(env) {
           onClose: () => { gone = true; if (el) el.remove(); }, ...body }); if (el) el.replaceWith(n); else document.body.append(n); el = n; };
       const show = list => { const tD = list.reduce((a, x) => a + N(x.due), 0), tP = list.reduce((a, x) => a + N(x.paid), 0), short = list.filter(x => N(x.due) > N(x.paid));
         draw({ chips: [["Customers", String(list.length)], ["Due", nfLoan(tD)], ["Paid", nfLoan(tP)], ["Not paid", nfLoan(tD - tP) + " (" + short.length + ")", tD > tP ? "neg" : null]],
-          cols: [{ t: "Customer" }, { t: "Phone" }, { t: "Loan" }, { t: "Due in the week", n: true }, { t: "Paid of it", n: true }, { t: "Not paid", n: true }, { t: "Balance", n: true }, { t: "Since last paid" }, { t: "Line" }],
+          cols: [{ t: "Customer" }, { t: "Phone" }, { t: "Loan" }, { t: "Due in the week", n: true }, { t: "Paid of it", n: true }, { t: "Not paid", n: true }, { t: "Balance", n: true }, { t: "Since last paid" }],
           rows: list.map(x => ({ cls: N(x.paid) >= N(x.due) ? "done" : "late",
             cells: [h("span", {}, x.customer, loanBtn(h, () => loanPop(env, "detail", x, ui.end, x.co_id), x.customer))].concat(
               [x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "", loanTxt(x),
-              nfLoan(N(x.due)), N(x.paid) ? nfLoan(N(x.paid)) : "", N(x.due) > N(x.paid) ? h("span", {}, nfLoan(N(x.due) - N(x.paid))) : "✓", nfLoan(N(x.balance)), sinceTxt(x), x.line || ""]) })),
-          foot: ["Total " + list.length, "", "", nfLoan(tD), nfLoan(tP), nfLoan(tD - tP), nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), "", ""],
+              nfLoan(N(x.due)), N(x.paid) ? nfLoan(N(x.paid)) : "", N(x.due) > N(x.paid) ? h("span", {}, nfLoan(N(x.due) - N(x.paid))) : "✓", nfLoan(N(x.balance)), sinceTxt(x)]) })),
+          foot: ["Total " + list.length, "", "", nfLoan(tD), nfLoan(tP), nfLoan(tD - tP), nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), ""],
           empty: "No dues this week." }); };
       if (ui.cust && ui.cust.key === k) return show(ui.cust.list);
       draw({ body: h("div", { class: "s" }, "Reading the customers...") });
@@ -144,12 +149,12 @@ export function makeThisWeekPage(env) {
           done.length ? ["By customer", perCust] : null, per == null ? "" : per >= 95 ? "good" : per >= 85 ? "mid" : "bad"),
         // 2 unpaid, less what came in after the week up to today (owner: "he paid 22/12, we check on 21/12: we can leave him")
         h("div", { class: "tw-card" + (still.length ? " bad" : " good") },
-          h("div", { class: "tw-q tw-q2" }, "2. Whose dues are still unpaid?", h("span", { class: "tw-qd" }, [["live", "Live"], ["npa", "NPA"]].map(([k, t]) =>
-            h("button", { class: "seg" + (c2 === k ? " on" : ""), title: k === "npa" ? "NPA loans: marked NPA, or closing date more than the NPA days ago" : "Every loan that is not NPA", onclick: () => { ui.c2 = k; render(); } }, t + " " + nOf(k))))),
+          h("div", { class: "tw-q tw-q2" }, "2. Whose dues are still unpaid?", h("span", { class: "tw-qd" }, [["live", "Live"], ["arr", "Arrears"], ["npa", "NPA"]].map(([k, t]) =>
+            h("button", { class: "seg" + (c2 === k ? " on" : ""), title: k === "npa" ? "NPA loans: marked NPA, or closing date more than the NPA days ago" : k === "arr" ? "Arrears: past the closing date (last due), not yet NPA" : "Live: closing date today or later", onclick: () => { ui.c2 = k; render(); } }, t + " " + nOf(k))))),
           ...cardParts(still.length + " customer" + (still.length === 1 ? "" : "s") + (still.length ? " · " + M(sumOf(still, "unpaid_now")) : ""),
           open.length ? "At the week end " + open.length + " owed " + M(sumOf(open, "unpaid_wk")) + " · paid since (to " + tdTxt + ") " + M(sumOf(open, "paid_after")) + (settled.length ? " · " + settled.length + " fully settled" : "")
             : "Every due up to the week end was paid",
-          still.length ? ["Call list", () => listPop("Still unpaid · " + (c2 === "npa" ? "NPA loans" : "call list"), "Dues up to " + fD(ui.end) + " not paid then · receipts to " + fD(ui.today) + " counted · oldest due first", still, openFigs, openFoot(still))] : null,
+          still.length ? ["Call list", () => listPop("Still unpaid · " + (c2 === "live" ? "call list" : C2W[c2]), "Dues up to " + fD(ui.end) + " not paid then · receipts to " + fD(ui.today) + " counted · oldest due first", still, openFigs, openFoot(still))] : null,
           still.length ? "bad" : "good")),
         // 3 no receipt for a while (up to today)
         h("div", { class: "tw-card" + (quiet.length ? " bad" : " good") },
@@ -164,18 +169,18 @@ export function makeThisWeekPage(env) {
           "Live loans · week before " + M(fsum("bal_prev")) + " · new loans " + M(sum("lent")) + " (" + sum("lent_n") + ") · paid off " + M(fsum("closed_amt")) + " (" + fsum("closed_n") + ") · collected " + M(sum("collected")) + " · expected next week " + M(sum("next_due")) + (fsum("npa_n") ? " · NPA (not counted) " + M(fsum("npa_bal")) + " (" + fsum("npa_n") + ")" : ""), null, "")),
       // unpaid at the week end, by age (no grace days)
       h("div", { class: "tw-card tw-wide tw-tab" },
-        h("div", { class: "tw-q" }, (c2 === "npa" ? "NPA loans · " : "Live loans · ") + "unpaid at the week end, by how old (receipts to " + tdTxt + " counted)"),
+        h("div", { class: "tw-q" }, C2W[c2] + " · unpaid at the week end, by how old (receipts to " + tdTxt + " counted)"),
         h("table", { class: "cp-t" },
           h("thead", {}, h("tr", {}, h("th", {}, "Oldest unpaid due"), h("th", { class: "n" }, "Customers"), h("th", { class: "n" }, "Unpaid at week end"), h("th", { class: "n" }, "Paid since"),
             h("th", { class: "n" }, "Still unpaid"), h("th", { class: "n" }, "Customers still unpaid"))),
           h("tbody", {}, AGE.map(([k, l]) => { const g = open.filter(x => ageOf(x) === k), gs = g.filter(x => N(x.unpaid_now) > 0);
             return h("tr", { class: (gs.length ? (k === "w" ? "" : "late") : "done") + (gs.length ? " tw-go-r" : ""), title: gs.length ? "Tap to see them" : null,
-                onclick: gs.length ? () => listPop(l + " · still unpaid" + (c2 === "npa" ? " · NPA" : ""), "Week " + fD(from) + " – " + fD(ui.end) + " · receipts to " + fD(ui.today) + " counted", gs, openFigs, openFoot(gs)) : null },
+                onclick: gs.length ? () => listPop(l + " · still unpaid" + (c2 === "live" ? "" : " · " + C2W[c2]), "Week " + fD(from) + " – " + fD(ui.end) + " · receipts to " + fD(ui.today) + " counted", gs, openFigs, openFoot(gs)) : null },
               h("td", {}, l), h("td", { class: "n" }, nfLoan(g.length)), h("td", { class: "n" }, nfLoan(sumOf(g, "unpaid_wk"))), h("td", { class: "n" }, nfLoan(sumOf(g, "paid_after"))),
               h("td", { class: "n" }, h("b", {}, nfLoan(sumOf(gs, "unpaid_now")))), h("td", { class: "n" }, nfLoan(gs.length) + (gs.length ? " ›" : ""))); })),
           h("tfoot", {}, h("tr", {}, h("td", {}, "Total"), h("td", { class: "n" }, nfLoan(open.length)), h("td", { class: "n" }, nfLoan(sumOf(open, "unpaid_wk"))),
             h("td", { class: "n" }, nfLoan(sumOf(open, "paid_after"))), h("td", { class: "n" }, nfLoan(sumOf(still, "unpaid_now"))), h("td", { class: "n" }, nfLoan(still.length))))),
-        h("div", { class: "s" }, "Dues on or before " + fD(ui.end) + " that were not paid by then (oldest dues are paid first). Paid since = receipts after the week up to " + fD(ui.today) + "; a customer who has paid them all is left out of the lists. How old = days from the oldest unpaid due to " + fD(ui.end) + ". No grace days are used. Loans marked NPA are on the NPA tab of question 2 only; questions 1, 3 and 4 count live loans.")));
+        h("div", { class: "s" }, "Dues on or before " + fD(ui.end) + " that were not paid by then (oldest dues are paid first). Paid since = receipts after the week up to " + fD(ui.today) + "; a customer who has paid them all is left out of the lists. How old = days from the oldest unpaid due to " + fD(ui.end) + ". No grace days are used. Question 2: Live = closing date (last due) today or later, Arrears = past it, NPA = more than the NPA days past it or marked NPA (on its own tab only); questions 1, 3 and 4 leave NPA loans out.")));
   }
   view.refresh = () => { const ui = U(); ui.key = ""; };
   return view;
