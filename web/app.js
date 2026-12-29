@@ -18,6 +18,7 @@ import { makeNpaWoPage } from "./npawo.js";
 import { makeThisWeekPage } from "./thisweek.js";
 import { makeDuesListPage } from "./dueslist.js";
 import { makeDashboardPage } from "./dashboard.js";
+import { makePhoneDash } from "./phonedash.js";
 import { makeOpening } from "./opening.js";
 import { makeLoansPage } from "./loans.js";
 import { makeCollectionsPage } from "./collections.js";
@@ -240,8 +241,11 @@ const shellNav = { h, sb, state, render, niceError, years,
   dashTabs: () => {
     const t = layout.dashIds().map(id => id === "cal" ? { id, label: "Calendar" } : (p => p && { id, label: p.label, page: p })(PAGES.find(p => p.id === id)))
       .filter(t => t && (!t.page || (pageAllowed(t.page) && !(t.id === "statements" && getDisplay().dashstmts === "hide"))));
+    // PHONE DASHBOARD (owner, 29/12/2026): a "Today" tab first on a phone, for a company that gives loans
+    if (window.innerWidth < 761 && loansAllowed(state.company)) t.unshift({ id: "today", label: "Today" });
     return t.length ? t : [{ id: "cal", label: "Calendar" }];
   },
+  phoneToday: () => phoneToday(),
   refreshPage: id => refreshOnEnter(id),
   // calendar Loans / Collections marks (migration 046): open that screen on that day
   canPage: id => pageAllowed(PAGES.find(p => p.id === id)),
@@ -267,6 +271,11 @@ const shellNav = { h, sb, state, render, niceError, years,
   switchCompany: c => { state.company = c; state.picking = false; state.ui = keptUi(state.ui); markCoUsed(c); Object.keys(cache).forEach(k => delete cache[k]);
     try { localStorage.setItem(workKey(), c.id); } catch (e) {} } };
 const dashboardPage = makeDashboardPage(shellNav);
+// PHONE DASHBOARD "Today" tab (web/phonedash.js)
+const phoneToday = makePhoneDash({ h, sb, state, render, niceError, waiting: () => (alertInfo() || {}).n || 0, quick: () => phoneQuick(),
+  openHealth: g => { const l = (state.ui.loanrep ||= {}); l.tab = "health"; state.page = "loanrep"; render(); },
+  openFollow: () => { const l = (state.ui.loanrep ||= {}); l.tab = "follow"; state.page = "loanrep"; render(); },
+  openApprove: () => { state.page = "agentapprove"; render(); } });
 // AGENT COLLECTIONS (migration 100, web/agentcoll.js): "My collections" (agents' receipts wait for approval) and "Approve
 // collections"; the 🔔 alert (pendBtn) in the top bar and every screen's focus bar for administrator / manager, checked
 // every minute (agent_coll_pending: receipts waiting per company)
@@ -1735,25 +1744,38 @@ async function goHome() {
 leaveNav.home = goHome;
 // NEW… (Alt+N, owner: "most of the time the user opens a screen to enter something new"): a small menu, each choice opens ready
 // to type: New loan · Cash entry · Bank entry · Collection (today) · Customer (the customer form). Letters or arrows + Enter.
-function newMenu() {
-  const isoToday = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
-  const ok = id => { const p = PAGES.find(x => x.id === id); return !!p && pageAllowed(p); };
-  const book = mode => { const v = state.ui.voucher;
+const isoTodayL = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const pageOk = id => { const p = PAGES.find(x => x.id === id); return !!p && pageAllowed(p); };
+// open a new Cash / Bank book entry for today, and today's Collections sheet (the New… menu, the phone Dashboard)
+function newBook(mode) { const isoToday = isoTodayL; const v = state.ui.voucher;
     if (v && v.dirty && !confirm("The Cash / Bank book has changes that are not saved. Leave them and open a new entry?")) return;
     state.bookBack = null;
     if (v) Object.assign(v, { date: isoToday(), mode, key: "", dirty: false, menu: null, pendingAdd: null, standing: null }); else state.pendingVoucher = { date: isoToday(), mode };
     state.page = "vouchers"; render();
-    if (mode === "BANK") setTimeout(() => { const b = document.querySelector(".vb-books .pickfld"); if (b) b.click(); }, 400); };
+    if (mode === "BANK") setTimeout(() => { const b = document.querySelector(".vb-books .pickfld"); if (b) b.click(); }, 400); }
+function newCollToday() { const c = state.ui.collections;
+  if (c && c.dirty && !confirm("Collections has changes that are not saved. Leave them?")) return;
+  if (c) Object.assign(c, { date: isoTodayL(), menu: null, dirty: false, key: "" }); else state.collDate = isoTodayL();
+  state.page = "collections"; render(); }
+// PHONE DASHBOARD quick buttons (phonedash.js): Vouchers · Posting · Temporary entries · Dues list, the same screens as New…
+function phoneQuick() {
+  const a = alertInfo();
+  return [pageOk("vouchers") && { icon: "\u20B9", label: "Vouchers", go: () => newBook("CASH") },
+    pageOk("collections") && { icon: "1", label: "Posting", go: newCollToday },
+    pageOk("agentcoll") && { icon: "2", label: "Temp entry", badge: a && a.n ? String(a.n) : "", go: () => { state.page = "agentcoll"; render(); } },
+    pageOk("dueslist") && { icon: "\u2630", label: "Dues list", go: () => { state.page = "dueslist"; render(); } }].filter(Boolean);
+}
+function newMenu() {
+  const isoToday = isoTodayL;
+  const ok = pageOk;
+  const book = newBook;
   const items = [
     ok("loans") && ["l", "New loan", () => { const u = state.ui.loans;
       if (u && u.mode === "form" && u.form && u.form.dirty) { toast("A loan is open with changes: save or close it first"); state.page = "loans"; render(); return; }
       delete state.ui.loans; state.page = "loans"; render(); }],
     ok("vouchers") && ["c", "Cash entry", () => book("CASH")],
     ok("vouchers") && getDisplay().books !== "cash" && ["b", "Bank entry", () => book("BANK")],
-    ok("collections") && ["k", "Collection (today)", () => { const c = state.ui.collections;
-      if (c && c.dirty && !confirm("Collections has changes that are not saved. Leave them?")) return;
-      if (c) Object.assign(c, { date: isoToday(), menu: null, dirty: false, key: "" }); else state.collDate = isoToday();
-      state.page = "collections"; render(); }],
+    ok("collections") && ["k", "Collection (today)", newCollToday],
     loansAllowed(state.company) && canWrite(MASTERS.parties) && ["u", "Customer", () => { openForm("parties", null); setTimeout(() => { const i = document.querySelector(".modal input:not([type=checkbox]), .modal select"); if (i) i.focus(); }, 150); }],
   ].filter(Boolean);
   if (!items.length) return;
