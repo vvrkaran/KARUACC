@@ -564,8 +564,8 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       row("Text weight", "prweight", [["n", "Normal", "Clear black text."], ["b", "Dark", "Thicker, darker text: for printers that print light."]]),
       h("div", { class: "s fig-eg" }, "Only paper changes; the screen keeps each person's own text size (Aa).")),
     card("Loans", "The whole workspace",
-      row("Suggest NPA after", "npa_days", [...new Set(["90", "120", "150", "180", d.npa_days])].sort((a, b) => a - b).map(n => [n, n + " days",
-        "NPA is marked by hand (Entries > NPA & Write-off). Loans past their closing date or unpaid for more than " + n + " days are SUGGESTED there; the same number sets Old arrears. Any other number: Loan reports > NPA."])),
+      row("NPA after closing date +", "npa_days", [...new Set(["90", "120", "150", "180", d.npa_days])].sort((a, b) => a - b).map(n => [n, n + " days",
+        "A running loan becomes NPA by itself when its closing date (last due) is more than " + n + " days ago (until the balance is paid); loans can also be marked NPA by hand (Entries > NPA & Write-off). The same number sets Old arrears. Any other number: Loan reports > NPA."])),
       // SMALL SHORT (owner: a due paid 100 short made every later due look late; "% tolerance, for a 500 due 100 is 20%")
       row("Small short: % of the due", "shortpct", [["0", "Off", "A due is paid only when paid in full (standard): a short of even 1 rupee keeps it Part paid and makes the later dues look late."],
         ...["0.5", "1", "2"].map(p => [p, p + "%", "A due short by at most " + p + "% of it (and at most the cap below) counts as PAID on the day its money came: status, days late, NPA days, Forecast and the Dues list. The short still shows (\"short 100\") and stays in the balance and Pending. The last due must be paid in full."])]),

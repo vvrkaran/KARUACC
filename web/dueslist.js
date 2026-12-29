@@ -135,7 +135,7 @@ export function makeDuesListPage(env) {
     // longer carry Loan detail / Loan ledger)
     loanBtn(h, () => { if (state.company) loanLink(ui, state.company, r, "detail"); }, r.customer));
   const custCell0 = (ui, r) => isNpa(ui, r)
-    ? h("span", {}, r.customer, h("small", { class: "dl-npa", title: "NPA loan: marked NPA (Entries > NPA & Write-off)" }, " NPA"))
+    ? h("span", {}, r.customer, h("small", { class: "dl-npa", title: "NPA loan: marked NPA, or closing date more than the NPA days ago" }, " NPA"))
     : isOld(ui, r) ? h("span", {}, r.customer, h("small", { class: "dl-npa dl-old", title: "Old arrears: its oldest unpaid due is past the NPA days, but a payment came within them (so not NPA)" }, " Old arrears"))
     : r.customer;
   const setWeek = (ui, f) => { ui.from = f; ui.data = null; render(); };

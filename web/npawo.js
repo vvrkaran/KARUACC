@@ -25,10 +25,11 @@ export function makeNpaWoPage(env) {
   const role = () => state.me && state.me.role;
   const canMark = () => ["admin", "manager"].includes(role()) && state.company && state.company.company_type !== "BRANCH";
   const canWo = () => role() === "admin" && state.company && state.company.company_type !== "BRANCH";
-  const U = () => (state.ui.npawo ||= { view: "sug", line: "", data: null, key: "", gst: {}, tk: new Set(), a: null });
-  const isWo = r => !!r.wo_date, isNpa = r => r.npa_mode === "NPA" && !isWo(r);
-  const VIEWS = [["sug", "Suggested", r => r.suggest, "Active loans not marked NPA whose closing date (last due) or last payment is more than the NPA days (Settings) ago: a hint to mark them"],
-    ["npa", "NPA", isNpa, "Marked NPA (not written off): only these can be written off"],
+  const U = () => (state.ui.npawo ||= { view: "npa", line: "", data: null, key: "", gst: {}, tk: new Set(), a: null });
+  // 180 (owner: "NPA: auto by 150 days + marked by user"): npa_mode AUTO = NPA by itself (closing date more than the NPA
+  // days ago), NPA = marked by hand; both are NPA and can be written off; Back to Live only takes a hand mark off
+  const isWo = r => !!r.wo_date, isAuto = r => r.npa_mode === "AUTO" && !isWo(r), isMark = r => r.npa_mode === "NPA" && !isWo(r), isNpa = r => isMark(r) || isAuto(r);
+  const VIEWS = [["npa", "NPA", isNpa, "NPA (not written off): marked by hand, or closing date (last due) more than the NPA days ago. These can be written off"],
     ["wo", "Written off", isWo, "Written off (Loan reports > Written off has the recoveries)"],
     ["all", "All active", r => !isWo(r), "Every loan not fully paid, NPA or not"]];
 
@@ -83,8 +84,9 @@ export function makeNpaWoPage(env) {
   }
 
   const status = r => isWo(r) ? h("span", { class: "lr-tag npa", title: "Written off " + fD(r.wo_date) + " · " + M(r.wo_amount) }, "Written off " + fDs(r.wo_date))
+    : isAuto(r) ? h("span", { class: "lr-tag npa", title: (r.npa_note || "") + " (NPA by itself, until the balance is paid)" }, "NPA · closing " + fDs(r.closing))
     : isNpa(r) ? h("span", { class: "lr-tag npa", title: (r.npa_note || "") + (r.npa_by ? " · by " + r.npa_by : "") }, "NPA " + fDs((r.npa_at || "").slice(0, 10)))
-    : r.suggest ? h("span", { class: "nw-sug", title: "Closing date or last payment more than the NPA days ago" }, "Suggested") : h("span", { class: "s" }, "Live");
+    : h("span", { class: "s" }, "Live");
 
   const ledger = r => { if (state.company) loanPop(env, "ledger", r, today(), state.company.id); };
   function page() {
@@ -97,7 +99,7 @@ export function makeNpaWoPage(env) {
     const rs = all.filter(r => inLine(r) && V[2](r));
     const shown = new Set(rs.map(r => r.loan_id)); [...ui.tk].forEach(id => { if (!shown.has(id)) ui.tk.delete(id); });
     const ticked = rs.filter(r => ui.tk.has(r.loan_id));
-    const tNpa = ticked.filter(r => !isWo(r) && !isNpa(r)), tLive = ticked.filter(isNpa), tWo = ticked.filter(isNpa);
+    const tNpa = ticked.filter(r => !isWo(r) && !isNpa(r)), tLive = ticked.filter(isMark), tWo = ticked.filter(isNpa);
     const tick = (r, on) => { if (on) ui.tk.add(r.loan_id); else ui.tk.delete(r.loan_id); };
     const tickRange = r => { const a = rs.findIndex(x => x.loan_id === ui.a), b = rs.indexOf(r);
       if (a < 0 || b < 0) tick(r, !ui.tk.has(r.loan_id)); else for (let i = Math.min(a, b); i <= Math.max(a, b); i++) tick(rs[i], true); ui.a = r.loan_id; };
@@ -116,12 +118,12 @@ export function makeNpaWoPage(env) {
         canMark() && h("button", { class: "btn", disabled: !tNpa.length, title: tNpa.length ? "Mark the ticked live loans NPA (one reason for all)" : "The ticked loans are already NPA / written off",
           onclick: () => act(ui, co, "npa", tNpa) }, "Mark NPA" + (tNpa.length && tNpa.length !== ticked.length ? " (" + tNpa.length + ")" : "")),
         canMark() && tLive.length > 0 && h("button", { class: "btn sec", title: "Take the NPA mark off the ticked NPA loans", onclick: () => act(ui, co, "live", tLive) }, "Back to Live" + (tLive.length !== ticked.length ? " (" + tLive.length + ")" : "")),
-        canWo() && h("button", { class: "btn sec", disabled: !tWo.length, title: tWo.length ? "Write off the ticked NPA loans (one date and reason)" : "Only loans marked NPA can be written off: Mark NPA first",
+        canWo() && h("button", { class: "btn sec", disabled: !tWo.length, title: tWo.length ? "Write off the ticked NPA loans (one date and reason)" : "Only NPA loans can be written off: Mark NPA first",
           onclick: () => act(ui, co, "wo", tWo) }, "Write off" + (tWo.length && tWo.length !== ticked.length ? " (" + tWo.length + " NPA)" : "")),
         h("button", { class: "mini", onclick: () => { ui.tk.clear(); render(); } }, "Untick")));
     if (ui.err) return h("div", { class: "gd-page" }, bar, h("div", { class: "card err" }, ui.err));
     if (!ui.data) return h("div", { class: "gd-page" }, bar);
-    if (!rs.length) return h("div", { class: "gd-page" }, bar, h("div", { class: "card s" }, ui.view === "sug" ? "No loan to suggest: none is past its closing date or unpaid for more than the NPA days." : "No loans here."));
+    if (!rs.length) return h("div", { class: "gd-page" }, bar, h("div", { class: "card s" }, ui.view === "npa" ? "No NPA loan: none is marked, none is past its closing date by more than the NPA days." : "No loans here."));
     const canTick = canMark();
     const cols = [{ t: "#", v: (r, n) => n === "" ? "" : String(n), k: false },
       canTick && { t: "✓", v: r => r._tot ? "" :
@@ -136,7 +138,7 @@ export function makeNpaWoPage(env) {
       { t: "Closing", tip: "The loan's last due date", v: r => r._tot ? "" : fDs(r.closing), val: r => r.closing || "" },
       { t: "Last paid", v: r => r._tot ? "" : r.last_paid ? fDs(r.last_paid) : h("span", { class: "s" }, "never"), val: r => r.last_paid || "", drill: r => r._tot ? null : () => ledger(r), dt: "the loan ledger" },
       { t: "Balance", num: true, v: r => M(r.balance), val: r => N(r.balance), drill: r => r._tot ? null : () => ledger(r), dt: "the loan ledger" },
-      { t: "Status", v: r => r._tot ? "" : status(r), val: r => isWo(r) ? 3 : isNpa(r) ? 2 : r.suggest ? 1 : 0 },
+      { t: "Status", v: r => r._tot ? "" : status(r), val: r => isWo(r) ? 3 : isMark(r) ? 2 : isAuto(r) ? 1 : 0 },
       { t: "Note", v: r => r._tot ? "" : h("small", { class: "s" }, isWo(r) ? "" : r.npa_note || ""), val: r => r.npa_note || "" }].filter(Boolean);
     return h("div", { class: "gd-page" }, bar, grid(h, ui.gst, { key: "npawo", cols, rows: rs, rowKey: r => r.loan_id, freeze: 3, title: "NPA & Write-off",
       onRow: r => { if (canTick) { tick(r, !ui.tk.has(r.loan_id)); ui.a = r.loan_id; render(); } }, rowDt: "tick it",

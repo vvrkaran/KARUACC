@@ -10,7 +10,7 @@
 //   Closed loans    loans fully collected, when, and how early or late against the last due
 // Dues are paid OLDEST FIRST from what was collected (as on the Collections screen). Read only, every role.
 import { excelBtn } from "./excel.js";   // ⬇ Excel beside Print (Alt+X)
-import { loanNote, noteText } from "./loannote.js";   // the short loan note "10/08–25/01/27 · 2WK · 20L · 9(12) 1↓"
+import { loanNote, noteText, amtShort } from "./loannote.js";   // the short loan note "10/08–25/01/27 · 2WK · 20L · 9(12) 1↓"
 import { dateBox, periodQuick, weekStartOf, weekDayNames } from "./datebox.js";
 import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
 import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay, paiseSwitch, paidInOk, odW } from "./display.js";   // figures: Settings > Figures
@@ -29,7 +29,7 @@ const byAt = c => { if (!c || (!c.by && !c.at)) return ""; const t = c.at ? new 
   return [c.by || "?", t && !isNaN(t) ? z(t.getDate()) + "/" + z(t.getMonth() + 1) + "/" + String(t.getFullYear()).slice(2) + " " + z(t.getHours()) + ":" + z(t.getMinutes()) : ""].filter(Boolean).join(" · "); };   // the report title = the switcher to every report          // Print: leave out private details (rates, activity)
 export function makeLoanReportsPage(env) {
   const { h, sb, state, render, niceError, picker } = env;
-  const TABS = [["status", "Loan status"], ["follow", "Follow-up"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["wo", "Written off"], ["detail", "Loan detail"], ["ledger", "Loan ledger"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
+  const TABS = [["status", "Loan status"], ["health", "Loan health"], ["follow", "Follow-up"], ["lines", "Line balances"], ["forecast", "Forecast"], ["npl", "NPA"], ["wo", "Written off"], ["detail", "Loan detail"], ["ledger", "Loan ledger"], ["sum", "Loans & Collections"], ["coll", "Collections"], ["closed", "Closed loans"]];
   const pad = n => String(n).padStart(2, "0");
   const isoOf = d => d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate());
   const P = s => { const [y, m, d] = String(s).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
@@ -85,7 +85,7 @@ export function makeLoanReportsPage(env) {
   const ASSUME = "Assumption for NPA loans: the balance will NOT be collected. Eff. loss = paid out (loan − interest − documents) − collected so far (0 when the money paid out has come back). ";
   const ASSUME_RATE = "Rate if no more = effective interest on the money paid out against only the collections received so far (below zero = a loss).";
   const npaTag = r => { const x = NP.get(r.loan_id); if (!x) return null;
-    return x.npa ? h("span", { class: "lr-tag npa", title: x.hand === "NPA" ? "Marked NPA by hand" : "No payment for more than " + x.npa_days + " days (a due unpaid)" }, x.hand === "NPA" ? "NPA ✋" : "NPA")
+    return x.npa ? h("span", { class: "lr-tag npa", title: x.hand === "NPA" ? "Marked NPA by hand" : "Closing date (last due) passed more than " + x.npa_days + " days ago: NPA by itself" }, x.hand === "NPA" ? "NPA ✋" : "NPA")
       : x.old ? h("span", { class: "lr-tag old", title: "Old arrears: the oldest unpaid due is more than " + x.npa_days + " days late, but a payment came within " + x.npa_days + " days (not NPA)" }, "Old arrears")
       : x.hand === "LIVE" ? h("span", { class: "lr-tag live", title: "Kept live by hand" }, "Live ✋") : null; };
   // a branch only reads its share; NPA marks are set in the Common company (migration 061)
@@ -214,6 +214,8 @@ export function makeLoanReportsPage(env) {
     if (["status", "lines", "npl", "forecast", "detail", "ledger", "wo"].includes(ui.tab)) need.push(["wo", "rpt_writeoffs", { p_company: co.id, p_ason: ui.ason }]);
     // FOLLOW-UP (migration 145): every running loan's real follow-up status as on the date (one call)
     if (ui.tab === "follow") need.push(["fu", "rpt_followup", { p_company: co.id, p_ason: ui.ason }]);
+    // LOAN HEALTH (migration 180): every running loan with its group A / B / C and sub-group (one call)
+    if (ui.tab === "health") need.push(["hl", "rpt_loan_health", { p_company: co.id, p_ason: ui.ason }]);
     if (ui.tab === "coll") need.push(["np", "rpt_loan_npa", { p_company: co.id, p_ason: ui.cto < ui.cfrom ? ui.cfrom : ui.cto }]);
     if (ui.tab === "detail" && ui.loan) need.push(["nh", "loan_npa_history", { p_loan: ui.loan }]);
     if (ui.tab === "forecast") need.push(["fc", "rpt_loan_forecast", { p_company: co.id, p_ason: ui.ason, p_to: ui.fto < ui.ason ? ui.ason : ui.fto, p_step: ui.step }]);
@@ -271,7 +273,7 @@ export function makeLoanReportsPage(env) {
       lab("To", dateBox(h, { key: "lr-st", value: ui.cto, onChange: v => { ui.sumList = null; set("cto", v); } })),
       periodQuick(h, ui.cfrom, ui.cto, (f, t) => { ui.sumList = null; ui.cfrom = f; set("cto", t); }),
       lab("Totals by", sel(ui.sby, [["day", "Day"], ["week", "Week"], ["month", "Month"], ["cust", "Customer"]], v => { ui.sumList = null; set("sby", v); })), lineSel());
-    if (ui.tab === "closed" || ui.tab === "wo") ctl.push(lineSel());
+    if (ui.tab === "closed" || ui.tab === "wo" || ui.tab === "health") ctl.push(lineSel());
     if (ui.tab === "follow") {
       const fl = [...new Set(((ui.data.fu && ui.data.fu.rows) || []).map(lineOf))].sort((a, b) => (a === NOLINE) - (b === NOLINE) || a.localeCompare(b));
       ctl.push(lab("Line", sel(ui.line, [["", "All lines"], ...fl.map(l => [l, l])], v => set("line", v))),
@@ -339,6 +341,7 @@ export function makeLoanReportsPage(env) {
     if (ui.err) body = h("div", { class: "err" }, ui.err);
     else if (ui.tab === "status") body = wait("st") || wait("np") ? loadingEl() : [["live", "old", "run"].includes(ui.lv) && strip(st), woStrip(),
       statusView(ui, st.filter(r => lnOk(r) && qOk(r) && (ui.lv === "all" || ui.lv === lvOf(r) || (ui.lv === "run" && !isNpa(r)))), openLoan, ratesOf(ui))];
+    else if (ui.tab === "health") body = wait("hl") ? loadingEl() : healthView(ui, ((ui.data.hl && ui.data.hl.rows) || []).filter(r => lnOk(r) && qOk(r)), openLoan);
     else if (ui.tab === "follow") body = wait("fu") ? loadingEl() : followView(ui, ((ui.data.fu && ui.data.fu.rows) || []).filter(r => lnOk(r) && qOk(r)), openLoan, toNpa);
     else if (ui.tab === "lines") body = wait("st") || wait("np") ? loadingEl() : [strip(st), linesView(ui, st, l => go("status", { line: l, show: "run", cond: "all", lv: "run" }))];
     else if (ui.tab === "forecast" && ui.fcList) body = wait("fl") || wait("st") || wait("np") ? loadingEl() : dueListView(ui, (ui.data.fl.rows || []).filter(r => lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)), openLoan,
@@ -396,8 +399,8 @@ export function makeLoanReportsPage(env) {
   const NPA_CHIPS = [90, 120, 150, 180];
   function npaDaysBox(ui) {
     const eff = effNpa(), admin = state.me && state.me.role === "admin";
-    const tip = "NPA is marked by hand (NPA & Write-off). This number only SUGGESTS loans to mark (closing date or last payment more than this many days ago) and sets Old arrears. One number for the whole workspace" + (admin ? "." : ": set by your administrator.");
-    if (!admin) return h("div", { class: "lr-f" }, h("label", { title: tip }, "Suggest NPA after"), h("span", { class: "lr-ro", title: tip }, eff + " days"));
+    const tip = "A running loan becomes NPA by itself when its closing date (last due) is more than this many days ago (migration 180); a loan can also be marked NPA by hand (NPA & Write-off). It also sets Old arrears. One number for the whole workspace" + (admin ? "." : ": set by your administrator.");
+    if (!admin) return h("div", { class: "lr-f" }, h("label", { title: tip }, "NPA after closing date +"), h("span", { class: "lr-ro", title: tip }, eff + " days"));
     const save = async n => {
       if (n === eff) return;
       try { await setDisplay({ npa_days: String(n) }); } catch (e) { ui.err = niceError(e); render(); return; }
@@ -410,7 +413,7 @@ export function makeLoanReportsPage(env) {
       oninput: e => { ui.npaEdit = e.target.value.replace(/[^0-9]/g, "").slice(0, 4); e.target.value = ui.npaEdit; },
       onkeydown: e => { if (e.key === "Enter") typed(); if (e.key === "Escape") { e.preventDefault(); ui.npaEdit = null; render(); } } });
     return h("div", { class: "lr-f lr-npaf" },
-      h("label", { title: tip }, "Suggest NPA after (days) ", h("span", { class: "s" }, "· whole workspace")),
+      h("label", { title: tip }, "NPA after closing date + (days) ", h("span", { class: "s" }, "· whole workspace")),
       h("div", { class: "row lr-npachoose" },
         h("div", { class: "seg-g", role: "radiogroup", "aria-label": "Flag NPA after" }, NPA_CHIPS.map(n =>
           h("button", { class: eff === n ? "on" : "", role: "radio", "aria-checked": eff === n ? "true" : "false", onclick: () => save(n) }, String(n)))),
@@ -680,7 +683,7 @@ export function makeLoanReportsPage(env) {
         npa.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })),
         [{ _k: "tot", customer: npa.length + " NPA loans", party_code: "", loan_amount: sum(npa, "loan_amount"), balance: sum(npa, "balance"), cap: sum(npa, capital), po: sum(npa, paidOut), rec: sum(npa, r => x(r).recovered) }])
         : empty("No NPA loans on this date."),
-      h("div", { class: "s lr-note noprint" }, "NPA = loans marked NPA by hand (Entries > NPA & Write-off, or Loan detail); it stays until put Back to Live. Loans past their closing date or unpaid for more than " + nd + " days are only suggested there. Collections stay open: any money can still be entered."),
+      h("div", { class: "s lr-note noprint" }, "NPA = loans whose closing date (last due) is more than " + nd + " days ago (by itself, until the balance is paid) and loans marked NPA by hand (Entries > NPA & Write-off, or Loan detail; Back to Live takes a hand mark off). Collections stay open: any money can still be entered."),
       h("h3", { class: "lr-h3" }, odW() + " ageing · every running loan"),
       table([{ t: "Oldest unpaid due", v: r => r.t, cls: "nm" }, { t: "Loans", num: true, v: r => r.n || "" }, { t: odW(), num: true, v: r => Mz(r.pend) },
         { t: "Balance", num: true, v: r => Mz(r.bal) }, { t: "%", num: true, v: r => r.n ? pct(r.bal, allBal) : "" }], sumRows,
@@ -998,6 +1001,56 @@ export function makeLoanReportsPage(env) {
   // by the money that really came back and when (rate.js loanRates, as Loan detail's Rate given / Rate earned); private
   // figures (sens: left off the paper with the print tick); red when realized is below given
   // WRITTEN-OFF REGISTER: each written-off loan, what was written off, what came back since and the claim still open
+  // LOAN HEALTH (owner, 29/12/2026: "Divide into 3: A. Live (closing date not passed), B. Arrears (closing date passed 1 to
+  // 150 days), C. NPA (more than 150)"; "B1: Paying - weekly average - number of dues order, B2: Not paying (same for NPA)
+  // based on loan balance"; "NPA: auto by 150 days + marked by user"; migration 180 rpt_loan_health): the summary (every
+  // group and sub-group: loans, balance, pending dues, paid after the closing date; the sub-groups add up to the group,
+  // the groups to the total), a tap on a row lists its loans below (the grid): paying lists (B1 / C1, and A) most pending
+  // dues first, not paying (B2 / C2) biggest balance first
+  const HG = nd => [
+    ["A", "A. Live", "Closing date (last due) today or later"], ["A1", "A1 · On track", "No due behind"], ["A2", "A2 · 1 due behind", "One due unpaid"], ["A3", "A3 · 2+ dues behind", "Two or more dues unpaid"],
+    ["B", "B. Arrears", "Closing date passed 1 – " + nd + " days ago (not marked NPA)"], ["B1", "B1 · Paying", "A receipt after the closing date"], ["B2", "B2 · Not paying", "No receipt after the closing date"],
+    ["C", "C. NPA", "Closing date passed more than " + nd + " days ago, or marked NPA"], ["C1", "C1 · Paying", "A receipt after the closing date"], ["C2", "C2 · Not paying", "No receipt after the closing date"]];
+  function healthView(ui, rows, openLoan) {
+    const nd = effNpa(), G = HG(nd), pick = ui.hsub || "B1";
+    const of = k => rows.filter(r => k.length === 1 ? r.grp === k : r.sub === k);
+    const sumRow = (k, lab, tip) => { const rs = of(k), top = k.length === 1;
+      return h("tr", { class: (top ? "grp-h" : "sub") + (pick === k ? " on" : "") + " go", title: tip, role: "button", tabindex: "0",
+          onclick: () => { ui.hsub = k; render(); }, onkeydown: e => { if (e.key === "Enter") { ui.hsub = k; render(); } } },
+        h("td", { class: top ? "b" : "hl-sub" }, lab), h("td", { class: "n" }, rs.length), h("td", { class: "n" + (top ? " b" : "") }, M(sum(rs, "balance"))),
+        h("td", { class: "n" }, pct(sum(rs, "balance"), sum(rows, "balance"))),
+        h("td", { class: "n" }, sum(rs, "pending_dues") ? sum(rs, "pending_dues") + " · " + M(sum(rs, "pending")) : ""),
+        h("td", { class: "n" }, k[0] === "A" ? "" : M(sum(rs, "paid_after"))), h("td", { class: "s" }, tip)); };
+    const summary = h("div", { class: "lr-wrap hl-sum" }, h("table", { class: "lr-t" },
+      h("thead", {}, h("tr", {}, ["Group", "Loans", "Balance", "% of balance", "Dues behind", "Paid after closing", "Rule"].map((t, i) => h("th", { class: i && i < 6 ? "n" : "" }, t)))),
+      h("tbody", {}, G.map(([k, lab, tip]) => sumRow(k, lab, tip))),
+      h("tfoot", {}, h("tr", { class: "tot" }, h("td", {}, "Total running"), h("td", { class: "n" }, rows.length), h("td", { class: "n" }, M(sum(rows, "balance"))),
+        h("td", { class: "n" }, rows.length ? "100%" : ""), h("td", { class: "n" }, sum(rows, "pending_dues") + " · " + M(sum(rows, "pending"))), h("td", { class: "n" }, M(sum(rows, "paid_after"))), h("td", {})))));
+    const paying = pick !== "B2" && pick !== "C2";
+    const list = of(pick).sort((a, b) => (pick === "B2" || pick === "C2") ? N(b.balance) - N(a.balance)
+      : (N(b.pending_dues) - N(a.pending_dues)) || (N(b.balance) - N(a.balance)));
+    const today = ui.ason || todayISO(), since = r => r.last_paid ? days(r.last_paid, today) + " days (" + fDs(r.last_paid) + ")" : "never";
+    const lab = (G.find(g => g[0] === pick) || G[0])[1];
+    gridNext = phone() ? null : { key: "health-" + pick, title: lab + " · " + list.length + (list.length === 1 ? " loan" : " loans"), dt: "Loan detail" };
+    const past = pick[0] !== "A";
+    const cols = [
+      { t: "Customer", v: r => custL(r), cls: "nm" }, { t: "Phone", v: r => r.phone || "", ph: false },
+      { ...noteCol(), ph: false },
+      past ? { t: "Days past closing", num: true, v: r => r._k ? "" : r.days_past, title: "Days from the closing date (last due) to the as-on date" } : { t: "Closing", v: r => r._k ? "" : fDs(r.closing) },
+      { t: "Dues behind", num: true, v: r => r._k ? "" : N(r.pending_dues) ? r.pending_dues + " · " + M(r.pending) : "", val: r => N(r.pending_dues) },
+      past && { t: "Paid after closing", num: true, v: r => r._k ? M(r.paid_after) : N(r.paid_after) ? M(r.paid_after) + " (" + r.n_after + ")" : "", val: r => N(r.paid_after) },
+      past && { t: "Weekly avg", num: true, v: r => r._k ? "" : r.weekly_avg != null && N(r.weekly_avg) ? M(r.weekly_avg) : "", val: r => N(r.weekly_avg), title: "Paid after the closing date ÷ weeks since the closing date" },
+      { t: "Since last paid", v: r => r._k ? "" : since(r), val: r => r.last_paid ? -days(r.last_paid, today) : -1e6, ph: false },
+      { t: "(Last paid) Due", num: true, v: r => r._k || r.due_amt == null ? "" : [h("span", { class: "s" }, r.last_amt != null ? "(" + amtShort(r.last_amt) + ") " : "(–) "), amtShort(r.due_amt)], txt: r => r._k ? "" : (r.last_amt != null ? "(" + amtShort(r.last_amt) + ") " : "") + amtShort(r.due_amt || 0), ph: false },
+      { t: "Balance", num: true, v: r => M(r.balance), cls: "b" },
+      { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false }].filter(Boolean);
+    return h("div", {}, summary,
+      h("div", { class: "s lr-note noprint" }, h("b", {}, lab + ": " + list.length + (list.length === 1 ? " loan" : " loans") + " · " + M(sum(list, "balance")) + ". "), "Running loans as on " + fD(today) + " (written-off loans are left out). Closing date = the last due. NPA after " + nd + " days (Settings > Loans), or marked by hand. " +
+        (paying ? "Most dues behind first." : "Biggest balance first.") + " Tap a group to list its loans."),
+      !list.length ? empty("No loans in " + lab + ".")
+        : table(cols, list.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })),
+          [{ _k: "tot", customer: list.length + (list.length === 1 ? " loan" : " loans"), loan_amount: sum(list, "loan_amount"), balance: sum(list, "balance"), paid_after: sum(list, "paid_after") }]));
+  }
   function woView(ui, rows, openLoan) {
     if (!rows.length) return empty("No written-off loans up to this date.");
     const out = [...rows].sort((a, b) => (b.wo_date || "").localeCompare(a.wo_date || "") || (a.customer || "").localeCompare(b.customer || ""));
