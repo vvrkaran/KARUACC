@@ -1108,23 +1108,25 @@ export function makeLoanReportsPage(env) {
     // (datewise and details from my Collections). Also make this screen proper without vertical scroll bars for Laptop"):
     // beside the group table a SUMMARY BY DAY (rpt_week_days): Past pending first, then each day: loans due / due /
     // collected from those loans / every receipt of the day; the customer list opens from the card (all) or a day (that day)
-    const dueDays = r => { if (r.frequency === "MONTHLY" || !N(r.every_days)) return [r.first_due]; const o = [];
-      for (let k = 0; k < Math.max(1, N(r.wk_n)); k++) o.push(addDays(r.first_due, k * N(r.every_days))); return o; };
     const mark = r => { if (!N(r.coll_wk)) return N(r.ahead) && toGet(r) === 0 ? h("span", { class: "wd-mk ok", title: "Paid before the week" }, "ahead ✓") : "";
       const k = toGet(r) === 0 ? h("span", { class: "wd-mk ok", title: "All paid: past dues and this week's due" }, " ✓")
         : N(r.past) > 0 ? h("span", { class: "wd-mk adj", title: "Went to the past dues first (the books pay the oldest due first)" }, " ↺") : null;
       return [M(r.coll_wk), k, N(r.coll_n) > 1 ? h("span", { class: "s" }, " (" + r.coll_n + ")") : null]; };
     const MAXP = 500;
-    const dayLs = day => day === "past" ? rs.filter(r => N(r.past) > 0) : day ? rs.filter(r => dueDays(r).includes(day)) : rs;
+    // TALLY (owner: "these figures should tally with its related list (Loans, Due); Collected - not necessarily adjusted
+    // against the same due, but the loan won't change"): EACH LOAN IS IN ONE ROW, its first due day in the week; a row's
+    // Loans / Due / Collected / To collect are the sums of exactly the loans its list shows
+    const dayLs = day => day ? rs.filter(r => r.first_due === day) : rs;
+    const dueOf = r => N(r.wk_amt) + N(r.past), collN = ls => ls.reduce((a, r) => a + N(r.coll_n), 0);
     function listPop(day) {
       if (phone()) { ui.wdDay = day || "all"; render(); return; }   // the phone: the loan cards under the summary
       const ls = dayLs(day), shown = ls.slice(0, MAXP);
       const ason = ui.ason || todayISO();
-      const el = popup(h, { title: "Week dues · " + (day === "past" ? "past dues pending" : day ? dayN(day) + " " + fD(day) : fDs(wf).slice(0, 5) + " – " + fDs(wt)) + " · " + ls.length + (ls.length === 1 ? " loan" : " loans"),
+      const el = popup(h, { title: "Week dues · " + (day ? dayN(day) + " " + fD(day) : fDs(wf).slice(0, 5) + " – " + fDs(wt)) + " · " + ls.length + (ls.length === 1 ? " loan" : " loans"),
         wide: true, cls: "tw-pop hl-pop", onClose: () => el.remove(),
-        sub: "Week " + fD(wf) + " – " + fD(wt) + " · by date of the first due in the week" + (ls.length > MAXP ? " · first " + MAXP + " shown" : ""),
-        chips: [["This week", M(sum(ls, "wk_amt"))], ["Past pending", M(sum(ls, "past")), sum(ls, "past") ? "neg" : null], ["Collected", M(sum(ls, "coll_wk"))],
-          ["To collect", M(ls.reduce((a, r) => a + toGet(r), 0))]],
+        sub: "Week " + fD(wf) + " – " + fD(wt) + " · each loan on its first due day in the week · Collected = its receipts in the week (any day)" + (ls.length > MAXP ? " · first " + MAXP + " shown" : ""),
+        chips: [["Due", M(ls.reduce((a, r) => a + dueOf(r), 0))], ["This week", M(sum(ls, "wk_amt"))], ["Past pending", M(sum(ls, "past")), sum(ls, "past") ? "neg" : null],
+          ["Collected", M(sum(ls, "coll_wk")) + " (" + collN(ls) + ")"], ["To collect", M(ls.reduce((a, r) => a + toGet(r), 0))]],
         cols: [{ t: "Customer" }, { t: "Loan" }, { t: "First due" }, { t: "Due" }, { t: "This week", n: true }, { t: "Past pending", n: true }, { t: "Collected", n: true }, { t: "To collect", n: true }],
         rows: shown.map(r => ({ cls: toGet(r) === 0 ? "done" : null, cells: [h("span", {}, r.customer, loanBtn(h, () => loanPopUp(env, "detail", r, ason, state.company.id), r.customer)),
           loanNote(h, r), dayN(r.first_due) + " " + fDs(r.first_due).slice(0, 5), (r.due_from === r.due_to ? r.due_from : r.due_from + "–" + r.due_to) + " / " + r.n_dues,
@@ -1186,22 +1188,27 @@ export function makeLoanReportsPage(env) {
     if (wrows && (dd || dErr)) {
       const ds = dd || [], tr = (cls, cells, go, tip) => h("tr", { class: (cls || "") + (go ? " tw-go-r" : ""), title: tip || null, role: go ? "button" : null, tabindex: go ? "0" : null,
           onclick: go || null, onkeydown: go ? e => { if (e.key === "Enter") go(); } : null }, cells.map((v, n) => h("td", { class: n ? "n" : "" }, v)));
-      const pastN = rs.filter(r => N(r.past) > 0).length, today = todayISO();
+      const today = todayISO(), allOf = d => ds.find(x => x.day === d) || {};
+      const cells = (ls, from, to, all) => [String(ls.length), ls.length ? M(ls.reduce((a, r) => a + dueOf(r), 0)) : "",
+        ls.length && sum(ls, "coll_wk") ? h("button", { class: "wd-rc", title: "Tap: these loans with their collected", onclick: e => { e.stopPropagation(); listPop(from === to ? from : null); } },
+          M(sum(ls, "coll_wk")) + " (" + collN(ls) + ")") : "",
+        ls.length ? M(ls.reduce((a, r) => a + toGet(r), 0)) : "",
+        N(all.amt) ? recCell(M(all.amt) + " (" + all.n + ")", from, to) : ""];
+      const days7 = Array.from({ length: 7 }, (_, k) => addDays(wf, k));
       list = h("div", { class: "tw-card tw-tab wd-list" },
-        h("div", { class: "tw-q" }, "Week dues by day · " + fD(wf) + " – " + fD(wt)),
+        h("div", { class: "tw-q" }, "Week dues by day · " + fD(wf) + " – " + fD(wt),
+          !phone() && h("span", { class: "hl-info", title: "Each loan is counted once, on its first due day in the week. Due = this week's dues + past dues pending at the week start. Collected = that loan's receipts in the week (any day, whatever due the books put them on). All receipts = every receipt dated that day (Collections), all loans." }, " ⓘ")),
         dErr ? h("div", { class: "err" }, dErr) : h("table", { class: "cp-t wd-days" },
-          h("thead", {}, h("tr", {}, [["Day", ""], ["Loans", "Loans with a due that day"], ["Due", "The dues dated that day"], ["Collected", "Receipts that day from the loans with a due in the week"],
-            ["All receipts", "Every receipt of the company that day (Collections)"], ["", ""]].map(([t, tip], n) => h("th", { class: n ? "n" : "", title: tip || null }, t)))),
-          h("tbody", {},
-            pastN ? tr("wd-past", ["Past pending (at the week start)", String(pastN), h("span", { class: "neg" }, M(pastT)), "", "", "›"], () => listPop("past"), "The loans with dues still unpaid from before the week") : null,
-            ds.map(d => tr((d.day === today ? "wd-today" : "") + (N(d.due) || N(d.all_coll) ? "" : " wd-nil"),
-              [dayN(d.day) + " " + fDs(d.day).slice(0, 5), N(d.loans) ? String(d.loans) : "", N(d.due) ? M(d.due) : "",
-                recCell(N(d.coll) ? M(d.coll) + (N(d.coll_n) ? " (" + d.coll_n + ")" : "") : "", d.day, d.day), recCell(N(d.all_coll) ? M(d.all_coll) + " (" + d.all_n + ")" : "", d.day, d.day), N(d.loans) ? "›" : ""],
-              N(d.loans) ? () => listPop(d.day) : null))),
-          h("tfoot", {}, h("tr", { class: "tot" }, [h("span", {}, "Total"), String(rs.length), M(totDue), recCell(M(sum(ds, "coll")) + " (" + ds.reduce((a, d) => a + N(d.coll_n), 0) + ")", wf, wt),
-            recCell(M(sum(ds, "all_coll")) + " (" + ds.reduce((a, d) => a + N(d.all_n), 0) + ")", wf, wt), ""].map((v, n) => h("td", { class: n ? "n" : "" }, v))))),
+          h("thead", {}, h("tr", {}, [["Day", ""], ["Loans", "Each loan once: its first due day in the week"], ["Due", "This week's dues + past dues pending at the week start"],
+            ["Collected", "These loans' receipts in the week (any day)"], ["To collect", "Due - collected (and paid ahead)"], ["All receipts", "Every receipt dated that day (Collections), all loans"], ["", ""]]
+            .map(([t, tip], n) => h("th", { class: n ? "n" : "", title: tip || null }, t)))),
+          h("tbody", {}, days7.map(d => { const ls = dayLs(d), a = allOf(d);
+            return tr((d === today ? "wd-today" : "") + (ls.length || N(a.all_coll) ? "" : " wd-nil"),
+              [dayN(d) + " " + fDs(d).slice(0, 5)].concat(cells(ls, d, d, { amt: a.all_coll, n: a.all_n }), [ls.length ? "›" : ""]), ls.length ? () => listPop(d) : null); })),
+          h("tfoot", {}, h("tr", { class: "tot" }, [h("span", {}, "Total")].concat(cells(rs, wf, wt, { amt: sum(ds, "all_coll"), n: ds.reduce((a, d) => a + N(d.all_n), 0) }), [""])
+            .map((v, n) => h("td", { class: n ? "n" : "" }, v))))),
         phone() && ui.wdDay && (() => { const d = ui.wdDay === "all" ? null : ui.wdDay, ls = dayLs(d);
-          return h("div", { class: "wd-phl" }, h("div", { class: "wd-phh" }, h("b", {}, (d === "past" ? "Past pending" : d ? dayN(d) + " " + fDs(d).slice(0, 5) : "Whole week") + " · " + ls.length + " loans"),
+          return h("div", { class: "wd-phl" }, h("div", { class: "wd-phh" }, h("b", {}, (d ? dayN(d) + " " + fDs(d).slice(0, 5) : "Whole week") + " · " + ls.length + " loans"),
               h("button", { class: "mini", onclick: () => { ui.wdDay = null; render(); } }, "✕ Close")),
             ls.length ? (gridNext = null, table([
               { t: "Customer", cls: "nm", v: r => r._k ? "" : r.customer },
