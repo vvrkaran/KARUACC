@@ -227,6 +227,9 @@ export function makeDashboardPage(env) {
           if (t.id === "cal") ui.view = "cal"; else if (t.id === "statements") ui.view = ui.fin || "bs"; else env.refreshPage(t.id);
           render(); } }, t.label); };
     const tabs = tabsList.length > 1 ? h("div", { class: "dsh-tabs noprint", role: "tablist" }, tabsList.map(tabBtn)) : null;
+    // PHONE "Today" tab (app.js dashTabs, web/phonedash.js); on a phone it opens first
+    if (!fixed && !ui.phoneSeen && tabsList.some(t => t.id === "today")) { ui.phoneSeen = true; ui.tab = "today"; }
+    if (!fixed && ui.tab === "today") { state.view = "dashboard"; return h("div", { class: "dsh-embed pd-page" }, h("div", { class: "dsh-hd noprint" }, h("h2", {}, "Dashboard - " + co.code), tabs), env.phoneToday()); }
     const pg = !fixed && ui.tab !== "cal" && ui.tab !== "statements" ? (tabsList.find(t => t.id === ui.tab) || {}).page : null;
     if (pg) { state.view = pg.id;                     // the screen's keys and window-size checks work as on its own page
       return h("div", { class: "dsh-embed" }, h("div", { class: "dsh-hd noprint" }, h("h2", {}, "Dashboard - " + co.code), tabs), pg.view()); }
