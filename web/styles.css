@@ -3327,3 +3327,27 @@ body:has(.ag-btns) .ph-fab,body:has(.modal) .ph-fab{display:none}
 .wd-phsw .seg{height:40px;font-size:14px;font-weight:700}
 .hl-row2>.tw-wide{grid-column:auto;width:auto;max-width:none}
 .hl-row2 .tw-tab .cp-t{width:100%}
+/* PHONE AGENT SCREEN (owner 29/12/2026; app.js agentShell, agentcoll.js histPage / loanPage) */
+.agt-top{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.agt-top .brand-ic{width:28px;height:28px}
+.agt-top .chip{min-width:0;max-width:52vw}.agt-top .chip-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agt-reg,.agt-out{height:36px;padding:0 10px;flex:none}
+.agt-shell>.main{padding-bottom:84px}
+.agt-nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
+.agt-t{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:56px;justify-content:center;font:inherit;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer;border-radius:12px}
+.agt-t .agt-i{font-size:18px;line-height:1}
+.agt-t.on{color:var(--accent);background:var(--accent-soft)}
+body.agent-mode .agsens{display:none !important}
+body.agent-mode .ag-btns{bottom:64px}
+.ag-ld{align-self:flex-start;margin:-4px 0 4px;min-height:36px}
+.agh-per{flex-wrap:wrap}
+.agh-sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px}
+.agh-sum>div{display:flex;flex-direction:column}.agh-sum b{font-size:16px;font-variant-numeric:tabular-nums}
+.agh-day{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.agh-dh{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);padding:0 2px}
+.agh-list{padding:2px 12px}
+.agh-r{display:flex;align-items:center;gap:10px;min-height:56px;border-bottom:1px solid var(--line)}
+.agh-r:last-child{border-bottom:0}
+.agh-cn{flex:1;min-width:0;border:0;background:none;padding:0;text-align:left;font:inherit;color:var(--ink);display:flex;flex-direction:column;cursor:pointer;min-height:44px;justify-content:center}
+.agh-cn b{font-size:14px;color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.agh-cn .s{font-size:12px}
+.agh-amt{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-variant-numeric:tabular-nums}

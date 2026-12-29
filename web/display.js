@@ -335,7 +335,7 @@ export function displaySheet(h, close, render, openSettings) {
           fs ? "Leave full screen" : "Use full screen"),
         h("div", { class: "s", style: "margin-top:6px" }, "Hides the browser bars so the app uses the whole screen. Press Esc (or F11) to leave.")]
         : h("div", { class: "s" }, "This browser cannot switch to full screen. On an iPhone or iPad: Share \u2192 Add to Home Screen, then open the app from its icon."),
-      h("button", { class: "disp-more", onclick: () => { close(); openSettings(); } },
+      openSettings && h("button", { class: "disp-more", onclick: () => { close(); openSettings(); } },
         h("span", { class: "grow" }, h("b", {}, "\u2699 More settings"), h("span", { class: "s", style: "display:block" }, "Dr / Cr words, dashboard, Cash / Bank book, ledger and statements (whole workspace)")), h("span", { "aria-hidden": "true" }, "\u203a"))));
 }
 

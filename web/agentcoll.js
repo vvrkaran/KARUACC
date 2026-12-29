@@ -11,6 +11,7 @@
 // The 🔔 alert in the top bar (app.js pendBtn) opens the approve screen.
 import { dateBox } from "./datebox.js";
 import { nfLoan, odW } from "./display.js";
+import { loanPop } from "./loanpop.js";   // the Loan detail pop-up (agent screen: interest / documents left out)
 
 const MODES = [["CHEQUE", "Bank"], ["CASH", "Col Ac"]];   // owner: only Bank (default) and Col Ac (= the Cash mode); migration 131
 const modeName = m => (MODES.find(x => x[0] === m) || [m, m])[1];
@@ -178,6 +179,8 @@ export function makeAgentColl(env) {
             c ? " · bal " + R(c.balance) : "", c && c.off ? h("span", { class: "ag-w" }, " (as of the last signal)") : null)
             : h("span", { class: "s" }, f.party ? "Choose the loan below" : "Name, phone or area")),
         h("span", { class: "ag-chg" }, f.party ? "Change" : "›")),
+      // AGENT: the customer's Loan details (owner, 29/12/2026: "My Collections Entry (Customer give link to Loan details)")
+      f.loan && !ui.off && h("button", { class: "mini ag-ld", onclick: () => openLoanDetail(f.loanRow || {}, f.partyName) }, "📄 Loan details ›"),
       f.party && loansOf.length > 1 && h("div", { class: "ag-chips" }, loansOf.map(l => h("button", { class: "chip" + (f.loan === l.id ? " on" : ""), onclick: () => chooseLoan(l) }, "Loan " + fmtD(l.loan_date) + " · " + R(l.loan_amount)))),
       same && same.length ? h("div", { class: "ag-warn" }, "⚠ Already today for this loan: " + same.map(x => R(x.amount) + " (" + (x.src === "sheet" ? "on the sheet" : x.src) + (x.by ? ", " + x.by : "") + ", " + time(x.at) + ")").join(" · ") + ". Saving adds another receipt.") : null,
       f.loan && h("div", { class: "card ag-box" },
@@ -341,5 +344,80 @@ export function makeAgentColl(env) {
     ui.done = [...(a.data || []), ...(r.data || [])].sort((x, y) => String(y.decided_at).localeCompare(String(x.decided_at)));
     render();
   }
-  return { myPage, approvePage, sync, queue };
+  // ---------------- AGENT SCREEN on the phone (owner, 29/12/2026: "For Phone: Regular and Agent. Agent: keep Aa. My
+  // collections Report (to see his historic collections), My Collections Entry (Customer give link to Loan details), Loan
+  // Details (Remove Sensitive Information). Agent means default Agent screen. If for Manager/Admin, let them choose") --------
+  // the Loan detail pop-up from a pack / list row; the agent screen hides interest / documents (body.agent-mode .agsens)
+  function openLoanDetail(l, name) {
+    const r = { loan_id: l.loan_id || l.id, customer: name || (l.parties || {}).name || l.customer || "", loan_date: l.loan_date, loan_amount: l.loan_amount,
+      frequency: l.frequency, every_days: l.every_days, n_dues: l.n_dues };
+    if (!r.loan_id) return;
+    loanPop({ h, sb, niceError }, "detail", r, today(), state.company.id);
+  }
+  const addD = (s, n) => { const [y, m, d] = s.split("-").map(Number); const x = new Date(Date.UTC(y, m - 1, d + n)); return x.toISOString().slice(0, 10); };
+  // MY COLLECTIONS REPORT: the person's own receipts of a period (agent_coll_list, their own entries), newest day first
+  function histPage() {
+    const co = state.company;
+    const ui = (state.ui.aghist ||= { per: "7", rows: null, key: "" });
+    const t = today();
+    const PER = [["0", "Today"], ["7", "Last 7 days"], ["m", "This month"], ["lm", "Last month"]];
+    const range = () => ui.per === "0" ? [t, t] : ui.per === "7" ? [addD(t, -6), t] : ui.per === "m" ? [t.slice(0, 8) + "01", t]
+      : (() => { const f = addD(t.slice(0, 8) + "01", -1).slice(0, 8) + "01"; return [f, addD(t.slice(0, 8) + "01", -1)]; })();
+    const [from, to] = range(), key = co.id + from + to;
+    if (ui.key !== key) { ui.key = key; ui.rows = null; ui.err = "";
+      sb.rpc("agent_coll_list", { p_company: co.id, p_from: from, p_to: to, p_status: null, p_all: false }).then(({ data, error }) => {
+        if (ui.key !== key) return; ui.rows = error ? [] : (data || []).filter(r => r.mine !== false); ui.err = error ? niceError(error) : ""; render(); }); }
+    const rows = ui.rows || [];
+    const tot = k => rows.filter(r => !k || r.status === k).reduce((a, r) => a + Number(r.amount || 0), 0);
+    const days = [...new Set(rows.map(r => r.coll_date))].sort().reverse();
+    return h("div", { class: "ag-page agh" },
+      h("h2", {}, "My collections"),
+      h("div", { class: "ag-chips agh-per" }, PER.map(([k, l]) => h("button", { class: "chip" + (ui.per === k ? " on" : ""), "aria-pressed": String(ui.per === k), onclick: () => { ui.per = k; render(); } }, l))),
+      h("div", { class: "s" }, fmtD(from) + (from !== to ? " – " + fmtD(to) : "")),
+      ui.err && h("div", { class: "err" }, ui.err),
+      !ui.rows ? h("div", { class: "card s" }, "Loading…") : [
+        h("div", { class: "card agh-sum" },
+          h("div", {}, h("span", { class: "s" }, "Collected"), h("b", {}, "₹" + R(tot()))),
+          h("div", {}, h("span", { class: "s" }, "Receipts"), h("b", {}, String(rows.length))),
+          h("div", {}, h("span", { class: "s ag-ok" }, "Approved"), h("b", {}, R(tot("APPROVED")))),
+          h("div", {}, h("span", { class: "s ag-w" }, "Waiting"), h("b", {}, R(tot("WAITING")))),
+          tot("REJECTED") ? h("div", {}, h("span", { class: "s ag-no" }, "Rejected"), h("b", {}, R(tot("REJECTED")))) : null),
+        !rows.length ? h("div", { class: "card s" }, "No receipts entered in this period.") :
+        days.map(d => { const rs = rows.filter(r => r.coll_date === d);
+          return h("div", { class: "agh-day" },
+            h("div", { class: "agh-dh" }, h("b", {}, new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" })),
+              h("span", {}, rs.length + (rs.length === 1 ? " receipt · ₹" : " receipts · ₹") + R(rs.reduce((a, r) => a + Number(r.amount || 0), 0)))),
+            h("div", { class: "card agh-list" }, rs.map(r => { const [st, cls] = ST[r.status] || [r.status, ""];
+              return h("div", { class: "agh-r" },
+                h("button", { class: "agh-cn", onclick: () => openLoanDetail(r, r.customer), "aria-label": "Loan details of " + r.customer },
+                  h("b", {}, r.customer), h("span", { class: "s" }, loanShort(r) + " · " + modeName(r.pay_mode) + " · " + time(r.entered_at) + (r.status === "REJECTED" && r.reason ? " · " + r.reason : ""))),
+                h("span", { class: "agh-amt" }, h("b", {}, R(r.amount)), h("span", { class: "ag-st " + cls }, st))); }))); })]);
+  }
+  // LOAN DETAILS: pick a customer (the phone's customer list) and a loan; the Loan detail pop-up (interest / documents left out)
+  function loanPage() {
+    const co = state.company;
+    const ui = (state.ui.agentcoll ||= { date: today(), list: null, loans: null, st: null, f: null, coId: null });
+    if (ui.coId !== co.id) Object.assign(ui, { coId: co.id, list: null, loans: null, st: null, f: null, off: false, listOld: null });
+    if (!ui.loans && !ui.loadingL && !ui.noPack) loadLoans(ui, co);
+    const lp = (state.ui.agloan ||= { party: null, name: "" });
+    const custs = () => { const m = new Map(); for (const l of ui.loans || []) { const p = l.parties || {};
+        if (!m.has(l.party_id)) m.set(l.party_id, { id: l.party_id, name: p.name || "?", code: "", n: 0, find: [p.name_ta, p.phone, p.area].filter(Boolean).join(" "), line: p.line || "", area: p.area || "" });
+        m.get(l.party_id).n++; }
+      return [...m.values()].sort((a, b) => a.name.localeCompare(b.name)).map(c => ({ ...c, sub: [c.n > 1 ? c.n + " loans" : "", c.line, c.area].filter(Boolean).join(" · ") })); };
+    const ls = lp.party ? (ui.loans || []).filter(l => l.party_id === lp.party) : [];
+    const pick = () => picker.openPicker({ title: "Customer", items: custs(), value: lp.party, onPick: id => { if (!id) return;
+      const it = custs().find(c => c.id === id); lp.party = id; lp.name = it ? it.name : ""; const mine = (ui.loans || []).filter(l => l.party_id === id);
+      render(); if (mine.length === 1) openLoanDetail(mine[0], lp.name); } });
+    return h("div", { class: "ag-page" },
+      h("h2", {}, "Loan details"),
+      h("button", { class: "card ag-cust" + (lp.party ? "" : " empty"), onclick: pick, disabled: !ui.loans },
+        h("span", { class: "ag-av", "aria-hidden": "true" }, lp.party ? String(lp.name || "?").split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase() : "🔍"),
+        h("span", { class: "ag-cn" }, h("b", {}, lp.party ? lp.name : ui.loans ? "Choose the customer" : "Loading…"), h("span", { class: "s" }, lp.party ? ls.length + (ls.length === 1 ? " running loan" : " running loans") : "Name, phone or area")),
+        h("span", { class: "ag-chg" }, lp.party ? "Change" : "›")),
+      ls.length ? h("div", { class: "card agh-list" }, ls.map(l => h("div", { class: "agh-r" },
+        h("button", { class: "agh-cn", onclick: () => openLoanDetail(l, lp.name) }, h("b", {}, "Loan of " + fmtD(l.loan_date)), h("span", { class: "s" }, loanShort(l) + " · " + R(l.loan_amount))),
+        h("button", { class: "mini ag-ld", onclick: () => openLoanDetail(l, lp.name) }, "Open ›")))) : null,
+      h("div", { class: "s pg-desc" }, "Running loans of your companies. The detail shows the dues and the receipts."));
+  }
+  return { myPage, approvePage, sync, queue, histPage, loanPage };
 }
