@@ -3137,3 +3137,54 @@ tr.dm-end td{box-shadow:inset 0 -1px 0 #e8590c}
    figures keep their dark ink and double underline. Trial Balance, Profit & Loss / Balance Sheet, the Common reports */
 html body .gd-t.rp-gt tbody tr.tot>td.gt-lbl,html body .gd-t.cm-g tbody tr.tot>td.gt-lbl,html body .gd-t tbody tr.tot>td.gt-lbl.gt-lbl,html body .gd-t.rp-stm tbody tr>td.nm.st-gtot{text-align:right!important;color:#4b5563!important;font-weight:600!important}
 .stm-r.gtot .nm,.cm-tbl tr.gtot td.nm,.tb-r.gtot .nm{text-align:right;color:#4b5563;font-weight:600}
+/* TEMPORARY ENTRIES, mobile look (owner 29/12/2026; agentcoll.js myPage) */
+.ag-form { gap: 12px; }
+.ag-cust { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; margin: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink); font: inherit; min-height: 64px; cursor: pointer; }
+.ag-cust.empty { border-style: dashed; border-color: var(--accent); }
+.ag-av { width: 40px; height: 40px; flex: none; border-radius: 20px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; background: color-mix(in srgb, var(--accent) 14%, var(--card)); color: var(--accent); }
+.ag-cn { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ag-cn b { font-size: 16px; }
+.ag-cn .s { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ag-chg { font-size: 13px; font-weight: 700; color: var(--accent); flex: none; }
+.ag-box { display: flex; flex-direction: column; gap: 10px; border-radius: 16px; margin: 0; }
+.ag-lb { font-size: 12px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.ag-big { display: flex; align-items: baseline; gap: 6px; border-bottom: 2px solid var(--accent); padding-bottom: 4px; }
+.ag-big > span { font-size: 24px; font-weight: 700; color: var(--muted); }
+.ag-big .ag-amt { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; box-shadow: none; height: auto; padding: 0; font-size: 34px; font-weight: 800; text-align: left; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ag-fills { display: flex; gap: 8px; }
+.ag-fill { flex: 1; min-height: 48px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; font: inherit; cursor: pointer; }
+.ag-fill span { font-size: 11px; color: var(--muted); font-weight: 600; }
+.ag-fill b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.ag-fill.on { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
+.ag-seg { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.ag-seg button { flex: 1; height: 42px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.ag-seg button.on { background: var(--accent); color: var(--card); }
+.ag-note { height: 44px; border-radius: 12px; font-size: 15px; }
+.ag-btns .btn { border-radius: 14px; height: 50px; font-weight: 800; }
+.ag-btns .btn:not(.sec) { flex: 1; }
+.ag-it .ag-st { border: 0; padding: 2px 8px; border-radius: 8px; }
+.ag-st.ag-w { background: color-mix(in srgb, #d97706 16%, var(--card)); color: #8a4f06; }
+.ag-st.ag-ok { background: color-mix(in srgb, #0f766e 14%, var(--card)); color: #0f5f57; }
+.ag-st.ag-no { background: color-mix(in srgb, #b42318 12%, var(--card)); color: #b42318; }
+@media (max-width: 760px) {
+  .ag-btns { position: sticky; bottom: 0; z-index: 5; margin: 0 -12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); }
+  .ag-fill b { font-size: 13px; }
+  .ag-form button, .ag-form input { scroll-margin-bottom: 96px; }
+}
+/* PHONE PICKER: full screen above the keyboard (owner 29/12/2026; picker.js openPicker, height from visualViewport) */
+.modal.pk-full{inset:auto 0 auto 0;top:0;height:100vh;height:100dvh;align-items:stretch;background:var(--card)}
+.modal.pk-full .sheet{max-width:none;width:100%;max-height:none;height:100%;border-radius:0;padding:10px 12px 0;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
+.modal.pk-full .pk-head{align-items:center;flex-wrap:nowrap}
+.modal.pk-full .pk-head h2{margin:0;font-size:18px}
+.modal.pk-full .sheet > input{flex:none;width:100%;box-sizing:border-box;height:48px;font-size:16px;border-radius:12px;margin-top:8px}
+.modal.pk-full .pk-list{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:12px}
+.modal.pk-full .pick{min-height:52px}
+.pk-back{flex:none;width:44px;height:44px;border:0;border-radius:22px;background:transparent;color:var(--ink);font-size:22px;font-weight:700;cursor:pointer;padding:0}
+/* PHONE: the page never wider than the screen (owner 29/12/2026, mobile app): the top bar and the menu strip scroll
+   sideways inside themselves instead of pushing the whole page wider (which shifted every screen sideways) */
+@media (max-width:760px){
+  .top{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.top::-webkit-scrollbar{display:none}
+  .top > *{flex-shrink:0}
+  .shell > .nav{max-width:100vw;box-sizing:border-box;scrollbar-width:none}.shell > .nav::-webkit-scrollbar{display:none}
+  .shell > .nav button{flex:none}
+}

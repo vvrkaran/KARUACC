@@ -159,25 +159,41 @@ export function makeAgentColl(env) {
         : ["📴 No signal · receipts are kept on this phone and sent by themselves when the signal is back",
            pack && pack.at ? h("span", { class: "s" }, "Customers and dues as of " + fmtD(pack.at.slice(0, 10)) + " " + time(pack.at)) : null],
       Qother > 0 ? h("div", { class: "s" }, Qother + " more on this phone for other days / companies") : null) : null;
-    const form = h("div", { class: "card ag-form" },
-      h("div", { class: "ag-row" }, h("label", {}, "Customer"),
-        h("button", { class: "ag-pick" + (f.party ? "" : " empty"), onclick: pickCust, disabled: !ui.loans }, f.party ? f.partyName
-          : (ui.loans ? "Choose the customer ›" : ui.noPack ? "No signal, and no customer list on this phone yet" : "Loading…"))),
-      f.party && loansOf.length > 1 && h("div", { class: "ag-row" }, h("label", {}, "Loan"),
-        h("div", { class: "ag-chips" }, loansOf.map(l => h("button", { class: "chip" + (f.loan === l.id ? " on" : ""), onclick: () => chooseLoan(l) }, "Loan Date: " + fmtD(l.loan_date) + " · " + R(l.loan_amount))))),
-      f.loan && h("div", { class: "s ag-info" }, c ? [c.due_no ? "Due " + c.due_no + "/" + c.n_dues + (c.due_date ? " · " + fmtD(c.due_date) : "") + " · " + R(c.due) : "All dues paid",
-          Number(c.overdue) > 0 ? h("span", { class: "neg" }, " · " + odW() + " " + R(c.overdue)) : null, " · Balance " + R(c.balance),
-          c.off ? h("span", { class: "ag-w" }, " (as of the last signal)") : null] : "…"),
+    // MOBILE LOOK (owner, 29/12/2026: "Temporary entries first", the mobile sample screens): a customer card, a big amount with
+    // quick fills (this due / late total / balance), Mode as a two-way switch Bank (cheque) / Col Ac (cash), the note, and
+    // the Save bar kept at the bottom of the phone screen; the same saving, checks and offline queue as before
+    const initials = n => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+    const fill = v => { f.amt = String(Math.max(0, Math.round(Number(v || 0)))); f.amtTyped = true; render(); };
+    const amtNow = Number(String(f.amt || "").replace(/,/g, ""));
+    const fills = c ? [["This due", c.due], ["Late total", c.overdue], ["Balance", c.balance]].filter(([, v]) => Number(v) > 0)
+      .filter((x, i, a) => a.findIndex(y => Math.round(y[1]) === Math.round(x[1])) === i) : [];
+    const form = h("div", { class: "ag-form" },
+      h("button", { class: "card ag-cust" + (f.party ? "" : " empty"), onclick: pickCust, disabled: !ui.loans },
+        h("span", { class: "ag-av", "aria-hidden": "true" }, f.party ? initials(f.partyName) : "+"),
+        h("span", { class: "ag-cn" },
+          h("b", {}, f.party ? f.partyName : ui.loans ? "Choose the customer" : ui.noPack ? "No signal, and no customer list on this phone yet" : "Loading…"),
+          f.loan ? h("span", { class: "s" }, loanShort(f.loanRow || {}) + " · " + R((f.loanRow || {}).loan_amount),
+            c && c.due_no ? " · due " + c.due_no + "/" + c.n_dues + (c.due_date ? " " + fmtD(c.due_date) : "") : c ? " · all dues paid" : "",
+            c && Number(c.overdue) > 0 ? h("span", { class: "neg" }, " · " + odW() + " " + R(c.overdue)) : null,
+            c ? " · bal " + R(c.balance) : "", c && c.off ? h("span", { class: "ag-w" }, " (as of the last signal)") : null)
+            : h("span", { class: "s" }, f.party ? "Choose the loan below" : "Name, phone or area")),
+        h("span", { class: "ag-chg" }, f.party ? "Change" : "›")),
+      f.party && loansOf.length > 1 && h("div", { class: "ag-chips" }, loansOf.map(l => h("button", { class: "chip" + (f.loan === l.id ? " on" : ""), onclick: () => chooseLoan(l) }, "Loan " + fmtD(l.loan_date) + " · " + R(l.loan_amount)))),
       same && same.length ? h("div", { class: "ag-warn" }, "⚠ Already today for this loan: " + same.map(x => R(x.amount) + " (" + (x.src === "sheet" ? "on the sheet" : x.src) + (x.by ? ", " + x.by : "") + ", " + time(x.at) + ")").join(" · ") + ". Saving adds another receipt.") : null,
-      f.loan && h("div", { class: "ag-row" }, h("label", {}, "Amount"),
-        h("input", { class: "ag-amt", inputmode: "numeric", "data-money": "1", value: f.amt || "", oninput: e => { f.amt = e.target.value; f.amtTyped = true; },
-          onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); save(); } } })),
-      f.loan && h("div", { class: "ag-row" }, h("label", {}, "Mode"),
-        h("div", { class: "ag-chips" }, MODES.map(([k, t]) => h("button", { class: "chip" + (f.pm === k ? " on" : ""), onclick: () => { f.pm = k; render(); } }, t)))),
-      f.loan && h("div", { class: "ag-row" }, h("label", {}, "Note"), h("input", { value: f.note || "", placeholder: "Optional", oninput: e => { f.note = e.target.value; } })),
+      f.loan && h("div", { class: "card ag-box" },
+        h("label", { class: "ag-lb", for: "ag-amt" }, f.amtTyped ? "Amount" : "Amount (the due filled in)"),
+        h("div", { class: "ag-big" }, h("span", { "aria-hidden": "true" }, "₹"),
+          h("input", { id: "ag-amt", class: "ag-amt", inputmode: "numeric", "data-money": "1", "data-tip": "up", value: f.amt || "", oninput: e => { f.amt = e.target.value; f.amtTyped = true; },
+            onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); save(); } } })),
+        fills.length ? h("div", { class: "ag-fills" }, fills.map(([t, v]) => h("button", { class: "ag-fill" + (Math.round(v) === amtNow ? " on" : ""), onclick: () => fill(v) },
+          h("span", {}, t), h("b", {}, R(Math.round(v)))))) : null,
+        h("div", { class: "ag-lb" }, "Mode"),
+        h("div", { class: "ag-seg", role: "group", "aria-label": "Mode" }, MODES.map(([k, t]) => h("button", { class: f.pm === k ? "on" : "", "aria-pressed": f.pm === k ? "true" : "false", onclick: () => { f.pm = k; render(); } },
+          t + (k === "CHEQUE" ? " (cheque)" : " (cash)")))),
+        h("input", { class: "ag-note", value: f.note || "", "aria-label": "Note", placeholder: f.pm === "CHEQUE" ? "Cheque no. / bank (optional)" : "Note (optional)", oninput: e => { f.note = e.target.value; } })),
       h("div", { class: "ag-btns" },
         (f.party || f.id || f.qid) && h("button", { class: "btn sec", onclick: () => { ui.f = { pm: f.pm }; render(); } }, f.id || f.qid ? "Cancel change" : "Clear"),
-        h("button", { class: "btn", disabled: !f.loan || ui.saving, onclick: save }, ui.saving ? "Saving…" : f.id || f.qid ? "Save change" : online ? "Save" : "Save on phone")));
+        h("button", { class: "btn", disabled: !f.loan || ui.saving, onclick: save }, ui.saving ? "Saving…" : f.id || f.qid ? "Save change" : online ? "Save · waits for approval" : "Save on phone")));
 
     const L = ui.list || ui.listOld || [];
     const tot = st => L.filter(r => r.status === st).reduce((s, r) => s + Number(r.amount), 0);
@@ -206,7 +222,7 @@ export function makeAgentColl(env) {
           r.status === "WAITING" && r.mine && ui.list ? h("div", { class: "ag-acts" }, h("button", { class: "mini", onclick: () => edit(r) }, "✎ Change"), h("button", { class: "mini danger", onclick: () => del(r) }, "Delete")) : null)));
 
     return h("div", { class: "ag-page" },
-      h("div", { class: "row ag-top" }, h("h2", {}, "My collections - " + co.code),
+      h("div", { class: "row ag-top" }, h("h2", {}, "Temporary entries - " + co.code),
         dateBox(h, { key: "ag-date", value: ui.date, onChange: v => { if (v && v !== ui.date) { ui.date = v; ui.list = null; ui.listWait = false; ui.listOld = null; ui.listOldAt = null; if (f.loan) check(); render(); } } }),
         h("span", { class: "grow" })),
       strip,

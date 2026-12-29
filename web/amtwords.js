@@ -51,7 +51,7 @@ function show(el) {
   const w = tip.offsetWidth * z, hgt = tip.offsetHeight * z;
   let x = r.right - w, y = r.bottom + 3;                    // under the box, right edges lined up (amounts are right aligned)
   if (x < 4) x = Math.max(4, r.left);
-  if (y + hgt > window.innerHeight - 4) y = r.top - hgt - 3;   // no room below: above the box
+  if (y + hgt > window.innerHeight - 4 || el.dataset.tip === "up") y = r.top - hgt - 3;   // no room below (or the box asks, data-tip=up: buttons sit under it): above the box
   tip.style.left = x / z + "px"; tip.style.top = y / z + "px";
 }
 function hide() { if (tip) tip.style.display = "none"; }
