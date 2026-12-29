@@ -166,6 +166,7 @@ export function makeLoanReportsPage(env) {
   function table(cols, rows, foot, cls) {
     const g = gridNext; gridNext = null;
     if (g && !phone()) return tableGrid(g, cols, rows, foot, cls);
+    if (phone() && rows.some(r => r.loan_id && !r._k)) return loanCards(g, cols, rows, foot, cls);
     const cs = cols.filter(c => c.ph !== false || !phone());
     const td = (c, r) => h("td", { class: (c.num ? "n " : "") + (c.sens ? "sens " : "") + (c.cls ? (typeof c.cls === "function" ? c.cls(r) || "" : c.cls) : "") }, c.v(r));
     const tr = r => r._k === "grp" ? h("tr", { class: "grp" }, h("td", { colspan: cs.length }, r.text))
@@ -175,6 +176,40 @@ export function makeLoanReportsPage(env) {
       h("thead", {}, h("tr", {}, cs.map(c => h("th", { class: (c.num ? "n" : "") + (c.th ? " " + c.th : "") + (c.sens ? " sens" : "") }, c.t)))),
       h("tbody", {}, rows.map(tr)),
       foot && foot.length ? h("tfoot", {}, foot.map(r => h("tr", { class: "tot" }, cs.map(c => td(c, r))))) : null));
+  }
+  // PHONE LOAN CARDS (owner, 29/12/2026: "The loan reports showing flat. It should be customized like cards to scroll. Make a
+  // standard report wherever we want loans list (in all Loan reports). From there we can open Loan details"): on a phone EVERY
+  // loan list of Loan reports (rows with a loan_id) is drawn as cards: the customer column as the title, the report's other
+  // columns as label / value pairs (all of them, also the ones the phone table hid; empty ones left out), "Open ›" = what a
+  // tap opened (the Loan detail); a group heading = a section title, the total row = a summary card. 40 cards at a time,
+  // "Show more" adds 40 (a list of thousands stays quick).
+  function loanCards(g, cols, rows, foot, cls) {
+    const ui = state.ui.loanrep, key = (g && g.key) || ui.tab + ":" + cols.map(c => c.t).join("|");
+    const shownN = (ui.cardN ||= {})[key] || 40;
+    const nameC = cols.find(c => c.cls === "nm") || cols.find(c => /^Customer/.test(c.t)) || null;
+    const isEmpty = v => v == null || v === "" || v === false || (Array.isArray(v) && v.every(isEmpty));
+    const pairs = (r, skip) => cols.filter(c => c !== nameC && c.t !== "#" && c.cls !== "lr-write" && (!skip || !skip(c))).map(c => {
+      const v = c.v(r); if (isEmpty(v)) return null;
+      const k = typeof c.cls === "function" ? c.cls(r) || "" : c.cls || "";
+      return h("div", { class: "lc-p" + (c.sens ? " sens" : "") + (c.num ? " n" : "") }, h("span", { class: "lc-k" }, c.t), h("span", { class: "lc-v " + k }, v));
+    }).filter(Boolean);
+    const out = []; let n = 0, cut = false;
+    for (const r of rows) {
+      if (r._k === "grp") { if (n < shownN) out.push(h("div", { class: "lc-grp" }, r.text)); continue; }
+      if (r._k === "tot") { if (n < shownN) out.push(h("div", { class: "card lc-card lc-tot" }, h("div", { class: "lc-ps" }, pairs(r)))); continue; }
+      if (n >= shownN) { cut = true; n++; continue; }
+      n++;
+      const name = nameC ? nameC.v(r) : r.customer;
+      out.push(h("div", { class: "card lc-card" + (r._cls ? " " + r._cls : "") },
+        h("div", { class: "lc-hd" }, h("div", { class: "lc-nm" }, name), r._go && h("button", { class: "lc-open", onclick: r._go, "aria-label": "Open the loan of " + (r.customer || "") }, "Open \u203A")),
+        h("div", { class: "lc-ps" }, pairs(r))));
+    }
+    const left = n - shownN;
+    return h("div", { class: "lc-list " + (cls || "") },
+      h("div", { class: "s lc-cnt" }, (g && g.title ? g.title + " · " : "") + n + (n === 1 ? " loan" : " loans")),
+      out,
+      cut && h("button", { class: "btn sec lc-more", onclick: () => { ui.cardN[key] = shownN + 40; render(); } }, "Show " + Math.min(40, left) + " more · " + left + " left"),
+      foot && foot.length ? foot.map(r => h("div", { class: "card lc-card lc-tot" }, h("div", { class: "lc-ttl" }, "Total"), h("div", { class: "lc-ps" }, pairs(r)))) : null);
   }
   const sum = (rows, k) => rows.reduce((a, r) => a + N(typeof k === "function" ? k(r) : r[k]), 0);
   // table() as a grid: the report's own headings / subtotals stay; with a column search only the found lines show and
