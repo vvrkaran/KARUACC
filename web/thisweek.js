@@ -49,6 +49,8 @@ export function makeThisWeekPage(env) {
     for (let k = 0; k < 3; k++) next();   // at most 3 companies at a time
   }
 
+  const cardParts = (big, line, btn) => [h("div", { class: "tw-big" }, big), line && h("div", { class: "tw-line" }, line),
+    btn && h("button", { class: "btn sec tw-go", onclick: btn[1] }, btn[0] + " ›")];
   const card = (q, big, line, btn, cls) => h("div", { class: "tw-card " + (cls || "") },
     h("div", { class: "tw-q" }, q), h("div", { class: "tw-big" }, big), line && h("div", { class: "tw-line" }, line),
     btn && h("button", { class: "btn sec tw-go", onclick: btn[1] }, btn[0] + " ›"));
@@ -77,10 +79,14 @@ export function makeThisWeekPage(env) {
     const done = rows.filter(r => !r.wait && r.s);
     const loading = rows.filter(r => r.wait).length, errs = rows.filter(r => !r.wait && r.err);
     const sum = k => done.reduce((a, r) => a + N(r.s[k]), 0);
-    const due = sum("due"), paid = sum("paid_due"), per = due > 0 ? Math.floor(paid / due * 100) : null;
+    // card 1 with receipts TO TODAY, live loans only (owner: "Count receipts to today"; NPA "we are not monitoring"; migration 178)
+    const fs0 = k => done.reduce((a, r) => a + N((r.f || {})[k]), 0);
+    const due = fs0("due_wk"), paid = fs0("paid_now"), per = due > 0 ? Math.floor(paid / due * 100) : null;
     const tag = (r, l) => ((r.f || {})[l] || []).map(x => Object.assign({ co_id: r.co.id }, x));
     if (done.length) ui.today = (done[0].f || {}).today || today();
-    const open = [].concat(...done.map(r => tag(r, "open")));
+    // card 2 and the table: tabs Live / NPA (owner: "For second question give 2 tabs: NPA and Live"); Live first
+    const c2 = ui.c2 || "live", openAll = [].concat(...done.map(r => tag(r, "open")));
+    const open = openAll.filter(x => !!x.npa === (c2 === "npa")), nOf = w => openAll.filter(x => !!x.npa === (w === "npa") && N(x.unpaid_now) > 0).length;
     const still = open.filter(x => N(x.unpaid_now) > 0).sort((a, b) => (a.oldest || "").localeCompare(b.oldest || "") || N(b.unpaid_now) - N(a.unpaid_now));
     const settled = open.filter(x => N(x.unpaid_now) <= 0);
     const qd = ui.qd || 30, quiet = [].concat(...done.map(r => tag(r, "quiet"))).filter(x => N(x.days) >= qd).sort((a, b) => N(b.days) - N(a.days) || N(b.balance) - N(a.balance));
@@ -128,14 +134,17 @@ export function makeThisWeekPage(env) {
       h("div", { class: "tw-grid" },
         // 2 how much came in
         card("1. How much came in?", per == null ? "No dues this week" : per + " out of every ₹100",
-          due > 0 ? "Due " + M(due) + " · paid " + M(paid) + " · all receipts " + M(sum("collected")) + " (" + sum("receipts") + ")" : "All receipts " + M(sum("collected")),
+          due > 0 ? "Due " + M(due) + " · paid " + M(paid) + " (receipts to " + tdTxt + ") · all receipts in the week " + M(sum("collected")) + " (" + sum("receipts") + ")" : "All receipts in the week " + M(sum("collected")),
           done.length ? ["By customer", perCust] : null, per == null ? "" : per >= 95 ? "good" : per >= 85 ? "mid" : "bad"),
         // 2 unpaid, less what came in after the week up to today (owner: "he paid 22/12, we check on 21/12: we can leave him")
-        card("2. Whose dues are still unpaid?", still.length + " customer" + (still.length === 1 ? "" : "s") + (still.length ? " · " + M(sumOf(still, "unpaid_now")) : ""),
+        h("div", { class: "tw-card" + (still.length ? " bad" : " good") },
+          h("div", { class: "tw-q tw-q2" }, "2. Whose dues are still unpaid?", h("span", { class: "tw-qd" }, [["live", "Live"], ["npa", "NPA"]].map(([k, t]) =>
+            h("button", { class: "seg" + (c2 === k ? " on" : ""), title: k === "npa" ? "Loans marked NPA" : "Every loan not marked NPA", onclick: () => { ui.c2 = k; render(); } }, t + " " + nOf(k))))),
+          ...cardParts(still.length + " customer" + (still.length === 1 ? "" : "s") + (still.length ? " · " + M(sumOf(still, "unpaid_now")) : ""),
           open.length ? "At the week end " + open.length + " owed " + M(sumOf(open, "unpaid_wk")) + " · paid since (to " + tdTxt + ") " + M(sumOf(open, "paid_after")) + (settled.length ? " · " + settled.length + " fully settled" : "")
             : "Every due up to the week end was paid",
-          still.length ? ["Call list", () => listPop("Still unpaid · call list", "Dues up to " + fD(ui.end) + " not paid then · receipts to " + fD(ui.today) + " counted · oldest due first", still, openFigs, openFoot(still))] : null,
-          still.length ? "bad" : "good"),
+          still.length ? ["Call list", () => listPop("Still unpaid · " + (c2 === "npa" ? "NPA loans" : "call list"), "Dues up to " + fD(ui.end) + " not paid then · receipts to " + fD(ui.today) + " counted · oldest due first", still, openFigs, openFoot(still))] : null,
+          still.length ? "bad" : "good")),
         // 3 no receipt for a while (up to today)
         h("div", { class: "tw-card" + (quiet.length ? " bad" : " good") },
           h("div", { class: "tw-q" }, "3. Who has not paid for a while?"),
@@ -146,21 +155,21 @@ export function makeThisWeekPage(env) {
             quiet, [["Days", x => String(x.days)], ["Unpaid today", x => h("b", { class: "tw-late" }, nfLoan(N(x.unpaid_now)) + " (" + x.dues_now + ")")]], [null, nfLoan(sumOf(quiet, "unpaid_now"))]) }, "See them ›") : null),
         // 4 money
         card("4. Where is our money?", M(fsum("bal_now")) + " with customers",
-          "Week before " + M(fsum("bal_prev")) + " · new loans " + M(sum("lent")) + " (" + sum("lent_n") + ") · paid off " + M(fsum("closed_amt")) + " (" + fsum("closed_n") + ") · collected " + M(sum("collected")) + " · expected next week " + M(sum("next_due")), null, "")),
+          "Live loans · week before " + M(fsum("bal_prev")) + " · new loans " + M(sum("lent")) + " (" + sum("lent_n") + ") · paid off " + M(fsum("closed_amt")) + " (" + fsum("closed_n") + ") · collected " + M(sum("collected")) + " · expected next week " + M(sum("next_due")) + (fsum("npa_n") ? " · NPA (not counted) " + M(fsum("npa_bal")) + " (" + fsum("npa_n") + ")" : ""), null, "")),
       // unpaid at the week end, by age (no grace days)
       h("div", { class: "tw-card tw-wide tw-tab" },
-        h("div", { class: "tw-q" }, "Unpaid at the week end, by how old (receipts to " + tdTxt + " counted)"),
+        h("div", { class: "tw-q" }, (c2 === "npa" ? "NPA loans · " : "Live loans · ") + "unpaid at the week end, by how old (receipts to " + tdTxt + " counted)"),
         h("table", { class: "cp-t" },
           h("thead", {}, h("tr", {}, h("th", {}, "Oldest unpaid due"), h("th", { class: "n" }, "Customers"), h("th", { class: "n" }, "Unpaid at week end"), h("th", { class: "n" }, "Paid since"),
             h("th", { class: "n" }, "Still unpaid"), h("th", { class: "n" }, "Customers still unpaid"))),
           h("tbody", {}, AGE.map(([k, l]) => { const g = open.filter(x => ageOf(x) === k), gs = g.filter(x => N(x.unpaid_now) > 0);
             return h("tr", { class: (gs.length ? (k === "w" ? "" : "late") : "done") + (gs.length ? " tw-go-r" : ""), title: gs.length ? "Tap to see them" : null,
-                onclick: gs.length ? () => listPop(l + " · still unpaid", "Week " + fD(from) + " – " + fD(ui.end) + " · receipts to " + fD(ui.today) + " counted", gs, openFigs, openFoot(gs)) : null },
+                onclick: gs.length ? () => listPop(l + " · still unpaid" + (c2 === "npa" ? " · NPA" : ""), "Week " + fD(from) + " – " + fD(ui.end) + " · receipts to " + fD(ui.today) + " counted", gs, openFigs, openFoot(gs)) : null },
               h("td", {}, l), h("td", { class: "n" }, nfLoan(g.length)), h("td", { class: "n" }, nfLoan(sumOf(g, "unpaid_wk"))), h("td", { class: "n" }, nfLoan(sumOf(g, "paid_after"))),
               h("td", { class: "n" }, h("b", {}, nfLoan(sumOf(gs, "unpaid_now")))), h("td", { class: "n" }, nfLoan(gs.length) + (gs.length ? " ›" : ""))); })),
           h("tfoot", {}, h("tr", {}, h("td", {}, "Total"), h("td", { class: "n" }, nfLoan(open.length)), h("td", { class: "n" }, nfLoan(sumOf(open, "unpaid_wk"))),
             h("td", { class: "n" }, nfLoan(sumOf(open, "paid_after"))), h("td", { class: "n" }, nfLoan(sumOf(still, "unpaid_now"))), h("td", { class: "n" }, nfLoan(still.length))))),
-        h("div", { class: "s" }, "Dues on or before " + fD(ui.end) + " that were not paid by then (oldest dues are paid first). Paid since = receipts after the week up to " + fD(ui.today) + "; a customer who has paid them all is left out of the lists. How old = days from the oldest unpaid due to " + fD(ui.end) + ". No grace days are used.")));
+        h("div", { class: "s" }, "Dues on or before " + fD(ui.end) + " that were not paid by then (oldest dues are paid first). Paid since = receipts after the week up to " + fD(ui.today) + "; a customer who has paid them all is left out of the lists. How old = days from the oldest unpaid due to " + fD(ui.end) + ". No grace days are used. Loans marked NPA are on the NPA tab of question 2 only; questions 1, 3 and 4 count live loans.")));
   }
   view.refresh = () => { const ui = U(); ui.key = ""; };
   return view;
