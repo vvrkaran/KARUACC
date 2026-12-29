@@ -2429,7 +2429,34 @@ function phoneBackBtns(root) {
     x.classList.add("cp-x-ph");
     hd.prepend(h("button", { class: "cp-back", "aria-label": "Back", onclick: e => { e.stopPropagation(); x.click(); } }, "‹ Back")); });
 }
-new MutationObserver(ms => { if (!isPhone()) return; for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) phoneBackBtns(n); })
+// FROZEN POP-UP HEADER (owner, 29/12/2026: "In all pop ups, while scrolling down, I can't close. Close button / heading
+// not visible. I need header to be frozen"): every .sheet.cpop (laptop and phone) keeps its title line (✕ / ‹ Back), the
+// line under it, the figure chips and the table's column headings on top while the lines scroll (sticky; the tops are
+// measured once the sheet is drawn)
+function stickPop(sheet) {
+  if (!sheet || !sheet.isConnected || !sheet.offsetHeight) return;
+  // layout units (offsetTop / offsetHeight), not screen pixels: the text size (Aa) zooms the page
+  const rel = el => { let t = 0; while (el && el !== sheet) { t += el.offsetTop; el = el.offsetParent; if (el && !sheet.contains(el)) return null; } return t; };
+  const head = [...sheet.children].filter(e => e.matches(".cp-hd, .cp-sub, .cp-chips, .lr-chips"));
+  if (!head.length || rel(head[0]) == null) return;
+  const base = rel(head[0]), pt = parseFloat(getComputedStyle(sheet).paddingTop) || 0;
+  let bottom = 0;
+  head.forEach((e, i) => { const t = rel(e) - base, nx = head[i + 1], sh = [];
+    Object.assign(e.style, { position: "sticky", top: t + "px", zIndex: 4, background: "var(--card)" });
+    bottom = Math.max(bottom, t + e.offsetHeight);
+    if (i === 0 && pt) sh.push("0 -" + pt + "px 0 var(--card)");
+    if (nx) { const gap = rel(nx) - base - (t + e.offsetHeight); if (gap > 0) sh.push("0 " + gap + "px 0 var(--card)"); }
+    if (sh.length) e.style.boxShadow = sh.join(","); });
+  // the column headings: right under the frozen lines (or where they are, when the table starts lower)
+  // only a single list (a table straight in the sheet or its body); tables side by side (Loan detail) scroll as they are
+  sheet.querySelectorAll("table").forEach(t => { const th0 = t.querySelector("thead th"); if (!th0 || t.closest(".cp-two, .lr-side")) return;
+    const at = rel(th0), top = at == null ? bottom : Math.max(bottom, Math.min(at - base, bottom));
+    t.querySelectorAll("thead th").forEach(th => { th.style.position = "sticky"; th.style.top = top + "px"; th.style.zIndex = 3;
+      if (getComputedStyle(th).backgroundColor === "rgba(0, 0, 0, 0)") th.style.background = "var(--card)"; }); });
+}
+function stickAll(root) { const ss = root.matches && root.matches(".sheet.cpop") ? [root] : root.querySelectorAll ? root.querySelectorAll(".sheet.cpop") : [];
+  ss.forEach(x => requestAnimationFrame(() => { stickPop(x); setTimeout(() => stickPop(x), 300); })); }
+new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { if (isPhone()) phoneBackBtns(n); stickAll(n); } })
   .observe(document.body, { childList: true, subtree: true });
 function closeTopLayer() {
   const ms = [...document.querySelectorAll(".modal, .calc-panel")].filter(m => m.isConnected && m.offsetParent !== null || getComputedStyle(m).position === "fixed");
