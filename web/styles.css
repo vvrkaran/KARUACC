@@ -3388,6 +3388,7 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
   .sheet.cpop .cp-hd .grow{display:none}
   .sheet.cpop .cp-x-ph{display:none !important}
   .cp-back{order:-1;height:38px;padding:0 12px;border:1px solid var(--accent);border-radius:10px;background:var(--card);color:var(--accent);font:inherit;font-weight:700;cursor:pointer;flex:none}
-  .sheet.cpop .cp-t{display:block;overflow-x:auto;max-width:100%}
   .sheet.cpop .cp-two{display:flex;flex-direction:column;gap:12px}
 }
+/* FROZEN POP-UP HEADER (app.js stickPop): the sheet is the measuring box */
+.sheet.cpop{position:relative}
