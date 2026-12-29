@@ -3379,3 +3379,15 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
 .wd-recpop .cp-t th.wd-sg,.wd-recpop .cp-t td.wd-sg{background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .wd-recpop .cp-t th.wd-dg{color:var(--muted)}
 .wd-recpop .sheet,.wd-recpop.sheet{max-width:min(1180px,96vw)}
+/* PHONE BACK (owner 29/12/2026; app.js phoneBackBtns / popstate): every pop-up is a full screen with "‹ Back" on top */
+@media (max-width:760px){
+  .modal:has(>.sheet.cpop){align-items:stretch;padding:0}
+  .modal>.sheet.cpop,.modal>.sheet.cpop.wide{width:100% !important;min-width:0 !important;max-width:none !important;height:calc(100vh / var(--zoom,1));height:calc(100dvh / var(--zoom,1));max-height:none;border-radius:0;margin:0;padding:0 12px 24px;overflow:auto}
+  .sheet.cpop .cp-hd{position:sticky;top:0;z-index:3;background:var(--card);margin:0 -12px 6px;padding:8px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .sheet.cpop .cp-hd>b{flex:1 1 60%;min-width:0;font-size:15px}
+  .sheet.cpop .cp-hd .grow{display:none}
+  .sheet.cpop .cp-x-ph{display:none !important}
+  .cp-back{order:-1;height:38px;padding:0 12px;border:1px solid var(--accent);border-radius:10px;background:var(--card);color:var(--accent);font:inherit;font-weight:700;cursor:pointer;flex:none}
+  .sheet.cpop .cp-t{display:block;overflow-x:auto;max-width:100%}
+  .sheet.cpop .cp-two{display:flex;flex-direction:column;gap:12px}
+}
