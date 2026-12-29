@@ -3084,3 +3084,17 @@ td:has(> .lp-tag) .lp-tag{font-size:.82em;padding:0 5px;margin-right:4px}
 .hl-sum td.hl-sub{padding-left:22px}
 .hl-sum tr.on td{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .hl-sum td.s{color:var(--muted);font-size:.9em}
+/* LOAN HEALTH AS CARDS (like This week) */
+.hl-grid{margin-bottom:10px}
+.hl-card.on{box-shadow:0 0 0 2px var(--accent)}
+.hl-subs{display:flex;flex-direction:column;gap:2px;margin-top:4px}
+.hl-sr{display:grid;grid-template-columns:1fr auto auto 14px;gap:10px;align-items:center;text-align:left;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ink);padding:4px 6px;font-size:13px;cursor:pointer;font-variant-numeric:tabular-nums}
+.hl-sr:hover{background:var(--hover)}.hl-sr.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);font-weight:700}
+.hl-sn{color:var(--muted);min-width:36px;text-align:right}.hl-sa{font-weight:600;min-width:90px;text-align:right}.hl-sx{color:var(--muted)}
+.hl-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin-top:6px;background:var(--line)}
+.hl-b0{background:var(--ok,var(--accent))}.hl-b1{background:var(--warn,var(--accent))}.hl-b2{background:var(--bad)}
+.hl-grid3{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.hl-card{cursor:pointer}.hl-card:hover{box-shadow:0 0 0 1px var(--accent)}
+.tw-tab tr.hl-top td{border-top:1px solid var(--line)}.tw-tab td.hl-sub{padding-left:20px}
+.sheet.cpop.wide.tw-pop.hl-pop{overflow-x:auto}
+.hl-pop .cp-t{font-size:12px}.hl-pop .cp-t td,.hl-pop .cp-t th{padding:3px 5px}
