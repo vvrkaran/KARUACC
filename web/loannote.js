@@ -89,6 +89,19 @@ function showTip(el) {
   if (y + hh > window.innerHeight - 6) y = Math.max(6, b.top - hh - 6);
   tipEl.style.left = x + "px"; tipEl.style.top = y + "px";
 }
+// 182 THE LOAN'S FULL DETAILS IN ONE LINE (owner: "Loan details popup ... so the look will be uniform and if any changes it
+// will be easy"): the head of every loan pop-up, built here only: Loan date · Closing date · amount · type · dues paid
+// (late in red) · balance, then the tag given (the loan's group, loangroups.js groupTag)
+export function loanHead(h, r, tag) {
+  const p = noteParts(r), bit = (k, v, cls) => v ? h("span", { class: "lh-b" + (cls ? " " + cls : "") }, k ? h("small", {}, k + " ") : null, v) : null;
+  return h("span", { class: "lh" },
+    bit("Loan date", r.loan_date ? dmy(r.loan_date) : ""), bit("Closing", p.close ? dmy(p.close) : ""),
+    bit("", r.loan_amount != null ? "₹" + nfLoan(N(r.loan_amount)) : ""), bit("", r.frequency ? repLong(r) : ""),
+    bit("Dues", p.n == null ? "" : (p.paid != null ? p.paid + "/" : "") + p.n + (p.done ? " ✓" : ""), p.done ? "ln-ok" : ""),
+    p.late && !p.done ? bit("", p.late + " late", "ln-late") : null,
+    r.closed_on ? bit("Closed on", dmy(r.closed_on)) : bit("Balance", r.balance != null ? "₹" + nfLoan(N(r.balance)) : ""),
+    tag || null);
+}
 // once, from app.js: hover a note (laptop) or tap its ⓘ (phone) shows the card; leaving / scrolling / Esc hides it
 export function initNoteTips() {
   const noteOf = t => t && t.closest ? t.closest(".ln-note") : null;

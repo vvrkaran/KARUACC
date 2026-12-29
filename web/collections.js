@@ -9,6 +9,7 @@
 import { dateBox, keysButton, dateTyping, weekStartOf, weekDay } from "./datebox.js";
 import { nf, getDisplay, markEl, odW } from "./display.js";   // figures: Settings > Figures
 import { popup } from "./popup.js";
+import { dueMarks } from "./loanpop.js";   // 182 the dues look of every loan pop-up
 import { staleCustCounts } from "./loancounts.js";   // the customer pop-ups' loan counts              // the standard pop-up (Dues · customer is its model)
 import { askLeave, footButtons, WORDS, nav as leaveNav, gate, blocked } from "./leave.js";
 // the "⌨ Keys" list of this screen ([keys, what]; a row with one item is a heading)
@@ -652,19 +653,20 @@ export function makeCollectionsPage(env) {
       else if (pp.kind === "dues") {
         const ds = d.dues || [], ok = x => +x.paid + +(x.short || 0) >= +x.amount, paidN = ds.filter(ok).length, od = ds.filter(x => x.due_date <= pp.ason && !ok(x));   // small short counts as paid (migration 144)
         const pwS = weekStartOf(pp.ason), pwE = addDays(pwS, 6);
+        const DMk = dueMarks(ds, pp.ason);   // 182 the as-on line and coloured due numbers, as every loan pop-up (loanpop.js)
         const odAmt = od.reduce((a, x) => a + (+x.amount - +x.paid), 0), tot = ds.reduce((a, x) => a + +x.amount, 0), pd = ds.reduce((a, x) => a + +x.paid, 0);
         const st = x => {
           if (ok(x)) { const late = x.paid_on ? days(x.due_date, x.paid_on) : 0; return [h("span", { class: "cp-ok" }, "✓ " + shortD(x.paid_on)), late > 0 ? h("span", { class: "s" }, " +" + late + "d") : null,
             +x.short > 0 ? h("span", { class: "s" }, " · short " + fig(+x.short)) : null]; }
           // current / past due (owner, 28/12/2026), as the Loan detail pop-up
-          if (x.due_date < pwS) return [h("span", { class: "lp-tag lp-past" }, "Past due"), h("span", { class: "neg" }, (+x.paid ? "Part · " : "") + days(x.due_date, pp.ason) + "d late")];
-          if (x.due_date <= pwE) return [h("span", { class: "lp-tag lp-cur" }, "This week"), +x.paid ? h("span", { class: "s" }, "Part paid") : null];
+          if (x.due_date < pwS) return [h("span", { class: "neg" }, (+x.paid ? "Part · " : "") + days(x.due_date, pp.ason) + "d late")];
+          if (x.due_date <= pwE) return [+x.paid ? h("span", { class: "s" }, "Part paid") : null];
           return h("span", { class: "s" }, +x.paid ? "Part paid" : "–"); };
         body = [h("div", { class: "cp-chips" }, h("span", {}, "Paid ", h("b", {}, paidN + "/" + ds.length)),
             odAmt > 0 && h("span", { class: "neg" }, odW() + " ", h("b", {}, fig(odAmt)), " (" + od.length + ")"), h("span", {}, "Balance ", h("b", {}, fig(tot - pd)))),
           h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "No"), h("th", {}, "Date"), h("th", { class: "n" }, "Due"), h("th", { class: "n" }, "Paid"), h("th", {}, ""))),
-            h("tbody", {}, ds.map(x => h("tr", { class: ok(x) ? "done" : x.due_date < pwS ? "late" : x.due_date <= pwE ? "lp-currow" + (x.due_date <= pp.ason ? " late" : "") : "" },
-              h("td", {}, x.due_no), h("td", {}, shortD(x.due_date) + "/" + String(x.due_date).slice(2, 4)), h("td", { class: "n" }, fig(+x.amount)),
+            h("tbody", {}, ds.map(x => h("tr", { class: (ok(x) ? "done" : x.due_date < pwS ? "late" : x.due_date <= pwE ? "lp-currow" + (x.due_date <= pp.ason ? " late" : "") : "") + " " + DMk.row(x) },
+              h("td", {}, DMk.no(h, x)), h("td", {}, shortD(x.due_date) + "/" + String(x.due_date).slice(2, 4)), h("td", { class: "n" }, fig(+x.amount)),
               h("td", { class: "n" }, +x.paid ? fig(+x.paid) : ""), h("td", {}, st(x))))),
             h("tfoot", {}, h("tr", {}, h("td", {}, ""), h("td", {}, "Total"), h("td", { class: "n" }, fig(tot)), h("td", { class: "n" }, fig(pd)), h("td", {}, ""))))];
       } else {
