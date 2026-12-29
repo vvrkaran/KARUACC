@@ -3412,7 +3412,7 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
 }
 /* WEEK DUES TWO BOXES (owner 29/12/2026 "Boxes and Day split"): box 1 this week's dues (day split + status), box 2 money received */
 .hl-row2:has(>.wd-boxes){grid-template-columns:max-content minmax(0,1fr)}
-.wd-boxes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:start}
+.wd-boxes{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
 .wd-boxes>.tw-card{margin:0}
 .wd-boxes .cp-t{width:100%}
 .wd-sum{font-size:12px;color:var(--muted);margin:6px 0 2px}
@@ -3429,5 +3429,4 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
   .hl-row2:has(>.wd-boxes) .cp-t th,.hl-row2:has(>.wd-boxes) .cp-t td{padding-left:4px;padding-right:4px;white-space:nowrap}
   .hl-row2:has(>.wd-boxes) .tw-card{padding-left:10px;padding-right:10px}
 }
-@media (min-width:1181px){.wd-boxes{grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr)}}
 .wd-boxes>.tw-card{overflow-x:auto}
