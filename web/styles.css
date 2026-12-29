@@ -3070,3 +3070,7 @@ td:has(> .lp-tag) .lp-tag{font-size:.82em;padding:0 5px;margin-right:4px}
 .sheet.cpop.wide.tw-pop{width:auto;min-width:min(720px,97vw);max-width:97vw}
 .tw-pop .cp-t{font-size:13px}
 .tw-pop .cp-t td,.tw-pop .cp-t th{padding:3px 6px;white-space:nowrap}
+/* This week on facts (migration 177): the 15 / 30 / 60 days switch, the NPA mark in a list, tappable age rows */
+.tw-qd{display:inline-flex;gap:4px;margin:0 4px}.tw-qd .seg{height:24px;padding:0 8px;font-size:12px}
+.tw-npa{color:var(--bad);font-weight:700}
+.tw-tab tr.tw-go-r{cursor:pointer}.tw-tab tr.tw-go-r:hover td{background:var(--hover)}
