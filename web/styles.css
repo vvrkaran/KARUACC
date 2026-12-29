@@ -3351,3 +3351,24 @@ body.agent-mode .ag-btns{bottom:64px}
 .agh-cn{flex:1;min-width:0;border:0;background:none;padding:0;text-align:left;font:inherit;color:var(--ink);display:flex;flex-direction:column;cursor:pointer;min-height:44px;justify-content:center}
 .agh-cn b{font-size:14px;color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.agh-cn .s{font-size:12px}
 .agh-amt{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-variant-numeric:tabular-nums}
+/* LOAN HEALTH SLIM, laptop (owner 29/12/2026: "remove unnecessary spaces - make it slim - fixed"; no page scroll) and the
+   WEEK DUES BY DAY summary (migration 184, loanreports.js weekDues) */
+.hl-slim{gap:8px}
+.hl-slim .tw-grid{gap:8px}
+.hl-slim .tw-card{padding:7px 12px;gap:2px;border-radius:8px}
+.hl-slim .tw-q{font-size:12px;line-height:1.3}
+.hl-slim .tw-big{font-size:17px;line-height:1.3}
+.hl-slim .tw-line{font-size:12px;line-height:1.35}
+.hl-slim .hl-row2{gap:8px}
+.hl-slim .cp-t th,.hl-slim .cp-t td{padding:3px 8px;line-height:1.3}
+.hl-slim .hl-note{font-size:11px;line-height:1.35}
+.hl-slim .wd-card .tw-line.bad{font-weight:600}
+.wd-days tr.wd-nil td{color:var(--muted)}
+.wd-days tr.wd-today td{background:color-mix(in srgb,var(--accent) 9%,transparent);font-weight:600}
+.wd-days tr.wd-past td:first-child{color:var(--bad,#b42318)}
+.wd-days td:last-child{color:var(--accent);font-weight:700;width:18px}
+.wd-card[role=button]{cursor:pointer}.wd-card[role=button]:hover{box-shadow:0 0 0 1px var(--accent)}
+.wd-phl{display:flex;flex-direction:column;gap:6px}.wd-phh{display:flex;justify-content:space-between;align-items:center}
+html .hl-slim table.cp-t>*>tr>td,html .hl-slim table.cp-t>*>tr>th{padding-top:2px;padding-bottom:2px;line-height:1.3}
+html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
+.hl-info{cursor:help;color:var(--accent);font-weight:700}
