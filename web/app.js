@@ -41,6 +41,7 @@ import { makeTopBar } from "./topbar.js";   // the laptop / tablet top bar (Opti
 import { makeRail } from "./rail.js";   // the icon rail menu (laptop / tablet)   // the standard table: every master's Edit selection on laptop / tablet
 import { askLeave, nav as leaveNav } from "./leave.js";
 import { initAmountHelp } from "./amtwords.js";
+import { initNoteTips } from "./loannote.js";   // 181 the loan note card
 import { toTamil, learnFrom, setLearnt, aiReady, tamilChoices, setAiStatus } from "./tamil.js";
 import { startLang } from "./lang.js";
 import { pickPop, textHas, popup } from "./popup.js";   // the pick pop-up of every ✎ Edit   // Language English / தமிழ் (Settings > Just for you)   // Tamil names of customers, automatic (migration 098)
@@ -2275,6 +2276,7 @@ async function start() {
   render();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
   watchUpdates();
+  initNoteTips();     // 181 the short loan note's card (hover / tap ⓘ)
   initAmountHelp();   // every money box: the figure in words while typing; 50K / 1.5L / 2C
 }
 // "Auto" text size follows the window width; re-draw when it changes

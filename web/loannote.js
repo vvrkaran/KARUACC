@@ -53,7 +53,49 @@ export function loanNote(h, r, extra) {
     : p.done ? h("span", { class: "ln-ok" }, p.n + "(" + p.n + ") ✓")
     : h("span", {}, h("span", { class: p.late ? "ln-pd" : "ln-ok" }, String(p.paid)), h("span", { class: "ln-n" }, "(" + p.n + ")"),
         p.late ? h("span", { class: "ln-late" }, " " + p.late + "↓") : null);
-  return h("span", { class: "ln-note", title: noteTip(r) }, bits, dues ? " · " : "", dues, extra || null);
+  // 181 A STYLISH TIP (owner: "that tool tip -> bit stylish (even pop up with (i) icon)"): no plain browser tip; a small
+  // ⓘ after the note and, on hover (or a tap on the ⓘ), a card with the loan in full (initNoteTips below)
+  const el = h("span", { class: "ln-note", "aria-label": noteTip(r) }, bits, dues ? " · " : "", dues, extra || null, h("span", { class: "ln-i noprint", "aria-hidden": "true" }, "ⓘ"));
+  el._ln = r; return el;
+}
+// the card: the loan in full, one fact a line
+function noteCard(r) {
+  const p = noteParts(r), rows = [];
+  if (r.loan_date) rows.push(["Loan date", long(r.loan_date)]);
+  if (p.close) rows.push(["Closing date", long(p.close)]);
+  if (r.frequency) rows.push(["Type", repLong(r)]);
+  if (r.loan_amount != null) rows.push(["Loan", "₹" + nfLoan(N(r.loan_amount))]);
+  if (p.n != null) { const come = p.paid != null ? Math.max(0, p.n - p.paid - p.late) : null;
+    rows.push(["Dues", p.n + (p.paid != null ? " · paid " + p.paid : "") + (p.late ? " · late " + p.late : "") + (come ? " · to come " + come : "")]); }
+  if (p.late && r.pending != null && N(r.pending)) rows.push(["Late amount", "₹" + nfLoan(N(r.pending)), "bad"]);
+  if (r.next_due && !p.done) rows.push(["Next due", dmy(r.next_due) + (r.next_amount != null ? " · ₹" + nfLoan(N(r.next_amount)) : "")]);
+  if (r.closed_on) rows.push(["Closed on", long(r.closed_on)]);
+  if (r.balance != null) rows.push(["Balance", "₹" + nfLoan(N(r.balance)), N(r.balance) > 0 ? "b" : "ok"]);
+  const c = document.createElement("div"); c.className = "ln-card";
+  const hd = document.createElement("div"); hd.className = "ln-card-h"; hd.textContent = [p.rep, p.amt].filter(Boolean).join(" · ") + (p.done ? "  ✓ closed" : p.late ? "  " + p.late + " late" : "");
+  c.append(hd);
+  for (const [k, v, cls] of rows) { const row = document.createElement("div"); row.className = "ln-card-r";
+    const a = document.createElement("span"); a.textContent = k; const b = document.createElement("b"); b.textContent = v; if (cls) b.className = cls;
+    row.append(a, b); c.append(row); }
+  return c;
+}
+let tipEl = null, tipFor = null, tipT = 0;
+function hideTip() { clearTimeout(tipT); if (tipEl) tipEl.remove(); tipEl = null; tipFor = null; }
+function showTip(el) {
+  if (tipFor === el) return; hideTip(); tipFor = el;
+  tipEl = noteCard(el._ln); document.body.append(tipEl);
+  const b = el.getBoundingClientRect(), w = tipEl.offsetWidth, hh = tipEl.offsetHeight;
+  let x = Math.min(Math.max(6, b.left), window.innerWidth - w - 6), y = b.bottom + 6;
+  if (y + hh > window.innerHeight - 6) y = Math.max(6, b.top - hh - 6);
+  tipEl.style.left = x + "px"; tipEl.style.top = y + "px";
+}
+// once, from app.js: hover a note (laptop) or tap its ⓘ (phone) shows the card; leaving / scrolling / Esc hides it
+export function initNoteTips() {
+  const noteOf = t => t && t.closest ? t.closest(".ln-note") : null;
+  document.addEventListener("mouseover", e => { const n = noteOf(e.target); if (n && n._ln) { clearTimeout(tipT); tipT = setTimeout(() => showTip(n), 250); } else if (tipFor) hideTip(); });
+  document.addEventListener("click", e => { const i = e.target.closest && e.target.closest(".ln-i"); if (i) { const n = noteOf(i); if (n && n._ln) { e.stopPropagation(); e.preventDefault(); tipFor === n ? hideTip() : showTip(n); } } else if (tipFor) hideTip(); }, true);
+  document.addEventListener("scroll", hideTip, true);
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && tipFor) hideTip(); }, true);
 }
 // plain text of the note (column search, find box, sorting)
 export function noteText(r) {
