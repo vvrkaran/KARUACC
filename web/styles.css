@@ -3132,3 +3132,8 @@ tr.dm-end td{box-shadow:inset 0 -1px 0 #e8590c}
 .dm-leg{margin-left:10px;font-size:11px;font-weight:400;color:var(--muted)}
 .dm-leg .dm-no{min-width:14px;font-size:10px}
 .dm-line{display:inline-block;width:18px;height:0;border-top:1px solid #e8590c;vertical-align:middle;margin-left:4px}
+/* 183 GROUP TOTAL LABEL (owner, 29/12/2026: "Advance total move right justified and make bit lighter (Dark grey)"; picked
+   option 3, #4B5563): the "<Group> Total" words sit at the right of the Account column, semi-bold, mid-dark grey; the
+   figures keep their dark ink and double underline. Trial Balance, Profit & Loss / Balance Sheet, the Common reports */
+html body .gd-t.rp-gt tbody tr.tot>td.gt-lbl,html body .gd-t.cm-g tbody tr.tot>td.gt-lbl,html body .gd-t tbody tr.tot>td.gt-lbl.gt-lbl,html body .gd-t.rp-stm tbody tr>td.nm.st-gtot{text-align:right!important;color:#4b5563!important;font-weight:600!important}
+.stm-r.gtot .nm,.cm-tbl tr.gtot td.nm,.tb-r.gtot .nm{text-align:right;color:#4b5563;font-weight:600}
