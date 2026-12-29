@@ -2412,4 +2412,48 @@ async function start() {
 // "Auto" text size follows the window width; re-draw when it changes
 let lastZoom = window.appZoom;
 window.addEventListener("resize", () => { applyDisplay(); if (window.appZoom !== lastZoom) { lastZoom = window.appZoom; render(); } });
+// PHONE BACK (owner, 29/12/2026: "In Mobile screen, pop up wont work. Make it like screen with < back button. Check in all
+// the areas, Back button. I tried in Collection entry loading due list, i can't go back"): on a phone (< 761 px)
+// (1) every pop-up (.sheet.cpop: Dues / Receipts / Loan detail / report lists ...) is a FULL SCREEN with "‹ Back" at the top
+//     (phoneBackBtns: the button presses the pop-up's own ✕, so each screen's own closing runs; the ✕ is hidden);
+// (2) the phone's own BACK key never leaves the app by mistake: one history entry is kept; Back = close the top sheet /
+//     pick list / menu (its ✕ / Close / Cancel, else Esc), else the screen's "‹ Back to …" button, else Home (goHome asks
+//     first about unsaved work); on Home a second Back leaves the app
+const isPhone = () => window.innerWidth < 761;
+function phoneBackBtns(root) {
+  if (!isPhone() || !root || !root.querySelectorAll) return;
+  const hds = root.matches && root.matches(".cpop .cp-hd") ? [root] : root.querySelectorAll(".cpop .cp-hd");
+  hds.forEach(hd => { if (hd.querySelector(".cp-back")) return;
+    const x = [...hd.querySelectorAll("button")].reverse().find(b => /^\s*(✕|×|x)\s*$/i.test(b.textContent)) || hd.querySelector("button:last-of-type");
+    if (!x) return;
+    x.classList.add("cp-x-ph");
+    hd.prepend(h("button", { class: "cp-back", "aria-label": "Back", onclick: e => { e.stopPropagation(); x.click(); } }, "‹ Back")); });
+}
+new MutationObserver(ms => { if (!isPhone()) return; for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) phoneBackBtns(n); })
+  .observe(document.body, { childList: true, subtree: true });
+function closeTopLayer() {
+  const ms = [...document.querySelectorAll(".modal, .calc-panel")].filter(m => m.isConnected && m.offsetParent !== null || getComputedStyle(m).position === "fixed");
+  const m = ms[ms.length - 1]; if (!m) return false;
+  const bs = [...m.querySelectorAll("button")];
+  const b = m.querySelector(".cp-back") || bs.find(x => /^\s*(✕|×)\s*$/.test(x.textContent) || /^(close|back)$/i.test(x.getAttribute("aria-label") || ""))
+    || bs.find(x => /^\s*(Cancel|Close|Keep working)\s*$/i.test(x.textContent));
+  if (b) { b.click(); if (!m.isConnected) return true; }
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  if (m.isConnected) m.remove();
+  return true;
+}
+let backGuard = false;
+function armBack() { if (!isPhone() || backGuard) return; try { history.pushState({ fxBack: 1 }, ""); backGuard = true; } catch (e) { /* ignore */ } }
+window.addEventListener("popstate", () => {
+  if (!backGuard) return; backGuard = false;
+  if (!isPhone()) return;
+  if (state.display) { state.display = false; render(); armBack(); return; }
+  if (closeTopLayer()) { armBack(); return; }
+  const bb = [...document.querySelectorAll(".main .back-btn")].find(b => !b.closest(".modal") && b.offsetParent !== null);
+  if (bb) { bb.click(); armBack(); return; }
+  const home = agentMode() ? "agentcoll" : "dashboard";
+  if (state.session && state.page !== home) { armBack(); goHome(); return; }
+  toast("Press Back again to close the app");   // on Home: the next Back leaves
+});
+document.addEventListener("click", armBack, true); document.addEventListener("touchstart", armBack, { capture: true, passive: true });
 start();
