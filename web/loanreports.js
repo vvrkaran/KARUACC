@@ -1038,7 +1038,7 @@ export function makeLoanReportsPage(env) {
   // group and sub-group: loans, balance, pending dues, paid after the closing date; the sub-groups add up to the group,
   // the groups to the total), a tap on a row lists its loans below (the grid): paying lists (B1 / C1, and A) most pending
   // dues first, not paying (B2 / C2) biggest balance first
-  const HG = GROUPS;      // 182 the groups live in loangroups.js
+  const HG = nd => GROUPS(nd).filter(g => g[0] !== "Z");      // 182 the groups live in loangroups.js (Z. Closed is the Forecast's only)
   function healthView(ui, rows, openLoan) {
     // LIKE "THIS WEEK" (owner: "make this design like This week"; "3 cards with table below. Clicking card popup list"):
     // three cards A Live (green) / B Arrears (amber) / C NPA (red), the group table under them (groups and sub-groups,
