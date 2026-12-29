@@ -10,7 +10,8 @@
 //   Closed loans    loans fully collected, when, and how early or late against the last due
 // Dues are paid OLDEST FIRST from what was collected (as on the Collections screen). Read only, every role.
 import { excelBtn } from "./excel.js";   // ⬇ Excel beside Print (Alt+X)
-import { loanNote, noteText, amtShort } from "./loannote.js";   // the short loan note "10/08–25/01/27 · 2WK · 20L · 9(12) 1↓"
+import { loanNote, noteText, amtShort } from "./loannote.js";
+import { GROUPS, setGroups, groupChips, groupOk } from "./loangroups.js";   // 182 the loan groups A1 … C2: one place for every report   // the short loan note "10/08–25/01/27 · 2WK · 20L · 9(12) 1↓"
 import { dateBox, periodQuick, weekStartOf, weekDayNames } from "./datebox.js";
 import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
 import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay, paiseSwitch, paidInOk, odW } from "./display.js";   // figures: Settings > Figures
@@ -83,6 +84,12 @@ export function makeLoanReportsPage(env) {
   const closingOf = r => r.last_due || CL.get(r.loan_id || r.id) || null;
   const isArr = r => !isNpa(r) && (r.balance == null || N(r.balance) > 0) && !!closingOf(r) && closingOf(r) < (ASON || todayISO());
   const lvOf = r => isNpa(r) ? "npa" : isArr(r) ? "arr" : "live";
+  // 182 THE GROUP BUTTONS (loangroups.js; owner: "sub buttons - use same like Loan Health ... in all applicable loan
+  // reports"): each report keeps its own choice (Loan status / Forecast start at All, Follow-up at A. Live, NPA at C)
+  let HGM = new Map();
+  const HG_DEF = { status: { s: "all", sub: "" }, follow: { s: "A", sub: "" }, forecast: { s: "all", sub: "" }, npl: { s: "C", sub: "" } };
+  const hgF = ui => (ui.hgf ||= {})[ui.tab] ||= Object.assign({}, HG_DEF[ui.tab] || { s: "all", sub: "" });
+  const hgBar = (ui, ids, opts) => groupChips(h, hgF(ui), ids, HGM, f => { ui.hgf[ui.tab] = f; render(); }, opts);
   const capital = r => Math.max(0, N(r.loan_amount) - N(r.interest) - N(r.documents) - N(r.collected));   // paid out, not back yet = EFF. LOSS
   const paidOut = r => N(r.loan_amount) - N(r.interest) - N(r.documents);
   // the NPA assumption (owner: "I want to see this assumption somewhere in the report")
@@ -222,14 +229,14 @@ export function makeLoanReportsPage(env) {
     // FOLLOW-UP (migration 145): every running loan's real follow-up status as on the date (one call)
     if (ui.tab === "follow") need.push(["fu", "rpt_followup", { p_company: co.id, p_ason: ui.ason }]);
     // LOAN HEALTH (migration 180): every running loan with its group A / B / C and sub-group (one call)
-    if (ui.tab === "health") need.push(["hl", "rpt_loan_health", { p_company: co.id, p_ason: ui.ason }]);
+    // 182 also every report with the group buttons (Loan status, Follow-up, Forecast, NPA)
+    if (["health", "status", "follow", "forecast", "npl"].includes(ui.tab)) need.push(["hl", "rpt_loan_health", { p_company: co.id, p_ason: ui.ason }]);
     if (ui.tab === "coll") need.push(["np", "rpt_loan_npa", { p_company: co.id, p_ason: ui.cto < ui.cfrom ? ui.cfrom : ui.cto }]);
     if (ui.tab === "detail" && ui.loan) need.push(["nh", "loan_npa_history", { p_loan: ui.loan }]);
-    if (ui.tab === "forecast") need.push(["fc", "rpt_loan_forecast", { p_company: co.id, p_ason: ui.ason, p_to: ui.fto < ui.ason ? ui.ason : ui.fto, p_step: ui.step }]);
+    // 182 one call: every loan of every week (or month) with expected / collected / balance / paid old dues
+    if (ui.tab === "forecast") need.push(["fc", "rpt_forecast_weeks", { p_company: co.id, p_ason: ui.ason, p_to: ui.fto < ui.ason ? ui.ason : ui.fto, p_step: ui.step }]);
     // FORECAST PERIODS OPEN (owner: "make it open"): each open period loads its customers (one light call per period;
     // with 1 month about 5 weeks); Overdue now starts closed (it can be long), a tap opens / closes any period
-    if (ui.tab === "forecast" && !ui.fcList && ui.data.fc && ui.data.fc.rows) for (const p of fcOpenKeys(ui)) {
-      const [f, t] = fcRange(ui, p); need.push(["fw" + p, "rpt_loan_due_list", { p_company: co.id, p_ason: ui.ason, p_from: f, p_to: t }]); }
     if (ui.tab === "forecast" && ui.fcList) { const [f, t] = fcRange(ui, ui.fcList.p); need.push(["fl", "rpt_loan_due_list", { p_company: co.id, p_ason: ui.ason, p_from: f, p_to: t }]); }
     if ((ui.tab === "detail" || ui.tab === "ledger") && ui.loan) need.push(["dt", "rpt_loan_detail", { p_loan: ui.loan, p_ason: ui.ason, p_company: co.id }]);
     if ((ui.tab === "detail" || ui.tab === "ledger") && ui.loan && canHist()) need.push(["lh", "rpt_loan_history", { p_loan: ui.loan }]);
@@ -254,6 +261,7 @@ export function makeLoanReportsPage(env) {
     const st = ["status", "lines", "npl", "forecast"].includes(ui.tab) ? stAll.filter(r => !WO.has(r.loan_id)) : stAll;
     NP = new Map(((ui.data.np && ui.data.np.rows) || []).map(r => [r.loan_id, r]));
     CL = new Map(stAll.map(r => [r.loan_id, r.last_due])); ASON = ui.ason || todayISO();
+    if (ui.data.hl && ui.data.hl.rows) HGM = setGroups(co.id, ui.ason, ui.data.hl.rows);
 
     // controls
     const ctl = [], adv = [];   // adv: the "⋯ More" filters (laptop / tablet; the phone shows them all)
@@ -263,7 +271,7 @@ export function makeLoanReportsPage(env) {
     const lineSel = () => lab("Line", sel(ui.line, [["", "All lines"], ...lines.map(l => [l, l])], v => set("line", v)));
     if (ui.tab !== "coll" && ui.tab !== "sum") ctl.push(lab("As on", dateBox(h, { key: "lr-ason", value: ui.ason, onChange: v => set("ason", v) })));
     if (ui.tab === "status") {
-      ctl.push(lineSel(), lab("Show", sel(ui.lv, [["live", "Live loans"], ["arr", "Arrears"], ["run", "Live and Arrears"], ["npa", "NPA loans"], ["all", "All running"]], v => set("lv", v))));
+      ctl.push(lineSel());      // 182 Show (Live / Arrears / NPA) became the group buttons under the bar
       // owner: "remove More and the other two (Loans, Condition), keep Format only, in the same line": running loans, no condition
       ui.show = "run"; ui.cond = "all";
       ctl.push(lab("Format", sel(ui.fmt, [["full", "Full"], ["bal", "Balance only"]], v => set("fmt", v))));
@@ -285,9 +293,7 @@ export function makeLoanReportsPage(env) {
     if (ui.tab === "follow") {
       const fl = [...new Set(((ui.data.fu && ui.data.fu.rows) || []).map(lineOf))].sort((a, b) => (a === NOLINE) - (b === NOLINE) || a.localeCompare(b));
       ctl.push(lab("Line", sel(ui.line, [["", "All lines"], ...fl.map(l => [l, l])], v => set("line", v))),
-        // State first (Live / Old arrears / NPA), then the status inside it (owner)
-        lab("State", sel(ui.fus || "LIVE", FU_STATES, v => { ui.fug = "all"; set("fus", v); })),
-        lab("Status", sel(ui.fug || "follow", FU_GROUPS, v => set("fug", v))),
+        // 182 State / Status became the group buttons under the bar (loangroups.js, as Loan health)
         h("label", { class: "lr-f lr-chk", title: "Loans cleared from the list (a glitch); they come back by themselves when they get worse" },
           h("input", { type: "checkbox", checked: !!ui.fucl, onchange: e => set("fucl", e.target.checked) }), " Cleared only"));
     }
@@ -336,7 +342,8 @@ export function makeLoanReportsPage(env) {
     const useGrid = !phone() && ui.tab !== "status" && (!det || pickList || (ui.tab === "ledger" && ui.loan));
     gridNext = useGrid ? { key: ui.tab + (ui.fcList ? "-list" : "") + (ui.sumList ? "-list" : "") + (pickList ? "-pick" : ""),
       title: (pickList ? "Loans of the customer" : tabName0) + (ui.line && !det ? " · " + ui.line : ""),
-      dt: ui.tab === "lines" ? "Loan status of the line" : ui.tab === "forecast" && !ui.fcList ? "the customers to collect from" : ui.tab === "sum" && !ui.sumList ? "the loans / collections" : "Loan detail" } : null;
+      rowKey: ui.tab === "forecast" && !ui.fcList ? (r => r._key) : null,
+      dt: ui.tab === "lines" ? "Loan status of the line" : ui.tab === "forecast" && !ui.fcList ? "open / close the week, or the loan detail" : ui.tab === "sum" && !ui.sumList ? "the loans / collections" : "Loan detail" } : null;
     U = ["status", "lines", "npl"].includes(ui.tab) || (ui.tab === "forecast" && !ui.fcList);
     const wait = (k) => !ui.data[k] || ui.data[k].loading;
     if (ui.err) body = h("div", { class: "err" }, ui.err);
@@ -347,15 +354,22 @@ export function makeLoanReportsPage(env) {
         " · claim " + M(sum(w, "claim")) + (sum(w, "recovered") ? " · recovered " + M(sum(w, "recovered")) : "") + " ›"); };
     const strip = rows => npaStrip(rows.filter(r => lnOk(r) && N(r.balance) > 0 && isNpa(r)), toNpa);
     if (ui.err) body = h("div", { class: "err" }, ui.err);
-    else if (ui.tab === "status") body = wait("st") || wait("np") ? loadingEl() : [["live", "arr", "run"].includes(ui.lv) && strip(st), woStrip(),
-      statusView(ui, st.filter(r => lnOk(r) && qOk(r) && (ui.lv === "all" || ui.lv === lvOf(r) || (ui.lv === "run" && !isNpa(r)))), openLoan, ratesOf(ui))];
+    else if (ui.tab === "status") body = wait("st") || wait("np") || wait("hl") ? loadingEl() : (() => {
+      const base = st.filter(r => lnOk(r) && qOk(r) && N(r.balance) > 0), f = hgF(ui);
+      return [hgBar(ui, base.map(r => r.loan_id)), ["A", "B"].includes(f.s) && strip(st), woStrip(), statusView(ui, base.filter(r => groupOk(f, HGM, r.loan_id)), openLoan, ratesOf(ui))]; })();
     else if (ui.tab === "health") body = wait("hl") ? loadingEl() : healthView(ui, ((ui.data.hl && ui.data.hl.rows) || []).filter(r => lnOk(r) && qOk(r)), openLoan);
-    else if (ui.tab === "follow") body = wait("fu") ? loadingEl() : followView(ui, ((ui.data.fu && ui.data.fu.rows) || []).filter(r => lnOk(r) && qOk(r)).map(r => Object.assign({}, r, { ason: ui.ason })), openLoan, toNpa);
-    else if (ui.tab === "lines") body = wait("st") || wait("np") ? loadingEl() : [strip(st), linesView(ui, st, l => go("status", { line: l, show: "run", cond: "all", lv: "run" }))];
+    else if (ui.tab === "follow") body = wait("fu") || wait("hl") ? loadingEl() : followView(ui, ((ui.data.fu && ui.data.fu.rows) || []).filter(r => lnOk(r) && qOk(r)).map(r => Object.assign({}, r, { ason: ui.ason })), openLoan, toNpa);
+    else if (ui.tab === "lines") body = wait("st") || wait("np") ? loadingEl() : [strip(st), linesView(ui, st, l => { (ui.hgf ||= {}).status = { s: "all", sub: "" }; go("status", { line: l, show: "run", cond: "all", lv: "run" }); })];
     else if (ui.tab === "forecast" && ui.fcList) body = wait("fl") || wait("st") || wait("np") ? loadingEl() : dueListView(ui, (ui.data.fl.rows || []).filter(r => lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)), openLoan,
       st.filter(r => N(r.balance) > 0 && isNpa(r) && lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)));
-    else if (ui.tab === "forecast") body = wait("fc") || wait("st") || wait("np") ? loadingEl() : [strip(st), forecastView(ui, (ui.data.fc.rows || []).filter(r => lnOk(r)), openLoan, lnOk)];
-    else if (ui.tab === "npl") body = wait("st") || wait("np") ? loadingEl() : [woStrip(), nplView(ui, st.filter(r => lnOk(r) && qOk(r)), openLoan, collsOf(ui))];
+    else if (ui.tab === "forecast") body = wait("fc") || wait("st") || wait("np") || wait("hl") ? loadingEl() : (() => {
+      const base = (ui.data.fc.rows || []).filter(r => lnOk(r) && qOk(r)), f = hgF(ui);
+      // loans paid in full ahead (closed, so not in Loan health) are the "Z. Closed" group here
+      for (const r of base) if (!HGM.has(r.loan_id) && N(r.balance) <= 0) HGM.set(r.loan_id, { grp: "Z", sub: "" });
+      return [strip(st), hgBar(ui, [...new Set(base.map(r => r.loan_id))], { states: ["A", "B"] }), forecastView(ui, base.filter(r => groupOk(f, HGM, r.loan_id)), openLoan, lnOk)]; })();
+    else if (ui.tab === "npl") body = wait("st") || wait("np") || wait("hl") ? loadingEl() : (() => {
+      const base = st.filter(r => lnOk(r) && qOk(r)), f = hgF(ui);
+      return [woStrip(), hgBar(ui, base.filter(isNpa).map(r => r.loan_id), { states: ["C"] }), nplView(ui, f.sub ? base.filter(r => !isNpa(r) || groupOk(f, HGM, r.loan_id)) : base, openLoan, collsOf(ui))]; })();
     else if (ui.tab === "wo") body = wait("wo") ? loadingEl() : woView(ui, ((ui.data.wo && ui.data.wo.rows) || []).filter(r => lnOk(r) && qOk(r)), openLoan);
     else if (ui.tab === "ledger" && ui.loan) body = wait("dt") || wait("np") ? loadingEl() : ledgerView(ui, ui.data.dt.rows);
     else if (ui.tab === "ledger" && !ui.cust) body = h("div", { class: "card s" }, "Choose the customer, then the loan, to see its loan ledger: the loan and every receipt.");
@@ -397,7 +411,7 @@ export function makeLoanReportsPage(env) {
   function npaStrip(rows, onTap) {
     if (!rows.length) return null;
     return h("button", { class: "lr-npastrip noprint", onclick: onTap },
-      "Not shown: ", h("b", {}, rows.length + (rows.length === 1 ? " NPA loan" : " NPA loans")), " (no payment for over " + effNpa() + " days, or marked)", " · balance " + M(sum(rows, "balance")) +
+      "Not shown: ", h("b", {}, rows.length + (rows.length === 1 ? " NPA loan" : " NPA loans")), " (closing date more than " + effNpa() + " days ago, or marked)", " · balance " + M(sum(rows, "balance")) +
       " · eff. loss " + M(sum(rows, capital)) + " ›");
   }
   // NPA after N days late: ONE number per WORKSPACE (= per client; App setting npa_days, default 90; owner: "NPA is a
@@ -575,37 +589,49 @@ export function makeLoanReportsPage(env) {
     return [p > next ? p : next, end < to ? end : to];
   }
   const dayName = d => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(d + "T00:00:00Z").getUTCDay()];
+  // weeks (and months) start OPEN (owner: "show weeks heading - opened"); Pending starts closed (it can be long)
   const fcIsOpen = (ui, p) => (ui.fcShut ||= new Set()).has(p) ? false : (ui.fcOpenOd ||= new Set()).has(p) || !!p;
-  const fcOpenKeys = ui => [...new Set((ui.data.fc.rows || []).map(r => r.period || ""))].filter(p => fcIsOpen(ui, p));
-  const nDues = r => String(r.due_nos || "").split(",").filter(x => x.trim()).length;
+  const runsT = t => { const n = String(t || "").split(",").map(x => Number(x.trim())).filter(x => x > 0), out = [];
+    for (let i = 0; i < n.length; i++) { let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++; out.push(j > i + 1 ? n[i] + "–" + n[j] : j === i + 1 ? n[i] + ", " + n[j] : String(n[i])); i = j; }
+    return out.join(", "); };
+  // 182 EXPECTED / COLLECTED / BALANCE (owner: "Forecast report should be expected / collected / balance like that. Better
+  // show weeks heading - opened and use standard loan details with Due / Collected against this / Paid old dues"):
+  // a heading per week (Pending first), its loans under it with the short loan note; Expected = the dues of the week,
+  // Collected = what the receipts to the as-on date paid on THOSE dues, Balance = still unpaid on them, Paid old dues =
+  // receipts in the as-on's own week that went to older dues; Running = the balances added up week by week
   function forecastView(ui, fc, openLoan, lnOk) {
     if (!fc.length) return empty("Nothing is due in this period.");
     const keys = [...new Set(fc.map(r => r.period || ""))];
-    const lbl = p => fcLabel(ui, p);
-    // tap a period: its lines (or, with one line, its customers); tap a line: its customers - a collection list to print (owner)
-    const list = (p, line) => () => { ui.fcList = { p, line, y: scroller().scrollTop }; render(); scroller().scrollTop = 0; };
+    const list = p => () => { ui.fcList = { p, line: null, y: scroller().scrollTop }; render(); scroller().scrollTop = 0; };
+    const wk = ui.step === "month" ? "Month" : "Week";
     let run = 0; const rows = [];
     for (const p of keys) {
-      const rs = fc.filter(r => (r.period || "") === p), amt = sum(rs, "amount"); run += amt;
-      // NO LINES, CUSTOMERS BY DATE (owner: "here lines is not required - show party by date order"; "make it open - prefix Week -"):
-      // an open period lists its customers under it, by the first unpaid due date of the period
-      const open = fcIsOpen(ui, p), d = ui.data["fw" + p];
+      const rs = fc.filter(r => (r.period || "") === p), ex = sum(rs, "expected"), co = sum(rs, "collected"), bl = sum(rs, "bal"), op = sum(rs, "old_paid"); run += bl;
+      const open = fcIsOpen(ui, p), nl = rs.filter(r => N(r.dues)).length;
       const toggle = () => { if (open) { ui.fcShut.add(p); ui.fcOpenOd.delete(p); } else { ui.fcShut.delete(p); ui.fcOpenOd.add(p); } render(); };
-      rows.push({ p: (open ? "▾ " : "▸ ") + (p ? (ui.step === "month" ? "Month - " : "Week - ") : "") + lbl(p), dues: sum(rs, "dues"), loans: sum(rs, "loans"), amt, run, _cls: p ? "" : "od", _go: toggle });
+      const lbl = p ? wk + " · " + fcLabel(ui, p) : "Pending (dues before " + fDs(ui.step === "month" ? ui.ason.slice(0, 8) + "01" : keys.find(Boolean) || ui.ason) + ")";
+      rows.push({ _key: "h" + p, p: h("span", {}, (open ? "▾ " : "▸ ") + lbl, h("small", { class: "fc-n" }, " · " + nl + (nl === 1 ? " loan" : " loans"))),
+        ex, co, bl, op, run, _cls: "fc-h" + (p ? "" : " od"), _go: toggle });
       if (open) {
-        if (!d || d.loading) rows.push({ p: "      Loading…", dues: "", loans: "", amt: null, run: null, _cls: "sub" });
-        else {
-          const cs = (d.rows || []).filter(r => lnOk(r)).sort((a, b) => String(a.first_date || "").localeCompare(String(b.first_date || "")) || String(a.customer || "").localeCompare(String(b.customer || "")));
-          cs.forEach(r => rows.push({ p: "      " + (r.first_date ? dayName(r.first_date) + " " + fDs(r.first_date) : "") + " · " + cust(r), dues: nDues(r) || "", loans: "", amt: N(r.amount), run: null, _cls: "sub", _go: () => openLoan(r.loan_id) }));
-          rows.push({ p: "      Collection list to print ›", dues: "", loans: "", amt: null, run: null, _cls: "sub", _go: list(p, null) });
-        }
+        rs.forEach(r => rows.push(Object.assign({}, r, { _key: p + ":" + r.loan_id, _cls: "fc-r",
+          p: h("span", {}, "   ", cust(r), loanBtn(h, () => openLoan(r.loan_id), r.customer)), note: loanNote(h, r),
+          due: N(r.dues) ? (p ? dayName(r.first_date) + " " + fDs(r.first_date) + " · " : "") + "No " + runsT(r.due_nos) : "",
+          ex: N(r.expected), co: N(r.collected), bl: N(r.bal), op: N(r.old_paid), run: null, _go: () => openLoan(r.loan_id) })));
+        rows.push({ _key: "l" + p, p: "   Collection list to print ›", ex: null, co: null, bl: null, op: null, run: null, _cls: "sub", _go: list(p) });
       }
     }
-    const T = { p: "Total", dues: sum(fc, "dues"), loans: "", amt: sum(fc, "amount"), run: null };
+    const T = { p: "Total", ex: sum(fc, "expected"), co: sum(fc, "collected"), bl: sum(fc, "bal"), op: sum(fc, "old_paid"), run: null };
+    const zz = v => v == null ? "" : N(v) ? M(v) : "–";
     return h("div", {}, table([
-      { t: ui.step === "month" ? "Month" : "Week", v: r => r.p, cls: "nm" }, { t: "Dues", num: true, v: r => r.dues }, { t: "Loans", num: true, v: r => r.loans, ph: false },
-      { t: "To come in", num: true, v: r => r.amt == null ? "" : M(r.amt) }, { t: "Running total", num: true, v: r => r.run == null ? "" : M(r.run) }], rows, [T]),
-      h("div", { class: "s lr-note noprint" }, "What customers still have to pay on their dues (advance payments already taken off). Each period lists its customers by due date; tap a period to close / open it, a customer for the loan detail."));
+      { t: wk + " · Customer", v: r => r.p, cls: "nm" },
+      { t: "Loan", v: r => r.note || "", txt: r => r.loan_id ? noteText(r) : "", cls: "lr-lnote", ph: false },
+      { t: "Due", v: r => r.due || "", ph: false },
+      { t: "Expected", num: true, v: r => zz(r.ex) },
+      { t: "Collected", num: true, tip: "Paid on these dues (receipts to the as-on date; advances too)", v: r => zz(r.co), cls: r => N(r.co) > 0 ? "fc-co" : "" },
+      { t: "Balance", num: true, v: r => zz(r.bl), cls: r => N(r.bl) > 0 ? "b" : "" },
+      { t: "Paid old dues", num: true, tip: "Receipts in this week that went to older dues", v: r => r.op ? M(r.op) : "", ph: false },
+      { t: "Running balance", num: true, v: r => r.run == null ? "" : M(r.run) }], rows, [T]),
+      h("div", { class: "s lr-note noprint" }, "Expected = the dues of the " + wk.toLowerCase() + "; Collected = what the receipts up to " + fD(ui.ason) + " paid on those dues (oldest due first, advances too); Balance = still to come in. Pending = older dues not paid at the start of this " + wk.toLowerCase() + ". Paid old dues = receipts in this " + wk.toLowerCase() + " that went to older dues. NPA loans are left out. Tap a heading to close / open it, a loan for its detail."));
   }
 
   // ---------- Forecast > the customers of a period (and line): a collection list to print ----------
@@ -954,19 +980,16 @@ export function makeLoanReportsPage(env) {
   // (Pending = every due up to the date still unpaid, no grace, as Loan status; the word follows Settings: odW)
   function followView(ui, rowsAll, openLoan, toNpa) {
     // State first, then status (owner): NPA loans are no longer left out, they are the State "NPA"
-    const st = ui.fus || "LIVE", rows = rowsAll.filter(r => fuStateOk(st, r));
+    // 182 the group buttons (A1 … C2, as Loan health) choose the loans; the status column still says what happened
+    const hf = hgF(ui), rows = rowsAll.filter(r => groupOk(hf, HGM, r.loan_id));
     const canClr = state.me && ["admin", "manager"].includes(state.me.role) && state.company.company_type !== "BRANCH";
-    const g = ui.fug || "follow", live = rows.filter(r => !r.cleared), cl = rows.filter(r => r.cleared);
-    const shown = (ui.fucl ? cl : live).filter(r => fuGroupOk(g, r));
+    const live = rows.filter(r => !r.cleared), cl = rows.filter(r => r.cleared);
+    const shown = ui.fucl ? cl : live;
     const cnt = k => live.filter(r => fuGroupOk(k, r)).length;
     const grace = rows.length ? N(rows[0].grace) : 6;
-    const scnt = k => rowsAll.filter(r => !r.cleared && fuStateOk(k, r)).length;
-    const schips = h("div", { class: "fu-chips fu-states noprint" }, h("span", { class: "fu-lab" }, "1 · State"), FU_STATES.map(([k, t]) =>
-      h("button", { class: "fu-chip" + (st === k ? " on" : ""), onclick: () => { ui.fus = k; ui.fug = "all"; ui.fucl = false; render(); } }, t + " ", h("b", {}, String(scnt(k))))));
-    const chips = h("div", { class: "fu-chips noprint" }, h("span", { class: "fu-lab" }, "2 · Status"), FU_GROUPS.filter(([k]) => k === "all" || k === "follow" || cnt(k)).map(([k, t]) =>
-        h("button", { class: "fu-chip" + (g === k && !ui.fucl ? " on" : ""), onclick: () => { ui.fucl = false; ui.fug = k; render(); } }, t + " ", h("b", {}, String(cnt(k))))),
+    const chips = hgBar(ui, rowsAll.filter(r => !r.cleared).map(r => r.loan_id), { extra: [
       cl.length ? h("button", { class: "fu-chip" + (ui.fucl ? " on" : ""), onclick: () => { ui.fucl = !ui.fucl; render(); } }, "Cleared ", h("b", {}, String(cl.length))) : null,
-      h("span", { class: "s fu-g" }, "Real dues: a due counts once " + grace + " days after its date (Settings > Loans)"));
+      h("span", { class: "s fu-g" }, "Real dues: a due counts once " + grace + " days after its date (Settings > Loans)")] });
     const refetch = () => { ui.data.fu = null; render(); };
     const clearPop = r => {
       const ta = h("textarea", { class: "fu-note", rows: 2, placeholder: "Why (e.g. paid to the office, to be entered; wrong due date)" }), err = h("div", { class: "err-s" });
@@ -978,7 +1001,7 @@ export function makeLoanReportsPage(env) {
           h("div", { class: "row" }, h("button", { class: "btn sec", onclick: close }, "Cancel"), h("button", { class: "btn", onclick: ok }, "Clear"))) });
       document.body.append(el); ta.focus(); };
     const putBack = async r => { const { error } = await sb.rpc("followup_unclear", { p_company: state.company.id, p_loan: r.loan_id }); if (error) { window.alert(niceError(error)); return; } refetch(); };
-    if (!rows.length) return h("div", {}, schips, empty(rowsAll.length ? "No loans in this state as on this date." : "No running loans as on this date."));
+    if (!rows.length) return h("div", {}, chips, empty(rowsAll.length ? "No loans in this group as on this date." : "No running loans as on this date."));
     const cols = [
       { t: "Status", v: r => h("span", { class: "fu-st " + fuCls(r) }, fuLabel(r)) },
       { t: "Customer", v: r => custL(r), cls: "nm" },
@@ -998,7 +1021,7 @@ export function makeLoanReportsPage(env) {
     const TOT = { "Loan amt": "loan_amount", Interest: "interest", Balance: "balance", Behind: "behind" }; TOT[odW()] = "pending";
     cols.forEach(c => { const v = c.v; c.v = r => r.loan_id ? v(r) : c.t === "Customer" ? r.customer : TOT[c.t] ? M(r[TOT[c.t]]) : "";
       if (c.drill) { const d = c.drill; c.drill = r => (r.loan_id ? d(r) : null); } });
-    return h("div", {}, schips, chips, shown.length ? table(cols, shown.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })),
+    return h("div", {}, chips, shown.length ? table(cols, shown.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })),
       [{ customer: shown.length + " loans", loan_amount: sum(shown, "loan_amount"), interest: sum(shown, "interest"), balance: sum(shown, "balance"), pending: sum(shown, "pending"), behind: sum(shown, "behind") }]) : empty(ui.fucl ? "No cleared loans." : "Nothing in this group."));
   }
 
@@ -1013,10 +1036,7 @@ export function makeLoanReportsPage(env) {
   // group and sub-group: loans, balance, pending dues, paid after the closing date; the sub-groups add up to the group,
   // the groups to the total), a tap on a row lists its loans below (the grid): paying lists (B1 / C1, and A) most pending
   // dues first, not paying (B2 / C2) biggest balance first
-  const HG = nd => [
-    ["A", "A. Live", "Closing date (last due) today or later"], ["A1", "A1 · On track", "No due behind"], ["A2", "A2 · 1 due behind", "One due unpaid"], ["A3", "A3 · 2+ dues behind", "Two or more dues unpaid"],
-    ["B", "B. Arrears", "Closing date passed 1 – " + nd + " days ago (not marked NPA)"], ["B1", "B1 · Paying", "A receipt after the closing date"], ["B2", "B2 · Not paying", "No receipt after the closing date"],
-    ["C", "C. NPA", "Closing date passed more than " + nd + " days ago, or marked NPA"], ["C1", "C1 · Paying", "A receipt after the closing date"], ["C2", "C2 · Not paying", "No receipt after the closing date"]];
+  const HG = GROUPS;      // 182 the groups live in loangroups.js
   function healthView(ui, rows, openLoan) {
     // LIKE "THIS WEEK" (owner: "make this design like This week"; "3 cards with table below. Clicking card popup list"):
     // three cards A Live (green) / B Arrears (amber) / C NPA (red), the group table under them (groups and sub-groups,

@@ -7,6 +7,8 @@
 // paid n/N, pending, collected, balance) then Collections and Dues side by side (phone: one under the other); kind
 // "ledger" = the DOS LOAN LEDGER: the loan on its date, each receipt, the running balance, the closing balance.
 import { popup } from "./popup.js";
+import { loanHead } from "./loannote.js";               // 182 the standard loan details line (one place)
+import { loadGroups, groupTag } from "./loangroups.js";   // 182 the loan's group A1 … C2 (as Loan health)
 import { nfLoan, odW } from "./display.js";
 import { weekStartOf } from "./datebox.js";
 const MODE_TXT = { CASH: "Col Ac", RTGS: "RTGS", CHEQUE: "Bank", GPAY: "GPay" };
@@ -86,15 +88,20 @@ export function loanPop(env, kind, r, ason, companyId) {
   }
   const toDetail = () => h("span", {}, "See the whole loan: ", loanBtn(h, () => { close(); loanPop(env, "detail", r, ason, companyId); }, r.customer));
   show({ body: h("div", { class: "s" }, "Loading..."), wide: kind === "detail" || kind === "ledger" || kind === "recs" });
-  sb.rpc("rpt_loan_detail", { p_loan: r.loan_id, p_ason: ason, p_company: companyId }).then(({ data, error }) => {
+  Promise.all([sb.rpc("rpt_loan_detail", { p_loan: r.loan_id, p_ason: ason, p_company: companyId }),
+    companyId ? loadGroups(sb, companyId, ason).catch(() => null) : null]).then(([{ data, error }, gm]) => {
     if (error) return show({ body: h("div", { class: "err" }, niceError(error)) });
     const d = data || {};
     // CLOSING DATE (owner: "in Loan details, at the top, add the closing date"): the loan's last due date, and "Closed on"
     // the day its last receipt cleared it (when the balance is nothing)
     { const ds = d.dues || [], cs = d.collections || [], lastDue = ds.length ? ds.reduce((m, x) => x.due_date > m ? x.due_date : m, ds[0].due_date) : null;
       const bal = N((d.loan || {}).loan_amount || r.loan_amount) - sum(cs, "amount"), lastC = cs.reduce((m, x) => x.coll_date > m ? x.coll_date : m, "");
-      sub = "Loan Date: " + fD(r.loan_date) + (lastDue ? " · Closing Date: " + fD(lastDue) : "") + " · " + F(r.loan_amount) + " · " + typeOf(r)
-        + (bal <= 0 && lastC ? " · Closed on " + fD(lastC) : "") + " · as on " + fD(ason); }
+      // 182 the standard loan details (loannote.js loanHead) and the group tag (loangroups.js), the same in every pop-up
+      const L = d.loan || {}, okD = x => N(x.paid) + N(x.short) >= N(x.amount);
+      const lr = { loan_date: L.loan_date || r.loan_date, last_due: lastDue, frequency: L.frequency || r.frequency, every_days: L.every_days || r.every_days,
+        loan_amount: L.loan_amount != null ? L.loan_amount : r.loan_amount, n_dues: ds.length || L.n_dues, paid_dues: ds.filter(okD).length,
+        pending_dues: ds.filter(x => x.due_date <= ason && !okD(x)).length, balance: bal, closed_on: bal <= 0 && lastC ? lastC : null };
+      sub = h("span", {}, loanHead(h, lr, groupTag(h, gm && gm.get(r.loan_id))), h("span", { class: "lh-as" }, " · as on " + fD(ason))); }
     if (kind === "detail" || kind === "ledger") return show({ body: (kind === "detail" ? detailBody : ledgerBody)(d) });
     if (kind === "dues") {
       // SMALL SHORT (migration 144): a due short within the Settings tolerance counts as paid (x.short), the short shown
