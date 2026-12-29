@@ -3250,3 +3250,18 @@ body:has(.ag-btns) .ph-fab,body:has(.modal) .ph-fab{display:none}
 .pd-cn b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pd-cn .s{font-size:12px;color:var(--muted)}
 .pd-amt{font-weight:800;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pd-tel{width:40px;height:40px;flex:none;border-radius:20px;display:flex;align-items:center;justify-content:center;background:var(--accent-soft);color:var(--accent);text-decoration:none;font-size:18px}
+/* VOUCHERS PHONE LOOK (owner 29/12/2026; voucher.js lineRow, phone): each line a two-line card, the narration under the account */
+.vb-r.nar{grid-template-columns:22px 46px minmax(0,1fr) 74px 74px 30px}
+.vb-r.nar.vcard{grid-template-rows:auto auto;min-height:52px}
+.vb-r.nar.vcard>.c.no,.vb-r.nar.vcard>.c.ty,.vb-r.nar.vcard>.c.mn{grid-row:1 / span 2}
+.vb-r.nar.vcard>.c.ty{align-items:center;justify-content:center}
+.vb-r.nar.vcard>.c.nr{grid-column:3 / 6;grid-row:2;display:flex;align-items:flex-start;padding:0 6px 6px;border:0;min-width:0}
+.vb-r.nar.vcard .vnar{border:0;background:none;padding:0;font:inherit;font-size:12px;color:var(--muted);text-align:left;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:24px;cursor:pointer}
+.vb-r.nar.vcard .vnar.empty{color:var(--accent);font-weight:600}
+.vb-r.nar .vtype{height:28px;min-width:40px;padding:0 4px;font-size:11px;font-weight:800;border-radius:8px}
+.vb-r.nar.vcard.in .c.dr input,.vb-r.nar.vcard.in .c.cr input{color:var(--pos,#0f766e);font-weight:700}
+.vb-r.nar.vcard.out .c.dr input,.vb-r.nar.vcard.out .c.cr input{color:#9a5a08;font-weight:700}
+.vb-r.nar.vcard .pickfld{font-weight:600}
+.vb-r.nar.vcard .cv-pt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;padding:4px 0}
+.vb-r.nar.vcard .cv-pt>.pickfld{height:30px}
+.vb-r.nar.vcard .vtype{min-width:42px;height:32px;font-size:13px}
