@@ -49,8 +49,14 @@ export function makePicker({ h, layout, counts, figs }) {   // counts(onReady): 
       if (!items.some(x => x.id === it.id)) items.push(it);
       again(it.id);   // the list again, with the new one found and highlighted: tap it (or Enter) to choose it
     }
-    const box = h("div", { class: "modal" });
-    const close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); if (onClose) onClose(); };
+    // PHONE: A FULL SCREEN LIST ABOVE THE KEYBOARD (owner, 29/12/2026: "selection list going down inside keyboard screen of
+    // mobile. So any selection make it clean"): on a phone the list fills the screen from the top, the search box first, and
+    // its height follows the part of the screen the keyboard leaves free (visualViewport), so no row hides behind the keyboard
+    const box = h("div", { class: "modal" + (wide ? "" : " pk-full") });
+    const vv = !wide && window.visualViewport;
+    const fit = () => { const z = parseFloat(getComputedStyle(document.body).zoom) || 1; box.style.top = vv.offsetTop / z + "px"; box.style.height = vv.height / z + "px"; };
+    if (vv) { vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); }
+    const close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); if (vv) { vv.removeEventListener("resize", fit); vv.removeEventListener("scroll", fit); } if (onClose) onClose(); };
     let hi = 0, shown = [];
     const list = h("div", { class: "pk-list" });
     const hint = h("div", { class: "s", style: "padding:6px 8px" });
@@ -84,9 +90,11 @@ export function makePicker({ h, layout, counts, figs }) {   // counts(onReady): 
     q.addEventListener("input", () => { hi = 0; draw(); });
     document.addEventListener("keydown", onKey, true);
     if (addBtn) addBtn.addEventListener("click", listAddNew);
-    box.append(h("div", { class: "sheet" }, h("div", { class: "pk-head" }, h("h2", {}, title || "Select"), addBtn), q, hint, list));
+    const backBtn = !wide ? h("button", { type: "button", class: "pk-back", "aria-label": "Close", onclick: () => close() }, "\u2190") : null;
+    box.append(h("div", { class: "sheet" }, h("div", { class: "pk-head" }, backBtn, h("h2", {}, title || "Select"), addBtn), q, hint, list));
     box.addEventListener("click", e => { if (e.target === box) close(); });
     document.body.append(box);
+    if (vv) fit();
     // a box that already has a value: the search starts with that value (selected, so typing replaces it)
     const curIt = value && query == null ? items.find(it => it.id === value) : null;
     if (curIt) q.value = curIt.name;
