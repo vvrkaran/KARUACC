@@ -1,7 +1,7 @@
 // LOAN GROUPS IN ONE PLACE (owner, 29/12/2026: "In all the places sub buttons - use same like Loan Health. Ensure the
 // same filters available in all applicable loan reports"; "make this as your own settings - so that you can reuse if any
 // future changes"). The groups come from rpt_loan_health (migration 180) as on a date, by the CLOSING DATE (last due):
-//   A. Live (closing date that day or later): A1 On track · A2 1 due behind · A3 2+ dues behind
+//   A. Live (closing date that day or later): A0 Recent loans (no due yet; migration 187) · A1 On track · A2 1 due behind · A3 2+ dues behind
 //   B. Arrears (closing date passed, not NPA): B1 Paying (a receipt after the closing date) · B2 Not paying
 //   C. NPA (more than the NPA days past it, or marked): C1 Paying · C2 Not paying
 // Every report that filters by group uses groupChips / groupOk from here; a change to the groups is made here only.
@@ -10,7 +10,7 @@ import { getDisplay } from "./display.js";
 export const npaDaysOf = () => Number(getDisplay().npa_days) || 90;
 // [code, label, tip]
 export const GROUPS = (nd = npaDaysOf()) => [
-  ["A", "A. Live", "Closing date (last due) today or later"], ["A1", "A1 · On track", "No due behind"], ["A2", "A2 · 1 due behind", "One due unpaid"], ["A3", "A3 · 2+ dues behind", "Two or more dues unpaid"],
+  ["A", "A. Live", "Closing date (last due) today or later"], ["A0", "A0 · Recent loans", "No due yet: the first due is after the date"], ["A1", "A1 · On track", "No due behind"], ["A2", "A2 · 1 due behind", "One due unpaid"], ["A3", "A3 · 2+ dues behind", "Two or more dues unpaid"],
   ["B", "B. Arrears", "Closing date passed 1 – " + nd + " days ago (not marked NPA)"], ["B1", "B1 · Paying", "A receipt after the closing date"], ["B2", "B2 · Not paying", "No receipt after the closing date"],
   ["C", "C. NPA", "Closing date passed more than " + nd + " days ago, or marked NPA"], ["C1", "C1 · Paying", "A receipt after the closing date"], ["C2", "C2 · Not paying", "No receipt after the closing date"],
   ["Z", "Z. Closed", "Paid in full (dues paid ahead); not in Loan health"]];
