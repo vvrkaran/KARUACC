@@ -1757,6 +1757,30 @@ function newMenu() {
     loansAllowed(state.company) && canWrite(MASTERS.parties) && ["u", "Customer", () => { openForm("parties", null); setTimeout(() => { const i = document.querySelector(".modal input:not([type=checkbox]), .modal select"); if (i) i.focus(); }, 150); }],
   ].filter(Boolean);
   if (!items.length) return;
+  // PHONE QUICK ENTRIES (owner, 29/12/2026: the mobile sample screens, "Match our existing work flows"): the ＋ button at the
+  // bottom of a phone opens the same choices grouped as the laptop works: Vouchers (Cash book; Bank Voucher only with
+  // Settings > Books = Cash and Bank), Collections 1. Posting (the day's sheet) and 2. Temporary entries (My collections:
+  // Bank cheque / Col Ac cash, waiting for approval), then Loans. Each opens the same screen as on the laptop.
+  if (window.innerWidth < 761) {
+    const pick = id => items.find(it => it[0] === id);
+    const waitN = (alertInfo() || {}).n || 0;
+    const qBox = h("div", { class: "modal qe-modal" }), qDone = () => qBox.remove();
+    const row = (it, icon, title, sub, badge) => it && h("button", { class: "qe-it", onclick: () => { qDone(); it[2](); } },
+      h("span", { class: "qe-ic", "aria-hidden": "true" }, icon), h("span", { class: "qe-t" }, h("b", {}, title), h("span", { class: "s" }, sub)),
+      badge ? h("span", { class: "qe-badge" }, badge) : null, h("span", { class: "qe-go", "aria-hidden": "true" }, "\u203A"));
+    const tempIt = ok("agentcoll") && ["t", "Temporary entries", () => { state.page = "agentcoll"; render(); }];
+    const grp = (t, rows, note) => { rows = rows.filter(Boolean); return rows.length ? h("div", { class: "qe-g" }, h("div", { class: "qe-gt" }, t), h("div", { class: "qe-card" }, rows), note ? h("div", { class: "s qe-note" }, note) : null) : null; };
+    const cashOnly = getDisplay().books === "cash";
+    qBox.onclick = e => { if (e.target === qBox) qDone(); };
+    qBox.append(h("div", { class: "sheet qe-sheet" }, h("div", { class: "qe-grab", "aria-hidden": "true" }),
+      h("div", { class: "qe-head" }, h("h2", {}, "Quick entries"), h("button", { class: "qe-x", "aria-label": "Close", onclick: qDone }, "\u2715")),
+      grp("Vouchers", [row(pick("c"), "\u20B9", "Vouchers", "Cash book \u00B7 Pymt / Rcpt lines"), row(pick("b"), "\u{1F3E6}", "Bank Voucher", "Bank book \u00B7 choose the bank")],
+        cashOnly ? "Settings \u203A Books is Cash book only: bank money is a line in Vouchers." : null),
+      grp("Collections", [row(pick("k"), "1", "1. Posting", "Today\u2019s collection sheet \u00B7 posts to the books"),
+        row(tempIt, "2", "2. Temporary entries", "Bank (cheque) / Col Ac (cash) \u00B7 waits for approval", waitN ? waitN + " waiting" : null)]),
+      grp("Loans", [row(pick("l"), "+", "New loan", "Customer, amount, dues"), row(pick("u"), "\u263A", "Customer", "Add a new customer")])));
+    document.body.append(qBox); return;
+  }
   const box = h("div", { class: "modal leave-modal" }), done = () => { document.removeEventListener("keydown", onKey, true); box.remove(); };
   const go = it => { done(); it[2](); };
   const btns = items.map(it => h("button", { class: "btn sec new-it", onclick: () => go(it) }, h("span", { class: "new-k" }, it[0].toUpperCase()), " " + it[1]));
@@ -2119,6 +2143,8 @@ function build() {
       barTools("disp-btn").slice(1),
       h("span", { class: "s app-ver", title: "Tell this number when you call for help" }, "v" + VERSION),
       h("button", { class: "btn sec", style: "height:36px", onclick: signOut }, "Sign out")),
+    // the ＋ only on screens without their own Save bar (entry screens keep their buttons free)
+    window.innerWidth < 761 && state.company && ["dashboard", "reports", "loanrep", "dueslist", "thisweek", "recent", "npawo", "duesrec", "statements"].includes(state.page) && h("button", { class: "ph-fab", "aria-label": "Quick entries", title: "Quick entries", onclick: newMenu }, "\uFF0B"),
     h("div", { class: "shell" }, window.innerWidth >= 761 ? null : h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.offline && state.page !== "agentcoll" && h("div", { class: "warn" }, "📴 No signal: only My collections works now. Everything loads again when the signal is back."),
       state.yearsMissing && h("div", { class: "err" }, "The database update 009 (financial years) has not been run yet. Run sql/1_FINAL_database_script.sql in Supabase."), cur.view())),
     state.display && displaySheet(h, () => { state.display = false; render(); }, render, () => { state.page = "prefs"; render(); }),
