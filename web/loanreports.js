@@ -1134,6 +1134,32 @@ export function makeLoanReportsPage(env) {
         note: "↺ = collected in the week but the books put it on the past dues first (oldest due first). ✓ = all paid. ⓘ = the loan's detail." });
       document.body.append(el);
     }
+    // RECEIPTS OF A DAY (owner, 29/12/2026: "list of receipts - All receipts (Separate Popup). It should show full list with
+    // collected amount"): a tap on a day's Collected or All receipts (or the Total) opens every receipt of that day (the
+    // week) from rpt_collections, read on the tap; "Week due ✓" marks the receipts counted in Collected (loans with a due in the week)
+    const wkIds = new Set(rs.map(r => r.loan_id));
+    async function recPop(from, to) {
+      const el0 = popup(h, { title: "Receipts · " + (from === to ? dayN(from) + " " + fD(from) : fD(from) + " – " + fD(to)), body: h("div", { class: "s" }, "Loading…"), onClose: () => el0.remove() });
+      document.body.append(el0);
+      const { data, error } = await sb.rpc("rpt_collections", { p_company: state.company.id, p_from: from, p_to: to, p_by: "collected" });
+      if (!el0.isConnected) return;
+      const ls = (data || []).filter(c => N(c.amount) !== 0), inW = ls.filter(c => wkIds.has(c.loan_id)), ason = ui.ason || todayISO();
+      const modes = [...new Set(ls.map(c => c.mode || "CASH"))].map(m => [modeName(m) || "Cash", M(sum(ls.filter(c => (c.mode || "CASH") === m), "amount"))]);
+      const multi = from !== to;
+      const el = popup(h, { title: "Receipts · " + (multi ? fD(from) + " – " + fD(to) : dayN(from) + " " + fD(from)) + " · " + ls.length, wide: true, cls: "tw-pop hl-pop", onClose: () => el.remove(),
+        sub: "Every receipt collected " + (multi ? "in the week" : "that day") + " (Collections) · ✓ = a loan with a due in the week, counted in Collected",
+        chips: error ? null : [["All receipts", M(sum(ls, "amount")) + " (" + ls.length + ")"], ["Collected (week dues)", M(sum(inW, "amount")) + " (" + inW.length + ")"],
+          ls.length > inW.length && ["Other loans", M(sum(ls, "amount") - sum(inW, "amount")) + " (" + (ls.length - inW.length) + ")"]].concat(modes),
+        cols: [multi ? { t: "Date" } : null, { t: "Sl.No" }, { t: "Customer" }, { t: "Loan" }, { t: "Due" }, { t: "Mode" }, { t: "Amount", n: true }, { t: "Balance", n: true }, { t: "Week due" }].filter(Boolean),
+        rows: error ? [] : ls.map(c => ({ cells: [multi ? fDs(c.coll_date).slice(0, 5) : null, c.line_no == null ? "" : String(c.line_no),
+            h("span", {}, c.customer, loanBtn(h, () => loanPopUp(env, "detail", c, ason, state.company.id), c.customer)), loanNote(h, c),
+            c.due_no ? c.due_no + " / " + c.n_dues : c.n_dues ? "All paid" : "", modeName(c.mode) || "Cash", h("b", {}, M(c.amount)), M(c.balance),
+            wkIds.has(c.loan_id) ? h("span", { class: "wd-mk ok" }, "✓") : ""].filter((v, i) => multi || i !== 0) })),
+        empty: error ? niceError(error) : "No receipts.",
+        foot: ls.length ? [multi ? "" : null, "", "Total " + ls.length, "", "", "", M(sum(ls, "amount")), "", inW.length + " ✓"].filter((v, i) => multi || i !== 0) : null });
+      el0.remove(); document.body.append(el);
+    }
+    const recCell = (v, from, to) => v ? h("button", { class: "wd-rc", title: "Tap: the receipts", onclick: e => { e.stopPropagation(); recPop(from, to); } }, v) : "";
     card.setAttribute("role", "button"); card.tabIndex = 0; card.title = "Tap: the loans of the week";
     card.onclick = () => wrows && listPop(null); card.onkeydown = e => { if (e.key === "Enter" && wrows) listPop(null); };
     let list = null;
@@ -1151,10 +1177,10 @@ export function makeLoanReportsPage(env) {
             pastN ? tr("wd-past", ["Past pending (at the week start)", String(pastN), h("span", { class: "neg" }, M(pastT)), "", "", "›"], () => listPop("past"), "The loans with dues still unpaid from before the week") : null,
             ds.map(d => tr((d.day === today ? "wd-today" : "") + (N(d.due) || N(d.all_coll) ? "" : " wd-nil"),
               [dayN(d.day) + " " + fDs(d.day).slice(0, 5), N(d.loans) ? String(d.loans) : "", N(d.due) ? M(d.due) : "",
-                N(d.coll) ? M(d.coll) + (N(d.coll_n) ? " (" + d.coll_n + ")" : "") : "", N(d.all_coll) ? M(d.all_coll) + " (" + d.all_n + ")" : "", N(d.loans) ? "›" : ""],
+                recCell(N(d.coll) ? M(d.coll) + (N(d.coll_n) ? " (" + d.coll_n + ")" : "") : "", d.day, d.day), recCell(N(d.all_coll) ? M(d.all_coll) + " (" + d.all_n + ")" : "", d.day, d.day), N(d.loans) ? "›" : ""],
               N(d.loans) ? () => listPop(d.day) : null))),
-          h("tfoot", {}, h("tr", { class: "tot" }, [h("span", {}, "Total"), String(rs.length), M(totDue), M(sum(ds, "coll")) + " (" + ds.reduce((a, d) => a + N(d.coll_n), 0) + ")",
-            M(sum(ds, "all_coll")) + " (" + ds.reduce((a, d) => a + N(d.all_n), 0) + ")", ""].map((v, n) => h("td", { class: n ? "n" : "" }, v))))),
+          h("tfoot", {}, h("tr", { class: "tot" }, [h("span", {}, "Total"), String(rs.length), M(totDue), recCell(M(sum(ds, "coll")) + " (" + ds.reduce((a, d) => a + N(d.coll_n), 0) + ")", wf, wt),
+            recCell(M(sum(ds, "all_coll")) + " (" + ds.reduce((a, d) => a + N(d.all_n), 0) + ")", wf, wt), ""].map((v, n) => h("td", { class: n ? "n" : "" }, v))))),
         phone() && ui.wdDay && (() => { const d = ui.wdDay === "all" ? null : ui.wdDay, ls = dayLs(d);
           return h("div", { class: "wd-phl" }, h("div", { class: "wd-phh" }, h("b", {}, (d === "past" ? "Past pending" : d ? dayN(d) + " " + fDs(d).slice(0, 5) : "Whole week") + " · " + ls.length + " loans"),
               h("button", { class: "mini", onclick: () => { ui.wdDay = null; render(); } }, "✕ Close")),

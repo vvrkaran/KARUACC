@@ -3372,3 +3372,6 @@ body.agent-mode .ag-btns{bottom:64px}
 html .hl-slim table.cp-t>*>tr>td,html .hl-slim table.cp-t>*>tr>th{padding-top:2px;padding-bottom:2px;line-height:1.3}
 html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
 .hl-info{cursor:help;color:var(--accent);font-weight:700}
+/* WEEK DUES BY DAY: Collected / All receipts open the day's receipts (loanreports.js recPop) */
+.wd-rc{border:0;background:none;font:inherit;color:var(--accent);font-weight:inherit;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px;font-variant-numeric:tabular-nums}
+.wd-rc:hover{color:var(--ink)}
