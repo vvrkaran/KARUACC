@@ -1012,44 +1012,61 @@ export function makeLoanReportsPage(env) {
     ["B", "B. Arrears", "Closing date passed 1 – " + nd + " days ago (not marked NPA)"], ["B1", "B1 · Paying", "A receipt after the closing date"], ["B2", "B2 · Not paying", "No receipt after the closing date"],
     ["C", "C. NPA", "Closing date passed more than " + nd + " days ago, or marked NPA"], ["C1", "C1 · Paying", "A receipt after the closing date"], ["C2", "C2 · Not paying", "No receipt after the closing date"]];
   function healthView(ui, rows, openLoan) {
-    const nd = effNpa(), G = HG(nd), pick = ui.hsub || "B1";
+    // LIKE "THIS WEEK" (owner: "make this design like This week"; "3 cards with table below. Clicking card popup list"):
+    // three cards A Live (green) / B Arrears (amber) / C NPA (red), the group table under them (groups and sub-groups,
+    // like This week's age table); a tap on a card or a table row opens its loans in the standard pop-up
+    const nd = effNpa(), G = HG(nd), today = ui.ason || todayISO();
     const of = k => rows.filter(r => k.length === 1 ? r.grp === k : r.sub === k);
-    const sumRow = (k, lab, tip) => { const rs = of(k), top = k.length === 1;
-      return h("tr", { class: (top ? "grp-h" : "sub") + (pick === k ? " on" : "") + " go", title: tip, role: "button", tabindex: "0",
-          onclick: () => { ui.hsub = k; render(); }, onkeydown: e => { if (e.key === "Enter") { ui.hsub = k; render(); } } },
+    const since = r => r.last_paid ? days(r.last_paid, today) + " days (" + fDs(r.last_paid) + ")" : "never";
+    const tot = sum(rows, "balance");
+    function listPop(k) {
+      const [, lab, tip] = G.find(g => g[0] === k), past = k[0] !== "A", byBal = k === "B2" || k === "C2";
+      const list = of(k).sort((a, b) => byBal ? N(b.balance) - N(a.balance) : (N(b.pending_dues) - N(a.pending_dues)) || (N(b.balance) - N(a.balance)));
+      const cols = [{ t: "Customer" }, { t: "Phone" }, { t: "Loan" }, past ? { t: "Days past", n: true } : { t: "Closing" }, { t: "Dues behind", n: true }]
+        .concat(past ? [{ t: "Paid after", n: true }, { t: "Weekly avg", n: true }] : []).concat([{ t: "Last paid" }, { t: "(Last paid) Due", n: true }, { t: "Balance", n: true }, { t: "Line" }]);
+      const el = popup(h, { title: lab + " · " + list.length + (list.length === 1 ? " loan" : " loans"), wide: true, cls: "tw-pop hl-pop", onClose: () => el.remove(),
+        sub: tip + " · as on " + fD(today) + " · " + (byBal ? "biggest balance first" : "most dues behind first"),
+        chips: [["Balance", M(sum(list, "balance"))], ["Dues behind", sum(list, "pending_dues") + " · " + M(sum(list, "pending"))]].concat(past ? [["Paid after closing", M(sum(list, "paid_after"))]] : []),
+        cols,
+        rows: list.map(r => ({ cells: [h("span", {}, r.customer, r.marked ? h("small", { class: "tw-npa", title: "Marked NPA by hand" }, " ✋") : null,
+            loanBtn(h, () => loanPopUp(env, "detail", r, today, state.company.id), r.customer)),
+          r.phone ? h("a", { href: "tel:" + r.phone }, r.phone) : "", noteText(r), past ? String(r.days_past) : fDs(r.closing),
+          N(r.pending_dues) ? r.pending_dues + " · " + M(r.pending) : ""]
+          .concat(past ? [N(r.paid_after) ? M(r.paid_after) + " (" + r.n_after + ")" : "", r.weekly_avg != null && N(r.weekly_avg) ? M(r.weekly_avg) : ""] : [])
+          .concat([since(r), r.due_amt == null ? "" : [h("span", { class: "s" }, r.last_amt != null ? "(" + amtShort(r.last_amt) + ") " : "(–) "), amtShort(r.due_amt)],
+            h("b", {}, M(r.balance)), lineOf(r)]) })),
+        empty: "No loans here.",
+        foot: list.length ? ["Total " + list.length, "", "", "", M(sum(list, "pending"))].concat(past ? [M(sum(list, "paid_after")), ""] : []).concat(["", "", M(sum(list, "balance")), ""]) : null });
+      document.body.append(el);
+    }
+    const card = (g, cls) => { const [, lab, tip] = G.find(x => x[0] === g), rs = of(g);
+      const bits = [pct(sum(rs, "balance"), tot) + " of the balance"];
+      if (sum(rs, "pending_dues")) bits.push("dues behind " + M(sum(rs, "pending")));
+      if (g !== "A") bits.push("paid after closing " + M(sum(rs, "paid_after")));
+      const subs = G.filter(x => x[0].length === 2 && x[0][0] === g).map(([k, l]) => l.split(" · ")[1] + " " + of(k).length);
+      return h("div", { class: "tw-card hl-card " + cls, role: "button", tabindex: "0", title: "Tap: the loans of " + lab,
+          onclick: () => listPop(g), onkeydown: e => { if (e.key === "Enter") listPop(g); } },
+        h("div", { class: "tw-q" }, lab + " · " + tip.charAt(0).toLowerCase() + tip.slice(1)),
+        h("div", { class: "tw-big" }, rs.length + (rs.length === 1 ? " loan" : " loans") + " · " + M(sum(rs, "balance"))),
+        h("div", { class: "tw-line" }, bits.join(" · ")),
+        h("div", { class: "tw-line s" }, subs.join(" · ")),
+        h("button", { class: "btn sec tw-go", onclick: e => { e.stopPropagation(); listPop(g); } }, "See them ›")); };
+    const tr = ([k, lab, tip]) => { const rs = of(k), top = k.length === 1;
+      return h("tr", { class: "tw-go-r" + (top ? " hl-top" : ""), title: tip, role: "button", tabindex: "0", onclick: () => listPop(k), onkeydown: e => { if (e.key === "Enter") listPop(k); } },
         h("td", { class: top ? "b" : "hl-sub" }, lab), h("td", { class: "n" }, rs.length), h("td", { class: "n" + (top ? " b" : "") }, M(sum(rs, "balance"))),
-        h("td", { class: "n" }, pct(sum(rs, "balance"), sum(rows, "balance"))),
-        h("td", { class: "n" }, sum(rs, "pending_dues") ? sum(rs, "pending_dues") + " · " + M(sum(rs, "pending")) : ""),
-        h("td", { class: "n" }, k[0] === "A" ? "" : M(sum(rs, "paid_after"))), h("td", { class: "s" }, tip)); };
-    const summary = h("div", { class: "lr-wrap hl-sum" }, h("table", { class: "lr-t" },
-      h("thead", {}, h("tr", {}, ["Group", "Loans", "Balance", "% of balance", "Dues behind", "Paid after closing", "Rule"].map((t, i) => h("th", { class: i && i < 6 ? "n" : "" }, t)))),
-      h("tbody", {}, G.map(([k, lab, tip]) => sumRow(k, lab, tip))),
-      h("tfoot", {}, h("tr", { class: "tot" }, h("td", {}, "Total running"), h("td", { class: "n" }, rows.length), h("td", { class: "n" }, M(sum(rows, "balance"))),
-        h("td", { class: "n" }, rows.length ? "100%" : ""), h("td", { class: "n" }, sum(rows, "pending_dues") + " · " + M(sum(rows, "pending"))), h("td", { class: "n" }, M(sum(rows, "paid_after"))), h("td", {})))));
-    const paying = pick !== "B2" && pick !== "C2";
-    const list = of(pick).sort((a, b) => (pick === "B2" || pick === "C2") ? N(b.balance) - N(a.balance)
-      : (N(b.pending_dues) - N(a.pending_dues)) || (N(b.balance) - N(a.balance)));
-    const today = ui.ason || todayISO(), since = r => r.last_paid ? days(r.last_paid, today) + " days (" + fDs(r.last_paid) + ")" : "never";
-    const lab = (G.find(g => g[0] === pick) || G[0])[1];
-    gridNext = phone() ? null : { key: "health-" + pick, title: lab + " · " + list.length + (list.length === 1 ? " loan" : " loans"), dt: "Loan detail" };
-    const past = pick[0] !== "A";
-    const cols = [
-      { t: "Customer", v: r => custL(r), cls: "nm" }, { t: "Phone", v: r => r.phone || "", ph: false },
-      { ...noteCol(), ph: false },
-      past ? { t: "Days past closing", num: true, v: r => r._k ? "" : r.days_past, title: "Days from the closing date (last due) to the as-on date" } : { t: "Closing", v: r => r._k ? "" : fDs(r.closing) },
-      { t: "Dues behind", num: true, v: r => r._k ? "" : N(r.pending_dues) ? r.pending_dues + " · " + M(r.pending) : "", val: r => N(r.pending_dues) },
-      past && { t: "Paid after closing", num: true, v: r => r._k ? M(r.paid_after) : N(r.paid_after) ? M(r.paid_after) + " (" + r.n_after + ")" : "", val: r => N(r.paid_after) },
-      past && { t: "Weekly avg", num: true, v: r => r._k ? "" : r.weekly_avg != null && N(r.weekly_avg) ? M(r.weekly_avg) : "", val: r => N(r.weekly_avg), title: "Paid after the closing date ÷ weeks since the closing date" },
-      { t: "Since last paid", v: r => r._k ? "" : since(r), val: r => r.last_paid ? -days(r.last_paid, today) : -1e6, ph: false },
-      { t: "(Last paid) Due", num: true, v: r => r._k || r.due_amt == null ? "" : [h("span", { class: "s" }, r.last_amt != null ? "(" + amtShort(r.last_amt) + ") " : "(–) "), amtShort(r.due_amt)], txt: r => r._k ? "" : (r.last_amt != null ? "(" + amtShort(r.last_amt) + ") " : "") + amtShort(r.due_amt || 0), ph: false },
-      { t: "Balance", num: true, v: r => M(r.balance), cls: "b" },
-      { t: "Line", v: r => r._k ? "" : lineOf(r), ph: false }].filter(Boolean);
-    return h("div", {}, summary,
-      h("div", { class: "s lr-note noprint" }, h("b", {}, lab + ": " + list.length + (list.length === 1 ? " loan" : " loans") + " · " + M(sum(list, "balance")) + ". "), "Running loans as on " + fD(today) + " (written-off loans are left out). Closing date = the last due. NPA after " + nd + " days (Settings > Loans), or marked by hand. " +
-        (paying ? "Most dues behind first." : "Biggest balance first.") + " Tap a group to list its loans."),
-      !list.length ? empty("No loans in " + lab + ".")
-        : table(cols, list.map(r => Object.assign({}, r, { _go: () => openLoan(r.loan_id) })),
-          [{ _k: "tot", customer: list.length + (list.length === 1 ? " loan" : " loans"), loan_amount: sum(list, "loan_amount"), balance: sum(list, "balance"), paid_after: sum(list, "paid_after") }]));
+        h("td", { class: "n" }, pct(sum(rs, "balance"), tot)), h("td", { class: "n" }, sum(rs, "pending_dues") ? M(sum(rs, "pending")) : ""),
+        h("td", { class: "n" }, k[0] === "A" ? "" : M(sum(rs, "paid_after"))), h("td", { class: "n" }, rs.length ? rs.length + " ›" : "")); };
+    return h("div", { class: "tw-page" },
+      h("div", { class: "tw-grid hl-grid3" }, card("A", "good"), card("B", "mid"), card("C", "bad")),
+      h("div", { class: "tw-card tw-wide tw-tab" },
+        h("div", { class: "tw-q" }, "Running loans by group · as on " + fD(today) + " · " + rows.length + " loans · " + M(tot)),
+        h("table", { class: "cp-t" },
+          h("thead", {}, h("tr", {}, ["Group", "Loans", "Balance", "% of balance", "Dues behind", "Paid after closing", "List"].map((t, n) => h("th", { class: n ? "n" : "" }, t)))),
+          h("tbody", {}, G.map(tr)),
+          h("tfoot", {}, h("tr", { class: "tot" }, h("td", {}, "Total"), h("td", { class: "n" }, rows.length), h("td", { class: "n" }, M(tot)), h("td", { class: "n" }, rows.length ? "100%" : ""),
+            h("td", { class: "n" }, M(sum(rows, "pending"))), h("td", { class: "n" }, M(sum(rows, "paid_after"))), h("td", {})))),
+        h("div", { class: "s" }, "Closing date = the last due. A Live: closing date today or later. B Arrears: closing date passed 1 – " + nd + " days ago. C NPA: more than " + nd +
+          " days ago (Settings > Loans), or marked NPA by hand (✋). Paying = a receipt after the closing date. Weekly avg = paid after closing ÷ weeks since closing. Written-off loans are left out. Tap a card or a line for its loans.")));
   }
   function woView(ui, rows, openLoan) {
     if (!rows.length) return empty("No written-off loans up to this date.");
