@@ -145,7 +145,7 @@ export function makeThisWeekPage(env) {
         // 2 unpaid, less what came in after the week up to today (owner: "he paid 22/12, we check on 21/12: we can leave him")
         h("div", { class: "tw-card" + (still.length ? " bad" : " good") },
           h("div", { class: "tw-q tw-q2" }, "2. Whose dues are still unpaid?", h("span", { class: "tw-qd" }, [["live", "Live"], ["npa", "NPA"]].map(([k, t]) =>
-            h("button", { class: "seg" + (c2 === k ? " on" : ""), title: k === "npa" ? "Loans marked NPA" : "Every loan not marked NPA", onclick: () => { ui.c2 = k; render(); } }, t + " " + nOf(k))))),
+            h("button", { class: "seg" + (c2 === k ? " on" : ""), title: k === "npa" ? "NPA loans: marked NPA, or closing date more than the NPA days ago" : "Every loan that is not NPA", onclick: () => { ui.c2 = k; render(); } }, t + " " + nOf(k))))),
           ...cardParts(still.length + " customer" + (still.length === 1 ? "" : "s") + (still.length ? " · " + M(sumOf(still, "unpaid_now")) : ""),
           open.length ? "At the week end " + open.length + " owed " + M(sumOf(open, "unpaid_wk")) + " · paid since (to " + tdTxt + ") " + M(sumOf(open, "paid_after")) + (settled.length ? " · " + settled.length + " fully settled" : "")
             : "Every due up to the week end was paid",

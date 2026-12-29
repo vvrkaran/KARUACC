@@ -3076,3 +3076,11 @@ td:has(> .lp-tag) .lp-tag{font-size:.82em;padding:0 5px;margin-right:4px}
 .tw-tab tr.tw-go-r{cursor:pointer}.tw-tab tr.tw-go-r:hover td{background:var(--hover)}
 .tw-q2{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .tw-q2 .seg{white-space:nowrap}.tw-q2 .tw-qd{flex:none}
+/* LOAN HEALTH (migration 180): the group summary above the list */
+.hl-sum{margin-bottom:6px}
+.hl-sum table{width:auto;min-width:min(900px,100%)}
+.hl-sum tr.go{cursor:pointer}
+.hl-sum tr.grp-h td{font-weight:700;border-top:1px solid var(--line)}
+.hl-sum td.hl-sub{padding-left:22px}
+.hl-sum tr.on td{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.hl-sum td.s{color:var(--muted);font-size:.9em}
