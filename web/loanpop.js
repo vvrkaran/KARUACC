@@ -36,6 +36,29 @@ export function loanBtn(h, open, name) {
     onclick: e => { e.stopPropagation(); e.preventDefault(); open(); } }, h("span", { "aria-hidden": "true" }, k.icon), k.word ? " Loan" : null);
 }
 const typeOf = r => r.frequency === "MONTHLY" ? "Monthly" : ({ 1: "Daily", 7: "Weekly", 14: "Every 2 weeks", 15: "15 days", 10: "10 days" }[r.every_days] || "Every " + r.every_days + " days");
+// 182 THE DUES OF A LOAN, THE SAME EVERYWHERE (owner: "Always Loan Details - in several places we are showing dues list -
+// dues from as on date - put one colour line. Coloured numbers to show Past week / This week. Always show full dues. Make
+// it general"): every due is listed (all of them); a coloured line sits under the last due on or before the as-on date;
+// the due number is coloured: green = paid, red = past due (before the as-on's week, not paid), blue = this week (not
+// paid), plain = still to come. dueMarks(ds, ason) -> { row(x): the row class, no(h, x): the number cell }
+export function dueMarks(ds, ason) {
+  const wS = weekStartOf(ason), wE = (() => { const d = new Date(wS + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 6); return d.toISOString().slice(0, 10); })();
+  const ok = x => N(x.paid) + N(x.short) >= N(x.amount);
+  const firstAfter = (ds || []).filter(x => x.due_date > ason).reduce((m, x) => m == null || x.due_no < m ? x.due_no : m, null);
+  const kind = x => ok(x) ? "paid" : x.due_date < wS ? "past" : x.due_date <= wE ? "cur" : "next";
+  const TIP = { paid: "Paid", past: "Past due: before this week (" + fD(wS) + "), not paid", cur: "This week (" + fD(wS) + " – " + fD(wE) + "), not paid", next: "Still to come" };
+  return {
+    wS, wE,
+    row: x => (x.due_no === firstAfter ? "dm-cut" : "") + (ds.length && firstAfter == null && x.due_no === Math.max(...ds.map(y => y.due_no)) ? " dm-end" : ""),
+    no: (h, x) => h("span", { class: "dm-no dm-" + kind(x), title: TIP[kind(x)] }, String(x.due_no)),
+    asOnTip: "The line = as on " + fD(ason) + " (dues above it fall on or before that date)"
+  };
+}
+// the small key beside a dues heading
+export function dmLegend(h, ason) {
+  return h("span", { class: "dm-leg" }, h("span", { class: "dm-no dm-past" }, "n"), " past due ", h("span", { class: "dm-no dm-cur" }, "n"), " this week ",
+    h("span", { class: "dm-line" }), " as on " + fD(ason).slice(0, 5));
+}
 export function loanPop(env, kind, r, ason, companyId) {
   const { h, sb, niceError } = env;
   const back = document.activeElement;
@@ -56,7 +79,10 @@ export function loanPop(env, kind, r, ason, companyId) {
   const wS = weekStartOf(ason), wE = (() => { const d = new Date(wS + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 6); return d.toISOString().slice(0, 10); })();
   const tag = x => okDue(x) ? null : x.due_date < wS ? h("span", { class: "lp-tag lp-past", title: "Before this week (" + fD(wS) + " – " + fD(wE) + ")" }, "Past due")
     : x.due_date <= wE ? h("span", { class: "lp-tag lp-cur", title: "This week (" + fD(wS) + " – " + fD(wE) + ")" }, "This week") : null;
-  const rowCls = x => okDue(x) ? "done" : x.due_date < wS ? "late lp-pastrow" : x.due_date <= wE ? "lp-currow" + (x.due_date <= ason ? " late" : "") : "";
+  const rowCls0 = x => okDue(x) ? "done" : x.due_date < wS ? "late lp-pastrow" : x.due_date <= wE ? "lp-currow" + (x.due_date <= ason ? " late" : "") : "";
+  let DM = null;      // the dues marks (dueMarks), made once the dues are read
+  const rowCls = x => rowCls0(x) + (DM ? " " + DM.row(x) : "");
+  const noCell = x => DM ? DM.no(h, x) : x.due_no;
   function detailBody(d) {
     const L = d.loan || {}, ds = d.dues || [], cs = d.collections || [], col = sum(cs, "amount"), bal = N(L.loan_amount || r.loan_amount) - col;
     const od = ds.filter(x => x.due_date <= ason && !okDue(x)), odAmt = od.reduce((a, x) => a + N(x.amount) - N(x.paid) - N(x.short), 0);
@@ -67,8 +93,8 @@ export function loanPop(env, kind, r, ason, companyId) {
       h("div", { class: "cp-two" },
         h("div", {}, h("div", { class: "cp-h" }, "Collections · " + cs.length), cs.length ? tbl([{ t: "Collected Dt" }, { t: "Posting Date" }, { t: "Sl.No" }, { t: "Amount", n: true }, { t: "Mode" }],
           cs.map(x => ({ cells: [sd(x.coll_date), x.posted_on ? sd(x.posted_on) : "", x.line_no == null ? "" : String(x.line_no), F(x.amount), modeName(x.mode) || x.book || ""] })), ["Total", "", "", F(col), ""]) : h("div", { class: "s" }, "No receipts yet.")),
-        h("div", {}, h("div", { class: "cp-h" }, "Dues · " + ds.length), tbl([{ t: "No" }, { t: "Date" }, { t: "Due", n: true }, { t: "Paid", n: true }, { t: "" }],
-          ds.map(x => ({ cls: rowCls(x), cells: [x.due_no, sd(x.due_date), F(x.amount), N(x.paid) ? F(x.paid) : "", st(x)] })),
+        h("div", {}, h("div", { class: "cp-h" }, "Dues · " + ds.length, DM && dmLegend(h, ason)), tbl([{ t: "No" }, { t: "Date" }, { t: "Due", n: true }, { t: "Paid", n: true }, { t: "" }],
+          ds.map(x => ({ cls: rowCls(x), cells: [noCell(x), sd(x.due_date), F(x.amount), N(x.paid) ? F(x.paid) : "", st(x)] })),
           ["", "Total", F(sum(ds, "amount")), F(sum(ds, "paid")), ""]))));
   }
   function ledgerBody(d) {
@@ -92,6 +118,7 @@ export function loanPop(env, kind, r, ason, companyId) {
     companyId ? loadGroups(sb, companyId, ason).catch(() => null) : null]).then(([{ data, error }, gm]) => {
     if (error) return show({ body: h("div", { class: "err" }, niceError(error)) });
     const d = data || {};
+    DM = dueMarks(d.dues || [], ason);
     // CLOSING DATE (owner: "in Loan details, at the top, add the closing date"): the loan's last due date, and "Closed on"
     // the day its last receipt cleared it (when the balance is nothing)
     { const ds = d.dues || [], cs = d.collections || [], lastDue = ds.length ? ds.reduce((m, x) => x.due_date > m ? x.due_date : m, ds[0].due_date) : null;
@@ -115,8 +142,8 @@ export function loanPop(env, kind, r, ason, companyId) {
         return h("span", { class: "s" }, N(x.paid) ? "Part paid" : "–"); };
       show({ chips: [["Paid", paidN + "/" + ds.length], odAmt > 0 && [odW(), F(odAmt) + " (" + od.length + ")", "neg"], ["Balance", F(tt - pd)], sum(ds, "short") > 0 && ["Short", F(sum(ds, "short"))]],
         cols: [{ t: "No" }, { t: "Date" }, { t: "Due", n: true }, { t: "Paid", n: true }, { t: "" }],
-        rows: ds.map(x => ({ cls: rowCls(x), cells: [x.due_no, sd(x.due_date), F(x.amount), N(x.paid) ? F(x.paid) : "", stTxt(x)] })),
-        foot: ["", "Total", F(tt), F(pd), ""], empty: "No dues.", note: toDetail() });
+        rows: ds.map(x => ({ cls: rowCls(x), cells: [noCell(x), sd(x.due_date), F(x.amount), N(x.paid) ? F(x.paid) : "", stTxt(x)] })),
+        foot: ["", "Total", F(tt), F(pd), ""], empty: "No dues.", note: h("span", {}, dmLegend(h, ason), " · ", toDetail()) });
     } else {
       const cs = d.collections || [], tt = sum(cs, "amount");
       show({ chips: [["Receipts", String(cs.length)], ["Collected", F(tt)], ["Balance", F(N(r.loan_amount) - tt)]],

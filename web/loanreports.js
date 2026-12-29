@@ -17,7 +17,7 @@ import { pmText, paText, loanRates, stopPM, pmSigned } from "./rate.js";
 import { nf, nfu, nfLoan, unitNote, getDisplay, setDisplay, paiseSwitch, paidInOk, odW } from "./display.js";   // figures: Settings > Figures
 import { grid, filterBar, coCtx } from "./grid.js";     // the standard report grid (TBrowse) and filter bar
 import { popup, textHas } from "./popup.js";
-import { loanPop as loanPopUp, loanBtn } from "./loanpop.js";   // the dues / receipts pop-up of one loan              // the standard pop-up
+import { loanPop as loanPopUp, loanBtn, dueMarks } from "./loanpop.js";   // the dues / receipts pop-up of one loan              // the standard pop-up
 import { printAsk } from "./print.js";
 import { repSwitch } from "./repswitch.js";
 import { FU, FU_GROUPS, FU_STATES, fuGroupOk, fuStateOk, fuLabel, fuText, fuCls } from "./followup.js";   // the follow-up analyser's words (migration 145)
@@ -790,7 +790,9 @@ export function makeLoanReportsPage(env) {
         foot: got.length ? ["Total", "", "", M(got.reduce((s, g) => s + g[1], 0))] : null, empty: "Nothing paid into this due up to " + fD(ason) + "." }); };
     const G = !phone();   // laptop / tablet: the two tables are standard grids (TBrowse keys), side by side
     const collRows = d.collections.map((c, i) => Object.assign({}, c, { k: "c" + i, _go: G ? () => popColl(c, i) : null }));
-    const dueRows = dues.map(x => Object.assign({}, x, { k: "d" + x.due_no, _go: G ? () => popDue(x) : null }));
+    // 182 the as-on line and the coloured due numbers, as every loan pop-up (loanpop.js dueMarks)
+    const DMk = dueMarks(dues, ason);
+    const dueRows = dues.map(x => Object.assign({}, x, { k: "d" + x.due_no, _cls: [x._cls, DMk.row(x)].filter(Boolean).join(" "), _go: G ? () => popDue(x) : null }));
     return h("div", {},
       h("div", { class: "card lr-head" },
         h("div", {}, h("b", {}, cust(L)), h("span", { class: "s" }, " · " + (L.line_name || NOLINE)), " ", npaBar(ui, L, bal)),
@@ -821,7 +823,7 @@ export function makeLoanReportsPage(env) {
           ...(hasLog ? [{ t: "Log", sens: true, v: r => r._k ? "" : r.k === "loan" ? loanLog(ui.data.lh && ui.data.lh.rows) : logOf(r, BY) }] : [])], lg,
           [{ coll_date: d.collections.length + (d.collections.length === 1 ? " receipt" : " receipts"), loan: N(L.loan_amount), rec: collected, bal: bal, _k: "tot" }]); })()),
       h("div", {}, !G && h("h3", { class: "lr-h3" }, "Dues"), (G && (gridNext = { key: "detail-dues", title: "Dues", dt: "the receipts that paid it", freeze: 0, rowKey: r => r.k, natural: true }), null),
-      table([{ t: "Due", v: r => r.due_no }, { t: "Date", v: r => fDs(r.due_date) }, { t: "Amount", num: true, v: r => M(r.amount) },
+      table([{ t: "Due", v: r => r.due_no === "" ? "" : DMk.no(h, r), txt: r => String(r.due_no) }, { t: "Date", v: r => fDs(r.due_date) }, { t: "Amount", num: true, v: r => M(r.amount) },
         { t: "Paid", num: true, v: r => Mz(r.paid) }, { t: "Still to pay", num: true, v: r => Mz(r.left) }, { t: "Status", v: r => r.st, cls: "st" }], dueRows,
         [{ due_no: "", due_date: "", amount: sum(dues, "amount"), paid: sum(dues, "paid"), left: sum(dues, "left"), st: "" }]))),
       historyCard(ui));

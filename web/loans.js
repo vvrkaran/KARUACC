@@ -4,6 +4,7 @@ import { effPM, pmText } from "./rate.js";   // effective interest per month (IR
 import { askLeave, footButtons, WORDS, nav as leaveNav, gate, blocked } from "./leave.js";
 import { grid } from "./grid.js";   // the standard table (Edit: choose the customer, then the loan)
 import { pickPop } from "./popup.js";
+import { dueMarks } from "./loanpop.js";   // 182 the dues look of every loan pop-up
 import { pickCols } from "./pickcols.js";
 import { openChequeFill, fillDown, hintFor, descKeys, nextChq } from "./chqfill.js";   // cheque numbers into the dues' Desc (Fill cheques / Alt+Q, Ctrl+D)
 import { custCounts, staleCustCounts } from "./loancounts.js";   // Live / NPA / Total chips in the customer pop-ups   // the search boxes' columns (owner's Developer settings)   // ✎ Edit: the customer, then the loan, in the pick pop-up
@@ -978,8 +979,8 @@ export function makeLoansPage(env) {
         h("div", { class: "ln2-stat2" },
           h("div", {}, h("div", { class: "ln2-cap" }, "Dues as on " + sd(t)),
             h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, h("th", {}, "No"), h("th", {}, "Date"), h("th", { class: "n" }, "Due"), h("th", { class: "n" }, "Paid"), h("th", {}, ""))),
-              h("tbody", {}, ds.map(x => h("tr", { class: ok(x) ? "done" : x.due_date <= t ? "late" : "" },
-                h("td", {}, x.due_no), h("td", {}, sd(x.due_date)), h("td", { class: "n" }, F(x.amount)), h("td", { class: "n" }, +x.paid ? F(x.paid) : ""), h("td", {}, stTxt(x))))),
+              h("tbody", {}, (DMk => ds.map(x => h("tr", { class: (ok(x) ? "done" : x.due_date <= t ? "late" : "") + " " + DMk.row(x) },
+                h("td", {}, DMk.no(h, x)), h("td", {}, sd(x.due_date)), h("td", { class: "n" }, F(x.amount)), h("td", { class: "n" }, +x.paid ? F(x.paid) : ""), h("td", {}, stTxt(x)))))(dueMarks(ds, t))),   // 182 the as-on line / coloured numbers (loanpop.js)
               h("tfoot", {}, h("tr", {}, h("td", {}, ""), h("td", {}, "Total"), h("td", { class: "n" }, F(tot)), h("td", { class: "n" }, F(ds.reduce((a, x) => a + +x.paid, 0))), h("td", {}, ""))))),
           h("div", {}, h("div", { class: "ln2-cap" }, "Loan ledger · " + cs.length + (cs.length === 1 ? " receipt" : " receipts")),
             ledgerTable(st, cs, coll))),
