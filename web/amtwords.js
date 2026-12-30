@@ -41,6 +41,7 @@ const whole = el => el.getAttribute("inputmode") === "numeric";
 
 let tip = null, cur = null;
 function show(el) {
+  if (el.dataset.notip) { hide(); return; }   // the screen shows the words itself
   const v = numOf(el.value);
   if (v == null || Math.abs(v) < 1000) { hide(); return; }   // small figures need no help
   if (!tip) { tip = document.createElement("div"); tip.className = "amt-tip"; tip.setAttribute("role", "status"); document.body.appendChild(tip); }
@@ -59,6 +60,7 @@ function hide() { if (tip) tip.style.display = "none"; }
 
 export function initAmountHelp() {
   document.addEventListener("focusin", e => { if (isMoney(e.target)) { cur = e.target; show(cur); } }, true);
+  document.addEventListener("click", e => { const el = e.target; if (el === padEl && document.activeElement === el && !padOff()) openPad(el); }, true);
   document.addEventListener("focusout", e => { if (e.target === cur) { cur = null; hide(); } }, true);
   document.addEventListener("input", e => { if (e.target === cur) show(cur); }, true);
   window.addEventListener("scroll", () => { if (cur) show(cur); }, true);
@@ -107,7 +109,8 @@ const isPhone = () => window.innerWidth < 761 && (window.matchMedia ? window.mat
 let pad = null, padEl = null;
 function initPad() {
   document.addEventListener("focusin", e => { const el = e.target;
-    if (!isMoney(el) || !isPhone() || padOff() || (el.dataset.c && !el.dataset.edit)) return;
+    const txt = el.tagName === "INPUT" && el.dataset.pad === "text";
+    if ((!isMoney(el) && !txt) || !isPhone() || padOff() || (el.dataset.c && !el.dataset.edit)) return;
     if (!el.dataset.im0) el.dataset.im0 = el.getAttribute("inputmode") || "-";
     el.setAttribute("inputmode", "none"); openPad(el); }, true);
   document.addEventListener("focusout", e => { if (e.target === padEl) setTimeout(() => { if (document.activeElement !== padEl) closePad(); }, 0); }, true);
@@ -118,29 +121,40 @@ function key(t, cls, fn, tip) {
   b.addEventListener("mousedown", e => e.preventDefault());
   b.addEventListener("click", e => { e.preventDefault(); if (padEl) fn(padEl); }); return b;
 }
+// FRESH (owner, 30/12/2026: the filled-in amount showed selected, "looks not good"): a figure already in the box when the
+// pad opens shows in grey; the first digit replaces it (a calculator's way), ⌫ / a letter / Next keep it
+function fresh(el, on) { el.classList.toggle("ap-fresh", !!on); }
 function put(el, t) {
+  if (el.classList.contains("ap-fresh")) { fresh(el, false); if (el.dataset.pad !== "text") { el.value = ""; } }
   const v = el.value, a = el.selectionStart ?? v.length, b = el.selectionEnd ?? v.length;
   if (t === "." && (whole(el) || v.includes("."))) return;
   el.value = v.slice(0, a) + t + v.slice(b); const p = a + t.length; try { el.setSelectionRange(p, p); } catch (e) {}
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
 function back(el) {
+  fresh(el, false);
   const v = el.value, a = el.selectionStart ?? v.length, b = el.selectionEnd ?? v.length;
   if (a === b && a === 0) return;
   const s = a === b ? a - 1 : a; el.value = v.slice(0, s) + v.slice(b); try { el.setSelectionRange(s, s); } catch (e) {}
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
-function mult(el, m) { el.setSelectionRange && el.setSelectionRange(el.value.length, el.value.length); const v = numOf(el.value); if (v) applyMult(el, v, m); }
+function mult(el, m) { fresh(el, false); el.setSelectionRange && el.setSelectionRange(el.value.length, el.value.length); const v = numOf(el.value); if (v) applyMult(el, v, m); }
 function nextBox(el) {
-  const ev = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }); el.dispatchEvent(ev);
-  if (ev.defaultPrevented || document.activeElement !== el) return;   // the screen moved on itself (loan, collections ...)
+  fresh(el, false);
+  if (el.dataset.padEnter !== "0") {   // data-pad-enter=0: Enter on that box would do more (save), Next only moves on
+    const ev = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }); el.dispatchEvent(ev);
+    if (ev.defaultPrevented || document.activeElement !== el) return;   // the screen moved on itself (loan, collections ...)
+  }
   el.dispatchEvent(new Event("change", { bubbles: true }));
   const all = [...document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled])")].filter(x => x.offsetParent);
   const i = all.indexOf(el), n = all[i + 1];
-  if (n) { n.focus(); if (n.select) try { n.select(); } catch (e) {} } else el.blur();
+  if (n) n.focus(); else el.blur();
 }
 function openPad(el) {
-  padEl = el;
+  if (el.dataset.pad === "text") return openTextPad(el);
+  if (tpad) tpad.style.display = "none";
+  padEl = el; fresh(el, String(el.value).trim() !== "");
+  try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
   if (!pad) {
     const t = thouKey().toUpperCase();
     pad = document.createElement("div"); pad.className = "ap-pad noprint"; pad.setAttribute("role", "group"); pad.setAttribute("aria-label", "Number pad");
@@ -158,7 +172,29 @@ function openPad(el) {
   pad.style.display = ""; document.body.classList.add("ap-open");
   setTimeout(() => { const r = el.getBoundingClientRect(), top = pad.getBoundingClientRect().top; if (r.bottom > top - 8) window.scrollBy(0, r.bottom - top + 60); if (cur === el) show(el); }, 30);
 }
-function closePad() { padEl = null; if (pad) pad.style.display = "none"; document.body.classList.remove("ap-open"); }
+function closePad() { if (padEl) fresh(padEl, false); padEl = null; if (pad) pad.style.display = "none"; if (tpad) tpad.style.display = "none"; document.body.classList.remove("ap-open"); }
+
+// THE APP'S LETTER PAD FOR SEARCH BOXES ON A PHONE (owner, 30/12/2026: "Party selection, use our own key board as iphone
+// showing 4 symbols"): a box with data-pad="text" (the customer / account search of the pick lists) opens letters A-Z, digits,
+// Space, ⌫, ABC (the phone's keyboard), Hide (the list stays, tap the box to bring the pad back) and Go (= Enter: takes the
+// highlighted one). Letters go in as small letters (the search does not mind the case).
+let tpad = null;
+function openTextPad(el) {
+  if (pad) pad.style.display = "none";
+  padEl = el;
+  if (!tpad) {
+    tpad = document.createElement("div"); tpad.className = "ap-pad ap-text noprint"; tpad.setAttribute("role", "group"); tpad.setAttribute("aria-label", "Letter pad");
+    const rows = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"].map(r => r.split("").map(c => [c, "", x => put(x, c.toLowerCase())]));
+    rows[3].push(["\u232B", "fn", back, "Delete"]);
+    rows.push([["ABC", "fn", x => { try { localStorage.setItem(PADKEY, "1"); } catch (e) {} x.setAttribute("inputmode", "text"); closePad(); x.blur(); setTimeout(() => x.focus(), 60); }, "Use the phone's own keyboard (☰ menu > Number pad brings the app's pads back)"],
+      ["Space", "sp", x => put(x, " ")], ["Hide", "fn", () => { if (tpad) tpad.style.display = "none"; document.body.classList.remove("ap-open"); }, "Hide the pad (tap the box to bring it back)"],
+      ["Go \u203A", "go", x => x.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))]]);
+    rows.forEach(r => { const row = document.createElement("div"); row.className = "ap-row";
+      r.forEach(([k, c, fn, tip]) => row.appendChild(key(k, c, fn, tip))); tpad.appendChild(row); });
+    document.body.appendChild(tpad);
+  }
+  tpad.style.display = ""; document.body.classList.add("ap-open");
+}
 // Settings > Figures: bring the pad back after ABC
 export const padIsOff = padOff;
 export function setPadOff(v) { try { if (v) localStorage.setItem(PADKEY, "1"); else localStorage.removeItem(PADKEY); } catch (e) {} }
