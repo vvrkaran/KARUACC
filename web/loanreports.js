@@ -270,7 +270,10 @@ export function makeLoanReportsPage(env) {
     if (ui.tab === "health") { const w0 = weekStartOf(ui.ason || todayISO()), w = wdWeek() === "next" ? addDays(w0, 7) : w0;
       need.push(["wd", "rpt_week_dues", { p_company: co.id, p_from: w, p_to: addDays(w, 6) }]);
       // 187 the Collections table under the group table: the receipts of the last 4 weeks (to the As on week's end)
-      need.push(["hc", "rpt_collections", { p_company: co.id, p_from: addDays(w0, -21), p_to: addDays(w0, 6), p_by: "collected" }]); }
+      need.push(["hc", "rpt_collections", { p_company: co.id, p_from: addDays(w0, -21), p_to: addDays(w0, 6), p_by: "collected" }]);
+      // 188 EXPECTED (owner, 30/12/2026: "Add Expected or Expected dues so that we can compare"): the dues dated in those
+      // 4 weeks (rpt_week_due_lines: loans not written off, not closed before the first week)
+      need.push(["hx", "rpt_week_due_lines", { p_company: co.id, p_from: addDays(w0, -21), p_to: addDays(w0, 6) }]); }
     if (ui.tab === "coll") need.push(["np", "rpt_loan_npa", { p_company: co.id, p_ason: ui.cto < ui.cfrom ? ui.cfrom : ui.cto }]);
     if (ui.tab === "detail" && ui.loan) need.push(["nh", "loan_npa_history", { p_loan: ui.loan }]);
     // 182 one call: every loan of every week (or month) with expected / collected / balance / paid old dues
@@ -293,7 +296,7 @@ export function makeLoanReportsPage(env) {
       const key = fn + JSON.stringify(args), d = ui.data[k];
       if (d && d.key === key) { if (d.loading) loading = true; continue; }
       ui.data[k] = { key, loading: true }; loading = true; ui.err = "";
-      sb.rpc(fn, args).then(({ data, error }) => { if (ui.data[k].key !== key) return; ui.data[k] = { key, rows: data, err: error ? niceError(error) : "" }; if (error && k !== "wd" && k !== "wdd" && k !== "hc") ui.err = niceError(error);   // week dues: its own error, in its card
+      sb.rpc(fn, args).then(({ data, error }) => { if (ui.data[k].key !== key) return; ui.data[k] = { key, rows: data, err: error ? niceError(error) : "" }; if (error && k !== "wd" && k !== "wdd" && k !== "hc" && k !== "hx") ui.err = niceError(error);   // week dues: its own error, in its card
         if (state.view === "loanrep") render(); });
     }
     WO = new Map(((ui.data.wo && ui.data.wo.rows) || []).map(r => [r.loan_id, r]));
@@ -399,7 +402,8 @@ export function makeLoanReportsPage(env) {
       return [hgBar(ui, base.map(r => r.loan_id)), ["A", "B"].includes(f.s) && strip(st), woStrip(), statusView(ui, base.filter(r => groupOk(f, HGM, r.loan_id)), openLoan, ratesOf(ui))]; })();
     else if (ui.tab === "health") body = wait("hl") ? loadingEl() : healthView(ui, ((ui.data.hl && ui.data.hl.rows) || []).filter(r => lnOk(r) && qOk(r)), openLoan,
       ui.data.wd && ui.data.wd.rows ? ui.data.wd.rows.filter(r => lnOk(r) && qOk(r)) : ui.data.wd && ui.data.wd.err ? [] : null, ui.data.wd && ui.data.wd.err, ui.data.wdd,
-      ui.data.hc && ui.data.hc.rows ? { rows: ui.data.hc.rows.filter(r => N(r.amount) !== 0 && lnOk(r) && qOk(r)) } : ui.data.hc && ui.data.hc.err ? { err: ui.data.hc.err } : null);
+      ui.data.hc && ui.data.hc.rows ? { rows: ui.data.hc.rows.filter(r => N(r.amount) !== 0 && lnOk(r) && qOk(r)) } : ui.data.hc && ui.data.hc.err ? { err: ui.data.hc.err } : null,
+      ui.data.hx && ui.data.hx.rows ? { rows: ui.data.hx.rows, flt: !!(ui.line || ui.q.trim()) } : ui.data.hx && ui.data.hx.err ? { err: ui.data.hx.err } : null);
     else if (ui.tab === "follow") body = wait("fu") || wait("hl") ? loadingEl() : followView(ui, ((ui.data.fu && ui.data.fu.rows) || []).filter(r => lnOk(r) && qOk(r)).map(r => Object.assign({}, r, { ason: ui.ason })), openLoan, toNpa);
     else if (ui.tab === "lines") body = wait("st") || wait("np") ? loadingEl() : [strip(st), linesView(ui, st, l => { (ui.hgf ||= {}).status = { s: "all", sub: "" }; go("status", { line: l, show: "run", cond: "all", lv: "run" }); })];
     else if (ui.tab === "forecast" && ui.fcList) body = wait("fl") || wait("st") || wait("np") ? loadingEl() : dueListView(ui, (ui.data.fl.rows || []).filter(r => lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)), openLoan,
@@ -1181,7 +1185,7 @@ export function makeLoanReportsPage(env) {
     void wkey;
     return { card, list };
   }
-  function healthView(ui, rows, openLoan, wrows, wkey, wdd, hc) {
+  function healthView(ui, rows, openLoan, wrows, wkey, wdd, hc, hx) {
     const WD = weekDues(ui, wrows, wkey, wdd), ph = phone(), hv = ph && ui.hlv === "week" ? "week" : "health";
     const phSw = ph && h("div", { class: "wd-phsw", role: "group" }, [["health", "Loan health"], ["week", "Week dues"]].map(([k, t]) =>
       h("button", { class: "seg" + (hv === k ? " on" : ""), "aria-pressed": String(hv === k), onclick: () => { ui.hlv = k; render(); } }, t)));
@@ -1255,8 +1259,31 @@ export function makeLoanReportsPage(env) {
         empty: "No receipts.", foot: ls.length ? ["Total " + ls.length, "", "", "", M(T) + " (" + Tn + ")"] : null });
       document.body.append(el);
     }
-    const cc = (k, w, strong) => { const cs = cIn(k, w), v = cs.reduce((a, c) => a + N(c.amount), 0);
-      return h("td", { class: "n" + (strong ? " b" : "") }, v ? h("button", { class: "wd-rc", title: cs.length + " receipts · tap: the loans", onclick: e => { e.stopPropagation(); collPop(k, w); } }, M(v)) : ""); };
+    // EXPECTED: the dues dated in the week of the group's loans (a loan not in the groups = Closed / other; with a Line or
+    // search filter only the loans shown); under each Collected figure, a tap opens the loans with their dues that week
+    const hxR = (hx && hx.rows || []).filter(d => grpOf.has(d.loan_id) || !hx.flt);
+    const xIn = (k, w) => hxR.filter(d => (w ? wkOf(d.due_date) === w : wkOf(d.due_date)) && inK(k, d));
+    function expPop(k, w) {
+      const ds = xIn(k, w), m = new Map(), cs = cIn(k, w), paid = new Map();
+      for (const c of cs) paid.set(c.loan_id, (paid.get(c.loan_id) || 0) + N(c.amount));
+      for (const d of ds) { if (!m.has(d.loan_id)) m.set(d.loan_id, { r: grpOf.get(d.loan_id), id: d.loan_id, amt: 0, n: 0, first: d.due_date }); const x = m.get(d.loan_id); x.amt += N(d.amount); x.n++; if (d.due_date < x.first) x.first = d.due_date; }
+      const ls = [...m.values()].sort((a, b) => a.first.localeCompare(b.first) || b.amt - a.amt), lab = k === "Z" ? "Closed / other loans" : k === "T" ? "All loans" : G.find(g => g[0] === k)[1];
+      const per = w ? "week " + fDs(w).slice(0, 5) + " – " + fDs(addDays(w, 6)) : "4 weeks " + fDs(wks[0]).slice(0, 5) + " – " + fDs(addDays(wks[3], 6));
+      const T = ls.reduce((a, x) => a + x.amt, 0), P = ls.reduce((a, x) => a + (paid.get(x.id) || 0), 0);
+      const el = popup(h, { title: "Expected · " + lab + " · " + ls.length + (ls.length === 1 ? " loan" : " loans"), wide: true, cls: "tw-pop hl-pop", onClose: () => el.remove(),
+        sub: per + " · the dues dated then · group as on " + fD(today), chips: [["Expected", M(T)], ["Collected from these loans", M(P)]],
+        cols: [{ t: "Loan" }, { t: "Loan info" }, { t: "Group" }, { t: "Due date" }, { t: "Expected", n: true }, { t: "Collected", n: true }],
+        rows: ls.slice(0, 500).map(x => ({ cells: [x.r ? h("span", {}, x.r.customer, loanBtn(h, () => loanPopUp(env, "detail", x.r, today, state.company.id), x.r.customer)) : h("span", { class: "s" }, "(closed / other loan)"),
+          x.r ? loanNote(h, x.r) : "", x.r ? x.r.sub : "closed / other", fDs(x.first).slice(0, 5) + (x.n > 1 ? " +" + (x.n - 1) : ""), h("b", {}, M(x.amt)), paid.get(x.id) ? M(paid.get(x.id)) : ""] })),
+        empty: "No dues.", foot: ls.length ? ["Total " + ls.length, "", "", "", M(T), M(P)] : null,
+        note: "Expected = the loan's dues dated in the period (+N = more dues then). Collected = its receipts in the period (they may pay older dues too)." });
+      document.body.append(el);
+    }
+    const cc = (k, w, strong) => { const cs = cIn(k, w), v = cs.reduce((a, c) => a + N(c.amount), 0), ds = xIn(k, w), x = ds.reduce((a, d) => a + N(d.amount), 0);
+      return h("td", { class: "n hl-cx" + (strong ? " b" : "") },
+        h("div", {}, v ? h("button", { class: "wd-rc", title: cs.length + " receipts · tap: the loans", onclick: e => { e.stopPropagation(); collPop(k, w); } }, M(v)) : "\u00a0"),
+        hx && hx.rows && h("div", { class: "hl-exp" }, x ? h("button", { class: "wd-rc", title: "Expected: the dues dated then · tap: the loans", onclick: e => { e.stopPropagation(); expPop(k, w); } }, M(x)) : "\u00a0",
+          x && k === "T" ? h("span", { class: "hl-pct" + (v >= x ? " hl-ok" : "") }, " " + Math.round(v * 100 / x) + "%") : null)); };
     // A / B / C first; a tap on a state opens its sub-groups (so the table fits the laptop screen)
     const hcOpen = ui.hcOpen ||= new Set();
     const collRow = ([k, lab, tip]) => { const top = k.length === 1 && k !== "T" && k !== "Z", open = top && hcOpen.has(k);
@@ -1267,13 +1294,15 @@ export function makeLoanReportsPage(env) {
         wks.map(w => cc(k, w, top)), cc(k, null, true)); };
     const collT = h("div", { class: "tw-card tw-tab hl-coll" },
       h("div", { class: "tw-q" }, "Collections · by week · " + fDs(wks[0]).slice(0, 5) + " – " + fDs(addDays(wks[3], 6)),
-        !ph && h("span", { class: "hl-info", title: "Receipts (by collected date) of the loans of each group, Monday to Sunday; the group is the loan's group as on " + fD(today) + ". Closed / other = loans paid in full or written off. Total = every receipt. Tap an amount for its loans." }, " ⓘ")),
+        h("span", { class: "hl-leg" }, h("b", {}, "Collected"), " over ", h("span", {}, "expected")),
+        !ph && h("span", { class: "hl-info", title: "In each cell: top = Collected (receipts by collected date, Monday to Sunday); below, small = Expected (the dues dated that week); the Total line also gives Collected as % of Expected. The group is the loan's group as on " + fD(today) + ". Closed / other = loans paid in full or written off. Collected can be more than Expected: receipts also pay older dues. Tap an amount for its loans." }, " ⓘ")),
       hc && hc.err ? h("div", { class: "err" }, "Collections could not be read: " + hc.err) : !hc ? h("div", { class: "s" }, "Loading…") :
+      [hx && hx.err ? h("div", { class: "err" }, "Expected dues could not be read: " + hx.err) : null,
       h("table", { class: "cp-t hl-ct" },
         h("thead", {}, h("tr", {}, [h("th", {}, "Group")].concat(wks.map(w => h("th", { class: "n" + (w === w0 ? " hl-now" : ""), title: fD(w) + " – " + fD(addDays(w, 6)) }, (w === w0 ? "This wk " : "") + fDs(w).slice(0, 5))),
           [h("th", { class: "n" }, "4 weeks")]))),
         h("tbody", {}, G.concat([["Z", "Closed / other loans", "Loans paid in full or written off"]]).map(collRow)),
-        h("tfoot", {}, collRow(["T", "Total"]))));
+        h("tfoot", {}, collRow(["T", "Total"])))]);
     return h("div", { class: "tw-page" + (ph ? "" : " hl-slim") }, phSw,
       h("div", { class: "tw-grid hl-grid3" + (ph ? "" : " hl-grid4") }, card("A", "good"), card("B", "mid"), card("C", "bad"), !ph && WD.card),
       h("div", { class: ph ? "" : "hl-row2" }, h("div", { class: "tw-card tw-wide tw-tab" },
