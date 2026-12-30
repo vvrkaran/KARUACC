@@ -2208,6 +2208,43 @@ function agentShell(cur) {
     state.toast && h("div", { class: "toast" }, state.toast.text, state.toast.undo && h("button", { onclick: state.toast.undo }, "Undo")),
   ].filter(Boolean);
 }
+// PHONE TOP BAR AND MENU (owner, 30/12/2026, phone review step 1: "The menu should be intuitive / grouped. Currently all
+// links / options showing long scroll method"): the top bar keeps only ⌂ Home, the company, 🔔, Aa and ☰ Menu (it fits a
+// 360 px phone); the old sideways row of every screen is gone. ☰ opens the grouped menu (rail.phoneMenu: search, Recent,
+// the laptop's groups); the calculator, update, full screen, sign out and the version moved into its App section.
+// The bottom bar (Home · Entry · Loans · Reports · More) shows on the screens without their own Save bar (it replaces the ＋).
+const PH_TAB_PAGES = ["dashboard", "reports", "loanrep", "dueslist", "thisweek", "recent", "npawo", "duesrec", "statements"];
+function phoneMenuOpen() {
+  const tail = [
+    { label: "Calculator", act: () => { const b = calcBtn(); b.click(); } },
+    { label: updateReady ? "Update ready: tap to update" : "Get the latest version", act: updateApp },
+    document.documentElement.requestFullscreen ? { label: fsOn() ? "Leave full screen" : "Full screen", act: fsToggle } : null,
+    { label: "Sign out (" + (state.me.login_name || state.me.mobile || String(state.me.email || "").split("@")[0] || logins.person(state.me)) + ")", act: signOut },
+    { label: "Version v" + VERSION + " (tell this when you call for help)", act: () => {} }].filter(Boolean).map((x, i) => Object.assign({ key: "app:" + i }, x));
+  rail.phoneMenu(popup, tail);
+}
+function phoneTop() {
+  const foc = state.company && state.page === "collections" && (focusWanted(state.view === "collections" && state.collFocus)
+    ? h("button", { class: "btn sec fbar-menu top-focus", title: "Show the menu and the normal top bar", "aria-label": "Show the menu", onclick: () => setFocus(false) }, "☰")
+    : null);
+  return h("div", { class: "top ph-top" }, foc,
+    h("button", { class: "home-btn", title: "Home: the Dashboard with fresh figures", "aria-label": "Home", onclick: goHome }, "⌂"),
+    h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: changeCompany }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
+    pendBtn("disp-btn"),
+    barTools("disp-btn")[0],
+    h("button", { class: "disp-btn ph-menu-btn" + (updateReady ? " ready" : ""), title: "Menu: every screen and report, in groups", "aria-label": "Menu", onclick: phoneMenuOpen }, "☰"));
+}
+function phoneTabs() {
+  const ok = id => PAGES.some(p => p.id === id && pageAllowed(p));
+  const T = (on, ic, t, fn) => h("button", { class: "ph-tab" + (on ? " on" : ""), "aria-current": on ? "page" : null, onclick: fn }, h("span", { class: "ph-tic", "aria-hidden": "true" }, ic), h("span", { class: "ph-tt" }, t));
+  const goP = (id, lr) => () => { if (lr) { const l = (state.ui.loanrep ||= {}); Object.assign(l, { tab: lr, back: null }); } state.page = id; render(); };
+  return h("nav", { class: "ph-tabs", "aria-label": "Main" },
+    T(state.page === "dashboard", "⌂", "Home", goHome),
+    T(false, "\uFF0B", "Entry", newMenu),
+    ok("loanrep") ? T(state.page === "loanrep", "\uD83D\uDCB0", "Loans", goP("loanrep")) : null,
+    ok("reports") ? T(state.page === "reports", "\uD83D\uDCCA", "Reports", goP("reports")) : null,
+    T(false, "☰", "More", phoneMenuOpen));
+}
 function build() {
   if (!configured) return [h("div", { class: "login" }, h("h2", {}, "Almost there"), h("div", { class: "warn" }, "Open web/config.js and paste your Supabase project URL and anon key, then upload the file again."))];
   if (!state.session) return [loginPage()];
@@ -2221,35 +2258,12 @@ function build() {
   if (state.picking || (cur.needsCompany && !state.company)) return [workspaces.banner(), selectCompanyPage()].filter(Boolean);
   const am = agentMode(); document.body.classList.toggle("agent-mode", am);
   if (am) { if (!AGENT_PAGES.includes(state.page)) state.page = "agentcoll"; return agentShell(pages.find(p => p.id === state.page) || pages.find(p => p.id === "agentcoll")); }
-  const nav = [];
-  for (const [g, label] of GROUPS) {                  // the groups and order the owner chose (Settings > Menu & Dashboard)
-    const ps = layout.sorted(pages.filter(p => p.menu !== false && layout.groupOf(p) === g));
-    if (!ps.length) continue;
-    nav.push(h("div", { class: "sub" + (g === "dev" ? " dev" : "") }, label, g === "dev" ? h("span", { class: "lay-only" }, "only you") : null));
-    ps.forEach(p => nav.push(h("button", { class: p.id === cur.id ? "on" : "", onclick: () => { state.page = p.id; if (getDisplay().screen === "full") state.showMenu = false; render(); } }, p.label)));
-  }
   return [
     workspaces.banner(),
-    window.innerWidth >= 761 ? topBar.bar() : h("div", { class: "top" }, state.company && window.innerWidth < 761 && (focusWanted(state.view === "collections" && state.page === "collections" && state.collFocus)
-        ? h("button", { class: "btn sec fbar-menu top-focus", title: "Show the menu and the normal top bar", "aria-label": "Show the menu", onclick: () => setFocus(false) }, "☰")
-        : h("button", { class: "btn sec fbar-menu top-focus", title: "Focus: hide the menu, small top bar (more room for the screen)", "aria-label": "Focus: hide the menu", onclick: () => setFocus(true) }, "⤢")),
-      h("button", { class: "home-btn", title: "Home: close everything and open the Dashboard with fresh figures (Alt+H)", "aria-label": "Home", onclick: goHome }, "⌂", h("span", { class: "home-t" }, " Home")),
-      h("h1", { class: "brand-h" }, h("img", { class: "brand-ic", src: "icon.svg", alt: "", "aria-hidden": "true" }), "FINyx Books"),   // the app's icon before the name (owner)
-      h("button", { class: "chip", title: state.company ? state.company.name : null, onclick: changeCompany }, state.company ? h("span", { class: "chip-t" }, state.company.name + (isBranch() ? " (branch)" : "")) : null, state.company ? " ▾" : "Select company ▾"),
-      state.company && window.innerWidth >= 761 ? rail.topMenus() : null,   // owner: the menus in the top bar (rail.js topMenus)
-      // owner: "keep the user name only (not the full name) in the top banner"; the name, workspace and role are in the tip
-      h("span", { class: "who", title: [logins.person(state.me), state.ws && state.ws.name, state.ws && state.ws.acting ? "admin (setting up)" : state.me.role].filter(Boolean).join(" · ") },
-        state.me.login_name || state.me.mobile || String(state.me.email || "").split("@")[0] || logins.person(state.me)),
-      pendBtn("disp-btn"),
-      calcBtn("disp-btn"),
-      barTools("disp-btn")[0],
-      h("button", { class: "disp-btn upd-icon" + (updateReady ? " ready" : ""), title: updateReady ? "A new version is ready: tap to update (asks first if something is not saved)" : "Get the latest version: reload the app with the newest build (asks first if something is not saved)", "aria-label": "Get the latest version", onclick: updateApp }, "\u27F3"),
-      barTools("disp-btn").slice(1),
-      h("span", { class: "s app-ver", title: "Tell this number when you call for help" }, "v" + VERSION),
-      h("button", { class: "btn sec", style: "height:36px", onclick: signOut }, "Sign out")),
+    window.innerWidth >= 761 ? topBar.bar() : phoneTop(),
     // the ＋ only on screens without their own Save bar (entry screens keep their buttons free)
-    window.innerWidth < 761 && state.company && ["dashboard", "reports", "loanrep", "dueslist", "thisweek", "recent", "npawo", "duesrec", "statements"].includes(state.page) && h("button", { class: "ph-fab", "aria-label": "Quick entries", title: "Quick entries", onclick: newMenu }, "\uFF0B"),
-    h("div", { class: "shell" }, window.innerWidth >= 761 ? null : h("div", { class: "nav" }, nav), h("div", { class: "main" }, state.offline && state.page !== "agentcoll" && h("div", { class: "warn" }, "📴 No signal: only My collections works now. Everything loads again when the signal is back."),
+    window.innerWidth < 761 && state.company && PH_TAB_PAGES.includes(state.page) && phoneTabs(),
+    h("div", { class: "shell" }, h("div", { class: "main" }, state.offline && state.page !== "agentcoll" && h("div", { class: "warn" }, "📴 No signal: only My collections works now. Everything loads again when the signal is back."),
       state.yearsMissing && h("div", { class: "err" }, "The database update 009 (financial years) has not been run yet. Run sql/1_FINAL_database_script.sql in Supabase."), cur.view())),
     state.display && displaySheet(h, () => { state.display = false; render(); }, render, () => { state.page = "prefs"; render(); }),
     state.toast && h("div", { class: "toast" }, state.toast.text, state.toast.undo && h("button", { onclick: state.toast.undo }, "Undo")),

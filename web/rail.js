@@ -321,5 +321,40 @@ export function makeRail(env) {
         if (!x.key || x.act) continue;
         out.push({ label: x.label, path: [m.t, String(c.t).replace(/^\S+\s(?=\S)/u, s => /\p{L}/u.test(s) ? s : ""), sec].filter(Boolean), go: () => goMode(x, c.mode) }); } }
     return out; };
-  return { rail, topMenus, findItems, closeTop: () => { tm.open = null; }, reportLists, goItem: it => go(it), close: () => { ui.open = null; ui.sub = null; }, arrange: lay => arrange(lay), explicit, catalog: () => catalog(true), meta, layoutOf, commonItems };
+  // THE PHONE MENU (owner, 30/12/2026: "The menu should be intuitive / grouped. Currently all links / options showing long
+  // scroll method"): the SAME groups and order as the laptop's top menus (and the owner's Menu & Dashboard arrangement):
+  // a search box, Recent, then one section per group (Entries, Reports · Accounts / Loans / Common / Extra, Settings,
+  // Extras, Under Dev) with its items as tiles; a section's lines (headings) become small sub-headings. tail = extra
+  // tiles (calculator, update, sign out ...) from app.js. Opened by the top ☰ and the bottom bar's More.
+  function phoneMenu(popup, tail) {
+    const G = groups(), secs = [];
+    for (const g of G) { if (g.k === "rep") { for (const s of g.subs) secs.push({ t: s.t, icon: s.icon, items: s.items }); continue; }
+      secs.push({ t: g.t, icon: g.icon, items: g.items, rec: g.rec }); }
+    const rec = secs.find(x => x.rec); const order = rec ? [rec, ...secs.filter(x => x !== rec)] : secs;
+    let el = null, q = "";
+    const close = () => { if (el) el.remove(); };
+    const pick = it => { close(); if (it.act) it.act(); else go(it); };
+    const box = h("div", { class: "pm-list" });
+    const tile = it => h("button", { class: "pm-it", onclick: () => pick(it) }, it.label);
+    const draw = () => {
+      const f = q.trim().toLowerCase(), out = [];
+      for (const s of order.concat(tail && tail.length ? [{ t: "App", icon: "\u2699\uFE0F", items: tail }] : [])) {
+        let items = (s.items || []).filter(x => x && (x.key || x.act || x.sec || x.line));
+        if (f) items = items.filter(x => (x.key || x.act) && String(x.label).toLowerCase().includes(f));
+        if (s.rec && !f) items = items.filter(x => x.key).slice(0, 6);
+        if (!items.some(x => x.key || x.act)) continue;
+        const kids = []; let run = [];
+        const flush = () => { if (run.length) kids.push(h("div", { class: "pm-grid" }, run)); run = []; };
+        for (const x of items) { if (x.line || x.sec) { flush(); const hd = x.head || x.sec; if (hd && !f) kids.push(h("div", { class: "pm-sh" }, hd)); } else run.push(tile(x)); }
+        flush();
+        out.push(h("section", { class: "pm-sec" + (s.rec ? " pm-rec" : "") }, h("div", { class: "pm-h" }, h("span", { class: "pm-ic", "aria-hidden": "true" }, s.icon), s.t), kids)); }
+      box.replaceChildren(...(out.length ? out : [h("div", { class: "s", style: "padding:12px" }, "Nothing matches \u201C" + q + "\u201D.")]));
+    };
+    const inp = h("input", { class: "pm-q", type: "search", placeholder: "Find a screen or report\u2026", "aria-label": "Find a screen or report", oninput: e => { q = e.target.value; draw(); } });
+    draw();
+    el = popup(h, { title: "Menu", cls: "ph-menu", onClose: close, body: h("div", {}, inp, box) });
+    document.body.append(el);
+    return el;
+  }
+  return { rail, topMenus, findItems, phoneMenu, closeTop: () => { tm.open = null; }, reportLists, goItem: it => go(it), close: () => { ui.open = null; ui.sub = null; }, arrange: lay => arrange(lay), explicit, catalog: () => catalog(true), meta, layoutOf, commonItems };
 }
