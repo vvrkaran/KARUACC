@@ -32,13 +32,16 @@ export function makeRail(env) {
   // added to it); Reports opens a small list of its sub menus, each opening its own list beside it; Reports · Extra ("rext",
   // migration 099) starts empty and shows once the owner puts items in it
   const DEF = {
-    trans: ["p:vouchers", "v:bank", "p:journals", "p:opening", "-", "p:loans", "p:collections", "p:dueslist", "p:npawo", "p:agentcoll", "p:agentapprove", "-", "p:bankimport", "p:ledgeredit",
+    trans: ["p:vouchers", "v:bank", "p:journals", "p:opening", "-", "p:loans", "p:collections", "p:npawo", "p:agentcoll", "p:agentapprove", "-", "p:bankimport", "p:ledgeredit",
       "-", "p:parties", "p:lines", "-", "p:ledgers", "p:groups", "p:coa", "p:heads", "-", "p:companies", "p:standing"],
     racc: ["r:ledger", "r:daybook", "-", "r:tb", "r:pl", "r:bs", "r:wc"],
     rloan: ["p:thisweek", "-", "l:status", "l:health", "l:lines", "l:detail", "l:ledger", "l:closed", "-", "l:forecast", "l:npl", "l:wo", "p:npawo", "-", "l:sum", "l:coll"],
     rext: [],
     set: ["p:prefs", "p:layout", "p:devset", "-", "p:users", "p:workspaces", "-", "p:lock", "p:import", "p:backup", "p:activity"],
-    extra: ["p:recent", "p:stmtan", "p:statements", "-", "a:calc", "a:upd"] };
+    // the Dues list kept as a BACKUP in Extras (owner, 30/12/2026: "I decided to skip duelist functionality (Keep some where
+    // as back up) - throughout going to use A/B/C"): moved out of Entries, also from a saved arrangement
+    extra: ["p:recent", "p:stmtan", "p:statements", "-", "p:dueslist", "-", "a:calc", "a:upd"] };
+  const ONLY_IN = { "p:dueslist": "extra" };
   const META = [["trans", "\u270D", "Entries"], ["racc", "\uD83D\uDCD2", "Reports \u00B7 Accounts", "Accounts"],
     ["rloan", "\uD83D\uDCB0", "Reports \u00B7 Loans", "Loans"], ["rext", "\uD83D\uDCC8", "Reports \u00B7 Extra", "Extra"],
     ["set", "\u2699", "Settings"], ["extra", "\u2728", "Extras"]];
@@ -62,7 +65,7 @@ export function makeRail(env) {
     const saved = (lay && lay.rail) || {}, placed = new Set(), out = {};
     const src = g => { if (g !== "trans" || !Array.isArray(saved.master) || !saved.master.length) return Array.isArray(saved[g]) ? saved[g] : DEF[g];
       return [...(Array.isArray(saved.trans) ? saved.trans : DEF.trans), "-", ...saved.master]; };   // an older arrangement's Master list
-    for (const [g] of META) out[g] = src(g).filter(k => isLn(k) || (cat.has(k) && !placed.has(k) && !!placed.add(k)));
+    for (const [g] of META) out[g] = src(g).filter(k => isLn(k) || (cat.has(k) && (!ONLY_IN[k] || ONLY_IN[k] === g) && !placed.has(k) && !!placed.add(k)));
     // a NEW item (not in the saved arrangement) goes next to the item before it in the standard list (Bank Voucher after
     // Vouchers), else at the end of its standard list, else Extras
     for (const k of cat.keys()) if (!placed.has(k)) { const g = (META.find(([g]) => DEF[g].includes(k)) || ["extra"])[0];

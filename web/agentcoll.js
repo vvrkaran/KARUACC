@@ -24,7 +24,10 @@ const time = s => { try { return new Date(s).toLocaleTimeString("en-IN", { hour:
 const loanShort = r => { const d = String(r.loan_date || ""); const t = r.frequency === "MONTHLY" ? "MLY" : (d => d === 14 ? "2WK" : d + "D")(r.every_days || (r.frequency === "WEEKLY" ? 7 : 1));
   return d.slice(8, 10) + d.slice(5, 7) + d.slice(2, 4) + " " + t; };
 const R = n => nfLoan(Number(n || 0));
-const ST = { WAITING: ["Waiting", "ag-w"], APPROVED: ["Approved", "ag-ok"], REJECTED: ["Rejected", "ag-no"] };
+// THREE STEPS (owner, 30/12/2026, migration 191): Collected (WAITING) -> Approved (optional) -> Posted (on a Collections
+// sheet line: r.posted); posting is done in Collections > Load > Phone entries
+const stK = r => r.posted ? "POSTED" : r.status;
+const ST = { WAITING: ["Collected", "ag-w"], APPROVED: ["Approved", "ag-ok"], REJECTED: ["Rejected", "ag-no"], POSTED: ["Posted", "ag-ok"] };
 
 export function makeAgentColl(env) {
   const { h, sb, state, render, toast, niceError, picker } = env;
@@ -208,7 +211,7 @@ export function makeAgentColl(env) {
         h("button", { class: "btn", disabled: !f.loan || ui.saving, onclick: save }, ui.saving ? "Saving…" : f.id || f.qid ? "Save change" : online ? "Save · waits for approval" : "Save on phone")));
 
     const L = ui.list || ui.listOld || [];
-    const tot = st => L.filter(r => r.status === st).reduce((s, r) => s + Number(r.amount), 0);
+    const tot = st => L.filter(r => stK(r) === st).reduce((s, r) => s + Number(r.amount), 0);
     const qTot = Qhere.reduce((s, x) => s + Number(x.amount), 0);
     const qItem = x => h("div", { class: "ag-it ag-q" + (x.err ? " bad" : "") },
       h("div", { class: "ag-l1" }, h("b", {}, x.customer), h("span", { class: "grow" }), h("b", {}, R(x.amount))),
@@ -220,7 +223,7 @@ export function makeAgentColl(env) {
       h("div", { class: "ag-lh" }, h("b", {}, "My receipts · " + fmtD(ui.date)),
         h("span", { class: "s" }, (L.length || Qhere.length) ? [(L.length + Qhere.length) + " · ",
           Qhere.length ? [h("span", { class: "ag-ph" }, "On phone " + R(qTot)), " · "] : null,
-          h("span", { class: "ag-w" }, "Waiting " + R(tot("WAITING"))), " · ", h("span", { class: "ag-ok" }, "Approved " + R(tot("APPROVED")))] : "")),
+          h("span", { class: "ag-w" }, "Collected " + R(tot("WAITING"))), " · ", h("span", { class: "ag-ok" }, "Approved " + R(tot("APPROVED"))), " · ", h("span", { class: "ag-ok" }, "Posted " + R(tot("POSTED")))] : "")),
       ui.listOldAt && !ui.list ? h("div", { class: "s ag-w" }, "As last seen " + fmtD(ui.listOldAt.slice(0, 10)) + " " + time(ui.listOldAt) + " (no signal)") : null,
       Qhere.slice().reverse().map(qItem),
       ui.list === null && !ui.listOld ? (Qhere.length ? null : h("div", { class: "s" }, online ? "Loading…" : "No signal: the receipts already sent show when it is back.")) :
@@ -230,10 +233,10 @@ export function makeAgentColl(env) {
         L.slice().reverse().map(r => h("div", { class: "ag-it" },
           h("div", { class: "ag-l1" }, h("b", {}, r.customer), h("span", { class: "grow" }), h("b", {}, R(r.amount))),
           h("div", { class: "ag-l2 s" }, time(r.entered_at) + " · " + loanShort(r) + " · " + modeName(r.pay_mode) + (r.narration ? " · " + r.narration : ""),
-            h("span", { class: "grow" }), h("span", { class: "ag-st " + ST[r.status][1] }, ST[r.status][0])),
+            h("span", { class: "grow" }), h("span", { class: "ag-st " + ST[stK(r)][1] }, ST[stK(r)][0])),
           r.status === "REJECTED" && r.reason ? h("div", { class: "ag-no s" }, "Reason: " + r.reason + (r.decided_by ? " (" + r.decided_by + ")" : "")) : null,
-          r.status === "APPROVED" ? h("div", { class: "s" }, "Approved" + (r.decided_by ? " by " + r.decided_by : "") + " · on the Collections sheet") : null,
-          r.status === "WAITING" && r.mine && ui.list ? h("div", { class: "ag-acts" }, h("button", { class: "mini", onclick: () => edit(r) }, "✎ Change"), h("button", { class: "mini danger", onclick: () => del(r) }, "Delete")) : null)));
+          r.posted ? h("div", { class: "s" }, "Posted on the Collections sheet") : r.status === "APPROVED" ? h("div", { class: "s" }, "Approved" + (r.decided_by ? " by " + r.decided_by : "") + " · to be posted") : null,
+          r.status === "WAITING" && !r.posted && r.mine && ui.list ? h("div", { class: "ag-acts" }, h("button", { class: "mini", onclick: () => edit(r) }, "✎ Change"), h("button", { class: "mini danger", onclick: () => del(r) }, "Delete")) : null)));
 
     // PROFESSIONAL AGENT SCREEN (owner, 30/12/2026: "Agent login screen not at all professional (if there is no collection
     // for him). Redesign it professionally"): a greeting card with the day's figures (collected, receipts, waiting,
@@ -248,7 +251,7 @@ export function makeAgentColl(env) {
       h("div", { class: "ag-hamt" }, "₹" + R(allAmt)),
       h("div", { class: "ag-hsub" }, nRec ? nRec + (nRec === 1 ? " receipt" : " receipts") + " collected" : "Nothing collected yet"),
       h("div", { class: "ag-hst" },
-        h("span", {}, h("b", {}, "₹" + R(tot("WAITING"))), "Waiting"), h("span", {}, h("b", {}, "₹" + R(tot("APPROVED"))), "Approved"),
+        h("span", {}, h("b", {}, "₹" + R(tot("WAITING"))), "Collected"), h("span", {}, h("b", {}, "₹" + R(tot("APPROVED"))), "Approved"), h("span", {}, h("b", {}, "₹" + R(tot("POSTED"))), "Posted"),
         Qhere.length ? h("span", {}, h("b", {}, "₹" + R(qTot)), "On phone") : null));
     const doneL = new Set(L.filter(r => r.status !== "REJECTED").map(r => r.loan_id).concat(Qhere.map(x => x.loan_id)));
     const todo = ui.date === today() && ui.loans && ui.st ? ui.loans.filter(l => { const x = ui.st[l.id]; return x && Number(x.overdue) > 0 && !doneL.has(l.id); })
@@ -321,12 +324,12 @@ export function makeAgentColl(env) {
     const allOn = L.length && L.every(r => sel.has(r.id));
     const approve = async ids => {
       if (!ids.length) return toast("Tick the receipts to approve");
-      if (!confirm("Approve " + ids.length + " receipt(s)? They go to the end of each day's Collections sheet and are posted.")) return;
+      if (!confirm("Approve " + ids.length + " receipt(s)? They are marked Approved (checked). Post them from Collections > Load > 2. Phone entries.")) return;
       ui.busy = true; render();
       const { data, error } = await sb.rpc("agent_coll_approve", { p_ids: ids });
       ui.busy = false;
       if (error) { toast(niceError(error)); render(); return; }
-      toast("Approved: " + data + " receipt(s), added to Collections"); ui.sel = []; ui.list = null; ui.done = null; env.refreshPending && env.refreshPending(); render();
+      toast("Approved: " + data + " receipt(s). Post them from Collections > Load > Phone entries"); ui.sel = []; ui.list = null; ui.done = null; env.refreshPending && env.refreshPending(); render();
     };
     const reject = async ids => {
       if (!ids.length) return toast("Tick the receipts to reject");
@@ -362,12 +365,12 @@ export function makeAgentColl(env) {
     const doneCard = r => h("div", { class: "ag-ac" },
       h("div", { class: "ag-ac1" }, h("b", { class: "grow" }, r.customer), h("b", { class: "ag-acamt" }, "₹" + R(r.amount))),
       h("div", { class: "s ag-ac2" }, fmtD(r.coll_date) + " · 📱 " + (r.by || "") + " · " + loanShort(r) + " · " + modeName(r.pay_mode)),
-      h("div", { class: "ag-ac2" }, h("span", { class: "ag-st " + ST[r.status][1] }, ST[r.status][0]), h("span", { class: "s" }, " " + (r.decided_by ? "by " + r.decided_by : "") + (r.decided_at ? " · " + fmtD(r.decided_at.slice(0, 10)) + " " + time(r.decided_at) : ""))),
+      h("div", { class: "ag-ac2" }, h("span", { class: "ag-st " + ST[stK(r)][1] }, ST[stK(r)][0]), h("span", { class: "s" }, " " + (r.decided_by ? "by " + r.decided_by : "") + (r.decided_at ? " · " + fmtD(r.decided_at.slice(0, 10)) + " " + time(r.decided_at) : ""))),
       r.reason ? h("div", { class: "s ag-no" }, "Reason: " + r.reason) : null,
       h("div", { class: "ag-ac3" }, h("button", { class: "mini ag-ld", onclick: () => openLoanDetail(r, r.customer) }, "📄 Loan details ›")));
     if (ph) return h("div", { class: "ag-page ag-app" },
       h("div", { class: "row ag-top" }, h("h2", {}, "Approve collections"),
-        h("div", { class: "seg" }, [["waiting", "Waiting" + (L.length ? " (" + L.length + ")" : "")], ["done", "Last 7 days"]].map(([k, t]) =>
+        h("div", { class: "seg" }, [["waiting", "To approve" + (L.length ? " (" + L.length + ")" : "")], ["done", "Last 7 days"]].map(([k, t]) =>
           h("button", { class: ui.show === k ? "on" : "", onclick: () => { ui.show = k; render(); } }, t)))),
       others.length ? h("div", { class: "ag-others s" }, "Also waiting: ", others.map(p => h("button", { class: "chip", onclick: () => { const c = (state.companies || []).find(x => x.id === p.company_id);
         if (c && env.switchCompany) { env.switchCompany(c); state.page = "agentapprove"; render(); } } }, p.code + " · " + p.n + " ›"))) : null,
@@ -380,11 +383,11 @@ export function makeAgentColl(env) {
             h("button", { class: "btn sec", disabled: ui.busy, onclick: () => approve(L.map(r => r.id)) }, "Approve all (" + L.length + ")"),
             h("button", { class: "btn sec", disabled: ui.busy || !ui.sel.length, onclick: () => reject(ui.sel) }, "Reject ticked…"))),
         L.map(card),
-        h("div", { class: "s cp-note" }, "Approved receipts go to the END of their day's Collections sheet in the order ticked, marked 📱 with the agent's name.")]
+        h("div", { class: "s cp-note" }, "Approving is optional: it marks a receipt checked (Collected → Approved). Posting is done on the Collections sheet: Load (F7) > 2. Phone entries.")]
       ) : (ui.done === null ? h("div", { class: "card s" }, "Loading…") : !D.length ? h("div", { class: "card s" }, "Nothing approved or rejected in the last 7 days.") : D.map(doneCard)));
     return h("div", { class: "ag-page ag-app" },
       h("div", { class: "row ag-top" }, h("h2", {}, "Approve collections - " + co.code),
-        h("div", { class: "seg" }, [["waiting", "Waiting" + (L.length ? " (" + L.length + ")" : "")], ["done", "Last 7 days"]].map(([k, t]) =>
+        h("div", { class: "seg" }, [["waiting", "To approve" + (L.length ? " (" + L.length + ")" : "")], ["done", "Last 7 days"]].map(([k, t]) =>
           h("button", { class: ui.show === k ? "on" : "", onclick: () => { ui.show = k; render(); } }, t))),
         h("span", { class: "grow" }),
         ui.show === "waiting" && L.length ? [h("button", { class: "btn sec", disabled: ui.busy || !ui.sel.length, onclick: () => reject(ui.sel) }, "Reject ticked…"),
@@ -398,12 +401,12 @@ export function makeAgentColl(env) {
             ["Order", "Date", "Time", "Agent", "Customer", "Loan", "Amount", "Mode", "Note", ""].map((t, i) => h("th", { class: [0, 6].includes(i) ? "n" : null }, t)))),
           h("tbody", {}, L.map(row)),
           h("tfoot", {}, h("tr", {}, h("td", { colspan: 7 }, ui.sel.length ? ui.sel.length + " ticked · " + R(tsel) : L.length + " waiting"), h("td", { class: "n" }, h("b", {}, R(tot))), h("td", { colspan: 3 }, "")))),
-          h("div", { class: "s cp-note" }, "Approved receipts go to the END of their day's Collections sheet in the order ticked (the Order column), marked 📱 with the agent's name. ⚠ = the loan already has another receipt that day (allowed: check it is not entered twice).")))
+          h("div", { class: "s cp-note" }, "Approving is optional: it marks a receipt checked (Collected → Approved). Posting is done on the Collections sheet: Load (F7) > 2. Phone entries. ⚠ = the loan already has another receipt that day (allowed: check it is not entered twice).")))
       : (ui.done === null ? h("div", { class: "card s" }, "Loading…") : !D.length ? h("div", { class: "card s" }, "Nothing approved or rejected in the last 7 days.") :
         h("div", { class: "card ag-tw" }, h("table", { class: "cp-t ag-t" },
           h("thead", {}, h("tr", {}, ["Date", "Agent", "Customer", "Loan", "Amount", "Mode", "Status", "By", "When", "Reason"].map((t, i) => h("th", { class: i === 4 ? "n" : null }, t)))),
           h("tbody", {}, D.map(r => h("tr", {}, h("td", {}, fmtD(r.coll_date)), h("td", {}, "📱 " + (r.by || "")), h("td", {}, r.customer), h("td", {}, loanShort(r)),
-            h("td", { class: "n" }, R(r.amount)), h("td", {}, modeName(r.pay_mode)), h("td", {}, h("span", { class: "ag-st " + ST[r.status][1] }, ST[r.status][0])),
+            h("td", { class: "n" }, R(r.amount)), h("td", {}, modeName(r.pay_mode)), h("td", {}, h("span", { class: "ag-st " + ST[stK(r)][1] }, ST[stK(r)][0])),
             h("td", {}, r.decided_by || ""), h("td", {}, r.decided_at ? fmtD(r.decided_at.slice(0, 10)) + " " + time(r.decided_at) : ""), h("td", {}, r.reason || ""))))))));
   }
   async function load(ui) {
@@ -446,7 +449,7 @@ export function makeAgentColl(env) {
       sb.rpc("agent_coll_list", { p_company: co.id, p_from: from, p_to: to, p_status: null, p_all: false }).then(({ data, error }) => {
         if (ui.key !== key) return; ui.rows = error ? [] : (data || []).filter(r => r.mine !== false); ui.err = error ? niceError(error) : ""; render(); }); }
     const rows = ui.rows || [];
-    const tot = k => rows.filter(r => !k || r.status === k).reduce((a, r) => a + Number(r.amount || 0), 0);
+    const tot = k => rows.filter(r => !k || stK(r) === k).reduce((a, r) => a + Number(r.amount || 0), 0);
     const days = [...new Set(rows.map(r => r.coll_date))].sort().reverse();
     return h("div", { class: "ag-page agh" },
       h("h2", {}, "My collections"),
@@ -457,15 +460,16 @@ export function makeAgentColl(env) {
         h("div", { class: "card agh-sum" },
           h("div", {}, h("span", { class: "s" }, "Collected"), h("b", {}, "₹" + R(tot()))),
           h("div", {}, h("span", { class: "s" }, "Receipts"), h("b", {}, String(rows.length))),
+          h("div", {}, h("span", { class: "s ag-ok" }, "Posted"), h("b", {}, R(tot("POSTED")))),
           h("div", {}, h("span", { class: "s ag-ok" }, "Approved"), h("b", {}, R(tot("APPROVED")))),
-          h("div", {}, h("span", { class: "s ag-w" }, "Waiting"), h("b", {}, R(tot("WAITING")))),
+          h("div", {}, h("span", { class: "s ag-w" }, "Collected"), h("b", {}, R(tot("WAITING")))),
           tot("REJECTED") ? h("div", {}, h("span", { class: "s ag-no" }, "Rejected"), h("b", {}, R(tot("REJECTED")))) : null),
         !rows.length ? h("div", { class: "card s" }, "No receipts entered in this period.") :
         days.map(d => { const rs = rows.filter(r => r.coll_date === d);
           return h("div", { class: "agh-day" },
             h("div", { class: "agh-dh" }, h("b", {}, new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" })),
               h("span", {}, rs.length + (rs.length === 1 ? " receipt · ₹" : " receipts · ₹") + R(rs.reduce((a, r) => a + Number(r.amount || 0), 0)))),
-            h("div", { class: "card agh-list" }, rs.map(r => { const [st, cls] = ST[r.status] || [r.status, ""];
+            h("div", { class: "card agh-list" }, rs.map(r => { const [st, cls] = ST[stK(r)] || [r.status, ""];
               return h("div", { class: "agh-r" },
                 h("button", { class: "agh-cn", onclick: () => openLoanDetail(r, r.customer), "aria-label": "Loan details of " + r.customer },
                   h("b", {}, r.customer), h("span", { class: "s" }, loanShort(r) + " · " + modeName(r.pay_mode) + " · " + time(r.entered_at) + (r.status === "REJECTED" && r.reason ? " · " + r.reason : ""))),
