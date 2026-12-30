@@ -1833,7 +1833,7 @@ const PAGES = [
   { id: "duesrec", hide: true, label: "Dues reconciliation", group: "Work", needsCompany: true, feature: "main", roles: ["admin", "manager", "agent"], view: () => duesReconPage() },
   // DUES LIST MASTER (owner; migration 134, web/dueslist.js): the week's dues to collect, old dues added by hand, agreed
   // reschedules, Cheque collected / Not collected; viewers read it
-  { id: "dueslist", hide: true, label: "Dues list", group: "Work", needsCompany: true, feature: "main", view: () => duesListPage() },
+  { id: "dueslist", hide: true, label: "Dues list (backup)", group: "Work", needsCompany: true, feature: "main", view: () => duesListPage() },
   // NPA & WRITE-OFF (owner, 28/12/2026; migration 168, web/npawo.js): tick loans, Mark NPA / Back to Live / Write off (NPA only)
   // THIS WEEK (owner, 28/12/2026; migration 172, web/thisweek.js): five plain questions for the weekly check, all loan companies
   { id: "thisweek", hide: true, label: "This week", group: "Work", needsCompany: true, roles: ["admin", "manager"], view: () => thisWeekPage() },
@@ -1944,7 +1944,7 @@ function phoneQuick() {
   return [pageOk("vouchers") && { icon: "\u20B9", label: "Vouchers", go: () => newBook("CASH") },
     pageOk("collections") && { icon: "1", label: "Posting", go: newCollToday },
     pageOk("agentcoll") && { icon: "2", label: "Temp entry", badge: a && a.n ? String(a.n) : "", go: () => { state.page = "agentcoll"; render(); } },
-    pageOk("dueslist") && { icon: "\u2630", label: "Dues list", go: () => { state.page = "dueslist"; render(); } }].filter(Boolean);
+    false && pageOk("dueslist") && { icon: "\u2630", label: "Dues list", go: () => { state.page = "dueslist"; render(); } }].filter(Boolean);   // backup only (Extras), 30/12/2026
 }
 function newMenu() {
   const isoToday = isoTodayL;

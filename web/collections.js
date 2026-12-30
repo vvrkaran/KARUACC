@@ -747,8 +747,9 @@ export function makeCollectionsPage(env) {
       const issues = checkList();
       if (issues.length && !(await confirmSave(issues))) return;
       ui.saving = true; ui.error = ""; refresh();
-      const lines = real().map(l => ({ loan_id: l.loan, party_id: l.party, amount: num(l.amt), ledger_id: l.mode, pay_mode: l.pm || "CASH", narration: l.nar.trim() || null, collected_on: l.co || null, due_pay_id: l.dp || null }));   // collected on (migration 132): kept as it came
-      const { data, error } = await sb.rpc("save_collections_day", { p_company: co.id, p_date: ui.date, p_lines: lines, p_version: ui.ctx.version });
+      const lines = real().map(l => ({ loan_id: l.loan, party_id: l.party, amount: num(l.amt), ledger_id: l.mode, pay_mode: l.pm || "CASH", narration: l.nar.trim() || null, collected_on: l.co || null, due_pay_id: l.dp || null, agent_entry: l.ae || null }));   // collected on (migration 132): kept as it came
+      // migration 191: a line put from a phone entry (l.ae) posts that entry (no Approve step); same checks as before
+      const { data, error } = await sb.rpc("save_collections_ae", { p_company: co.id, p_date: ui.date, p_lines: lines, p_version: ui.ctx.version });
       ui.saving = false;
       if (error) { ui.error = niceError(error); render(); return; }
       applyCtx(ui, data);
@@ -798,7 +799,8 @@ export function makeCollectionsPage(env) {
       // counted per LOAN, as the pop-up (one row per loan)
       const rs = dlRows("both"), wantR = rs.filter(dlToGet), ids = new Set(wantR.map(r => r.loan_id)), onIds = new Set(wantR.filter(r => dlOnSheet(r) >= 0).map(r => r.loan_id));
       const want = [...ids], on = want.filter(id => onIds.has(id) && !wantR.some(r => r.loan_id === id && dlOnSheet(r) < 0)).length, done = new Set(rs.filter(r => r.state === "COLLECTED" || r.state === "ADJUSTED").map(r => r.loan_id)).size;
-      return "Dues this week: " + (want.length - on) + " to collect" + (on ? " · " + on + " on the sheet" : "") + " · " + done + " posted ›"; };
+      const pw = phWait().length;
+      return "Dues this week: " + (want.length - on) + " to collect" + (on ? " · " + on + " on the sheet" : "") + " · " + done + " posted" + (pw ? " · 📱 " + pw + " phone " + (pw === 1 ? "entry" : "entries") + " to post" : "") + " ›"; };
     if (ready && (!ui.dlw || ui.dlw.key !== dlKey)) {
       const w = ui.dlw = { key: dlKey, rows: null, err: "" };   // the dues of the company week holding the sheet day (Companies > Week start day)
       sb.rpc("dues_list", { p_company: co.id, p_from: weekStartOf(ui.date), p_to: addDays(weekStartOf(ui.date), 6) }).then(({ data, error }) => {
@@ -807,6 +809,39 @@ export function makeCollectionsPage(env) {
         if (ui.dlOpen && state.view === "collections") render(); else if (ui.dlEl && ui.dlEl.isConnected) ui.dlEl.textContent = dlText();
       });
     }
+    // PHONE ENTRIES (owner, 30/12/2026: "2. Collected using temporary collection screen"; "approval not required instead can
+    // select from here to post ... if it is posted, then mark it as posted : even direct entry to be checked"; migration
+    // 191): the phone entries of the sheet's week (and older ones still waiting): posted (date · line), on this sheet, the
+    // same as a direct line (same loan and amount, not linked: "Mark posted" links it), or waiting (tick / → Sheet)
+    const phKey = co.id + "|" + weekStartOf(ui.date) + "|" + (ui.ctx ? ui.ctx.version : "");
+    if (ready && (!ui.phw || ui.phw.key !== phKey)) {
+      const w = ui.phw = { key: phKey, rows: null, err: "" };
+      sb.rpc("phone_entries_for_sheet", { p_company: co.id, p_from: addDays(weekStartOf(ui.date), -31), p_to: addDays(weekStartOf(ui.date), 6) }).then(({ data, error }) => {
+        if (ui.phw !== w) return;
+        w.rows = (error ? [] : data || []).filter(r => !r.posted_date || r.coll_date >= weekStartOf(ui.date)); w.err = error ? niceError(error) : "";
+        if (ui.dlOpen && state.view === "collections") render(); else if (ui.dlEl && ui.dlEl.isConnected) ui.dlEl.textContent = dlText();
+      });
+    }
+    const phOnSheet = r => ui.lines.findIndex(l => l.ae === r.id);
+    const phSame = r => ui.lines.findIndex(l => !l.ae && !l.agent && l.loan === r.loan_id && Math.round(num(l.amt)) === Math.round(Number(r.amount)));
+    // COLLECTED (WAITING) or APPROVED (optional step) and not on a sheet line yet = to post
+    const phWait = () => ((ui.phw && ui.phw.rows) || []).filter(r => !r.posted_date && phOnSheet(r) < 0 && phSame(r) < 0);
+    const phToSheet = async rs => {
+      const add = [];
+      for (const r of rs) {
+        if (phOnSheet(r) >= 0 || r.posted_date) continue;
+        let c = r.coll_date; if (!showCo || c < ui.date) c = ui.date; if (c > coMax) c = coMax;
+        const l = Object.assign(newLine(ui.cashId), { co: showCo ? c : "", party: r.party_id, loan: r.loan_id, amt: String(Math.round(Number(r.amount))), pm: r.pay_mode === "CASH" ? "CASH" : "CHEQUE", ae: r.id,
+          nar: [r.narration, "📱 " + (r.entered_by || "phone")].filter(Boolean).join(" · ") });
+        const b = ui.lines.findIndex(isBlank); if (b >= 0) ui.lines.splice(b, 1, l); else ui.lines.push(l);
+        add.push(r.loan_id);
+      }
+      if (!add.length) return 0;
+      ui.dirty = true; await loadDues(ui, [...new Set(add)]);
+      if (isWide() && !ui.lines.some(isBlank)) ui.lines.push(newLine(ui.cashId));
+      render(); return add.length;
+    };
+    const phMark = r => { const i = phSame(r); if (i < 0) return; ui.lines[i].ae = r.id; ui.dirty = true; toast("Line " + (i + 1) + " = this phone entry: it is posted when you Save"); render(); };
     const openDL = () => { if (!ready) return; ui.dlOpen = true; ui.dlI = 0; ui.refocus = null; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); render(); };
     const toSheet = async (rs, quiet) => {
       const add = [];
@@ -838,9 +873,53 @@ export function makeCollectionsPage(env) {
       if (isWide() && !ui.lines.some(isBlank)) ui.lines.push(newLine(ui.cashId));
       render(); return add.length;
     };
+    const dlTabs = () => h("div", { class: "seg-g cdl-kind" }, [["week", "1. Due date falling loans", new Set(dlRows("week").map(r => r.loan_id)).size],
+        ["phone", "2. Phone entries", phWait().length]].map(([k, t, n]) =>
+      h("button", { class: "seg" + (ui.dlKind === k ? " on" : ""), title: k === "week" ? "Loans with a due dated in this week" : "Receipts entered on the phone (temporary collection screen): put them on the sheet; Save posts them (no Approve step)",
+        onclick: () => { ui.dlKind = k; ui.dlI = 0; render(); } }, t + " (" + n + ")")));
+    function phSheet(close) {
+      const w = ui.phw || {}, rs = w.rows || [], sel = (ui.phSel ||= new Set());
+      const stOf = r => { const i = phOnSheet(r); if (i >= 0) return ["on", i]; if (r.posted_date) return ["posted"]; const j = phSame(r); if (j >= 0) return ["same", j]; return ["wait"]; };
+      const free = rs.filter(r => stOf(r)[0] === "wait");
+      for (const k of [...sel]) if (!free.some(r => r.id === k)) sel.delete(k);
+      const picked = free.filter(r => sel.has(r.id));
+      const order = r => ({ wait: 0, same: 1, on: 2, posted: 3 })[stOf(r)[0]];
+      const rows = [...rs].sort((a, b) => order(a) - order(b) || (a.coll_date < b.coll_date ? -1 : a.coll_date > b.coll_date ? 1 : 0));
+      const put = async list => { const n = await phToSheet(list); list.forEach(r => sel.delete(r.id)); toast(n ? n + (n === 1 ? " line" : " lines") + " put on the sheet: Save posts " + (n === 1 ? "it" : "them") : "Nothing put on the sheet"); if (n) close(); };
+      dlKeyH = e => { if (e.altKey && (e.key || "").toLowerCase() === "s") { e.preventDefault(); put(picked); return true; } return false; };
+      const MN = { CASH: "Col Ac", CHEQUE: "Bank", RTGS: "Bank", GPAY: "Bank" };
+      const body = w.err ? h("div", { class: "err" }, w.err) : !w.rows ? h("div", { class: "s" }, "Loading...") : [dlTabs(),
+        h("div", { class: "cp-chips" }, h("span", {}, "To post ", h("b", {}, free.length + " · " + fig(free.reduce((a, r) => a + Number(r.amount), 0)))),
+          h("span", {}, "Same as a typed line ", h("b", {}, String(rows.filter(r => stOf(r)[0] === "same").length))),
+          h("span", {}, "On the sheet ", h("b", {}, String(rows.filter(r => stOf(r)[0] === "on").length))), h("span", {}, "Posted ", h("b", {}, String(rows.filter(r => stOf(r)[0] === "posted").length))),
+          picked.length > 0 && h("span", { class: "cdl-pk" }, "Ticked ", h("b", {}, picked.length + " · " + fig(picked.reduce((a, r) => a + Number(r.amount), 0))))),
+        rows.length ? h("div", { class: "cdl-wrap" }, h("table", { class: "cp-t cdl-t" },
+          h("thead", {}, h("tr", {}, post && h("th", { class: "cdl-ck" }, free.length > 0 && h("input", { type: "checkbox", title: "Tick all to post", checked: picked.length === free.length,
+              onclick: e => { e.stopPropagation(); const on = picked.length !== free.length; free.forEach(r => on ? sel.add(r.id) : sel.delete(r.id)); render(); } })),
+            h("th", {}, "Collected"), h("th", {}, "Customer"), h("th", { class: "n" }, "Amount"), h("th", {}, "Mode"), h("th", {}, "By"), h("th", {}, "Note"), h("th", {}, "State"))),
+          h("tbody", {}, rows.map(r => { const [st, i] = stOf(r);
+            return h("tr", { class: [st === "on" || st === "posted" ? "done" : "", sel.has(r.id) ? "pk" : ""].join(" ").trim() || null },
+              post && h("td", { class: "cdl-ck" }, st === "wait" && [h("input", { type: "checkbox", checked: sel.has(r.id), onclick: e => { e.stopPropagation(); sel.has(r.id) ? sel.delete(r.id) : sel.add(r.id); render(); } }),
+                h("button", { class: "mini cdl-go", title: "One line for this receipt; Save posts it", onclick: e => { e.stopPropagation(); put([r]); } }, "→ Sheet")]),
+              h("td", {}, shortD(r.coll_date)), h("td", {}, r.customer || ""), h("td", { class: "n" }, h("b", {}, fig(r.amount))), h("td", {}, MN[r.pay_mode] || r.pay_mode),
+              h("td", {}, r.entered_by || ""), h("td", {}, r.narration || ""),
+              h("td", {}, st === "posted" ? h("span", { class: "cp-ok" }, "Posted · " + shortD(r.posted_date) + " line " + r.posted_line)
+                : st === "on" ? h("span", { class: "cp-ok" }, "On the sheet · line " + (i + 1) + " (Save posts it)")
+                : st === "same" ? h("span", {}, h("span", { class: "neg" }, "Same as typed line " + (i + 1) + " "), post && h("button", { class: "mini", title: "That line is this receipt: link them (no second line); Save marks the phone entry posted", onclick: e => { e.stopPropagation(); phMark(r); } }, "Mark posted"))
+                : r.status === "APPROVED" ? h("span", { class: "cp-ok" }, "Approved · to post") : h("span", { class: "s" }, "Collected · to post"))); })))) : h("div", { class: "s" }, "No phone entries for this week.")];
+      return popup(h, { title: "Load · " + fD(weekStartOf(ui.date)) + " – " + fD(addDays(weekStartOf(ui.date), 6)), wide: true, cls: "cdl-pop", esc: false, onClose: close,
+        sub: "Receipts entered on the phone · tick, then Put ticked (Alt+S) · a typed line with the same loan and amount: Mark posted (no second line) · nothing is posted until Save",
+        body: [body, h("div", { class: "row cdl-foot" }, post && free.length > 0 && h("button", { class: picked.length ? "btn" : "btn sec", title: "Alt+S", disabled: !picked.length, onclick: () => put(picked) },
+            picked.length ? "Put " + picked.length + " ticked on the sheet & close · " + fig(picked.reduce((a, r) => a + Number(r.amount), 0)) : "Put ticked on the sheet & close"),
+          post && free.length > 0 && h("button", { class: "btn sec", onclick: () => put(free) }, "Put all " + free.length + " on the sheet & close"))] });
+    }
     const dlSheet = () => {
       if (!ui.dlOpen) { dlKeyH = null; return null; }
       const close = popClose = () => { ui.dlOpen = false; popClose = null; dlKeyH = null; ui.dlSel = null; ui.dlA = ui.dlDayA = null; const b = ui.lines.findIndex(isBlank); ui.refocus = { i: b >= 0 ? b : Math.max(0, ui.lines.length - 1), c: "cu" }; render(); };
+      // TWO TABS (owner, 30/12/2026): 1. Due date falling loans = the loans with a due dated in the sheet's week (no Weekly
+      // monitoring / Arrears tabs of the Dues list any more: arrears are followed in Loan health A / B / C); 2. Phone entries
+      if (ui.dlKind !== "phone") ui.dlKind = "week";
+      if (ui.dlKind === "phone") return phSheet(close);
       const w = ui.dlw || {}, all = dlRows();
       // ONE ROW PER LOAN (owner, 28/12/2026: "make it a bit easy · old dues also coming, while collection is always meant
       // for the loan only · can it be smart"): the loan's dues of the list are ONE row: its due in the week (else its
@@ -909,7 +988,8 @@ export function makeCollectionsPage(env) {
         const r = x.fr[0] || x.main;
         return h("span", { class: r.state === "NOT_COLLECTED" ? "neg" : DL_DONE[r.state] ? "cp-ok" : "s" }, ST_DL[r.state] || r.state); };
       const body = w.err ? h("div", { class: "err" }, w.err) : !w.rows ? h("div", { class: "s" }, "Loading...") : [
-        h("div", { class: "seg-g cdl-kind" }, [["both", "Both"], ["week", "Due this week"], ["arr", "Arrears"]].map(([k, t]) => {
+        dlTabs(),
+        false && h("div", { class: "seg-g cdl-kind" }, [["both", "Both"], ["week", "Due this week"], ["arr", "Arrears"]].map(([k, t]) => {
           const n = new Set(dlRows(k).map(r => r.loan_id)).size;
           return h("button", { class: "seg" + ((ui.dlKind || "both") === k ? " on" : ""), title: k === "week" ? "Loans with a due in this week (Dues list > Due this week)" : k === "arr" ? "Loans with no due this week: 🔄 paying recently, ✋ moved to Weekly monitoring by hand (Dues list > Rest)" : "Both tabs of Weekly monitoring",
             onclick: () => { ui.dlKind = k; ui.dlI = 0; render(); } }, t + " (" + n + ")"); })),
@@ -937,12 +1017,12 @@ export function makeCollectionsPage(env) {
             h("td", {}, r.due_no + "/" + (r.n_dues || "?")), h("td", { class: "n" }, x.wk ? fig(x.wk) : ""),
             h("td", { class: "n" }, x.past ? h("span", { class: "neg", title: x.nPast + (x.nPast === 1 ? " older due" : " older dues") }, "⏪ " + x.nPast + " · " + fig(x.past)) : ""),
             h("td", { class: "n" }, h("b", {}, fig(x.sheet))), h("td", {}, st(x), r.note ? h("small", { class: "s", title: r.note }, " 📝") : null)); })))) : h("div", { class: "s" }, "No dues this week" + (lnName ? " on " + lnName : "") + ".")];
-      return popup(h, { title: "Dues · " + fD(ui.date) + " – " + fD(addDays(ui.date, 6)), wide: true, cls: "cdl-pop", esc: false, onClose: close,
+      return popup(h, { title: "Load · " + fD(weekStartOf(ui.date)) + " – " + fD(addDays(weekStartOf(ui.date), 6)), wide: true, cls: "cdl-pop", esc: false, onClose: close,
         sub: (lnName ? "Line " + lnName + " · " : "") + "One row per loan · Enter or → Sheet = one line for the loan with the due amount (Past shown, not added) · tick several (Space, Shift+click, a day) then Put ticked (Alt+S)" + (showCo ? ", collected on the expected date" : "") + " · nothing is saved until Save",
         body: [body, h("div", { class: "row cdl-foot" }, post && free.length > 0 && h("button", { class: picked.length ? "btn" : "btn sec", title: "Alt+S", disabled: !picked.length, onclick: putSel },
             picked.length ? "Put " + picked.length + " ticked on the sheet & close · " + fig(picked.reduce((a, x) => a + x.sheet, 0)) : "Put ticked on the sheet & close"),
           post && free.length > 0 && h("button", { class: "btn sec", title: "Alt+A", onclick: putAll }, "Put all " + free.length + " on the sheet & close"),
-          h("span", { class: "grow" }), h("button", { class: "btn sec", title: "Not collected, Reschedule, + Add old dues",
+          h("span", { class: "grow" }), false && h("button", { class: "btn sec", title: "Not collected, Reschedule, + Add old dues",
             onclick: () => { if (ui.dirty) { toast("Save the sheet first (or Close it), then open the Dues list"); return; }
               state.ui.dueslist = Object.assign(state.ui.dueslist || { line: "", show: "all", gst: {} }, { from: ui.date, data: null, key: "" });
               ui.dlOpen = false; popClose = null; dlKeyH = null; state.page = "dueslist"; render(); } }, "Open the Dues list ›"))] });
