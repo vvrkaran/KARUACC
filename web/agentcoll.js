@@ -337,6 +337,42 @@ export function makeAgentColl(env) {
       h("td", {}, r.narration || ""), h("td", {}, Number(r.same) > 0 ? h("span", { class: "ag-warn-t", title: "This loan already has " + r.same + " other receipt(s) on this day" }, "⚠ " + (Number(r.same) + 1) + " today") : ""));
     const D = ui.done || [];
     if (ui.show === "done" && ui.done === null && !ui.loadingDone) loadDone(ui);
+    // PHONE: CARDS, NOT THE 11-COLUMN GRID (owner, 30/12/2026, phone review step 3: "Still there are places where full data
+    // grid is showing - replace with small grid with cards"; "a link to show Loan Details with back option - No Pop up"):
+    // one card per receipt (tick + order number, customer, the amount big, date · time · agent, loan · mode · note, ⚠ the
+    // same-day warning, 📄 Loan details); a tap on the card ticks it; Tick all on top; the approve buttons stay at the top
+    const ph = window.innerWidth < 761;
+    const card = r => h("div", { class: "ag-ac" + (sel.has(r.id) ? " on" : ""), onclick: e => { if (!e.target.closest("input,button")) tick(r.id, !sel.has(r.id)); } },
+      h("div", { class: "ag-ac1" }, h("input", { type: "checkbox", checked: sel.has(r.id), "aria-label": "Tick " + r.customer, onchange: e => tick(r.id, e.target.checked) }),
+        sel.has(r.id) ? h("span", { class: "ag-ord", title: "Approving order" }, String(ui.sel.indexOf(r.id) + 1)) : null,
+        h("b", { class: "grow" }, r.customer), h("b", { class: "ag-acamt" }, "₹" + R(r.amount))),
+      h("div", { class: "s ag-ac2" }, fmtD(r.coll_date) + " · " + time(r.entered_at) + " · 📱 " + (r.by || "")),
+      h("div", { class: "s ag-ac2" }, loanShort(r) + " · " + modeName(r.pay_mode) + (r.narration ? " · " + r.narration : "")),
+      Number(r.same) > 0 ? h("div", { class: "ag-warn-t" }, "⚠ " + (Number(r.same) + 1) + " receipts today for this loan: check it is not entered twice") : null,
+      h("div", { class: "ag-ac3" }, h("button", { class: "mini ag-ld", onclick: () => openLoanDetail(r, r.customer) }, "📄 Loan details ›")));
+    const doneCard = r => h("div", { class: "ag-ac" },
+      h("div", { class: "ag-ac1" }, h("b", { class: "grow" }, r.customer), h("b", { class: "ag-acamt" }, "₹" + R(r.amount))),
+      h("div", { class: "s ag-ac2" }, fmtD(r.coll_date) + " · 📱 " + (r.by || "") + " · " + loanShort(r) + " · " + modeName(r.pay_mode)),
+      h("div", { class: "ag-ac2" }, h("span", { class: "ag-st " + ST[r.status][1] }, ST[r.status][0]), h("span", { class: "s" }, " " + (r.decided_by ? "by " + r.decided_by : "") + (r.decided_at ? " · " + fmtD(r.decided_at.slice(0, 10)) + " " + time(r.decided_at) : ""))),
+      r.reason ? h("div", { class: "s ag-no" }, "Reason: " + r.reason) : null,
+      h("div", { class: "ag-ac3" }, h("button", { class: "mini ag-ld", onclick: () => openLoanDetail(r, r.customer) }, "📄 Loan details ›")));
+    if (ph) return h("div", { class: "ag-page ag-app" },
+      h("div", { class: "row ag-top" }, h("h2", {}, "Approve collections"),
+        h("div", { class: "seg" }, [["waiting", "Waiting" + (L.length ? " (" + L.length + ")" : "")], ["done", "Last 7 days"]].map(([k, t]) =>
+          h("button", { class: ui.show === k ? "on" : "", onclick: () => { ui.show = k; render(); } }, t)))),
+      others.length ? h("div", { class: "ag-others s" }, "Also waiting: ", others.map(p => h("button", { class: "chip", onclick: () => { const c = (state.companies || []).find(x => x.id === p.company_id);
+        if (c && env.switchCompany) { env.switchCompany(c); state.page = "agentapprove"; render(); } } }, p.code + " · " + p.n + " ›"))) : null,
+      ui.show === "waiting" ? (ui.list === null ? h("div", { class: "card s" }, "Loading…") : !L.length ? h("div", { class: "card ag-empty" }, h("div", { class: "ag-eic", "aria-hidden": "true" }, "✓"), h("b", {}, "Nothing waiting for approval"), h("div", { class: "s" }, "Receipts the agents enter show here.")) : [
+        h("div", { class: "card ag-acbar" },
+          h("div", { class: "ag-ac1" }, h("label", { class: "ag-all" }, h("input", { type: "checkbox", checked: !!allOn, onchange: e => { ui.sel = e.target.checked ? L.map(r => r.id) : []; render(); } }), " Tick all"),
+            h("span", { class: "grow" }), h("span", { class: "s" }, ui.sel.length ? ui.sel.length + " ticked · ₹" + R(tsel) : L.length + " waiting · ₹" + R(tot))),
+          h("div", { class: "ag-acbtn" },
+            h("button", { class: "btn", disabled: ui.busy || !ui.sel.length, onclick: () => approve(ui.sel) }, ui.busy ? "Approving…" : "Approve ticked (" + ui.sel.length + ")"),
+            h("button", { class: "btn sec", disabled: ui.busy, onclick: () => approve(L.map(r => r.id)) }, "Approve all (" + L.length + ")"),
+            h("button", { class: "btn sec", disabled: ui.busy || !ui.sel.length, onclick: () => reject(ui.sel) }, "Reject ticked…"))),
+        L.map(card),
+        h("div", { class: "s cp-note" }, "Approved receipts go to the END of their day's Collections sheet in the order ticked, marked 📱 with the agent's name.")]
+      ) : (ui.done === null ? h("div", { class: "card s" }, "Loading…") : !D.length ? h("div", { class: "card s" }, "Nothing approved or rejected in the last 7 days.") : D.map(doneCard)));
     return h("div", { class: "ag-page ag-app" },
       h("div", { class: "row ag-top" }, h("h2", {}, "Approve collections - " + co.code),
         h("div", { class: "seg" }, [["waiting", "Waiting" + (L.length ? " (" + L.length + ")" : "")], ["done", "Last 7 days"]].map(([k, t]) =>

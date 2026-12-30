@@ -710,7 +710,10 @@ function masterPage(key) {
   const editNow = () => { ui.newTok++; document.querySelectorAll(".modal.mf-modal").forEach(x => x.remove());
     if (wideScreen()) masterPick(key); else { ui.listOn = true; ui.focusQ = true; render(); } };
   ui.newForm = newForm; ui.editHooks = editHooks(key, () => { if (state.view === key) newForm(); });
-  if (can && ui.autoNew !== false) { ui.autoNew = false; setTimeout(() => { if (state.view === key) newForm(); }, 0); }
+  // PHONE: THE LIST FIRST (owner, 30/12/2026, phone review: "full data grid ... replace with small grid with cards"; the
+  // masters opened straight into a New form): on a phone the screen opens on the search + list (cards), "+ New" on top;
+  // the laptop keeps the clean page with the New window
+  if (can && ui.autoNew !== false && wideScreen()) { ui.autoNew = false; setTimeout(() => { if (state.view === key) newForm(); }, 0); }
   const extra = [key === "ledgers" && h("button", { class: "btn sec", title: "The groups the accounts belong to", onclick: () => { state.page = "coa"; render(); } }, "Chart of accounts ›"),
     key === "groups" && h("button", { class: "back-btn", onclick: () => { state.page = "ledgers"; render(); } }, "‹ Back to A/C Master"),
     key === "parties" && can && h("button", { class: "btn sec mini", title: "Fill the Tamil name of every customer that has none, from the English name (check and correct them in the list)",
@@ -723,7 +726,7 @@ function masterPage(key) {
   // CLEAN PAGE (owner: "I don't want the existing list in the background; make it clean / crisp"): someone who may change
   // the master sees only the title, "+ New" and a short line; the list is in the Edit pick pop-up (phone: Edit shows it,
   // ui.listOn); a viewer still gets the list to read
-  const showList = !can || ui.listOn;
+  const showList = !can || ui.listOn || !wideScreen();
   return h("div", { class: W ? "gd-page" : "" },
     h("div", { class: "row" + (W ? " gd-slim" : "") }, h("h2", {}, m.title + scopedT),
       can && h("button", { class: "btn sec mini", title: "Add a new " + m.one + " (Entries > Entry)", onclick: newForm }, "+ New " + m.one),
@@ -1035,8 +1038,8 @@ function companiesPage() {
       again: () => { if (state.view === "companies") newForm(); }, escHome: !def, editBtn: () => editNow() }); };
   const editNow = () => { ui.newTok++; document.querySelectorAll(".modal.mf-modal").forEach(x => x.remove()); if (wideScreen()) companyPick(); else { ui.listOn = true; render(); } };
   ui.newForm = () => newForm();
-  const showList = !can || ui.listOn || !tree.length;   // clean page (owner), like every master
-  if (can && ui.autoNew !== false) { ui.autoNew = false; setTimeout(() => { if (state.view === "companies") newForm(); }, 0); }
+  const showList = !can || ui.listOn || !tree.length || !wideScreen();   // clean page (owner), like every master; phone: the list first
+  if (can && ui.autoNew !== false && wideScreen()) { ui.autoNew = false; setTimeout(() => { if (state.view === "companies") newForm(); }, 0); }
   const W = wideScreen();
   return h("div", { class: W ? "gd-page" : "" }, h("div", { class: "row" + (W ? " gd-slim" : "") }, h("h2", {}, "Companies"),
       can && h("button", { class: "btn sec mini", title: "Add a new company (Entries > Entry)", onclick: () => newForm() }, "+ New company"),

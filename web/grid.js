@@ -93,6 +93,36 @@ export function grid(h, st, o) {
   if (o.rowKey && st.id != null) { const i = dataItems.findIndex(x => o.rowKey(x.r) === st.id); if (i >= 0) st.r = i; }
   st.r = Math.max(0, Math.min(st.r || 0, dataItems.length - 1));
 
+  // PHONE: CARDS (owner, 30/12/2026, phone review step 3: "Still there are places where full data grid is showing - replace
+  // with small grid with cards"): on a phone every grid (not the statements, o.sl === false; not o.phoneTable) is drawn as
+  // cards: the name column (class nm / headed Customer, else the first column after #) as the title, the other columns
+  // as small label / value pairs (empty ones left out), "Open ›" = what Enter opened (o.onRow); group headings = section
+  // titles, totals = a summary card; 40 at a time, "Show more" adds 40. Column search / keys are for the laptop.
+  if (window.innerWidth / (window.appZoom || 1) < 761 && o.sl !== false && !o.phoneTable) {
+    const nmI = Math.max(0, cols.findIndex(c => c.cls === "nm" || /^Customer/.test(String(c.t || ""))) >= 0 ? cols.findIndex(c => c.cls === "nm" || /^Customer/.test(String(c.t || ""))) : cols.findIndex(c => c.cls !== "gd-sl"));
+    const isE = v => v == null || v === "" || v === false || (Array.isArray(v) && v.every(isE));
+    const tiny = c => String(c.t || "").length <= 2 && !c.num;   // a tick / mark column (✓): beside the name, not a pair
+    const pairs = (r, n) => cols.map((c, i) => { if (i === nmI || c.cls === "gd-sl" || !c.t || slLike(c) || tiny(c)) return null; const v = c.v(r, n); if (isE(v)) return null;
+      return h("div", { class: "lc-p" + (c.num ? " n" : "") + (c.sens ? " sens" : "") }, h("span", { class: "lc-k" }, c.t), h("span", { class: "lc-v " + (typeof c.cls === "function" ? c.cls(r) || "" : c.cls || "") }, v)); }).filter(Boolean);
+    const extra = r => cols.filter(c => !c.t && c.v).map(c => c.v(r, 0)).filter(v => !isE(v));   // the untitled action column (masters' buttons)
+    const shown = st.cardN || 40, out = []; let k = 0;
+    for (const x of items) {
+      if (x.grp) { if (k < shown) out.push(h("div", { class: "lc-grp" }, x.text)); continue; }
+      if (x.tot) { if (k < shown) out.push(h("div", { class: "card lc-card lc-tot" }, h("div", { class: "lc-ps" }, pairs(x.r, "")))); continue; }
+      if (k++ >= shown) continue;
+      const r = x.r, nm = cols[nmI] ? cols[nmI].v(r, x.n) : "";
+      out.push(h("div", { class: "card lc-card" + (o.rowCls ? " " + (o.rowCls(r) || "") : "") },
+        h("div", { class: "lc-hd" }, cols.filter(c => tiny(c) && !slLike(c) && c.t).map(c => c.v(r, x.n)), h("span", { class: "lc-sl s" }, String(x.n) + "."), h("div", { class: "lc-nm" }, nm),
+          o.onRow ? h("button", { class: "lc-open", onclick: () => o.onRow(r) }, "Open \u203A") : null),
+        h("div", { class: "lc-ps" }, pairs(r, x.n)), extra(r).length ? h("div", { class: "lc-x" }, extra(r)) : null));
+    }
+    const tot0p = o.total && data.length ? o.total(data, data !== o.rows) : null, totp = Array.isArray(tot0p) ? tot0p : tot0p ? [tot0p] : [];
+    return h("div", { class: "lc-list gd-cards" + (o.wcls ? " " + o.wcls : "") },
+      o.title ? h("div", { class: "s lc-cnt" }, o.title, " · " + dataItems.length) : h("div", { class: "s lc-cnt" }, dataItems.length + (dataItems.length === 1 ? " line" : " lines")),
+      out, !dataItems.length ? h("div", { class: "s" }, "Nothing to show.") : null,
+      k > shown ? h("button", { class: "btn sec lc-more", onclick: e => { st.cardN = shown + 40; const n = grid(h, st, o0); e.currentTarget.closest(".gd-cards").replaceWith(n); } }, "Show " + Math.min(40, k - shown) + " more · " + (k - shown) + " left") : null,
+      totp.map(t => h("div", { class: "card lc-card lc-tot" }, h("div", { class: "lc-ttl" }, "Total"), h("div", { class: "lc-ps" }, pairs(t, "")))));
+  }
   const fz = o.freeze || 0;
   const cellCls = (c, i, r) => [c.num ? "n" : "", i < fz ? "gd-fz" : "", c.sens ? "sens" : "", typeof c.cls === "function" ? c.cls(r) || "" : c.cls || ""].join(" ").trim() || null;
   const lead = Math.max(1, cols.findIndex(c => c.num) < 0 ? cols.length : cols.findIndex(c => c.num));   // heading width

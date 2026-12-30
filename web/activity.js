@@ -123,7 +123,15 @@ export function makeActivityPage(env) {
       if (ui.from > ui.to) { if (k === "from") ui.to = ui.from; else ui.from = ui.to; } render(); } });
     const sel = (v, opts, on) => { const s = h("select", { class: "mini", onchange: e => on(e.target.value) }, opts.map(([id, t]) => h("option", { value: id }, t))); s.value = v; return s; };
     const lab = (t, el) => h("div", { class: "act-f" }, h("label", {}, t), el);
-    const tbl = h("table", { class: "act-t" },
+    // PHONE: CARDS (owner, 30/12/2026, phone review step 3: "full data grid ... replace with small grid with cards"): one small
+    // card per action (who · did · when on top, the item and details under it), 50 at a time ("Show more")
+    ui.phN ||= 50;
+    const tbl = phone() ? h("div", { class: "act-cards" }, list.slice(0, ui.phN).map(r => h("div", { class: "act-c k-" + r.kind },
+        h("div", { class: "act-c1" }, h("b", {}, r.person), h("span", { class: "act-did " + r.kind }, DID[r.kind] || r.kind), h("span", { class: "grow" }), h("span", { class: "s" }, when(r.at))),
+        h("div", { class: "act-c2" }, h("span", { class: "s" }, r.area + (r.company ? " · " + r.company : "") + " · "), r.title || ""),
+        details(r) ? h("div", { class: "s act-c2" }, details(r)) : null)),
+      list.length > ui.phN ? h("button", { class: "btn sec act-more", onclick: () => { ui.phN += 100; render(); } }, "Show more (" + (list.length - ui.phN) + " left)") : null)
+    : h("table", { class: "act-t" },
       h("thead", {}, h("tr", {}, ["When", "Person", "Did", "Area", "Item", "Details", phone() ? null : "Company"].filter(x => x != null).map(t => h("th", {}, t)))),
       h("tbody", {}, list.map(r => h("tr", { class: "k-" + r.kind },
         h("td", { class: "act-when" }, when(r.at)), h("td", {}, r.person),
