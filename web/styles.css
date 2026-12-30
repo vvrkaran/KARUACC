@@ -3561,3 +3561,26 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
 .gd-t td.gd-sl,.gd-t th:first-child:has(+ th) .gd-sl,.lr-t td.lr-sl,.cp-t td.cp-sl{color:var(--muted);font-size:.86em;width:1%;white-space:nowrap;text-align:right;padding-right:6px}
 .gd-t td.gd-line,.lr-t td.lr-line,.cp-t td.cp-line{color:var(--muted);font-size:.88em;white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis}
 .cp-t th.cp-sl,.cp-t th.cp-line{color:var(--muted)}
+/* PHONE STEP 3: CARDS INSTEAD OF WIDE GRIDS (owner 30/12/2026) */
+.gd-cards .lc-hd{display:flex;align-items:baseline;gap:6px}
+.gd-cards .lc-sl{flex:none;min-width:22px}
+.gd-cards .lc-nm{flex:1;min-width:0}
+.gd-cards .lc-x{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.ag-ac{border:1px solid var(--line);border-radius:12px;background:var(--card,#fff);padding:10px 12px;margin:0 0 8px}
+.ag-ac.on{border-color:var(--accent,#2563eb);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent,#2563eb) 25%,transparent)}
+.ag-ac1{display:flex;align-items:center;gap:8px}
+.ag-ac1 input[type=checkbox]{width:22px;height:22px;flex:none}
+.ag-ord{background:var(--accent,#2563eb);color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:1px 7px}
+.ag-acamt{font-size:17px;white-space:nowrap}
+.ag-ac2{margin-top:3px;font-size:13px}
+.ag-ac3{margin-top:6px}
+.ag-acbar{position:sticky;top:0;z-index:5;margin-bottom:10px}
+.ag-acbtn{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.ag-acbtn .btn{flex:1 1 auto;min-height:42px}
+.ag-all{display:flex;align-items:center;gap:6px;margin:0;font-weight:600}
+.act-cards{display:flex;flex-direction:column;gap:6px}
+.act-c{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card,#fff)}
+.act-c1{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.act-c2{font-size:13px;margin-top:2px;overflow-wrap:anywhere}
+.act-more{width:100%;margin-top:6px}
+.ag-ac .ag-warn-t{white-space:normal;display:block;font-size:13px;margin-top:4px}
