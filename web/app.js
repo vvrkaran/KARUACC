@@ -42,7 +42,7 @@ import { custCounts, dropCustCounts, staleCustCounts, acctFigs } from "./loancou
 import { makeTopBar } from "./topbar.js";   // the laptop / tablet top bar (Option A)
 import { makeRail } from "./rail.js";   // the icon rail menu (laptop / tablet)   // the standard table: every master's Edit selection on laptop / tablet
 import { askLeave, nav as leaveNav } from "./leave.js";
-import { initAmountHelp } from "./amtwords.js";
+import { initAmountHelp, padIsOff, setPadOff } from "./amtwords.js";
 import { initNoteTips } from "./loannote.js";   // 181 the loan note card
 import { toTamil, learnFrom, setLearnt, aiReady, tamilChoices, setAiStatus } from "./tamil.js";
 import { tanglish } from "./tanglish.js";   // Tanglish typing in the Tamil name boxes (owner, 30/12/2026)
@@ -2347,6 +2347,8 @@ function phoneMenuOpen() {
     { label: "Calculator", act: () => { const b = calcBtn(); b.click(); } },
     { label: updateReady ? "Update ready: tap to update" : "Get the latest version", act: updateApp },
     document.documentElement.requestFullscreen ? { label: fsOn() ? "Leave full screen" : "Full screen", act: fsToggle } : null,
+    // the app's number pad in money boxes (amtwords.js; ABC on the pad turns it off on this phone)
+    { label: padIsOff() ? "Number pad: off (tap to turn on)" : "Number pad: on (tap to turn off)", act: () => { setPadOff(!padIsOff()); toast(padIsOff() ? "Money boxes use the phone's keyboard" : "Money boxes use the app's number pad (L, " + (getDisplay().thou === "t" ? "T" : "K") + ", C)"); } },
     agentCan() && state.company && !isBranch() && loansAllowed(state.company) ? { label: "Agent screen (collect)", act: () => setPhoneMode("agent") } : null,
     agentCan() && (() => { try { return localStorage.getItem("phrem:" + state.me.user_id); } catch (e) { return null; } })() ? { label: "Ask Regular / Agent at start again", act: () => { try { localStorage.removeItem("phrem:" + state.me.user_id); } catch (e) {} toast("The next start asks again"); } } : null,
     { label: "Sign out (" + (state.me.login_name || state.me.mobile || String(state.me.email || "").split("@")[0] || logins.person(state.me)) + ")", act: signOut },
