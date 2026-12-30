@@ -281,5 +281,7 @@ export function makeLogins({ h, sb, toast, niceError }) {
           h("button", { class: "btn sec", onclick: () => sb.auth.signOut() }, "Sign out"))));
   }
 
-  return { newLogin, resetPassword, changeName, changeSignIn, ownerList, changePasswordPage, signInText, person };
+  // the Users form's New login (app.js userForm): makes the login, gives back { user_id }
+  const createLogin = body => call(Object.assign({ action: "create" }, body));
+  return { newLogin, createLogin, handOut, newPassword, resetPassword, changeName, changeSignIn, ownerList, changePasswordPage, signInText, person };
 }
