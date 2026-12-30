@@ -3584,3 +3584,7 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
 .act-c2{font-size:13px;margin-top:2px;overflow-wrap:anywhere}
 .act-more{width:100%;margin-top:6px}
 .ag-ac .ag-warn-t{white-space:normal;display:block;font-size:13px;margin-top:4px}
+/* STEP 4: THE STANDARD "📄 LOAN DETAILS ›" LINK (owner 30/12/2026) */
+.ld-link{min-height:34px;padding:4px 10px;border-radius:8px;font-weight:600;white-space:nowrap}
+.dr-ld{margin-top:6px}
+.rc-go .ld-link{margin-left:6px}

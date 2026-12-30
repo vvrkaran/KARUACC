@@ -41,6 +41,14 @@ const typeOf = r => r.frequency === "MONTHLY" ? "Monthly" : ({ 1: "Daily", 7: "W
 // it general"): every due is listed (all of them); a coloured line sits under the last due on or before the as-on date;
 // the due number is coloured: green = paid, red = past due (before the as-on's week, not paid), blue = this week (not
 // paid), plain = still to come. dueMarks(ds, ason) -> { row(x): the row class, no(h, x): the number cell }
+// THE STANDARD "📄 LOAN DETAILS ›" LINK (owner, 30/12/2026, phone review: "A standard where ever we are showing list with
+// customer details (there should be a link to show Loan Details with back option - No Pop up)"): one button, the same
+// words everywhere; it opens the Loan detail (on a phone full screen with ‹ Back, app.js phoneFull); the click does not
+// reach the row / card under it. r needs loan_id (customer, loan_date … help the first line until the loan is read).
+export function ldLink(h, env, r, ason, companyId) {
+  return h("button", { class: "mini ld-link noprint", type: "button", title: "Loan details of " + (r.customer || "this loan"),
+    onclick: e => { e.stopPropagation(); e.preventDefault(); loanPop(env, "detail", r, ason, companyId); } }, "\uD83D\uDCC4 Loan details \u203A");
+}
 export function dueMarks(ds, ason) {
   const wS = weekStartOf(ason), wE = (() => { const d = new Date(wS + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 6); return d.toISOString().slice(0, 10); })();
   const ok = x => N(x.paid) + N(x.short) >= N(x.amount);
@@ -66,7 +74,7 @@ export function loanPop(env, kind, r, ason, companyId) {
   const close = () => { gone = true; if (el) el.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
   const F = n => nfLoan(N(n)), sd = x => fDs(x);
   let sub = "Loan Date: " + fD(r.loan_date) + " · " + F(r.loan_amount) + " · " + typeOf(r) + " · as on " + fD(ason);
-  const title = ({ dues: "Dues", detail: "Loan detail", ledger: "Loan ledger" }[kind] || "Receipts") + " · " + r.customer;
+  let title = ({ dues: "Dues", detail: "Loan detail", ledger: "Loan ledger" }[kind] || "Receipts") + " · " + (r.customer || "…");
   const show = o => { if (gone) return; const n = popup(h, { title, sub, onClose: close, wide: kind === "detail" || kind === "ledger", ...o }); if (el) el.replaceWith(n); else document.body.append(n); el = n;
     const x = n.querySelector(".cp-hd button"); if (x) x.focus({ preventScroll: true }); };
   const tbl = (cols, rows, foot) => h("table", { class: "cp-t" }, h("thead", {}, h("tr", {}, cols.map(c => h("th", { class: c.n ? "n" : null, title: c.tip || null }, c.t)))),
@@ -139,6 +147,7 @@ export function loanPop(env, kind, r, ason, companyId) {
     if (error) return show({ body: h("div", { class: "err" }, niceError(error)) });
     const d = data || {};
     d._party = Object.assign({ phone: r.phone || null }, pr && pr.data && pr.data.parties || {});
+    if (d.loan && d.loan.customer && d.loan.customer !== r.customer) { r = Object.assign({}, r, { customer: d.loan.customer }); title = title.split(" · ")[0] + " · " + d.loan.customer; }   // a link that knew only the loan (Recent entries)
     DM = dueMarks(d.dues || [], ason);
     // CLOSING DATE (owner: "in Loan details, at the top, add the closing date"): the loan's last due date, and "Closed on"
     // the day its last receipt cleared it (when the balance is nothing)

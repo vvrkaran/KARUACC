@@ -7,6 +7,7 @@
 // due_pr_names) can be changed; the amounts are read only. Save = save_loan_dues_info (dates / texts only: nothing is posted).
 import { nfLoan, markEl } from "./display.js";
 import { grid } from "./grid.js";
+import { ldLink, loanBtn, loanPop } from "./loanpop.js";   // step 4: the standard Loan details link
 import { dateBox } from "./datebox.js";
 import { openChequeFill, fillDown, hintFor, descKeys, nextChq } from "./chqfill.js";   // cheque numbers into Desc (Fill cheques, Ctrl+D)
 
@@ -158,11 +159,14 @@ export function makeDuesReconPage(env) {
     if (ui.err) return h("div", { class: "gd-page" }, bar, h("div", { class: "err" }, ui.err));
     if (!ui.data) return h("div", { class: "gd-page" }, bar, h("div", { class: "card s" }, "Loading…"));
     if (!rs.length) return h("div", { class: "gd-page" }, bar, h("div", { class: "card s" }, "No live loan has dues in this period."));
-    if (phone()) return h("div", {}, bar, rs.map(r => h("button", { class: "card dr-card", onclick: () => openLoan(ui, r) },
+    const tdy = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+    const ld = r => ldLink(h, { h, sb, niceError }, r, tdy(), state.company.id);
+    if (phone()) return h("div", {}, bar, rs.map(r => h("div", { class: "card dr-card", role: "button", tabindex: "0", onclick: () => openLoan(ui, r), onkeydown: e => { if (e.key === "Enter") openLoan(ui, r); } },
       h("b", {}, r.customer), h("div", { class: "s" }, rep6(r) + " · " + M(r.loan_amount) + " · " + (r.line_name || "no line")),
-      h("div", { class: "s" }, r.dues + " dues · " + fDs(r.first_date) + (r.last_date !== r.first_date ? " – " + fDs(r.last_date) : "") + " · " + M(r.amount) + (r.no_desc ? " · " + r.no_desc + " without Desc" : "")))));
+      h("div", { class: "s" }, r.dues + " dues · " + fDs(r.first_date) + (r.last_date !== r.first_date ? " – " + fDs(r.last_date) : "") + " · " + M(r.amount) + (r.no_desc ? " · " + r.no_desc + " without Desc" : "")),
+      h("div", { class: "dr-ld" }, ld(r)))));
     const cols = [{ t: "#", v: (r, n) => n === "" ? "" : String(n), k: false },
-      { t: "Customer", v: r => r.customer, cls: "nm" }, { t: "Line", v: r => r.line_name || "" }, { t: "Loan", v: r => r._tot ? "" : rep6(r) },
+      { t: "Customer", v: r => r._tot ? r.customer : h("span", {}, r.customer, loanBtn(h, () => loanPop({ h, sb, niceError }, "detail", r, tdy(), state.company.id), r.customer)), txt: r => r.customer || "", cls: "nm" }, { t: "Line", v: r => r.line_name || "" }, { t: "Loan", v: r => r._tot ? "" : rep6(r) },
       { t: "Loan amt", num: true, v: r => r._tot ? "" : M(r.loan_amount), val: r => r.loan_amount },
       { t: "Dues", num: true, v: r => String(r.dues), val: r => r.dues },
       { t: "First due", v: r => fDs(r.first_date) }, { t: "Last due", v: r => fDs(r.last_date) },
