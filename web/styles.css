@@ -3712,3 +3712,10 @@ input.ap-fresh,.ag-big input.ap-fresh{color:var(--muted) !important}
    when the list was long (owner, 30/12/2026: "Buttons hidden") */
 .cdl-pop>:not(.cdl-wrap){flex-shrink:0}
 .cdl-pop .cdl-kind{margin:2px 0 8px}
+/* the Load pop-up keeps ONE size and place (owner, 30/12/2026: "Clicking dates changing the size/position of the popup"):
+   a fixed height, the list fills the rest and scrolls */
+.sheet.cpop.wide.cdl-pop{height:min(90vh,900px);display:flex;flex-direction:column}
+.cdl-pop>.cdl-wrap{flex:1 1 auto;min-height:0;max-height:none}
+.cdl-pop .cdl-t td.cdl-grp{white-space:nowrap}
+.cdl-pop .cdl-t td:nth-child(3){max-width:none}.cdl-pop .cdl-t td:nth-child(4){max-width:340px}
+.cdl-pop>.cdl-kind,.cdl-pop>.cdl-days{align-self:flex-start}
