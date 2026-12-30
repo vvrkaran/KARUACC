@@ -3557,3 +3557,7 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
 .ag-eic{font-size:34px;width:64px;height:64px;border-radius:50%;background:color-mix(in srgb,#0f766e 12%,transparent);display:flex;align-items:center;justify-content:center}
 .ag-help{margin:12px 2px}
 .ag-help summary{cursor:pointer;font-weight:600}
+/* SL.NO AND LINE IN EVERY LIST (owner 30/12/2026: "without impacting the visibility"): narrow, quiet columns */
+.gd-t td.gd-sl,.gd-t th:first-child:has(+ th) .gd-sl,.lr-t td.lr-sl,.cp-t td.cp-sl{color:var(--muted);font-size:.86em;width:1%;white-space:nowrap;text-align:right;padding-right:6px}
+.gd-t td.gd-line,.lr-t td.lr-line,.cp-t td.cp-line{color:var(--muted);font-size:.88em;white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis}
+.cp-t th.cp-sl,.cp-t th.cp-line{color:var(--muted)}

@@ -43,7 +43,19 @@ export function coCtx(co, ...more) {
   return [["", co.name || co.code || ""], ...more];   // owner: "Branch Name: (no need for the branch code)"
 }
 export function grid(h, st, o) {
-  const cols = o.cols;
+  const o0 = o;   // the screen's own options (a redraw starts from them again)
+  // SL.NO AND LINE IN EVERY LIST (owner, 30/12/2026: "All the list add line in the last. Also check all the lists - add
+  // Slno. (Make these two without impacting the visibility)"): a small "#" column first (the line's place in what is
+  // shown; not when the list has one: #, No, Sl.No or a numbered "Line"; o.sl === false = none, for the statements),
+  // and on a CUSTOMER list (a column of class "nm" or headed Customer) whose rows carry the line, a small "Line" last
+  const slLike = c => /^(#|no\.?|sl\.?\s*no\.?|s\.?\s*no\.?)$/i.test(String(c.t || "").trim()) || (c.num && /^line$/i.test(String(c.t || "")));
+  const lineOf = r => r && !r._k ? (r.line_name != null ? r.line_name : typeof r.line === "string" ? r.line : "") || "" : "";
+  const custList = o.cols.some(c => c.cls === "nm" || /^Customer/.test(String(c.t || "")));
+  const addLn = custList && !o.cols.some(c => /^line/i.test(String(c.t || ""))) && (o.rows || []).some(r => r && (r.line_name !== undefined || typeof r.line === "string"));
+  const addSl = o.sl !== false && !o.cols.some(slLike);
+  const cols = (addSl ? [{ t: "#", v: (r, n) => typeof n === "number" ? String(n) : "", k: false, cls: "gd-sl", txt: () => "" }] : [])
+    .concat(o.cols, addLn ? [{ t: "Line", v: lineOf, txt: lineOf, cls: "gd-line" }] : []);
+  if (addSl) { o = Object.assign({}, o, { freeze: (o.freeze || 0) + 1 }); if (st.c == null) st.c = 2; }
   st.flt ||= {}; st.clk = null;
   if (st.c == null || st.c >= cols.length) st.c = cols.length > 1 ? 1 : 0;   // start on the second column (the name)
   const lo = s => String(s == null ? "" : s).toLowerCase();
@@ -197,7 +209,7 @@ export function grid(h, st, o) {
   // the grid draws itself again (a column search changed) without redrawing the whole screen
   function redraw(fromInput, focusK) {
     const k = focusK || (fromInput && fromInput.dataset.k), pos = fromInput ? fromInput.selectionStart : null;
-    const n = grid(h, st, o); wrap.replaceWith(n);
+    const n = grid(h, st, o0); wrap.replaceWith(n);
     const f = k && n.querySelector('[data-k="' + k + '"]');
     if (f) { f.focus(); if (pos != null) f.setSelectionRange(pos, pos); } else n.querySelector(".gd-box").focus();
   }

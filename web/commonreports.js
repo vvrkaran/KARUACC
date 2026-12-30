@@ -432,7 +432,7 @@ export function makeCommonReports(env) {
     const gcols = [{ t: first || "Account", v: r => r.name, cls: r => "nm" + (r.k === "gtot" ? " gt-lbl" : "") + (r.k === "acc" ? " cm-acc" : "") + (/line/.test(r.k) ? " cm-line" : "") + (/\bbr\b/.test(r.k) ? " cm-br" : "") + (r.go && /diff/.test(r.k) ? " cm-golink" : "") },
       ...cols.map(c => ({ t: c.label, num: true, v: r => cell(c, r), txt: r => { const v = r.v[c.key]; return typeof v === "number" ? String(v) : v || ""; },
         val: r => typeof r.v[c.key] === "number" ? r.v[c.key] : 0, cls: r => (c.cls || "") + (/diff/.test(r.k) || (c.neg && !r.nored && typeof r.v[c.key] === "number" && r.v[c.key] < 0) || (c.red && typeof r.v[c.key] === "number") ? " bad" : "") + (r.k === "gtot" && typeof r.v[c.key] === "number" ? " gt-n" : "") }))];
-    return grid(h, gst(key), { key: "cm-" + key, ctx: groupCtx(), cols: gcols, rows: data, layout, total, freeze: 1, title, tcls: "cm-tbl cm-g" + (/^cash/.test(key) ? " cm-cash" : ""), rowKey: r => r.name, help: HELP,
+    return grid(h, gst(key), { sl: false, key: "cm-" + key, ctx: groupCtx(), cols: gcols, rows: data, layout, total, freeze: 1, title, tcls: "cm-tbl cm-g" + (/^cash/.test(key) ? " cm-cash" : ""), rowKey: r => r.name, help: HELP,
       onRow: r => r.go && r.go(), natural: /^cash/.test(key) });
   }
   function table(cols, rows, fmt, first, key, title) {
@@ -616,7 +616,7 @@ export function makeCommonReports(env) {
         ...dcPair({ t: W.dr, num: true, v: r => r.dr, txt: r => r.dr || "" }, { t: W.cr, num: true, v: r => r.cr, txt: r => r.cr || "" })];   // Settings > Dr / Cr columns: the order
       // the "Difference (opening balances)" note goes in the first amount column, whichever it is
       cols[3].v = (v => r => r.diff ? h("span", { class: "bad" }, r.diff) : v(r))(cols[3].v); cols[4].v = (v => r => r.diff ? "" : v(r))(cols[4].v);
-      return grid(h, gst("tbdos" + (ui.cMode || "")), { key: "cm-tbdos", ctx: groupCtx(), cols, rows: data, layout, freeze: 2, title: ui.gTitle, tcls: "cm-tbl cm-dos cm-g", rowKey: r => r.key, help: HELP });
+      return grid(h, gst("tbdos" + (ui.cMode || "")), { sl: false, key: "cm-tbdos", ctx: groupCtx(), cols, rows: data, layout, freeze: 2, title: ui.gTitle, tcls: "cm-tbl cm-dos cm-g", rowKey: r => r.key, help: HELP });
     }
     const w = h("div", { class: "card cm-wrap" }, h("table", { class: "cm-tbl cm-dos" },
       h("thead", {}, h("tr", {}, ph ? null : h("th", { class: "no" }, "No."), h("th", { class: "nm" }, ui.cMode === "groups" ? "A/C group" : "A/C head"),

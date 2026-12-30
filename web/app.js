@@ -480,7 +480,7 @@ const MASTERS = {
       { k: "name_ta", label: "Tamil name", hint: "Filled in by itself from the customer name. Correct it if needed: the app learns the corrected words for the next customers." },
       { k: "phone", label: "Phone" },
       { k: "area", label: "Area" },
-      { k: "line_id", label: "Line", type: "ref", ref: "lines", none: "No line" },
+      { k: "line_id", label: "Line", type: "ref", ref: "lines", none: "No line", req: true },   // LINE REQUIRED (owner, 30/12/2026: "Make Line mandatory for Customers"): new and edited customers; existing data untouched
       { k: "address", label: "Address", type: "area" },
       { k: "notes", label: "Notes", type: "area" },
     ],
