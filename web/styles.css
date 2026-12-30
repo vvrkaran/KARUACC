@@ -3468,3 +3468,13 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
 .hl-ct .hl-exp .wd-rc{color:var(--muted)}
 .hl-ct .hl-pct{color:var(--bad,#b42318);font-weight:600;background:none;padding:0}.hl-ct .hl-pct.hl-ok{color:var(--good,#0f766e)}
 .hl-coll .hl-leg{font-size:11px;font-weight:400;color:var(--muted);margin-left:8px}
+/* COLLECTIONS TWO LINES (owner 30/12/2026 "so that it wont be congested"): Expected / Collected lines per group, % on the Total */
+.hl-ct td.hl-lab{font-size:11px !important;font-weight:600 !important;color:var(--muted) !important;text-transform:uppercase;letter-spacing:.03em;width:1%;white-space:nowrap}
+.hl-ct tr.hl-xr td{border-bottom:0;font-weight:400}
+.hl-ct tr.hl-xr td.hl-exp,.hl-ct tr.hl-xr td.hl-exp .wd-rc{color:var(--muted)}
+.hl-ct tr.hl-xr td[rowspan]{vertical-align:middle}
+.hl-ct tr.hl-cr td{padding-top:0 !important}
+.hl-ct tr.hl-pr td{border-top:0}
+.hl-ct tr.tot.hl-xr td{border-top:2px solid var(--line)}
+.hl-ct tr.hl-cr td:first-child{box-shadow:none !important}
+.hl-ct tr.hl-xr td[rowspan]{font-weight:700}
