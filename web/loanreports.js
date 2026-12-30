@@ -1241,9 +1241,11 @@ export function makeLoanReportsPage(env) {
       const bits = [pct(sum(rs, "balance"), tot) + " of the balance"];
       if (sum(rs, "pending_dues")) bits.push("dues behind " + M(sum(rs, "pending")));
       const subs = G.filter(x => x[0].length === 2 && x[0][0] === g).map(([k, l]) => l.split(" · ")[1] + " " + of(k).length);
-      return h("div", { class: "tw-card hl-card " + cls, role: "button", tabindex: "0", title: "Tap: the loans of " + lab,
+      // COMPACT (owner, 30/12/2026: "Compact the cards in the top and make it adjust to fit the screen"): on a laptop the
+      // title is the group alone (its meaning is the tip), smaller figures; the phone keeps the full title
+      return h("div", { class: "tw-card hl-card " + cls, role: "button", tabindex: "0", title: lab + ": " + tip + " · tap: its loans",
           onclick: () => listPop(g), onkeydown: e => { if (e.key === "Enter") listPop(g); } },
-        h("div", { class: "tw-q" }, lab + " · " + tip.charAt(0).toLowerCase() + tip.slice(1)),
+        h("div", { class: "tw-q" }, phone() ? lab + " · " + tip.charAt(0).toLowerCase() + tip.slice(1) : lab),
         h("div", { class: "tw-big" }, rs.length + (rs.length === 1 ? " loan" : " loans") + " · " + M(sum(rs, "balance"))),
         h("div", { class: "tw-line" }, bits.join(" · ")),
         h("div", { class: "tw-line s" }, subs.join(" · ")),
