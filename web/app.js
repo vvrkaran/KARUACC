@@ -1225,13 +1225,15 @@ async function openCompanyPop() {
     all = wsCompanies();
     if (!all) { const { data, error } = await sb.rpc("my_ws_companies"); state.wsCosAt = Date.now(); all = state.wsCos = error ? [] : data || []; }
   }
-  const curWs = state.ws && state.ws.id, tree = coPickTree(all);
-  const wsName = id => { const t = tree.find(x => x.hd && x.hd.id === id); return t ? t.hd.name : ""; };
+  // ONE LIST OF COMPANIES (owner, 30/12/2026: "for company selection it shouldn't show workspaces (thinking of it for admin
+  // too)"): no package heading rows; a company of another package still switches to it (the package's name still finds its companies)
+  const curWs = state.ws && state.ws.id, tree0 = coPickTree(all), tree = tree0.filter(x => x.c);
+  const wsName = id => { const t = tree0.find(x => x.hd && x.hd.id === id); return t ? t.hd.name : ""; };
   const nameOf = x => x.c.name + " " + (x.c.code || "");
   const kidsOf = x => tree.filter(y => y.c && y.ws === x.ws && y.c.parent_id === x.c.id).map(nameOf).join(" ");
   const find = x => x.hd ? x.hd.name + " " + tree.filter(y => y.c && y.ws === x.hd.id).map(nameOf).join(" ")
     : nameOf(x) + " " + (all ? wsName(x.ws) : "") + " " + kidsOf(x);
-  const pad = x => all ? (x.depth ? 30 : 14) : (x.depth ? 16 : 0);
+  const pad = x => x.depth ? 16 : 0;
   const pp = pickPop(h, { title: "Select company", rows: tree, find, what: ["company", "companies"],
     placeholder: "Search company · ↑ ↓ · Enter = open",
     cols: [{ t: "Company", v: x => x.hd ? h("b", {}, x.hd.name) : h("span", { style: "padding-left:" + pad(x) + "px" }, (x.depth ? ">> " : "") + x.c.name) },
@@ -1252,7 +1254,7 @@ function selectCompanyPage() {
   const subOf = c => years.yearText(c) + (!loansAllowed(c) ? " · " + (c.company_type === "BRANCH" ? "Branch" : "Accounts only") + ": cash / bank books and reports" : "");
   const item = ({ c, depth, ws, wsName }) => { const other = all && ws !== curWs;
     return h("button", { class: "pick" + (state.company && state.company.id === c.id ? " cur" : "") + (used[c.id] ? "" : " unused") + (all ? " wsco" : ""),
-      style: all ? "padding-left:" + (depth ? 46 : 22) + "px" : depth ? "padding-left:26px" : "",
+      style: depth ? "padding-left:26px" : "",
       "data-co": c.id, onclick: () => other ? pickInWorkspace(ws, c) : chooseCompany(c) },
     h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name),
       h("span", { class: "s", style: "display:block" }, all ? coType(c) : subOf(c))),
@@ -1278,9 +1280,9 @@ function selectCompanyPage() {
     hi = q ? Math.max(0, shown.findIndex(ok)) : -1;
     const els = [];
     shown.forEach((x, i) => {
-      if (all && (i === 0 || shown[i - 1].ws !== x.ws)) { const w = (tree.find(t => t.hd && t.hd.id === x.ws) || {}).hd; if (w) els.push(head(w)); }
+      // no package headings (owner, 30/12/2026): one list of companies
       const b = item(x); if (i === hi) b.classList.add("hi"); if (q && !ok(x)) b.classList.add("ctx"); els.push(b); });
-    if (all) for (const t of tree) if (t.hd && !t.n && !q) els.push(head(t.hd), h("div", { class: "s copick-none" }, "No company given to you in this package."));
+
     list.replaceChildren(...(els.length ? els : [h("div", { class: "s", style: "padding:10px 8px" }, "No company matches “" + ui.q.trim() + "”.")]));
   };
   const mark = k => { const bs = [...list.querySelectorAll("button.pick")]; if (!bs.length) return; hi = Math.max(0, Math.min(bs.length - 1, (hi < 0 ? -1 : hi) + k));
@@ -1436,7 +1438,7 @@ function userForm(r, ui, reload) {
   const chk = (label, on, dis) => { const i = h("input", { type: "checkbox", style: "width:20px;height:20px", checked: on, disabled: !!dis }); return [i, h("label", { class: "chk" }, i, label)]; };
   const [pr, prW] = chk("Print allowed", !r || r.can_print !== false), [ex, exW] = chk("Excel allowed", !r || r.can_excel !== false);
   const [act, actW] = chk(me ? "Switched on (your own login stays on)" : "Login switched on (off = the person cannot sign in)", !r || r.active !== false, me);
-  // companies: Common companies with their branches under them (ticking a Common also ticks its branches)
+  // companies: Common companies with their branches under them (each ticked on its own)
   const chosen = new Set(r ? (ui.access || []).filter(x => x.user_id === r.user_id).map(x => x.company_id) : []);
   const list = (ui.comps || []).filter(c => c.active), by = (a, b) => (a.order_no - b.order_no) || a.name.localeCompare(b.name);
   const mains = list.filter(c => c.company_type !== "BRANCH").sort(by), crows = [];
@@ -1445,7 +1447,8 @@ function userForm(r, ui, reload) {
   const boxes = {};
   const coList = h("div", { class: "us-cos" }, crows.length ? crows.map(([c, d]) => {
     const cb = h("input", { type: "checkbox", style: "width:20px;height:20px", checked: chosen.has(c.id) }); boxes[c.id] = cb;
-    if (c.company_type === "COMMON") cb.addEventListener("change", () => list.filter(b => b.parent_id === c.id).forEach(b => { boxes[b.id].checked = cb.checked; }));
+    // a Common company is ticked ALONE (owner, 30/12/2026: "While ticking common company, it is ticking all branches. For
+    // agent collection - we use only common company"): each branch is its own tick
     return h("label", { class: "us-co" + (d ? " br" : "") }, cb, h("span", { class: "grow" }, c.name), h("span", { class: "tag" }, c.code)); }) : h("div", { class: "s" }, "No companies yet."));
   const coAll = on => Object.values(boxes).forEach(b => { b.checked = on; });
   const coW = h("div", { class: "us-cow" }, h("label", {}, "Companies"), h("div", {}, coList,
@@ -1619,7 +1622,7 @@ function openUserCompanies(user, ui) {
   const boxes = {};
   const msg = h("div");
   const body = h("div", { class: "sheet" }, h("h2", {}, "Companies for " + logins.person(user)),
-    h("div", { class: "s", style: "margin:-6px 0 8px;font-size:13px;color:var(--muted)" }, "Ticking a Common company also ticks its branches (you can untick any of them)."),
+    h("div", { class: "s", style: "margin:-6px 0 8px;font-size:13px;color:var(--muted)" }, "Tick each company the person works in: a Common company and each of its branches are ticked on their own (an agent usually needs only the Common company)."),
     h("div", { class: "row", style: "margin-bottom:6px" },
       h("button", { class: "btn sec", style: "height:36px", onclick: () => Object.values(boxes).forEach(b => b.checked = true) }, "Select all"),
       h("button", { class: "btn sec", style: "height:36px", onclick: () => Object.values(boxes).forEach(b => b.checked = false) }, "Select none")));
@@ -1627,7 +1630,6 @@ function openUserCompanies(user, ui) {
   for (const [c, depth] of rows) {
     const cb = h("input", { type: "checkbox", style: "width:22px;height:22px", checked: chosen.has(c.id) });
     boxes[c.id] = cb;
-    if (c.company_type === "COMMON") cb.addEventListener("change", () => list.filter(b => b.parent_id === c.id).forEach(b => { boxes[b.id].checked = cb.checked; }));
     body.append(h("label", { class: "item", style: "margin:0;color:var(--ink);font-size:16px;padding-left:" + (depth ? 26 : 4) + "px" }, cb,
       h("span", { class: "grow" }, (depth ? ">> " : "") + c.name), h("span", { class: "tag" }, c.code)));
   }
