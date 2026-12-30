@@ -9,7 +9,8 @@
 import { dateBox, keysButton, dateTyping, weekStartOf, weekDay } from "./datebox.js";
 import { nf, getDisplay, markEl, odW } from "./display.js";   // figures: Settings > Figures
 import { popup } from "./popup.js";
-import { dueMarks } from "./loanpop.js";   // 182 the dues look of every loan pop-up
+import { dueMarks, loanBtn, loanPop } from "./loanpop.js";
+import { loadGroups, getGroups, groupTag } from "./loangroups.js";   // the Load pop-up's Group column (A / B / C, as Loan health)   // 182 the dues look of every loan pop-up
 import { staleCustCounts } from "./loancounts.js";   // the customer pop-ups' loan counts              // the standard pop-up (Dues · customer is its model)
 import { askLeave, footButtons, WORDS, nav as leaveNav, gate, blocked } from "./leave.js";
 // the "⌨ Keys" list of this screen ([keys, what]; a row with one item is a heading)
@@ -901,7 +902,7 @@ export function makeCollectionsPage(env) {
             return h("tr", { class: [st === "on" || st === "posted" ? "done" : "", sel.has(r.id) ? "pk" : ""].join(" ").trim() || null },
               post && h("td", { class: "cdl-ck" }, st === "wait" && [h("input", { type: "checkbox", checked: sel.has(r.id), onclick: e => { e.stopPropagation(); sel.has(r.id) ? sel.delete(r.id) : sel.add(r.id); render(); } }),
                 h("button", { class: "mini cdl-go", title: "One line for this receipt; Save posts it", onclick: e => { e.stopPropagation(); put([r]); } }, "→ Sheet")]),
-              h("td", {}, shortD(r.coll_date)), h("td", {}, r.customer || ""), h("td", { class: "n" }, h("b", {}, fig(r.amount))), h("td", {}, MN[r.pay_mode] || r.pay_mode),
+              h("td", {}, shortD(r.coll_date)), h("td", {}, r.customer || "", loanBtn(h, () => loanPop({ h, sb, niceError }, "detail", r, ui.date, co.id), r.customer)), h("td", { class: "n" }, h("b", {}, fig(r.amount))), h("td", {}, MN[r.pay_mode] || r.pay_mode),
               h("td", {}, r.entered_by || ""), h("td", {}, r.narration || ""),
               h("td", {}, st === "posted" ? h("span", { class: "cp-ok" }, "Posted · " + shortD(r.posted_date) + " line " + r.posted_line)
                 : st === "on" ? h("span", { class: "cp-ok" }, "On the sheet · line " + (i + 1) + " (Save posts it)")
@@ -920,6 +921,10 @@ export function makeCollectionsPage(env) {
       // monitoring / Arrears tabs of the Dues list any more: arrears are followed in Loan health A / B / C); 2. Phone entries
       if (ui.dlKind !== "phone") ui.dlKind = "week";
       if (ui.dlKind === "phone") return phSheet(close);
+      // GROUP + LOAN DETAILS (owner, 30/12/2026: "Add A/B/C and also Loan details" -> "Loan details Badge"): each loan's
+      // Loan health group as on the sheet date (read once per date, kept) and the 📄 badge beside the customer
+      const gmap = getGroups(co.id, ui.date);
+      if (!gmap && ui.dlGrpAsk !== co.id + ui.date) { ui.dlGrpAsk = co.id + ui.date; loadGroups(sb, co.id, ui.date).then(() => { if (ui.dlOpen) render(); }); }
       const w = ui.dlw || {}, all = dlRows();
       // ONE ROW PER LOAN (owner, 28/12/2026: "make it a bit easy · old dues also coming, while collection is always meant
       // for the loan only · can it be smart"): the loan's dues of the list are ONE row: its due in the week (else its
@@ -1006,7 +1011,7 @@ export function makeCollectionsPage(env) {
           sel.size > 0 && h("button", { class: "mini", onclick: () => { sel.clear(); render(); } }, "Clear ticks")),
         rows.length ? h("div", { class: "cdl-wrap" }, h("table", { class: "cp-t cdl-t" },
           h("thead", {}, h("tr", {}, post && h("th", { class: "cdl-ck" }, free.length > 0 && h("input", { type: "checkbox", title: "Tick every row shown", checked: free.every(x => sel.has(dk(x))),
-              onclick: e => { e.stopPropagation(); const on = !free.every(x => sel.has(dk(x))); free.forEach(x => tick(x, on)); render(); } })), h("th", {}, "Expected"), h("th", {}, "Customer"), wasWide && h("th", { class: "n" }, "Loan amount"), wasWide && h("th", {}, "Loan"), h("th", {}, "Due"),
+              onclick: e => { e.stopPropagation(); const on = !free.every(x => sel.has(dk(x))); free.forEach(x => tick(x, on)); render(); } })), h("th", {}, "Expected"), h("th", { title: "The loan's group in Loan health as on " + fD(ui.date) }, "Group"), h("th", {}, "Customer"), wasWide && h("th", { class: "n" }, "Loan amount"), wasWide && h("th", {}, "Loan"), h("th", {}, "Due"),
             h("th", { class: "n" }, "This week"), h("th", { class: "n", title: "What is left on its older dues (⏪)" }, "Past"), h("th", { class: "n", title: "What goes on the sheet line: the due amount (and any payment to post); the older dues are not added" }, "To sheet"), h("th", {}, "State"))),
           h("tbody", {}, rows.map((x, k) => { const r = x.main;
             return h("tr", { class: [k === ui.dlI ? "sel" : "", x.rk ? "done" : "", sel.has(dk(x)) ? "pk" : ""].join(" ").trim() || null,
@@ -1015,7 +1020,9 @@ export function makeCollectionsPage(env) {
             post && h("td", { class: "cdl-ck" }, x.rk === 0 && [h("input", { type: "checkbox", checked: sel.has(dk(x)), title: "Tick (Space) · Shift+click a row = every row from the last tick",
               onclick: e => { e.stopPropagation(); if (e.shiftKey) tickRange(x); else { tick(x); ui.dlA = dk(x); } ui.dlI = k; render(); } }),
               h("button", { class: "mini cdl-go", title: "One line for the loan with the due amount (Enter); the older dues (Past) are not added", onclick: e => { e.stopPropagation(); toSheet(x.send); } }, "→ Sheet")]),
-            h("td", {}, shortD(dlExp(r)) + (r.expect_on && r.expect_on !== r.due_date ? " ↻" : r.carried ? " ⟲" : "")), h("td", {}, r.customer || ""),
+            h("td", {}, shortD(dlExp(r)) + (r.expect_on && r.expect_on !== r.due_date ? " ↻" : r.carried ? " ⟲" : "")),
+            h("td", { class: "cdl-grp" }, gmap ? groupTag(h, gmap.get(r.loan_id)) : "…"),
+            h("td", {}, r.customer || "", loanBtn(h, () => loanPop({ h, sb, niceError }, "detail", r, ui.date, co.id), r.customer)),
             wasWide && h("td", { class: "n" }, r.loan_amount != null ? fig(r.loan_amount) : ""), wasWide && h("td", {}, d6(r.loan_date) + " " + (r.frequency === "MONTHLY" ? "MLY" : (d => d === 14 ? "2WK" : d + "D")(r.every_days || 1))),
             h("td", {}, r.due_no + "/" + (r.n_dues || "?")), h("td", { class: "n" }, x.wk ? fig(x.wk) : ""),
             h("td", { class: "n" }, x.past ? h("span", { class: "neg", title: x.nPast + (x.nPast === 1 ? " older due" : " older dues") }, "⏪ " + x.nPast + " · " + fig(x.past)) : ""),
