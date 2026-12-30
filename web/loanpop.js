@@ -11,7 +11,7 @@ import { loanHead } from "./loannote.js";               // 182 the standard loan
 import { loadGroups, groupTag, npaDaysOf } from "./loangroups.js";   // 182 the loan's group A1 … C2 (as Loan health)
 import { nfLoan, odW } from "./display.js";
 import { weekStartOf } from "./datebox.js";
-const MODE_TXT = { CASH: "Col Ac", RTGS: "RTGS", CHEQUE: "Bank", GPAY: "GPay" };
+const MODE_TXT = { CASH: "Col Ac", RTGS: "RTGS", CHEQUE: "Bank", GPAY: "GPay", RELOAN: "ReLoan" };
 const modeName = m => MODE_TXT[m] || m || "";
 const N = v => Number(v) || 0;
 const P = s => Date.parse(s + "T00:00:00Z");

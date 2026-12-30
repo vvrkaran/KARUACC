@@ -22,7 +22,7 @@ import { printAsk } from "./print.js";
 import { repSwitch } from "./repswitch.js";
 import { FU, FU_GROUPS, FU_STATES, fuGroupOk, fuStateOk, fuLabel, fuText, fuCls } from "./followup.js";   // the follow-up analyser's words (migration 145)
 // a collection's MODE (collections.pay_mode) in words; CHEQUE is called "Bank" (owner)
-const MODE_TXT = { CASH: "Col Ac", RTGS: "RTGS", CHEQUE: "Bank", GPAY: "GPay" };   // only Bank / Col Ac are used now (migration 131)
+const MODE_TXT = { CASH: "Col Ac", RTGS: "RTGS", CHEQUE: "Bank", GPAY: "GPay", RELOAN: "ReLoan" };   // only Bank / Col Ac are used now (migration 131)
 const modeName = m => MODE_TXT[m] || m || "";
 // WHO ENTERED A COLLECTION (owner: "in each line of collection I need who entered it with user name / date time, small fonts"):
 // rpt_loan_detail gives by (user name) and at (collections.created_at); shown small: "kumar · 23/12/26 10:15"
@@ -1266,15 +1266,19 @@ export function makeLoanReportsPage(env) {
     const w0 = weekStartOf(today), wks = [-21, -14, -7, 0].map(d => addDays(w0, d)), grpOf = new Map(rows.map(r => [r.loan_id, r]));
     const hcR = hc && hc.rows || [], wkOf = d => wks.filter(w => d >= w && d <= addDays(w, 6))[0];
     const inK = (k, c) => { const r = grpOf.get(c.loan_id); return k === "Z" ? !r : k === "T" ? true : r && (k.length === 1 ? r.grp === k : r.sub === k); };
-    const cIn = (k, w) => hcR.filter(c => (w ? wkOf(c.coll_date) === w : wkOf(c.coll_date)) && inK(k, c));
-    function collPop(k, w) {
-      const cs = cIn(k, w), m = new Map();
+    // RELOAN (owner, 30/12/2026, migration 190: "not real repayment/collection - it is re loan taken without paying in full"):
+    // a receipt with Mode ReLoan is NOT in Collected (nor in % collected); a "ReLoan" line under Collected shows it, only
+    // for a group that has some in the 4 weeks
+    const isRL = c => c.mode === "RELOAN";
+    const cIn = (k, w, rl) => hcR.filter(c => (w ? wkOf(c.coll_date) === w : wkOf(c.coll_date)) && inK(k, c) && (rl ? isRL(c) : !isRL(c)));
+    function collPop(k, w, rl) {
+      const cs = cIn(k, w, rl), m = new Map();
       for (const c of cs) { if (!m.has(c.loan_id)) m.set(c.loan_id, { c, r: grpOf.get(c.loan_id), amt: 0, n: 0, last: null }); const x = m.get(c.loan_id); x.amt += N(c.amount); x.n++; if (!x.last || c.coll_date > x.last) x.last = c.coll_date; }
       const ls = [...m.values()].sort((a, b) => b.amt - a.amt), lab = k === "Z" ? "Closed / other loans" : k === "T" ? "All loans" : G.find(g => g[0] === k)[1];
       const per = w ? "week " + fDs(w).slice(0, 5) + " – " + fDs(addDays(w, 6)) : "4 weeks " + fDs(wks[0]).slice(0, 5) + " – " + fDs(addDays(wks[3], 6));
       const T = ls.reduce((a, x) => a + x.amt, 0), Tn = ls.reduce((a, x) => a + x.n, 0);
-      const el = popup(h, { title: "Collections · " + lab + " · " + ls.length + (ls.length === 1 ? " loan" : " loans"), wide: true, cls: "tw-pop hl-pop", onClose: () => el.remove(),
-        sub: per + " · receipts by collected date · group as on " + fD(today), chips: [["Collected", M(T) + " (" + Tn + ")"]],
+      const el = popup(h, { title: (rl ? "ReLoan · " : "Collections · ") + lab + " · " + ls.length + (ls.length === 1 ? " loan" : " loans"), wide: true, cls: "tw-pop hl-pop", onClose: () => el.remove(),
+        sub: per + " · receipts by collected date · group as on " + fD(today) + (rl ? " · ReLoan: not a real collection" : ""), chips: [[rl ? "ReLoan" : "Collected", M(T) + " (" + Tn + ")"]],
         cols: [{ t: "Loan" }, { t: "Loan info" }, { t: "Group" }, { t: "Last receipt" }, { t: "Collected", n: true }],
         rows: ls.slice(0, 500).map(x => ({ line: (x.r || x.c).line_name || "", cells: [h("span", {}, x.c.customer, loanBtn(h, () => loanPopUp(env, "detail", x.r || x.c, today, state.company.id), x.c.customer)),
           loanNote(h, x.r || x.c), x.r ? x.r.sub : "closed / other", fDs(x.last), [h("b", {}, M(x.amt)), x.n > 1 ? h("span", { class: "s" }, " (" + x.n + ")") : null]] })),
@@ -1308,8 +1312,8 @@ export function makeLoanReportsPage(env) {
     }
     // NOT CONGESTED (owner, 30/12/2026: "Make the second screen shot (so that it wont be congested)"): each group has two
     // lines, Expected then Collected (the Total also "% collected"), one figure in each cell
-    const ccC = (k, w, strong) => { const cs = cIn(k, w), v = cs.reduce((a, c) => a + N(c.amount), 0);
-      return h("td", { class: "n" + (strong ? " b" : "") }, v ? h("button", { class: "wd-rc", title: cs.length + " receipts · tap: the loans", onclick: e => { e.stopPropagation(); collPop(k, w); } }, M(v)) : ""); };
+    const ccC = (k, w, strong, rl) => { const cs = cIn(k, w, rl), v = cs.reduce((a, c) => a + N(c.amount), 0);
+      return h("td", { class: "n" + (strong ? " b" : "") + (rl ? " hl-rl" : "") }, v ? h("button", { class: "wd-rc", title: cs.length + (rl ? " ReLoan receipts (not real collections)" : " receipts") + " · tap: the loans", onclick: e => { e.stopPropagation(); collPop(k, w, rl); } }, M(v)) : ""); };
     const ccX = (k, w) => { const x = xIn(k, w).reduce((a, d) => a + N(d.amount), 0);
       return h("td", { class: "n hl-exp" }, !(hx && hx.rows) ? "…" : x ? h("button", { class: "wd-rc", title: "Expected: the dues dated then · tap: the loans", onclick: e => { e.stopPropagation(); expPop(k, w); } }, M(x)) : ""); };
     const ccP = (k, w) => { const v = cIn(k, w).reduce((a, c) => a + N(c.amount), 0), x = xIn(k, w).reduce((a, d) => a + N(d.amount), 0);
@@ -1318,12 +1322,15 @@ export function makeLoanReportsPage(env) {
     const hcOpen = ui.hcOpen ||= new Set();
     const collRow = ([k, lab, tip]) => { const top = k.length === 1 && k !== "T" && k !== "Z", open = top && hcOpen.has(k);
       if (k.length === 2 && !hcOpen.has(k[0])) return null;
+      const rlN = cIn(k, null, true).length;   // ReLoan receipts in the 4 weeks: one more line
       const cls = k === "T" ? "tot" : k === "Z" ? "hl-z" : rowCls(k).replace("tw-go-r ", "") + (top ? " tw-go-r" : "");
-      const name = k === "T" ? h("td", { rowspan: 3 }, "Total") : h("td", { rowspan: 2, class: k === "Z" || top ? "b" : "hl-sub" },
+      const name = k === "T" ? h("td", { rowspan: rlN ? 4 : 3 }, "Total") : h("td", { rowspan: rlN ? 3 : 2, class: k === "Z" || top ? "b" : "hl-sub" },
         k === "Z" ? "Closed / other loans" : top ? (open ? "▾ " : "▸ ") + lab : labTd(k, lab).childNodes[0] ? [...labTd(k, lab).childNodes] : lab);
       const go = top ? () => { open ? hcOpen.delete(k) : hcOpen.add(k); render(); } : null, tip2 = top ? (open ? "Tap: hide its groups" : "Tap: show its groups") : tip || null;
       const rs = [h("tr", { class: cls + " hl-xr", title: tip2, onclick: go }, name, h("td", { class: "hl-lab" }, "Expected"), wks.map(w => ccX(k, w)), ccX(k, null)),
         h("tr", { class: cls + " hl-cr", title: tip2, onclick: go }, h("td", { class: "hl-lab" }, "Collected"), wks.map(w => ccC(k, w, true)), ccC(k, null, true))];
+      if (rlN) rs.push(h("tr", { class: cls + " hl-rlr", title: "ReLoan: a re-loan taken without paying in full, not a real collection (not in Collected)", onclick: go },
+        h("td", { class: "hl-lab" }, "ReLoan"), wks.map(w => ccC(k, w, false, true)), ccC(k, null, false, true)));
       if (k === "T") rs.push(h("tr", { class: "tot hl-pr" }, h("td", { class: "hl-lab" }, "% collected"), wks.map(w => ccP(k, w)), ccP(k, null)));
       return rs; };
     const collT = h("div", { class: "tw-card tw-tab hl-coll" },
