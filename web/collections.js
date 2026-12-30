@@ -17,7 +17,7 @@ const COLL_KEYS = [["Moving"], ["← → ↑ ↓", "Move between cells"], ["Tab"
   ["Alt+D", "To the date: type 5 · 5/11 · 05112026 · t = today, then Enter (↑ ↓ a day, PgUp PgDn a month)"], ["Alt+← / Alt+→", "Day before / after"],
   ["Entering a line"], ["A–Z", "On Customer: a letter opens the list with it; ↓ and Enter choose (one open loan is taken at once, else Enter picks the loan)"],
   ["Enter", "Amount: keeps the amount due and goes to the line's Mode (or type another amount, then Enter); Enter on Mode goes to the next line's Customer"], ["F2", "Change the amount without clearing it"],
-  ["→", "From Amount to Mode and Narration (and Paid in with Multiple selection)"], ["B / C or 1 / 2", "On Mode: Bank / Col Ac (Alt+↓ or a click opens the list; → goes on to Narration)"], ["Alt+1 / Alt+2", "From any cell of the line (also while typing the amount): Bank / Col Ac"], ["Esc", "Undo what was typed in the cell"],
+  ["→", "From Amount to Mode and Narration (and Paid in with Multiple selection)"], ["B / C / R or 1 / 2 / 3", "On Mode: Bank / Col Ac / ReLoan (Alt+↓ or a click opens the list; → goes on to Narration)"], ["Alt+1 / 2 / 3", "From any cell of the line (also while typing the amount): Bank / Col Ac / ReLoan"], ["Esc", "Undo what was typed in the cell"],
   ["Look up"], ["F3", "Dues of the line's loan (or tap Due)"], ["F4", "All receipts of the line's loan (or tap Balance)"], ["F6", "Totals per Line or per Mode (or tap the totals at the bottom)"], ["F7", "Dues this week: put a due on the sheet (Enter), all of them (Alt+A)"], ["Esc", "Close the list"],
   ["Lines"], ["Click the line No.", "Select the line; then Delete removes it (Undo shows)"], ["Alt+I", "A blank line below"], ["Alt+R", "Delete the line (Undo shows)"], ["↓", "On the last line: adds a blank line"],
   ["Save"], ["Ctrl+S or F10", "Save and go on (stay on the day)"], ["Shift+F10", "Save & close"], ["Alt+N", "New…: loan, cash / bank entry, collection, customer"], ["Alt+H", "Home: close everything"], ["F9", "Calculator (from an amount: Enter twice puts the answer there)"]];
@@ -42,7 +42,9 @@ export function makeCollectionsPage(env) {
   // the MODE of a line (owner: "a flag Cash / RTGS / Bank / GPay, simple"): a label for the totals only, no posting change
   // ONLY TWO (owner: "in the mode, default is Bank; remove all other options; I need only Bank, Col Ac"; migration 131 turned old
   // RTGS / GPay lines into Bank): Bank (code CHEQUE, the default) and Col Ac (= the Cash mode, code CASH)
-  const PMODES = [["CHEQUE", "Bank", "b"], ["CASH", "Col Ac", "c"]];
+  // + RELOAN (owner, 30/12/2026, migration 190): "ReLoan" = a re-loan taken without paying in full (the second loan's payout
+  // is less); a FLAG only: it saves and posts as any line; Loan health > Collections by week shows it apart from Collected
+  const PMODES = [["CHEQUE", "Bank", "b"], ["CASH", "Col Ac", "c"], ["RELOAN", "ReLoan", "r"]];
   const PM_OLD = { RTGS: "RTGS", GPAY: "GPay" };
   const pmName = v => (PMODES.find(m => m[0] === v) || [0, PM_OLD[v] || "Col Ac"])[1];
   const isBlank = l => !l.party && !l.loan && !String(l.amt || "").trim() && !l.nar.trim();
@@ -520,8 +522,8 @@ export function makeCollectionsPage(env) {
       const next = () => { if (i + 1 < ui.lines.length) focusCell(i + 1, "cu"); else addBlankAt("cu"); };
       // Enter after the amount goes to the line's Mode first (laptop); Enter there goes to the next line
       const afterAmt = () => { if (c === "amt" && COLS.includes("pm") && cellEl(i, "pm")) focusCell(i, "pm"); else next(); };
-      // Alt+1 / 2 on any cell of a line (also while typing the amount): Bank / Col Ac
-      const dg = e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-2]$/.test(e.code || "") ? Number(e.code.slice(5)) : 0;
+      // Alt+1 / 2 / 3 on any cell of a line (also while typing the amount): Bank / Col Ac / ReLoan
+      const dg = e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-3]$/.test(e.code || "") ? Number(e.code.slice(5)) : 0;
       if (dg && ui.lines[i]) { e.preventDefault(); e.stopPropagation(); pickPm(i, PMODES[dg - 1][0]); return; }
       if (t.tagName === "INPUT" && t.dataset.edit) {
         if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); stopEdit(t);

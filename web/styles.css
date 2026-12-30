@@ -3706,3 +3706,5 @@ input.ap-fresh,.ag-big input.ap-fresh{color:var(--muted) !important}
   .hl-grid4 .wd-hd .tw-q{flex:1;min-width:0}
   .hl-grid4 .wd-seg{flex:none}.hl-grid4 .wd-seg .seg{white-space:nowrap}
 }
+/* Loan health > Collections by week: the ReLoan line (migration 190), not a real collection */
+.hl-ct tr.hl-rlr td{font-style:italic;color:#7c3aed}.hl-ct tr.hl-rlr td .wd-rc{color:#7c3aed}
