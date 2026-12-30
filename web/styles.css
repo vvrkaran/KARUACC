@@ -3311,7 +3311,7 @@ body:has(.ag-btns) .ph-fab,body:has(.modal) .ph-fab{display:none}
 .lc-list{padding-bottom:70px}
 /* WEEK DUES on Loan health (owner 29/12/2026; loanreports.js weekDues, migration 183) */
 .hl-grid4{grid-template-columns:repeat(4,minmax(0,1fr))}
-@media (max-width:1180px){.hl-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 2 per row below 1180 px: replaced by auto-fit (compact cards) */
 .wd-card{border-left:4px solid var(--accent)}
 .wd-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
 .wd-seg{display:inline-flex;gap:4px}.wd-seg .seg{height:28px;padding:0 10px;font-size:12px}
@@ -3692,3 +3692,17 @@ input.ap-fresh,.ag-big input.ap-fresh{color:var(--muted) !important}
 .sw-spin{width:42px;height:42px;border-radius:50%;border:4px solid #d5dbe5;border-top-color:var(--accent,#2563eb);animation:swspin .8s linear infinite}
 @keyframes swspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.sw-spin{animation-duration:2.4s}}
+/* LOAN HEALTH TOP CARDS, COMPACT ON A LAPTOP (owner, 30/12/2026): four in a row whenever they fit, sizes follow the width */
+@media (min-width:761px){
+  .hl-grid4{grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+  .hl-grid4 .tw-card{padding:7px 10px;gap:2px;border-radius:8px}
+  .hl-grid4 .tw-q{font-size:12px;line-height:1.3}
+  .hl-grid4 .tw-big{font-size:clamp(14px,1.25vw,18px);line-height:1.25}
+  .hl-grid4 .tw-line{font-size:12px;line-height:1.35}
+  .hl-grid4 .wd-hd{align-items:center;flex-wrap:nowrap}
+  .hl-grid4 .wd-seg .seg{height:22px;padding:0 7px;font-size:11px}
+}
+@media (min-width:761px){
+  .hl-grid4 .wd-hd .tw-q{flex:1;min-width:0}
+  .hl-grid4 .wd-seg{flex:none}.hl-grid4 .wd-seg .seg{white-space:nowrap}
+}
