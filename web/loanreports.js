@@ -1286,27 +1286,33 @@ export function makeLoanReportsPage(env) {
         note: "Expected = the loan's dues dated in the period (+N = more dues then). Collected = its receipts in the period (they may pay older dues too)." });
       document.body.append(el);
     }
-    const cc = (k, w, strong) => { const cs = cIn(k, w), v = cs.reduce((a, c) => a + N(c.amount), 0), ds = xIn(k, w), x = ds.reduce((a, d) => a + N(d.amount), 0);
-      return h("td", { class: "n hl-cx" + (strong ? " b" : "") },
-        h("div", {}, v ? h("button", { class: "wd-rc", title: cs.length + " receipts · tap: the loans", onclick: e => { e.stopPropagation(); collPop(k, w); } }, M(v)) : "\u00a0"),
-        hx && hx.rows && h("div", { class: "hl-exp" }, x ? h("button", { class: "wd-rc", title: "Expected: the dues dated then · tap: the loans", onclick: e => { e.stopPropagation(); expPop(k, w); } }, M(x)) : "\u00a0",
-          x && k === "T" ? h("span", { class: "hl-pct" + (v >= x ? " hl-ok" : "") }, " " + Math.round(v * 100 / x) + "%") : null)); };
+    // NOT CONGESTED (owner, 30/12/2026: "Make the second screen shot (so that it wont be congested)"): each group has two
+    // lines, Expected then Collected (the Total also "% collected"), one figure in each cell
+    const ccC = (k, w, strong) => { const cs = cIn(k, w), v = cs.reduce((a, c) => a + N(c.amount), 0);
+      return h("td", { class: "n" + (strong ? " b" : "") }, v ? h("button", { class: "wd-rc", title: cs.length + " receipts · tap: the loans", onclick: e => { e.stopPropagation(); collPop(k, w); } }, M(v)) : ""); };
+    const ccX = (k, w) => { const x = xIn(k, w).reduce((a, d) => a + N(d.amount), 0);
+      return h("td", { class: "n hl-exp" }, !(hx && hx.rows) ? "…" : x ? h("button", { class: "wd-rc", title: "Expected: the dues dated then · tap: the loans", onclick: e => { e.stopPropagation(); expPop(k, w); } }, M(x)) : ""); };
+    const ccP = (k, w) => { const v = cIn(k, w).reduce((a, c) => a + N(c.amount), 0), x = xIn(k, w).reduce((a, d) => a + N(d.amount), 0);
+      return h("td", { class: "n" }, x ? h("span", { class: "hl-pct" + (v >= x ? " hl-ok" : "") }, Math.round(v * 100 / x) + "%") : ""); };
     // A / B / C first; a tap on a state opens its sub-groups (so the table fits the laptop screen)
     const hcOpen = ui.hcOpen ||= new Set();
     const collRow = ([k, lab, tip]) => { const top = k.length === 1 && k !== "T" && k !== "Z", open = top && hcOpen.has(k);
       if (k.length === 2 && !hcOpen.has(k[0])) return null;
-      return h("tr", { class: k === "T" ? "tot" : k === "Z" ? "hl-z" : rowCls(k).replace("tw-go-r ", "") + (top ? " tw-go-r" : ""), title: top ? (open ? "Tap: hide its groups" : "Tap: show its groups") : tip || null,
-          onclick: top ? () => { open ? hcOpen.delete(k) : hcOpen.add(k); render(); } : null },
-        k === "T" ? h("td", {}, "Total") : k === "Z" ? h("td", { class: "b" }, "Closed / other loans") : top ? h("td", { class: "b" }, (open ? "▾ " : "▸ ") + lab) : labTd(k, lab),
-        wks.map(w => cc(k, w, top)), cc(k, null, true)); };
+      const cls = k === "T" ? "tot" : k === "Z" ? "hl-z" : rowCls(k).replace("tw-go-r ", "") + (top ? " tw-go-r" : "");
+      const name = k === "T" ? h("td", { rowspan: 3 }, "Total") : h("td", { rowspan: 2, class: k === "Z" || top ? "b" : "hl-sub" },
+        k === "Z" ? "Closed / other loans" : top ? (open ? "▾ " : "▸ ") + lab : labTd(k, lab).childNodes[0] ? [...labTd(k, lab).childNodes] : lab);
+      const go = top ? () => { open ? hcOpen.delete(k) : hcOpen.add(k); render(); } : null, tip2 = top ? (open ? "Tap: hide its groups" : "Tap: show its groups") : tip || null;
+      const rs = [h("tr", { class: cls + " hl-xr", title: tip2, onclick: go }, name, h("td", { class: "hl-lab" }, "Expected"), wks.map(w => ccX(k, w)), ccX(k, null)),
+        h("tr", { class: cls + " hl-cr", title: tip2, onclick: go }, h("td", { class: "hl-lab" }, "Collected"), wks.map(w => ccC(k, w, true)), ccC(k, null, true))];
+      if (k === "T") rs.push(h("tr", { class: "tot hl-pr" }, h("td", { class: "hl-lab" }, "% collected"), wks.map(w => ccP(k, w)), ccP(k, null)));
+      return rs; };
     const collT = h("div", { class: "tw-card tw-tab hl-coll" },
       h("div", { class: "tw-q" }, "Collections · by week · " + fDs(wks[0]).slice(0, 5) + " – " + fDs(addDays(wks[3], 6)),
-        h("span", { class: "hl-leg" }, h("b", {}, "Collected"), " over ", h("span", {}, "expected")),
-        !ph && h("span", { class: "hl-info", title: "In each cell: top = Collected (receipts by collected date, Monday to Sunday); below, small = Expected (the dues dated that week); the Total line also gives Collected as % of Expected. The group is the loan's group as on " + fD(today) + ". Closed / other = loans paid in full or written off. Collected can be more than Expected: receipts also pay older dues. Tap an amount for its loans." }, " ⓘ")),
+        !ph && h("span", { class: "hl-info", title: "Expected = the dues dated in the week (Monday to Sunday) of the group's loans; Collected = their receipts by collected date; the Total also gives Collected as % of Expected. The group is the loan's group as on " + fD(today) + ". Closed / other = loans paid in full or written off. Collected can be more than Expected: receipts also pay older dues. Tap an amount for its loans." }, " ⓘ")),
       hc && hc.err ? h("div", { class: "err" }, "Collections could not be read: " + hc.err) : !hc ? h("div", { class: "s" }, "Loading…") :
       [hx && hx.err ? h("div", { class: "err" }, "Expected dues could not be read: " + hx.err) : null,
       h("table", { class: "cp-t hl-ct" },
-        h("thead", {}, h("tr", {}, [h("th", {}, "Group")].concat(wks.map(w => h("th", { class: "n" + (w === w0 ? " hl-now" : ""), title: fD(w) + " – " + fD(addDays(w, 6)) }, (w === w0 ? "This wk " : "") + fDs(w).slice(0, 5))),
+        h("thead", {}, h("tr", {}, [h("th", {}, "Group"), h("th", {}, "")].concat(wks.map(w => h("th", { class: "n" + (w === w0 ? " hl-now" : ""), title: fD(w) + " – " + fD(addDays(w, 6)) }, (w === w0 ? "This wk " : "") + fDs(w).slice(0, 5))),
           [h("th", { class: "n" }, "4 weeks")]))),
         h("tbody", {}, G.concat([["Z", "Closed / other loans", "Loans paid in full or written off"]]).map(collRow)),
         h("tfoot", {}, collRow(["T", "Total"])))]);
@@ -1323,7 +1329,7 @@ export function makeLoanReportsPage(env) {
           h("tfoot", {}, h("tr", { class: "tot" }, h("td", {}, "Total"), h("td", { class: "n" }, rows.length), h("td", { class: "n" }, M(tot)), h("td", { class: "n" }, rows.length ? "100%" : ""),
             h("td", { class: "n" }, M(sum(rows, "pending"))), h("td", {})))),
         ph && h("div", { class: "s hl-note" }, "Closing date = the last due. A Live: closing date today or later. B Arrears: closing date passed 1 – " + nd + " days ago. C NPA: more than " + nd +
-          " days ago (Settings > Loans), or marked NPA by hand (✋). Paying = a receipt after the closing date. Weekly avg = paid after closing ÷ weeks since closing. Written-off loans are left out. Tap a card or a line for its loans.")), ph ? collT : h("div", { class: "hl-right" }, WD.list, collT)));
+          " days ago (Settings > Loans), or marked NPA by hand (✋). Paying = a receipt after the closing date. Weekly avg = paid after closing ÷ weeks since closing. Written-off loans are left out. Tap a card or a line for its loans.")), ph ? collT : h("div", { class: "hl-right" }, collT)));   // This week's dues (WD.list) kept for another place (owner, 30/12/2026: "This part keep. We'll place it some other area"); the phone's Week dues view still has it
   }
   function woView(ui, rows, openLoan) {
     if (!rows.length) return empty("No written-off loans up to this date.");
