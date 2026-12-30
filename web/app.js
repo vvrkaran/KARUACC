@@ -45,6 +45,7 @@ import { askLeave, nav as leaveNav } from "./leave.js";
 import { initAmountHelp } from "./amtwords.js";
 import { initNoteTips } from "./loannote.js";   // 181 the loan note card
 import { toTamil, learnFrom, setLearnt, aiReady, tamilChoices, setAiStatus } from "./tamil.js";
+import { tanglish } from "./tanglish.js";   // Tanglish typing in the Tamil name boxes (owner, 30/12/2026)
 import { startLang } from "./lang.js";
 import { pickPop, textHas, popup } from "./popup.js";   // the pick pop-up of every ✎ Edit   // Language English / தமிழ் (Settings > Just for you)   // Tamil names of customers, automatic (migration 098)
 // the workspace's learnt Tamil spellings (tamil_words), read once per sign-in / workspace
@@ -449,16 +450,19 @@ const MASTERS = {
   ledgers: {
     title: "A/C Master", one: "account", table: "ledger_accounts", order: "name", writeRoles: ["admin", "manager"],
     headTags: true, groupInfo: true, select: "*, account_groups(name, chart_lines(name, report_type))",
-    cols: [{ label: "Account name", v: r => r.name, main: true }, { label: "Group", v: r => r.account_groups && r.account_groups.name },
+    cols: [{ label: "Account name", v: r => r.name, main: true }, { label: "Tamil name", v: r => r.name_ta }, { label: "Group", v: r => r.account_groups && r.account_groups.name },
       { label: "Chart line", v: r => r.account_groups && r.account_groups.chart_lines && r.account_groups.chart_lines.name },
       { label: "Report", v: r => r.account_groups && r.account_groups.chart_lines && lab(REPORTS, r.account_groups.chart_lines.report_type) },
       { label: "Bank book", v: r => yes(r.kind === "Bank"), w: "90px" }, { label: "Posting head", v: r => ((cache.headTags || {})[r.id] || []).join(", ") },
       { label: "Phone", v: r => [r.cell, r.phone].filter(Boolean).join(", ") }],
     title1: r => r.name, sub1: r => ((r.account_groups && r.account_groups.name) || r.nature),
     tags: r => (r.kind === "Bank" ? [["Bank", "bank"]] : []).concat(((cache.headTags || {})[r.id] || []).map(t => [t, "head"])),
-    searchText: r => [r.name, r.code, r.account_groups && r.account_groups.name].join(" "),
+    searchText: r => [r.name, r.name_ta, r.code, r.account_groups && r.account_groups.name].join(" "),
     fields: [
       { k: "name", label: "Account name", req: true },
+      // TAMIL NAME (owner, 30/12/2026: "Keep this in A/C Master also"; migration 188): filled from the account name like a
+      // customer's, may be typed in Tanglish (tanglish.js)
+      { k: "name_ta", label: "Tamil name", hint: "Filled in by itself from the account name. Correct it if needed, typing in English letters: Space makes them Tamil." },
       { k: "group_id", label: "Account group", type: "ref", ref: "account_groups", req: true },
       { k: "address1", label: "Address" },
       { k: "address2", label: "Address line 2" },
@@ -893,8 +897,10 @@ async function openForm(key, row, defaults, hooks) {
     inputs[f.k] = inp; wraps[f.k] = wrap; body.append(wrap);
   }
   fixVis();
-  // customer: the Tamil name follows the English name until the person types in it
-  if (key === "parties" && inputs.name_ta) {
+  // TANGLISH TYPING in every Tamil name box (customers, accounts): the அ / A switch inside the box, a one-line hint under it
+  if (inputs.name_ta) { const t = tanglish(h, inputs.name_ta); const box = h("span", { class: "tg-box" }); inputs.name_ta.replaceWith(box); box.append(inputs.name_ta, t.btn); }
+  // customer / account: the Tamil name follows the English name until the person types in it
+  if ((key === "parties" || key === "ledgers") && inputs.name_ta) {
     loadLearnt();
     let touched = !!(row && row.name_ta && row.name_ta !== toTamil(row.name)), tk = 0;
     // the offline AI model (tamil.js aiReady) spells the words; until it answers, the rules fill the box. Up to 3 choices
@@ -963,7 +969,7 @@ async function openForm(key, row, defaults, hooks) {
       }
     }
     doneId = rid || saved;
-    if (key === "parties" && out.name && out.name_ta) {   // learn the words spelt differently from the rules
+    if ((key === "parties" || key === "ledgers") && out.name && out.name_ta) {   // learn the words spelt differently from the rules
       const words = learnFrom(out.name, out.name_ta);
       if (words.length && canWrite(m)) sb.rpc("learn_tamil", { p_words: words }).then(({ error: e2 }) => { if (!e2) { learntP = null; loadLearnt(); } });
     }
