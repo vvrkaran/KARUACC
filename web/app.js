@@ -1157,7 +1157,9 @@ async function companyPick() {
 const coUsedKey = () => "coUsed:" + (state.session && state.session.user ? state.session.user.id : "");
 function coUsed() { try { return JSON.parse(localStorage.getItem(coUsedKey()) || "{}"); } catch (e) { return {}; } }
 function markCoUsed(c) { if (!c) return; try { const u = coUsed(); u[c.id] = Date.now(); localStorage.setItem(coUsedKey(), JSON.stringify(u)); } catch (e) {} }
-function pickOrder() { try { return localStorage.getItem("coOrder") === "setup" ? "setup" : "recent"; } catch (e) { return "recent"; } }
+// ALWAYS THE SET-UP ORDER (owner, 30/12/2026: "select company still flickering - (remove recent first/setup both laptop and
+// mobile)"): no Recent first / As set up buttons any more; the list keeps the order of Settings > Companies (it no longer jumps)
+function pickOrder() { return "setup"; }
 function orderedTree() {
   const tree = companyTree(false);
   if (pickOrder() !== "recent") return tree;
@@ -1273,7 +1275,20 @@ async function openCompanyPop() {
 }
 // AN AGENT GETS BIG CARDS (owner, 30/12/2026: "Agent company selection showing small grid. It should be a big card."):
 // the Select company page (its own big-card style .copick-big), not the small table pop-up
-const changeCompany = () => { if (state.company && !state.offline && !coFlat()) openCompanyPop(); else { state.picking = true; render(); } };
+const changeCompany = async () => {
+  if (state.company && !state.offline && !coFlat()) return openCompanyPop();
+  // the page is drawn ONCE with everything in it (it used to draw, then redraw when the other workspaces' companies came,
+  // then again with the figures: the flicker)
+  if (!state.offline && myWsList().length > 1 && (!state.wsCos || Date.now() - (state.wsCosAt || 0) > WS_COS_AGE)) {
+    const { data, error } = await sb.rpc("my_ws_companies"); state.wsCosAt = Date.now(); state.wsCos = error ? [] : data || [];
+  }
+  if (!state.offline) {
+    const ids = coPickTree(wsCompanies()).filter(x => x.c).map(x => x.c.id);
+    coStats(ids);
+    if (coStBusy) await Promise.race([coStBusy, new Promise(r => setTimeout(r, 1500))]);
+  }
+  state.picking = true; render();
+};
 // an agent's company list is one list (no workspace headings); everyone else's is grouped by workspace
 const coFlat = () => (state.me && state.me.role === "agent") || document.body.classList.contains("agent-mode");
 function selectCompanyPage() {
@@ -1290,7 +1305,8 @@ function selectCompanyPage() {
     (() => { const r = coStRow(c), n = coEntries(r);   // "88 entries" / "--", then "Cash 2,76,425.00"
       return h("span", { class: "co-fig" }, coStWait(c) || !n ? coEntCell(c) : [h("span", { class: "co-ent", title: coEntTip(r) }, nf(n, { count: true })), h("small", {}, " entries")],
         h("br"), n ? h("small", {}, "Cash ") : null, coCashCell(c)); })()); };
-  coStats(tree.filter(x => x.c).map(x => x.c.id), () => { if (state.picking || !state.company) render(); });
+  // the figures fill in place (only the list is redrawn, not the page: no flicker)
+  coStats(tree.filter(x => x.c).map(x => x.c.id), () => { if (list.isConnected) fill(); else if (state.picking || !state.company) render(); });
   // owner: "no extra information, just the company and its type" (no role, year, "open now")
   const head = w => h("div", { class: "copick-ws" + (w.current || w.id === curWs ? " cur" : "") }, h("b", {}, w.name));
   // the list follows the search box WITHOUT a redraw (the cursor stays in the box)
@@ -1326,13 +1342,10 @@ function selectCompanyPage() {
       else if (e.key === "Escape" && ui.q) { e.preventDefault(); ui.q = ""; e.target.value = ""; fill(); } } });
   fill();
   if (cos.length > 1 && window.innerWidth > 760) setTimeout(() => { if (search.isConnected && !document.querySelector(".modal")) search.focus(); }, 0);
-  const setOrder = o => { try { localStorage.setItem("coOrder", o); } catch (e) {} render(); };
   return h("div", { class: "login" + (flat ? " copick-big" : ""), style: "max-width:520px;margin-top:6vh" },
     h("div", { class: "row", style: "align-items:center;gap:8px" }, h("h2", { class: "grow", style: "margin:0" }, "Select company")),
     myWsList().length > 1 && !all && h("div", { class: "s", style: "margin:4px 0 8px" }, all ? "" : "Package: " + state.ws.name + " · " + state.me.role + " (Package button to change)"),
-    cos.length > 1 && h("div", { class: "copick-bar" }, search,
-      h("div", { class: "copick-ord", role: "group", "aria-label": "Order" }, [["recent", "Recent first", "The companies you opened last come first; never opened ones last"], ["setup", "As set up", "The order of Settings > Companies"]].map(([k, t, tip]) =>
-        h("button", { class: "seg" + (pickOrder() === k ? " on" : ""), title: tip, onclick: () => setOrder(k) }, t)))),
+    cos.length > 1 && h("div", { class: "copick-bar" }, search),
     h("div", { class: "card copick-card" }, cos.length === 0 && !all ? [h("div", { class: "s" }, canWrite(MASTERS.companies) ? "No companies have been created yet, or none is assigned to you." : "No company is assigned to you yet. Ask the administrator to give you companies (Users page)."),
         canWrite(MASTERS.companies) && h("button", { class: "btn", style: "margin-top:10px", onclick: () => { state.picking = false; state.page = "companies"; render(); } }, "Add companies")] : list),
     state.company && h("button", { class: "btn sec", onclick: () => { state.picking = false; render(); } }, "Back"),
