@@ -1199,7 +1199,7 @@ function coCashCell(c) { if (coStWait(c)) return h("span", { class: "co-cash zer
   return h("span", { class: "co-cash" + (v < 0 ? " neg" : v === 0 ? " zero" : ""), title: "Cash at the end of today" }, nfAcc(v)); }
 function coPickTree(all) {
   const curWs = state.ws && state.ws.id;
-  let tree = orderedTree().map(x => ({ ...x, ws: curWs }));
+  let tree = orderedTree().map(x => ({ ...x, ws: curWs, wsName: state.ws && state.ws.name }));
   if (all) {   // every package: a heading, then its companies (Common, its branches indented)
     const wsl = myWsList(), cur = wsl.find(w => w.current) || { id: curWs, name: state.ws.name, role: state.me.role };
     const out = [{ hd: cur, n: tree.length }, ...tree];
@@ -1238,8 +1238,10 @@ async function openCompanyPop() {
     placeholder: "Search company · ↑ ↓ · Enter = open",
     cols: [{ t: "Company", v: x => x.hd ? h("b", {}, x.hd.name) : h("span", { style: "padding-left:" + pad(x) + "px" }, (x.depth ? ">> " : "") + x.c.name) },
            { t: "Type", v: x => x.hd ? "" : coType(x.c) },
+           // WORKSPACE COLUMN (owner, 30/12/2026: "In the company selection - better add workspace name (a small font)" -> "a column")
+           all && { t: "Workspace", v: x => x.hd ? "" : h("span", { class: "s co-wsn" }, wsName(x.ws)) },
            { t: "Entries", n: true, v: x => x.hd ? "" : coEntCell(x.c) },
-           { t: "Cash today", n: true, v: x => x.hd ? "" : coCashCell(x.c) }],
+           { t: "Cash today", n: true, v: x => x.hd ? "" : coCashCell(x.c) }].filter(Boolean),
     rowCls: x => x.hd ? "mp-grp" : state.company && x.c.id === state.company.id && x.ws === curWs ? "cur" : null,
     skip: x => !!x.hd, best: (x, q) => !!x.c && textHas(nameOf(x), q),
     start: x => !!(x.c && state.company && x.c.id === state.company.id && x.ws === curWs),
@@ -1257,7 +1259,7 @@ function selectCompanyPage() {
       style: depth ? "padding-left:26px" : "",
       "data-co": c.id, onclick: () => other ? pickInWorkspace(ws, c) : chooseCompany(c) },
     h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name),
-      h("span", { class: "s", style: "display:block" }, all ? coType(c) : subOf(c))),
+      h("span", { class: "s", style: "display:block" }, all ? coType(c) + (wsName ? " · " + wsName : "") : subOf(c))),
     (() => { const r = coStRow(c), n = coEntries(r);   // "88 entries" / "--", then "Cash 2,76,425.00"
       return h("span", { class: "co-fig" }, coStWait(c) || !n ? coEntCell(c) : [h("span", { class: "co-ent", title: coEntTip(r) }, nf(n, { count: true })), h("small", {}, " entries")],
         h("br"), n ? h("small", {}, "Cash ") : null, coCashCell(c)); })()); };
@@ -1526,18 +1528,49 @@ async function wsAccessPop(r) {
   const { data, error } = await sb.rpc("admin_user_ws", { p_user: r.user_id });
   if (error) return toast(niceError(error));
   const box = h("div", { class: "modal" }), close = () => box.remove(), who = r.name || logins.signInText(r);
+  // COMPANY TICKS UNDER EACH WORKSPACE (owner, 30/12/2026: "how to grant access to company in other workspaces ?" -> "Build
+  // Workspace ticks"; migration 189): a role other than admin shows that workspace's companies as ticks (each its own; an
+  // agent usually needs only the Common company) and a Save; no switching to the other workspace
   const rows = (data || []).map(w => {
     const sel = h("select", { style: "width:150px" }, [["", "No access"], ["admin", "admin"], ["manager", "manager"], ["agent", "agent"], ["viewer", "viewer"]]
       .map(([v, t]) => h("option", { value: v, selected: (w.role || "") === v }, t)));
+    const coBox = h("div", { class: "wsa-cos" });
+    const drawCos = async () => {
+      coBox.replaceChildren();
+      if (!w.role) return;
+      if (w.role === "admin") { coBox.append(h("div", { class: "s" }, "An admin works in every company of " + w.workspace + ".")); return; }
+      coBox.append(h("div", { class: "s" }, "Loading companies…"));
+      const { data: cs, error: e2 } = await sb.rpc("admin_ws_user_companies", { p_user: r.user_id, p_ws: w.workspace_id });
+      if (e2) { coBox.replaceChildren(h("div", { class: "err" }, niceError(e2))); return; }
+      const list = cs || [], by = (a, b) => (a.order_no - b.order_no) || String(a.name).localeCompare(String(b.name));
+      const mains = list.filter(c => c.company_type !== "BRANCH").sort(by), ord = [];
+      for (const m of mains) { ord.push([m, 0]); list.filter(b => b.parent_id === m.id).sort(by).forEach(b => ord.push([b, 1])); }
+      list.filter(b => b.company_type === "BRANCH" && !mains.some(m => m.id === b.parent_id)).forEach(b => ord.push([b, 1]));
+      const boxes = {};
+      const saveB = h("button", { class: "btn", style: "height:34px", onclick: async () => {
+        saveB.disabled = true;
+        const ids = Object.keys(boxes).filter(id => boxes[id].checked);
+        const { data: n, error: e3 } = await sb.rpc("admin_set_ws_user_companies", { p_user: r.user_id, p_ws: w.workspace_id, p_companies: ids });
+        saveB.disabled = false;
+        if (e3) return toast(niceError(e3));
+        toast(who + ": " + n + (n === 1 ? " company" : " companies") + " in " + w.workspace); } }, "Save companies");
+      coBox.replaceChildren(
+        h("div", { class: "s", style: "margin-bottom:4px" }, "Companies in " + w.workspace + " (each ticked on its own):"),
+        ord.length ? h("div", { class: "us-cos" }, ord.map(([c, d]) => { const cb = h("input", { type: "checkbox", style: "width:20px;height:20px", checked: !!c.ticked }); boxes[c.id] = cb;
+          return h("label", { class: "us-co" + (d ? " br" : "") }, cb, h("span", { class: "grow" }, c.name), h("span", { class: "tag" }, c.code)); })) : h("div", { class: "s" }, "No companies there yet."),
+        ord.length ? h("div", { class: "row", style: "justify-content:flex-end;margin-top:6px" }, saveB) : null);
+    };
     sel.addEventListener("change", async () => {
       const { error } = await sb.rpc("admin_set_access", { p_user: r.user_id, p_ws: w.workspace_id, p_role: sel.value || null });
       if (error) { sel.value = w.role || ""; return toast(niceError(error)); }
       w.role = sel.value || null; toast(sel.value ? who + " can work in " + w.workspace + " as " + sel.value : who + " taken out of " + w.workspace);
+      drawCos();
     });
-    return h("div", { class: "item" }, h("div", { class: "grow t" }, w.workspace), sel);
+    drawCos();
+    return h("div", { class: "wsa-item" }, h("div", { class: "item" }, h("div", { class: "grow t" }, w.workspace), sel), coBox);
   });
   box.append(h("div", { class: "sheet", style: "max-width:480px" }, h("h2", {}, "Workspaces · " + who),
-    h("div", { class: "s", style: "margin:-4px 0 8px" }, "Your other workspaces where you are the administrator. " + who + " keeps one login and password and switches (\u21C4) between them. A change is saved at once and recorded in that workspace. Not admin: choose the companies there in Settings > Users."),
+    h("div", { class: "s", style: "margin:-4px 0 8px" }, "Your other workspaces where you are the administrator. " + who + " keeps one login and password and switches (\u21C4) between them. A role is saved at once; tick the companies under it, then Save companies. Each change is recorded in that workspace."),
     h("div", { class: "card" }, rows.length ? rows : h("div", { class: "s" }, "You administer no other workspace.")),
     h("div", { class: "row", style: "margin-top:12px;justify-content:flex-end" }, h("button", { class: "btn sec", onclick: close }, "Close"))));
   box.addEventListener("click", e => { if (e.target === box) close(); });
