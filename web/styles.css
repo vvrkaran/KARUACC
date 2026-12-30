@@ -3708,3 +3708,7 @@ input.ap-fresh,.ag-big input.ap-fresh{color:var(--muted) !important}
 }
 /* Loan health > Collections by week: the ReLoan line (migration 190), not a real collection */
 .hl-ct tr.hl-rlr td{font-style:italic;color:#7c3aed}.hl-ct tr.hl-rlr td .wd-rc{color:#7c3aed}
+/* the Load pop-up: the tabs, chips and day buttons keep their height (only the list scrolls); they were squeezed flat
+   when the list was long (owner, 30/12/2026: "Buttons hidden") */
+.cdl-pop>:not(.cdl-wrap){flex-shrink:0}
+.cdl-pop .cdl-kind{margin:2px 0 8px}

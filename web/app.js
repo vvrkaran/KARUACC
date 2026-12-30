@@ -2685,7 +2685,8 @@ function stickPop(sheet) {
   const scroller = el => { for (let p = el.parentElement; p && p !== sheet; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if (o === "auto" || o === "scroll") return p; } return sheet; };
   // layout units (offsetTop / offsetHeight), not screen pixels: the text size (Aa) zooms the page
   const rel = el => { let t = 0; while (el && el !== sheet) { t += el.offsetTop; el = el.offsetParent; if (el && !sheet.contains(el)) return null; } return t; };
-  const head = [...sheet.children].filter(e => e.matches(".cp-hd, .cp-sub, .cp-chips, .lr-chips"));
+  // + the Collections Load tabs and day buttons (owner, 30/12/2026: "Buttons hidden": the frozen chips line slid over them)
+  const head = [...sheet.children].filter(e => e.matches(".cp-hd, .cp-sub, .cp-chips, .lr-chips, .cdl-kind, .cdl-days"));
   if (!head.length || rel(head[0]) == null) return;
   const base = rel(head[0]), pt = parseFloat(getComputedStyle(sheet).paddingTop) || 0;
   let bottom = 0;
