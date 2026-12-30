@@ -3478,3 +3478,19 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
 .hl-ct tr.tot.hl-xr td{border-top:2px solid var(--line)}
 .hl-ct tr.hl-cr td:first-child{box-shadow:none !important}
 .hl-ct tr.hl-xr td[rowspan]{font-weight:700}
+/* USER-FRIENDLY LOAN DETAIL (owner 30/12/2026): customer line, the group's reason, schedule, actions; phone cards for the Loan health lists */
+.ld-head{display:flex;flex-direction:column;gap:3px}
+.ld-cust{font-size:13px;color:var(--ink,#1f2937)}
+.ld-cust a.ld-ph{font-weight:600;text-decoration:none}
+.ld-grp{font-size:13px}
+.ld-why{color:var(--ink,#1f2937)}
+.ld-sched{font-size:12.5px;color:var(--muted);margin:4px 0 6px}
+.ld-acts{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.ld-acts .btn{min-height:36px;padding:6px 12px;text-decoration:none;display:inline-flex;align-items:center}
+.hl-cards{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.hl-lc{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card,#fff)}
+.hl-lc1{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.hl-lcb{white-space:nowrap}
+.hl-lc2{font-size:13px;margin-top:3px}
+.hl-lc3{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.hl-lc3 .btn{min-height:40px;flex:1;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}

@@ -37,7 +37,7 @@ export function popup(h, o) {
     h("div", { class: "sheet cpop" + (o.wide ? " wide" : "") + (o.cls ? " " + o.cls : "") },
       h("div", { class: "cp-hd" }, h("b", {}, o.title), h("span", { class: "grow" }), h("button", { class: "mini", onclick: close, title: "Close (Esc)" }, "✕")),
       o.sub && h("div", { class: "s cp-sub" }, o.sub),
-      o.body || [chips, table],
+      o.body ? (o.keepChips ? [chips, o.body] : o.body) : [chips, table],
       o.note && h("div", { class: "s cp-note" }, o.note)));
   if (o.esc !== false) {   // Esc closes; the listener goes when the sheet leaves the screen
     const key = e => { if (!el.isConnected) { document.removeEventListener("keydown", key, true); return; }

@@ -1204,7 +1204,17 @@ export function makeLoanReportsPage(env) {
       const list = of(k).sort((a, b) => byBal ? N(b.balance) - N(a.balance) : (N(b.pending_dues) - N(a.pending_dues)) || (N(b.balance) - N(a.balance)));
       const cols = [{ t: "Customer" }, { t: "Phone" }, { t: "Loan" }, past ? { t: "Days past", n: true } : { t: "Closing" }, { t: "Dues behind", n: true }]
         .concat(past ? [{ t: "Paid after", n: true }, { t: "Weekly avg", n: true }] : []).concat([{ t: "Last paid" }, { t: "(Last paid) Due", n: true }, { t: "Balance", n: true }]);
-      const el = popup(h, { title: lab + " · " + list.length + (list.length === 1 ? " loan" : " loans"), wide: true, cls: "tw-pop hl-pop", onClose: () => el.remove(),
+      // PHONE: CARDS, NOT A WIDE GRID (owner, 30/12/2026, Loan detail review -> "Build it"): one card per loan (name, the
+      // loan line, dues behind, last paid, balance; 📞 to call) and a "📄 Loan details ›" button (full screen, ‹ Back)
+      const openD = r => loanPopUp(env, "detail", r, today, state.company.id);
+      const cards = ph && h("div", { class: "hl-cards" }, list.length ? list.map(r => h("div", { class: "hl-lc" },
+        h("div", { class: "hl-lc1" }, h("b", {}, r.customer, r.marked ? h("small", { class: "tw-npa", title: "Marked NPA by hand" }, " ✋") : null), h("b", { class: "hl-lcb" }, M(r.balance))),
+        h("div", { class: "hl-lc2 s" }, loanNote(h, r)),
+        h("div", { class: "hl-lc2" }, N(r.pending_dues) ? h("span", { class: "neg" }, r.pending_dues + " behind · " + M(r.pending)) : h("span", { class: "cp-ok" }, "Nothing behind"),
+          " · " + (past ? r.days_past + " days past closing" : "closing " + fDs(r.closing)), h("span", { class: "s" }, " · last paid " + since(r))),
+        h("div", { class: "hl-lc3" }, r.phone ? h("a", { class: "btn sec", href: "tel:" + r.phone }, "📞 " + r.phone) : null,
+          h("button", { class: "btn", onclick: () => openD(r) }, "📄 Loan details ›")))) : h("div", { class: "s" }, "No loans here."));
+      const el = popup(h, { title: lab + " · " + list.length + (list.length === 1 ? " loan" : " loans"), wide: true, cls: "tw-pop hl-pop", onClose: () => el.remove(), ...(ph ? { body: cards, keepChips: true } : {}),
         sub: tip + " · as on " + fD(today) + " · " + (byBal ? "biggest balance first" : "most dues behind first"),
         chips: [["Balance", M(sum(list, "balance"))], ["Dues behind", sum(list, "pending_dues") + " · " + M(sum(list, "pending"))]].concat(past ? [["Paid after closing", M(sum(list, "paid_after"))]] : []),
         cols,
