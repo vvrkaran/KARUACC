@@ -3462,3 +3462,9 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
 .hl-coll .cp-t{width:100%}
 .hl-ct th.hl-now{color:var(--accent)}
 .hl-ct td .wd-rc{text-decoration:none}.hl-ct td .wd-rc:hover{text-decoration:underline}
+/* COLLECTIONS vs EXPECTED (owner 30/12/2026 "Add Expected ... so that we can compare"): each cell Collected over Expected · % */
+.hl-ct td.hl-cx{line-height:1.15;padding-top:2px;padding-bottom:2px}
+.hl-ct .hl-exp{font-size:11px;font-weight:400;color:var(--muted)}
+.hl-ct .hl-exp .wd-rc{color:var(--muted)}
+.hl-ct .hl-pct{color:var(--bad,#b42318);font-weight:600;background:none;padding:0}.hl-ct .hl-pct.hl-ok{color:var(--good,#0f766e)}
+.hl-coll .hl-leg{font-size:11px;font-weight:400;color:var(--muted);margin-left:8px}
