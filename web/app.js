@@ -1252,7 +1252,9 @@ async function openCompanyPop() {
     onPick: x => { if (x.hd) return; if (all && x.ws !== curWs) pickInWorkspace(x.ws, x.c); else chooseCompany(x.c); } });
   coStats(tree.filter(x => x.c).map(x => x.c.id), () => pp && pp.redraw());
 }
-const changeCompany = () => { if (state.company && !state.offline) openCompanyPop(); else { state.picking = true; render(); } };
+// AN AGENT GETS BIG CARDS (owner, 30/12/2026: "Agent company selection showing small grid. It should be a big card."):
+// the Select company page (its own big-card style .copick-big), not the small table pop-up
+const changeCompany = () => { if (state.company && !state.offline && !coFlat()) openCompanyPop(); else { state.picking = true; render(); } };
 // an agent's company list is one list (no workspace headings); everyone else's is grouped by workspace
 const coFlat = () => (state.me && state.me.role === "agent") || document.body.classList.contains("agent-mode");
 function selectCompanyPage() {
@@ -1306,7 +1308,7 @@ function selectCompanyPage() {
   fill();
   if (cos.length > 1 && window.innerWidth > 760) setTimeout(() => { if (search.isConnected && !document.querySelector(".modal")) search.focus(); }, 0);
   const setOrder = o => { try { localStorage.setItem("coOrder", o); } catch (e) {} render(); };
-  return h("div", { class: "login", style: "max-width:520px;margin-top:6vh" },
+  return h("div", { class: "login" + (flat ? " copick-big" : ""), style: "max-width:520px;margin-top:6vh" },
     h("div", { class: "row", style: "align-items:center;gap:8px" }, h("h2", { class: "grow", style: "margin:0" }, "Select company")),
     myWsList().length > 1 && !all && h("div", { class: "s", style: "margin:4px 0 8px" }, all ? "" : "Package: " + state.ws.name + " · " + state.me.role + " (Package button to change)"),
     cos.length > 1 && h("div", { class: "copick-bar" }, search,
