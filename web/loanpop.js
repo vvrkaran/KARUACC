@@ -106,10 +106,9 @@ export function loanPop(env, kind, r, ason, companyId) {
     const first = ds.length ? ds[0].due_date : null, lastDue = ds.length ? ds[ds.length - 1].due_date : null;
     const sched = h("div", { class: "ld-sched" }, "Given " + fD(L.loan_date || r.loan_date) + (L.eff_date && L.eff_date !== L.loan_date ? " (money paid " + fD(L.eff_date) + ")" : "") + " · " +
       ds.length + " dues" + (same && due1 ? " × " + F(due1) : "") + " · " + typeOf(L.frequency ? L : r).toLowerCase() + (first ? " · " + fD(first) + " → " + fD(lastDue) + " (closing)" : "") +
-      (L.loan_no ? " · Loan no. " + L.loan_no : "") + (L.old_no ? " · old " + L.old_no : ""));
+      "");   // no Loan no. / old no. (owner, 30/12/2026: "All yellow marked remove")
     const acts = h("div", { class: "ld-acts" },
-      P0 && P0.phone ? h("a", { class: "btn sec ld-call", href: "tel:" + P0.phone }, "📞 Call " + P0.phone) : null,
-      null);   // no Ledger button (owner, 30/12/2026: "No need for Ledger Button")
+      null);   // the phone is in the heading's customer line (tap = call)   // no Ledger button (owner, 30/12/2026: "No need for Ledger Button")
     return h("div", {},
       chipLine([["Loan", F(amt)], ["Interest", F(L.interest), "agsens"], N(L.documents) > 0 && ["Documents", F(L.documents), "agsens"], ["Paid out", F(out), "agsens"],
         ["Collected", F(col) + " (" + cs.length + ")"], ["Balance", F(bal), bal > 0 && od.length ? "neg" : bal <= 0 ? "cp-ok" : null],
@@ -120,7 +119,7 @@ export function loanPop(env, kind, r, ason, companyId) {
         h("div", {}, h("div", { class: "cp-h" }, "Collections · " + cs.length), cs.length ? tbl([{ t: "Date" }, { t: "Amount", n: true }, { t: "Mode" }],
           cs.map(x => ({ cells: [[sd(x.coll_date), x.posted_on && x.posted_on !== x.coll_date ? h("span", { class: "s", title: "Posted in the Collections sheet of " + fD(x.posted_on) }, " · posted " + fDm(x.posted_on)) : null],
             F(x.amount), modeName(x.mode) || x.book || ""] })), ["Total", F(col), ""]) : h("div", { class: "s" }, "No receipts yet.")),
-        h("div", {}, h("div", { class: "cp-h" }, "Dues · " + ds.length, DM && dmLegend(h, ason)), tbl([{ t: "No" }, { t: "Date" }, { t: "Due", n: true }, { t: "Paid", n: true }, { t: "" }],
+        h("div", {}, h("div", { class: "cp-h" }, "Dues · " + ds.length), tbl([{ t: "No" }, { t: "Date" }, { t: "Due", n: true }, { t: "Paid", n: true }, { t: "" }],
           ds.map(x => ({ cls: rowCls(x), cells: [noCell(x), sd(x.due_date), F(x.amount), N(x.paid) ? F(x.paid) : "", st(x)] })),
           ["", "Total", F(sum(ds, "amount")), F(sum(ds, "paid")), ""]))));
   }
@@ -168,9 +167,12 @@ export function loanPop(env, kind, r, ason, companyId) {
           : g.grp === "A" ? (g.sub === "A3" ? od.length + " dues behind · " : "") + "the oldest unpaid since " + fD(od[0].due_date) + " (" + days(od[0].due_date, ason) + " days)"
           : g.grp === "B" ? "Closing date passed " + past + " days ago · becomes NPA in " + Math.max(0, nd - past) + " days"
           : g.marked ? "Marked NPA by hand" : "NPA: closing date passed " + past + " days ago (more than " + nd + ")" + (lastC2 != null ? " · last receipt " + lastC2 + " days ago" : "");
-        const P0 = d._party || {}, cust = [P0.phone ? h("a", { href: "tel:" + P0.phone, class: "ld-ph" }, "📞 " + P0.phone) : null, L.line_name || r.line_name, P0.area, L.party_code ? "Code " + L.party_code : null].filter(Boolean);
+        const P0 = d._party || {}, cust = [L.line_name || r.line_name, P0.area, P0.phone ? h("a", { href: "tel:" + P0.phone, class: "ld-ph", title: "Call " + P0.phone }, "📞 " + P0.phone) : null].filter(Boolean);
+        // CLEAN HEADING (owner, 30/12/2026, on the Loan detail: "Remove the high lighted and place customer phone no at the
+        // appropriate place (If available). All yellow marked remove"): Line · Area · 📞 phone; the group tag alone (its
+        // reason is the tag's tip); no Code, no "as on", no Loan no. / old no., no colour key beside Dues
         sub = h("div", { class: "ld-head" }, cust.length ? h("div", { class: "ld-cust" }, cust.map((x, i) => [i ? " · " : "", x])) : null,
-          h("div", { class: "ld-grp" }, groupTag(h, g), why ? h("span", { class: "ld-why" }, " " + why) : null, h("span", { class: "lh-as" }, " · as on " + fD(ason)))); } }
+          h("div", { class: "ld-grp", title: why || null }, groupTag(h, g))); } }
     if (kind === "detail" || kind === "ledger") return show({ body: kind === "detail" ? detailBody(d, d._party) : ledgerBody(d) });
     if (kind === "dues") {
       // SMALL SHORT (migration 144): a due short within the Settings tolerance counts as paid (x.short), the short shown
