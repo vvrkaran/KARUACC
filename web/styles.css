@@ -3588,3 +3588,9 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
 .ld-link{min-height:34px;padding:4px 10px;border-radius:8px;font-weight:600;white-space:nowrap}
 .dr-ld{margin-top:6px}
 .rc-go .ld-link{margin-left:6px}
+/* TANGLISH TYPING (owner 30/12/2026): the அ / A switch inside the Tamil name box, the hint under it */
+.tg-box{position:relative;display:block;width:100%}
+.tg-box > input{width:100%;box-sizing:border-box;padding-right:44px}
+.tg-btn{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:32px;height:28px;border-radius:7px;border:1px solid var(--line);background:var(--card,#fff);font-weight:700;font-size:14px;color:var(--muted);padding:0}
+.tg-btn.on{color:#fff;background:var(--accent,#0f766e);border-color:transparent}
+.tg-hint{font-size:11.5px;color:var(--muted);margin-top:3px}
