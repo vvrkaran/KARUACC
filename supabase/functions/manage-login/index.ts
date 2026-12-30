@@ -7,7 +7,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-finyx-ws",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const reply = (body: unknown, status = 200) =>
@@ -36,7 +36,12 @@ Deno.serve(async req => {
   if (!auth.startsWith("Bearer ")) return reply({ error: "Please sign in again" }, 401);
 
   // the caller, with their own rights (the database checks what they may do)
-  const asCaller = createClient(URL_, PUBLIC_KEY, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
+  // and in the workspace of the caller's tab (header x-finyx-ws, migration 127; owner, 30/12/2026: "Administrator but can't
+  // make login ? why": without it the database judged by the last workspace the login chose, perhaps in another tab)
+  const ws = req.headers.get("x-finyx-ws") || "";
+  const hdrs: Record<string, string> = { Authorization: auth };
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ws)) hdrs["x-finyx-ws"] = ws;
+  const asCaller = createClient(URL_, PUBLIC_KEY, { global: { headers: hdrs }, auth: { persistSession: false } });
   const { data: who, error: whoErr } = await asCaller.auth.getUser(auth.slice(7));
   if (whoErr || !who?.user) return reply({ error: "Please sign in again" }, 401);
   const admin = createClient(URL_, SECRET_KEY, { auth: { persistSession: false } });

@@ -69,10 +69,14 @@ try { tabWs = sessionStorage.getItem("tabWs") || null; } catch (e) {}
 function setTabWs(id) { tabWs = id || null; try { if (tabWs) sessionStorage.setItem("tabWs", tabWs); else sessionStorage.removeItem("tabWs"); } catch (e) {} }
 async function wsFetch(input, init) {
   const url = typeof input === "string" ? input : input.url;
-  if (!tabWs || tabWsOff || !/\/rest\/v1\//.test(url)) return fetch(input, init);
+  // the login service (Edge Function manage-login: New login / Reset password) gets it too (owner, 30/12/2026: "Administrator
+  // but can't make login ? why": without it the database judged by the last workspace chosen, perhaps in another tab)
+  const fn = /\/functions\/v1\//.test(url);
+  if (!tabWs || (tabWsOff && !fn) || !(fn || /\/rest\/v1\//.test(url))) return fetch(input, init);
   const hd = new Headers((init && init.headers) || {}); hd.set("x-finyx-ws", tabWs);
   try { return await fetch(input, Object.assign({}, init, { headers: hd })); }
-  catch (e) { if (navigator.onLine === false) throw e; tabWsOff = true; console.warn("x-finyx-ws refused, sending without it", e); return fetch(input, init); }
+  catch (e) { if (navigator.onLine === false) throw e; if (fn) return fetch(input, init);   // a login service not yet updated: only this call goes without
+    tabWsOff = true; console.warn("x-finyx-ws refused, sending without it", e); return fetch(input, init); }
 }
 async function fetchAllRows(input, init) {
   const res = await wsFetch(input, init);
