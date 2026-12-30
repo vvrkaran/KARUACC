@@ -3494,3 +3494,27 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
 .hl-lc2{font-size:13px;margin-top:3px}
 .hl-lc3{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
 .hl-lc3 .btn{min-height:40px;flex:1;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+/* PHONE TOP BAR, GROUPED MENU, BOTTOM BAR (owner 30/12/2026 phone review step 1) */
+@media (max-width:760px){
+  .shell > .nav{display:none !important}
+  .top.ph-top{display:flex;align-items:center;gap:6px;padding:6px 8px;flex-wrap:nowrap;overflow:hidden}
+  .top.ph-top .chip{flex:1 1 auto;min-width:0}
+  .top.ph-top .home-btn,.top.ph-top .disp-btn{flex:none;min-width:40px;height:40px}
+  .ph-menu-btn{font-size:20px;font-weight:700}
+  .ph-menu-btn.ready{box-shadow:0 0 0 2px var(--ok,#15803d) inset}
+  body:has(.ph-tabs) .main{padding-bottom:84px}
+  .ph-tabs{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;background:var(--card,#fff);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom));box-shadow:0 -2px 10px rgba(0,0,0,.06)}
+  .ph-tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;min-height:52px;border:0;background:none;color:var(--muted);font-size:11.5px;font-weight:600;border-radius:10px;padding:4px 0}
+  .ph-tab .ph-tic{font-size:20px;line-height:1.1}
+  .ph-tab.on{color:var(--accent,#2563eb);background:color-mix(in srgb,var(--accent,#2563eb) 10%,transparent)}
+  .ph-tab:nth-child(2) .ph-tic{color:#fff;background:var(--accent,#2563eb);border-radius:50%;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:18px}
+}
+.ph-menu .pm-q{width:100%;box-sizing:border-box;height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;margin:2px 0 10px}
+.ph-menu .pm-sec{margin:0 0 14px}
+.ph-menu .pm-h{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--ink,#1f2937);margin:0 0 6px;text-transform:none}
+.ph-menu .pm-ic{width:28px;height:28px;border-radius:8px;background:color-mix(in srgb,var(--accent,#2563eb) 12%,transparent);display:inline-flex;align-items:center;justify-content:center;font-size:15px}
+.ph-menu .pm-sh{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:8px 2px 4px}
+.ph-menu .pm-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ph-menu .pm-it{min-height:44px;text-align:left;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card,#fff);font-size:14px;line-height:1.2;color:var(--ink,#1f2937)}
+.ph-menu .pm-it:active{background:color-mix(in srgb,var(--accent,#2563eb) 10%,transparent)}
+.ph-menu .pm-rec .pm-it{border-style:dashed}
