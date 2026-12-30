@@ -1695,8 +1695,8 @@ function lockPage() {
     h("div", { class: "card" }, !ui.rows ? "Loading..." : ui.comps.length === 0 ? h("div", {}, h("div", { class: "t" }, "No companies yet"), h("div", { class: "s" }, "The lock is set per company. Add a company first (Companies page), then come back here.")) : ui.comps.map(c => {
       const cur = (ui.rows.find(x => x.company_id === c.id) || {}).locked_upto || "";
       const inp = dateField(h, { key: "lock-" + c.id, value: cur, empty: true, disabled: !isAdmin, label: "Lock date" });
-      return h("div", { class: "item" }, h("div", { class: "grow t" }, c.name), inp,
-        isAdmin && h("button", { class: "btn", onclick: () => setLock(c.id, inp.value || null) }, inp.value ? "Set lock" : "Remove lock"));
+      return h("div", { class: "item lk-item" }, h("div", { class: "grow t" }, c.name), inp,
+        isAdmin && h("button", { class: "btn", onclick: () => (!cur && !inp.value ? toast("Choose the lock date first") : setLock(c.id, inp.value || null)), title: cur ? "Save the date (an empty date removes the lock)" : "Lock up to this date" }, cur ? "Save lock" : "Set lock"));   // (was "Remove lock" when none was set)
     })));
 }
 
