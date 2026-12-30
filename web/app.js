@@ -2189,6 +2189,32 @@ function setPhoneMode(m) {
   localStorage.setItem("phmode:" + state.me.user_id, m);
   state.page = m === "agent" ? "agentcoll" : "dashboard"; render();
 }
+// START CHOICE (owner, 30/12/2026, phone review: "While start the app itself if the user is admin / manager -> Ask
+// 'Regular Login' 'Agent Login'"): on a phone, an administrator / manager of a loan company is asked once each time the app
+// starts (sessionStorage "phask:<user>"), unless "Remember on this phone" was ticked (localStorage "phrem:<user>"; the
+// More menu's App section and the Agent screen's ⇄ Regular still switch). An agent never sees it (always the Agent screen).
+function phoneAsk() {
+  if (window.innerWidth >= 761 || !agentCan() || !state.company || isBranch() || !loansAllowed(state.company)) return false;
+  const u = state.me.user_id;
+  try { if (localStorage.getItem("phrem:" + u) || sessionStorage.getItem("phask:" + u)) return false; } catch (e) { return false; }
+  return true;
+}
+function startChoice() {
+  const u = state.me.user_id; let rem = false;
+  const pick = m => { try { sessionStorage.setItem("phask:" + u, "1"); if (rem) localStorage.setItem("phrem:" + u, "1"); } catch (e) { /* private mode */ }
+    setPhoneMode(m); };
+  const who = state.me.name || state.me.login_name || logins.person(state.me);
+  const card = (m, ic, t, d) => h("button", { class: "st-card st-" + m, onclick: () => pick(m) },
+    h("span", { class: "st-ic", "aria-hidden": "true" }, ic), h("span", { class: "st-tx" }, h("b", {}, t), h("span", {}, d)), h("span", { class: "st-go", "aria-hidden": "true" }, "›"));
+  return h("div", { class: "st-page" },
+    h("div", { class: "st-hd" }, h("img", { class: "st-logo", src: "icon.svg", alt: "" }),
+      h("div", {}, h("div", { class: "st-hi" }, "Welcome, " + who), h("div", { class: "s" }, state.company.name))),
+    h("div", { class: "st-q" }, "How do you want to work today?"),
+    card("regular", "\uD83D\uDCCA", "Regular", "Dashboard, entries, reports and settings: the full app"),
+    card("agent", "\uD83D\uDCB5", "Agent · collect", "Field collection: enter receipts, see your collections and the customers' loans"),
+    h("label", { class: "st-rem" }, h("input", { type: "checkbox", onchange: e => { rem = e.target.checked; } }), " Remember on this phone (do not ask again)"),
+    h("div", { class: "s st-note" }, "You can switch any time: ☰ Menu › App › Agent screen, or ⇄ Regular on the Agent screen."));
+}
 function agentShell(cur) {
   const tab = (id, icon, label) => h("button", { class: "agt-t" + (cur.id === id ? " on" : ""), "aria-current": cur.id === id ? "page" : null, onclick: () => { state.page = id; render(); } },
     h("span", { class: "agt-i", "aria-hidden": "true" }, icon), h("span", {}, label));
@@ -2219,6 +2245,8 @@ function phoneMenuOpen() {
     { label: "Calculator", act: () => { const b = calcBtn(); b.click(); } },
     { label: updateReady ? "Update ready: tap to update" : "Get the latest version", act: updateApp },
     document.documentElement.requestFullscreen ? { label: fsOn() ? "Leave full screen" : "Full screen", act: fsToggle } : null,
+    agentCan() && state.company && !isBranch() && loansAllowed(state.company) ? { label: "Agent screen (collect)", act: () => setPhoneMode("agent") } : null,
+    agentCan() && (() => { try { return localStorage.getItem("phrem:" + state.me.user_id); } catch (e) { return null; } })() ? { label: "Ask Regular / Agent at start again", act: () => { try { localStorage.removeItem("phrem:" + state.me.user_id); } catch (e) {} toast("The next start asks again"); } } : null,
     { label: "Sign out (" + (state.me.login_name || state.me.mobile || String(state.me.email || "").split("@")[0] || logins.person(state.me)) + ")", act: signOut },
     { label: "Version v" + VERSION + " (tell this when you call for help)", act: () => {} }].filter(Boolean).map((x, i) => Object.assign({ key: "app:" + i }, x));
   rail.phoneMenu(popup, tail);
@@ -2256,6 +2284,7 @@ function build() {
   const pages = PAGES.filter(pageAllowed);
   let cur = pages.find(p => p.id === state.page) || pages[0];
   if (state.picking || (cur.needsCompany && !state.company)) return [workspaces.banner(), selectCompanyPage()].filter(Boolean);
+  if (phoneAsk()) { document.body.classList.remove("agent-mode"); return [workspaces.banner(), startChoice()].filter(Boolean); }
   const am = agentMode(); document.body.classList.toggle("agent-mode", am);
   if (am) { if (!AGENT_PAGES.includes(state.page)) state.page = "agentcoll"; return agentShell(pages.find(p => p.id === state.page) || pages.find(p => p.id === "agentcoll")); }
   return [

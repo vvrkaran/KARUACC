@@ -194,7 +194,7 @@ export function makeAgentColl(env) {
         h("div", { class: "ag-seg", role: "group", "aria-label": "Mode" }, MODES.map(([k, t]) => h("button", { class: f.pm === k ? "on" : "", "aria-pressed": f.pm === k ? "true" : "false", onclick: () => { f.pm = k; render(); } },
           t + (k === "CHEQUE" ? " (cheque)" : " (cash)")))),
         h("input", { class: "ag-note", value: f.note || "", "aria-label": "Note", placeholder: f.pm === "CHEQUE" ? "Cheque no. / bank (optional)" : "Note (optional)", oninput: e => { f.note = e.target.value; } })),
-      h("div", { class: "ag-btns" },
+      (f.party || f.id || f.qid) && h("div", { class: "ag-btns" },   // no grey Save bar until a customer is chosen
         (f.party || f.id || f.qid) && h("button", { class: "btn sec", onclick: () => { ui.f = { pm: f.pm }; render(); } }, f.id || f.qid ? "Cancel change" : "Clear"),
         h("button", { class: "btn", disabled: !f.loan || ui.saving, onclick: save }, ui.saving ? "Saving…" : f.id || f.qid ? "Save change" : online ? "Save · waits for approval" : "Save on phone")));
 
@@ -215,7 +215,9 @@ export function makeAgentColl(env) {
       ui.listOldAt && !ui.list ? h("div", { class: "s ag-w" }, "As last seen " + fmtD(ui.listOldAt.slice(0, 10)) + " " + time(ui.listOldAt) + " (no signal)") : null,
       Qhere.slice().reverse().map(qItem),
       ui.list === null && !ui.listOld ? (Qhere.length ? null : h("div", { class: "s" }, online ? "Loading…" : "No signal: the receipts already sent show when it is back.")) :
-        !L.length && !Qhere.length ? h("div", { class: "s" }, "No receipts on this day yet.") :
+        !L.length && !Qhere.length ? h("div", { class: "ag-empty" }, h("div", { class: "ag-eic", "aria-hidden": "true" }, "\uD83E\uDDFE"),
+          h("b", {}, ui.date === today() ? "No collections yet today" : "No receipts on " + fmtD(ui.date)),
+          h("div", { class: "s" }, ui.date === today() ? "Tap a customer under To collect today, or Choose the customer above, to enter the first receipt." : "Receipts you enter for this day show here.")) :
         L.slice().reverse().map(r => h("div", { class: "ag-it" },
           h("div", { class: "ag-l1" }, h("b", {}, r.customer), h("span", { class: "grow" }), h("b", {}, R(r.amount))),
           h("div", { class: "ag-l2 s" }, time(r.entered_at) + " · " + loanShort(r) + " · " + modeName(r.pay_mode) + (r.narration ? " · " + r.narration : ""),
@@ -224,13 +226,44 @@ export function makeAgentColl(env) {
           r.status === "APPROVED" ? h("div", { class: "s" }, "Approved" + (r.decided_by ? " by " + r.decided_by : "") + " · on the Collections sheet") : null,
           r.status === "WAITING" && r.mine && ui.list ? h("div", { class: "ag-acts" }, h("button", { class: "mini", onclick: () => edit(r) }, "✎ Change"), h("button", { class: "mini danger", onclick: () => del(r) }, "Delete")) : null)));
 
+    // PROFESSIONAL AGENT SCREEN (owner, 30/12/2026: "Agent login screen not at all professional (if there is no collection
+    // for him). Redesign it professionally"): a greeting card with the day's figures (collected, receipts, waiting,
+    // approved, on the phone), the entry form, "To collect today" (the running loans with dues on or before today, not yet
+    // receipted today: due today first, then the most behind; a tap starts the receipt), then My receipts with a proper
+    // empty state. The same data as before (agent_coll_pack / the receipts list): no extra reads.
+    const hr = new Date().getHours(), who = (state.me && (state.me.name || state.me.login_name)) || "";
+    const allAmt = L.filter(r => r.status !== "REJECTED").reduce((x, r) => x + Number(r.amount), 0) + qTot, nRec = L.filter(r => r.status !== "REJECTED").length + Qhere.length;
+    const hero = h("div", { class: "ag-hero" },
+      h("div", { class: "ag-hi" }, (hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening") + (who ? ", " + who : "")),
+      h("div", { class: "ag-hd s" }, (ui.date === today() ? "Today · " : "") + fmtD(ui.date) + " · " + co.name),
+      h("div", { class: "ag-hamt" }, "₹" + R(allAmt)),
+      h("div", { class: "ag-hsub" }, nRec ? nRec + (nRec === 1 ? " receipt" : " receipts") + " collected" : "Nothing collected yet"),
+      h("div", { class: "ag-hst" },
+        h("span", {}, h("b", {}, "₹" + R(tot("WAITING"))), "Waiting"), h("span", {}, h("b", {}, "₹" + R(tot("APPROVED"))), "Approved"),
+        Qhere.length ? h("span", {}, h("b", {}, "₹" + R(qTot)), "On phone") : null));
+    const doneL = new Set(L.filter(r => r.status !== "REJECTED").map(r => r.loan_id).concat(Qhere.map(x => x.loan_id)));
+    const todo = ui.date === today() && ui.loans && ui.st ? ui.loans.filter(l => { const x = ui.st[l.id]; return x && Number(x.overdue) > 0 && !doneL.has(l.id); })
+      .map(l => ({ l, x: ui.st[l.id], tdy: (ui.st[l.id] || {}).due_date === ui.date }))
+      .sort((a, b) => (b.tdy - a.tdy) || (Number(b.x.overdue) - Number(a.x.overdue))) : null;
+    ui.todoN = ui.todoN || 8;
+    const startOn = l => { const p = l.parties || {}; Object.assign(f, { party: l.party_id, partyName: p.name || "?", loan: null, chk: null, amt: "", amtTyped: false }); chooseLoan(l);
+      setTimeout(() => { const i = document.getElementById("ag-amt"); if (i) { i.scrollIntoView({ block: "center" }); i.focus({ preventScroll: true }); } }, 300); };
+    const todoBox = todo && todo.length && !f.party ? h("div", { class: "card ag-todo" },
+      h("div", { class: "ag-lh" }, h("b", {}, "To collect today · " + todo.length), h("span", { class: "s" }, R(todo.reduce((x, t) => x + Number(t.x.overdue), 0)))),
+      todo.slice(0, ui.todoN).map(({ l, x, tdy }) => { const p = l.parties || {};
+        return h("button", { class: "ag-td", onclick: () => startOn(l) },
+          h("span", { class: "ag-av", "aria-hidden": "true" }, initials(p.name)),
+          h("span", { class: "ag-tdn" }, h("b", {}, p.name || "?"), h("span", { class: "s" }, [p.line, p.area].filter(Boolean).join(" · ") || loanShort(l))),
+          h("span", { class: "ag-tda" }, h("b", {}, R(x.overdue)), h("span", { class: tdy ? "ag-tdy" : "ag-tdl" }, tdy ? "due today" : "late"))); }),
+      todo.length > ui.todoN ? h("button", { class: "btn sec ag-more", onclick: () => { ui.todoN += 20; render(); } }, "Show more (" + (todo.length - ui.todoN) + " left)") : null) : null;
     return h("div", { class: "ag-page" },
-      h("div", { class: "row ag-top" }, h("h2", {}, "Temporary entries - " + co.code),
+      hero,
+      h("div", { class: "row ag-top" }, h("h2", {}, "New collection"),
         dateBox(h, { key: "ag-date", value: ui.date, onChange: v => { if (v && v !== ui.date) { ui.date = v; ui.list = null; ui.listWait = false; ui.listOld = null; ui.listOldAt = null; if (f.loan) check(); render(); } } }),
         h("span", { class: "grow" })),
       strip,
-      h("div", { class: "s pg-desc" }, "Each receipt waits for the manager's approval, then goes to that day's Collections. A waiting receipt can be changed or deleted; an approved one cannot. With no signal, receipts are kept on this phone and sent by themselves later."),
-      form, list);
+      form, todoBox, list,
+      h("details", { class: "ag-help s" }, h("summary", {}, "ⓘ How receipts work"), "Each receipt waits for the manager's approval, then goes to that day's Collections. A waiting receipt can be changed or deleted; an approved one cannot. With no signal, receipts are kept on this phone and sent by themselves later."));
   }
   // the running loans and their due figures; saved on the phone for use with no signal
   async function loadLoans(ui, co) {
