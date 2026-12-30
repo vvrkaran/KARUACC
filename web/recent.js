@@ -7,6 +7,7 @@
 // the working company first. A deleted item shows without a link. A Dashboard tab (Menu & Dashboard) or Work > Recent entries.
 import { nf, nfAcc, nfLoan, paidInOk } from "./display.js";
 
+import { ldLink } from "./loanpop.js";
 export function makeRecentPage(env) {
   const { h, sb, state, render, niceError } = env;
   const pad = n => String(n).padStart(2, "0");
@@ -85,12 +86,16 @@ export function makeRecentPage(env) {
     if (!ui.rows) return h("div", { class: "rc-page" }, head, h("div", { class: "card s" }, "Loading…"));
     if (!list.length) return h("div", { class: "rc-page" }, head, h("div", { class: "card s" }, all.length ? "Nothing of this kind." : (everyone ? "No entries in this period (" : "No entries by you in this period (") + PERIODS.find(x => x[0] === ui.per)[1].toLowerCase() + ")."));
     const tag = r => h("span", { class: "rc-did " + r.kind }, DID[r.kind] || r.kind);
+    // step 4 (owner, 30/12/2026: a Loan details link in every list with customers): a loan's entry also gets "📄 Loan details ›"
+    const tdy = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+    const ld = r => r.link === "loan" && r.link_id && target(r) ? ldLink(h, { h, sb, niceError }, { loan_id: r.link_id, customer: r.title || "" }, tdy(), r.company_id) : null;
     if (phone()) return h("div", { class: "rc-page" }, head, h("div", { class: "rc-cards" }, list.map(r => {
       const t = target(r);
-      return h(t ? "button" : "div", { class: "card rc-card" + (t ? "" : " gone"), onclick: t ? () => open(r) : null },
+      return h("div", { class: "card rc-card" + (t ? "" : " gone"), role: t ? "button" : null, tabindex: t ? "0" : null, onclick: t ? () => open(r) : null,
+          onkeydown: t ? e => { if (e.key === "Enter") open(r); } : null },
         h("div", { class: "row" }, h("b", { class: "grow" }, r.title || r.area), tag(r)),
         h("div", { class: "s" }, when(r.at) + (everyone ? " · " + (r.mine ? "you" : r.person || "") : "") + (many ? " · " + (r.company || "") : "") + (details(r) ? " · " + details(r) : "")),
-        t ? h("div", { class: "rc-go" }, "Open " + t + " ›") : null);
+        t ? h("div", { class: "rc-go" }, "Open " + t + " ›", ld(r) ? [" ", ld(r)] : null) : null);
     })));
     return h("div", { class: "rc-page" }, head, h("div", { class: "card rc-wrap" }, h("table", { class: "rc-tbl" },
       h("thead", {}, h("tr", {}, h("th", {}, "When"), everyone ? h("th", {}, "By") : null, h("th", {}, "Did"), h("th", {}, "Entry"), h("th", {}, "Details"), many ? h("th", {}, "Company") : null, h("th", {}, ""))),
@@ -98,7 +103,7 @@ export function makeRecentPage(env) {
         return h("tr", { class: t ? "go" : "gone", onclick: t ? () => open(r) : null, title: t ? "Open " + t : "Deleted: nothing to open" },
           h("td", { class: "s rc-when" }, when(r.at)), everyone ? h("td", { class: "s rc-by" }, r.mine ? "You" : r.person || "") : null, h("td", {}, tag(r)), h("td", {}, h("b", {}, r.title || r.area)),
           h("td", { class: "s" }, details(r)), many ? h("td", { class: "s" }, r.company || "") : null,
-          h("td", { class: "rc-go" }, t ? "Open " + t + " ›" : "")); })))));
+          h("td", { class: "rc-go" }, t ? "Open " + t + " ›" : "", ld(r) ? [" ", ld(r)] : null)); })))));
   }
   page.refresh = () => { const ui = state.ui.recent; if (ui) ui.started = false; };
   return page;

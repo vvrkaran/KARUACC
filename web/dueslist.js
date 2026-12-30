@@ -13,7 +13,7 @@ import { nfLoan, getDisplay, odW } from "./display.js";
 import { grid } from "./grid.js";
 import { dateBox, weekStartOf, weekDayNo, weekDayNames } from "./datebox.js";
 import { popup, textHas } from "./popup.js";
-import { loanPop, loanBtn } from "./loanpop.js";   // the loan's dues status / receipts pop-up (as Loan reports)
+import { loanPop, loanBtn, ldLink } from "./loanpop.js";   // the loan's dues status / receipts pop-up (as Loan reports)
 import { fuCls, fuLabel, fuText, ageWords, fuCat } from "./followup.js";   // the follow-up analyser (migration 145)
 import { printAsk } from "./print.js";
 
@@ -735,13 +735,14 @@ export function makeDuesListPage(env) {
     const exp = r => h("span", { title: fD(shown(r)) }, dayName(shown(r)) + " " + shown(r).slice(8, 10) + "/" + shown(r).slice(5, 7),
       r.carried ? h("small", { class: "dl-tag" + (r.nc_on ? " neg" : "") }, r.nc_on ? " carried · NC " + fDs(r.nc_on) : " carried") : r.state === "POSTPONED" ? h("small", { class: "dl-tag" }, " → " + fDs(r.expect_on)) : r.by_past ? h("small", { class: "dl-tag", title: "Moved in from Past dues (Outcome: Move to weekly list)" }, " from past dues") : r.added ? h("small", { class: "dl-tag" }, " added") : r.expect_on ? h("small", { class: "dl-tag" }, " agreed") : null,
       r.pp_count > 1 ? h("small", { class: "dl-tag neg", title: "Postponed " + r.pp_count + " times: promises not kept" }, " · postponed " + r.pp_count + "\u00D7") : null);
-    if (phone()) return h("div", {}, top, rs.map(r => h("button", { class: "card dr-card", onclick: () => openRow(ui, co, r) },
+    if (phone()) return h("div", {}, top, rs.map(r => h("div", { class: "card dr-card", role: "button", tabindex: "0", onclick: () => openRow(ui, co, r), onkeydown: e => { if (e.key === "Enter") openRow(ui, co, r); } },
       h("div", { class: "row" }, h("b", {}, r.customer), h("span", { class: "grow" }), pill(r)),
       h("div", { class: "s" }, exp(r), " · due " + r.due_no + "/" + (r.n_dues || "?") + " · " + M(left(r)) + (r.state === "PART" || r.state === "PART_ADJ" ? " left of " + M(r.to_pay) : "")),
       r.note && h("div", { class: "s dl-note" }, "📝 " + r.note),
       ui.fu && ui.fu.get(r.loan_id) && N(ui.fu.get(r.loan_id).sev) <= 5 && h("div", { class: "s" }, fuCell(ui, r), " ", fuText(ui.fu.get(r.loan_id)).todo),
       h("div", { class: "s" }, "Loan " + M(r.loan_amount) + " of " + fDs(r.loan_date) + " · Bal " + M(r.balance) + (fmt() === "full" && N(r.overdue) > 0 ? " · " + odW() + " " + M(r.overdue) : "")),
-      (r.descr || r.pr_name) && h("div", { class: "s" }, [r.descr, r.pr_name].filter(Boolean).join(" · ")))));
+      (r.descr || r.pr_name) && h("div", { class: "s" }, [r.descr, r.pr_name].filter(Boolean).join(" · ")),
+      h("div", { class: "dr-ld" }, ldLink(h, env, r, asOn(ui), co.id)))));   // step 4: the standard Loan details link
     // FORMAT (owner): Full = Expected, Customer, Loan amt, Loan date, Due, Overdue, Closing, Balance, Desc, Pr.Name, To pay;
     // Short = Expected, Customer, Loan amt, Loan date, Balance, Desc, Pr.Name, To pay; both end with the State (the
     // actions go by it); overdue / balance are AS ON TODAY, receipts paying the oldest dues first, as Loan detail (migration 140)

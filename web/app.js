@@ -32,10 +32,11 @@ import { makeLogins } from "./logins.js";
 import { makeLedgerEditPage } from "./ledgeredit.js";
 import { makeLayout, GROUPS } from "./layout.js";
 import { makeDevSettings, pickCols } from "./pickcols.js";
-import { setLoanBtnLook } from "./loanpop.js";   // the 📄 Loan button look (Developer settings)
+import { setLoanBtnLook, ldLink } from "./loanpop.js";   // the 📄 Loan button look (Developer settings)
 import { focusDateBox, dateField } from "./datebox.js";
 import { pwBox } from "./pwbox.js";
-import { grid } from "./grid.js";
+import { grid, setCardLoan } from "./grid.js";
+setCardLoan(r => ldLink(h, { h, sb, niceError }, r, isoTodayL(), state.company && state.company.id));   // step 4: every phone loan card
 import { setRepSwitch, repSwitchKey } from "./repswitch.js";   // the report title = the switcher to every report
 import { custCounts, dropCustCounts, staleCustCounts, acctFigs } from "./loancounts.js";   // Live / NPA / Total loans per customer (pick pop-ups)
 import { makeTopBar } from "./topbar.js";   // the laptop / tablet top bar (Option A)

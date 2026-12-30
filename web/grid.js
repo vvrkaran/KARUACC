@@ -42,6 +42,9 @@ export function coCtx(co, ...more) {
   // just the company's name, no "Common:" / "Branch:" / "Company:" in front (owner: "why Common: XXX?")
   return [["", co.name || co.code || ""], ...more];   // owner: "Branch Name: (no need for the branch code)"
 }
+// the phone cards' "📄 Loan details ›" (app.js gives the opener: setCardLoan); a card of a loan (row.loan_id) gets it
+let cardLoan = null;
+export function setCardLoan(fn) { cardLoan = fn; }
 export function grid(h, st, o) {
   const o0 = o;   // the screen's own options (a redraw starts from them again)
   // SL.NO AND LINE IN EVERY LIST (owner, 30/12/2026: "All the list add line in the last. Also check all the lists - add
@@ -114,7 +117,8 @@ export function grid(h, st, o) {
       out.push(h("div", { class: "card lc-card" + (o.rowCls ? " " + (o.rowCls(r) || "") : "") },
         h("div", { class: "lc-hd" }, cols.filter(c => tiny(c) && !slLike(c) && c.t).map(c => c.v(r, x.n)), h("span", { class: "lc-sl s" }, String(x.n) + "."), h("div", { class: "lc-nm" }, nm),
           o.onRow ? h("button", { class: "lc-open", onclick: () => o.onRow(r) }, "Open \u203A") : null),
-        h("div", { class: "lc-ps" }, pairs(r, x.n)), extra(r).length ? h("div", { class: "lc-x" }, extra(r)) : null));
+        h("div", { class: "lc-ps" }, pairs(r, x.n)), extra(r).length ? h("div", { class: "lc-x" }, extra(r)) : null,
+        cardLoan && r && r.loan_id && !r._k && !r._tot && !o.noLoanLink ? h("div", { class: "lc-x" }, cardLoan(r)) : null));
     }
     const tot0p = o.total && data.length ? o.total(data, data !== o.rows) : null, totp = Array.isArray(tot0p) ? tot0p : tot0p ? [tot0p] : [];
     return h("div", { class: "lc-list gd-cards" + (o.wcls ? " " + o.wcls : "") },
