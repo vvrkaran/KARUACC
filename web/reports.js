@@ -104,7 +104,7 @@ export function makeReportsPage(env) {
       { t: "Amount", num: true, v: p => p.tot ? moneyZ(T) : p[k] && p[k].k === "gtot" ? h("span", { class: "gt-u" }, amtT(p[k])) : amtT(p[k]), val: p => p[k] && p[k].amt, cls: p => p.tot ? "" : cl(p[k]).replace("nm", ""), drill: p => p.tot ? null : act(p[k]), dt: "the ledger / open the group" }];
     const ui = state.ui.reports;
     return h("div", { class: "stm-g" }, head && h("div", { class: "stm-title" }, head),
-      grid(h, ((ui.gst ||= {})["stm-" + kind + (head || "")] ||= {}), { key: "rp-stm-" + kind + (head ? "-" + head.length : ""), ctx: coCtx(state.company), cols: [...side("l", titleL), ...side("r", titleR)],
+      grid(h, ((ui.gst ||= {})["stm-" + kind + (head || "")] ||= {}), { sl: false, key: "rp-stm-" + kind + (head ? "-" + head.length : ""), ctx: coCtx(state.company), cols: [...side("l", titleL), ...side("r", titleR)],
         rows: pairs, total: () => ({ tot: true }), rowKey: p => p.i, tcls: "rp-gt rp-stm", title: head || null, cellOk: (p, c) => !!p[c < 2 ? "l" : "r"],
         help: "↑ ↓ ← → move · PgUp / PgDn · type to find in the column (Enter = next) · Ctrl+F search under each heading · Enter or a second click: an account = its ledger, a group = open / close" }));
   }
@@ -402,7 +402,7 @@ export function makeReportsPage(env) {
           { t: W.cr, num: true, v: r => r.cr == null ? "" : money(r.cr), val: r => r.cr, ...L })] : []),
       ...dcPair({ t: "Closing " + W.dr, num: true, v: cdr, val: r => r.cl > 0 ? r.cl : 0, ...L },
         { t: "Closing " + W.cr, num: true, v: ccr, val: r => r.cl < 0 ? -r.cl : 0, ...L })];   // Settings > Dr / Cr columns: the order
-    return [grid(h, gst(ui, "tb" + (byGroup ? "g" : "") + (full ? "f" : "")), { key: "rp-tb", ctx: coCtx(state.company), cols, rows: all, layout, total, freeze: 1, title, tcls: "rp-gt",
+    return [grid(h, gst(ui, "tb" + (byGroup ? "g" : "") + (full ? "f" : "")), { sl: false, key: "rp-tb", ctx: coCtx(state.company), cols, rows: all, layout, total, freeze: 1, title, tcls: "rp-gt",
         rowKey: r => r.id || r.name, help: HELP + " · Enter or a second click on an account = its ledger" }),
       h("div", { class: "card " + (r2(tdr - tcr) === 0 ? "ok" : "warn rp-bad"), style: "font-weight:700;margin-top:6px" },
         r2(tdr - tcr) === 0 ? dcPair(W.dr, W.cr).join(" total = ") + " total: " + moneyZ(tdr) : dcPair(W.dr, W.cr).join(" and ") + " totals differ")];

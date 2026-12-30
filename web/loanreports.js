@@ -163,9 +163,17 @@ export function makeLoanReportsPage(env) {
   // first table() takes it (keys, find in a column, Ctrl+F column search, Enter / a second click = what a tap opened);
   // later tables of the same tab (NPA ageing, Loan detail) stay plain tables in the chosen table look
   let gridNext = null;
-  function table(cols, rows, foot, cls) {
+  function table(cols0, rows, foot, cls) {
     const g = gridNext; gridNext = null;
-    if (g && !phone()) return tableGrid(g, cols, rows, foot, cls);
+    if (g && !phone()) return tableGrid(g, cols0, rows, foot, cls);   // grid.js adds # and Line itself
+    // SL.NO AND LINE (owner, 30/12/2026: "All the list add line in the last. Also check all the lists - add Slno"): the plain
+    // tables too: "#" first (data rows numbered; not on the phone cards, not when the table has one), Line last on a
+    // customer list whose rows carry it
+    const slLike = c => /^(#|no\.?|sl\.?\s*no\.?)$/i.test(String(c.t || "").trim());
+    const custL0 = cols0.some(c => c.cls === "nm"), lnOf = r => r._k ? "" : r.line_name || (typeof r.line === "string" ? r.line : "") || "";
+    const addLn = custL0 && !cols0.some(c => /^line/i.test(String(c.t || ""))) && rows.some(r => !r._k && (r.line_name !== undefined || typeof r.line === "string"));
+    const slN = new Map(); { let n = 0; for (const r of rows) if (!r._k) slN.set(r, ++n); }
+    const cols = (!cols0.some(slLike) ? [{ t: "#", v: r => slN.has(r) ? String(slN.get(r)) : "", cls: "lr-sl" }] : []).concat(cols0, addLn ? [{ t: "Line", v: lnOf, cls: "lr-line" }] : []);
     if (phone() && rows.some(r => r.loan_id && !r._k)) return loanCards(g, cols, rows, foot, cls);
     const cs = cols.filter(c => c.ph !== false || !phone());
     const td = (c, r) => h("td", { class: (c.num ? "n " : "") + (c.sens ? "sens " : "") + (c.cls ? (typeof c.cls === "function" ? c.cls(r) || "" : c.cls) : "") }, c.v(r));
@@ -1136,7 +1144,7 @@ export function makeLoanReportsPage(env) {
         sub: sub + (ls.length > MAXP ? " · first " + MAXP + " shown (the totals are for all)" : ""),
         chips: [[dayOnly ? "Due that day" : "Due", M(T("due"))], ["Past due pending", M(T("past")), T("past") ? "neg" : null], [collLabel, M(T("coll")) + " (" + T("n") + ")"]],
         cols: [{ t: "Loan" }, { t: "Loan info" }, { t: "Due date" }, { t: "Due amount", n: true }, { t: "Past due pending", n: true }, { t: collLabel, n: true }],
-        rows: shown.map(l => ({ cells: [h("span", {}, l.r.customer, loanBtn(h, () => loanPopUp(env, "detail", l.r, ason(), state.company.id), l.r.customer)),
+        rows: shown.map(l => ({ line: l.r.line_name || "", cells: [h("span", {}, l.r.customer, loanBtn(h, () => loanPopUp(env, "detail", l.r, ason(), state.company.id), l.r.customer)),
           loanNote(h, l.r), ddTxt(l), N(l.due) ? M(l.due) : "", N(l.past) ? h("span", { class: "neg" }, M(l.past)) : "",
           N(l.coll) ? [h("b", {}, M(l.coll)), N(l.n) > 1 ? h("span", { class: "s" }, " (" + l.n + ")") : null] : ""] })),
         empty: "No loans here.",
@@ -1209,7 +1217,7 @@ export function makeLoanReportsPage(env) {
       const openD = r => loanPopUp(env, "detail", r, today, state.company.id);
       const cards = ph && h("div", { class: "hl-cards" }, list.length ? list.map(r => h("div", { class: "hl-lc" },
         h("div", { class: "hl-lc1" }, h("b", {}, r.customer, r.marked ? h("small", { class: "tw-npa", title: "Marked NPA by hand" }, " ✋") : null), h("b", { class: "hl-lcb" }, M(r.balance))),
-        h("div", { class: "hl-lc2 s" }, loanNote(h, r)),
+        h("div", { class: "hl-lc2 s" }, loanNote(h, r), r.line_name ? " · " + r.line_name : null),
         h("div", { class: "hl-lc2" }, N(r.pending_dues) ? h("span", { class: "neg" }, r.pending_dues + " behind · " + M(r.pending)) : h("span", { class: "cp-ok" }, "Nothing behind"),
           " · " + (past ? r.days_past + " days past closing" : "closing " + fDs(r.closing)), h("span", { class: "s" }, " · last paid " + since(r))),
         h("div", { class: "hl-lc3" }, r.phone ? h("a", { class: "btn sec", href: "tel:" + r.phone }, "📞 " + r.phone) : null,
@@ -1218,7 +1226,7 @@ export function makeLoanReportsPage(env) {
         sub: tip + " · as on " + fD(today) + " · " + (byBal ? "biggest balance first" : "most dues behind first"),
         chips: [["Balance", M(sum(list, "balance"))], ["Dues behind", sum(list, "pending_dues") + " · " + M(sum(list, "pending"))]].concat(past ? [["Paid after closing", M(sum(list, "paid_after"))]] : []),
         cols,
-        rows: list.map(r => ({ cells: [h("span", {}, r.customer, r.marked ? h("small", { class: "tw-npa", title: "Marked NPA by hand" }, " ✋") : null,
+        rows: list.map(r => ({ line: r.line_name || "", cells: [h("span", {}, r.customer, r.marked ? h("small", { class: "tw-npa", title: "Marked NPA by hand" }, " ✋") : null,
             loanBtn(h, () => loanPopUp(env, "detail", r, today, state.company.id), r.customer)),
           r.phone ? h("a", { href: "tel:" + r.phone }, r.phone) : "", loanNote(h, r), past ? String(r.days_past) : fDs(r.closing),
           N(r.pending_dues) ? r.pending_dues + " · " + M(r.pending) : ""]
@@ -1266,7 +1274,7 @@ export function makeLoanReportsPage(env) {
       const el = popup(h, { title: "Collections · " + lab + " · " + ls.length + (ls.length === 1 ? " loan" : " loans"), wide: true, cls: "tw-pop hl-pop", onClose: () => el.remove(),
         sub: per + " · receipts by collected date · group as on " + fD(today), chips: [["Collected", M(T) + " (" + Tn + ")"]],
         cols: [{ t: "Loan" }, { t: "Loan info" }, { t: "Group" }, { t: "Last receipt" }, { t: "Collected", n: true }],
-        rows: ls.slice(0, 500).map(x => ({ cells: [h("span", {}, x.c.customer, loanBtn(h, () => loanPopUp(env, "detail", x.r || x.c, today, state.company.id), x.c.customer)),
+        rows: ls.slice(0, 500).map(x => ({ line: (x.r || x.c).line_name || "", cells: [h("span", {}, x.c.customer, loanBtn(h, () => loanPopUp(env, "detail", x.r || x.c, today, state.company.id), x.c.customer)),
           loanNote(h, x.r || x.c), x.r ? x.r.sub : "closed / other", fDs(x.last), [h("b", {}, M(x.amt)), x.n > 1 ? h("span", { class: "s" }, " (" + x.n + ")") : null]] })),
         empty: "No receipts.", foot: ls.length ? ["Total " + ls.length, "", "", "", M(T) + " (" + Tn + ")"] : null });
       document.body.append(el);
@@ -1279,9 +1287,9 @@ export function makeLoanReportsPage(env) {
       const ds = xIn(k, w), m = new Map(), cs = cIn(k, w), paid = new Map();
       // a loan not in the groups (closed in the period, written off): its customer and loan from the loans table
       const miss = [...new Set(ds.filter(d => !grpOf.has(d.loan_id)).map(d => d.loan_id))].filter(id => !(ui.hxNames ||= new Map()).has(id));
-      if (miss.length) { const { data } = await sb.from("loans").select("id, loan_date, loan_amount, frequency, every_days, n_dues, parties(name, phone)").in("id", miss.slice(0, 300));
+      if (miss.length) { const { data } = await sb.from("loans").select("id, loan_date, loan_amount, frequency, every_days, n_dues, parties(name, phone, line)").in("id", miss.slice(0, 300));
         (data || []).forEach(l => ui.hxNames.set(l.id, { loan_id: l.id, customer: (l.parties || {}).name || "?", phone: (l.parties || {}).phone, loan_date: l.loan_date, loan_amount: l.loan_amount,
-          frequency: l.frequency, every_days: l.every_days, n_dues: l.n_dues, sub: "closed / other" })); }
+          frequency: l.frequency, every_days: l.every_days, n_dues: l.n_dues, line_name: (l.parties || {}).line || "", sub: "closed / other" })); }
       for (const c of cs) paid.set(c.loan_id, (paid.get(c.loan_id) || 0) + N(c.amount));
       for (const d of ds) { if (!m.has(d.loan_id)) m.set(d.loan_id, { r: grpOf.get(d.loan_id) || ui.hxNames.get(d.loan_id), id: d.loan_id, amt: 0, n: 0, first: d.due_date }); const x = m.get(d.loan_id); x.amt += N(d.amount); x.n++; if (d.due_date < x.first) x.first = d.due_date; }
       const ls = [...m.values()].sort((a, b) => a.first.localeCompare(b.first) || b.amt - a.amt), lab = k === "Z" ? "Closed / other loans" : k === "T" ? "All loans" : G.find(g => g[0] === k)[1];
@@ -1290,7 +1298,7 @@ export function makeLoanReportsPage(env) {
       const el = popup(h, { title: "Expected · " + lab + " · " + ls.length + (ls.length === 1 ? " loan" : " loans"), wide: true, cls: "tw-pop hl-pop", onClose: () => el.remove(),
         sub: per + " · the dues dated then · group as on " + fD(today), chips: [["Expected", M(T)], ["Collected from these loans", M(P)]],
         cols: [{ t: "Loan" }, { t: "Loan info" }, { t: "Group" }, { t: "Due date" }, { t: "Expected", n: true }, { t: "Collected", n: true }],
-        rows: ls.slice(0, 500).map(x => ({ cells: [x.r ? h("span", {}, x.r.customer, loanBtn(h, () => loanPopUp(env, "detail", x.r, today, state.company.id), x.r.customer)) : h("span", { class: "s" }, "(closed / other loan)"),
+        rows: ls.slice(0, 500).map(x => ({ line: x.r ? x.r.line_name || "" : "", cells: [x.r ? h("span", {}, x.r.customer, loanBtn(h, () => loanPopUp(env, "detail", x.r, today, state.company.id), x.r.customer)) : h("span", { class: "s" }, "(closed / other loan)"),
           x.r ? loanNote(h, x.r) : "", x.r ? x.r.sub : "closed / other", fDs(x.first).slice(0, 5) + (x.n > 1 ? " +" + (x.n - 1) : ""), h("b", {}, M(x.amt)), paid.get(x.id) ? M(paid.get(x.id)) : ""] })),
         empty: "No dues.", foot: ls.length ? ["Total " + ls.length, "", "", "", M(T), M(P)] : null,
         note: "Expected = the loan's dues dated in the period (+N = more dues then). Collected = its receipts in the period (they may pay older dues too)." });

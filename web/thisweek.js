@@ -68,7 +68,7 @@ export function makeThisWeekPage(env) {
   function listPop(title, sub, list, figs, footFigs) {
     const el = popup(h, { title, sub, wide: true, cls: "tw-pop", onClose: () => el.remove(),
       cols: [{ t: "Customer" }, { t: "Phone" }, { t: "Loan" }].concat(figs.map(f => ({ t: f[0], n: f[2] !== false }))).concat([{ t: "Balance", n: true }, { t: "Since last paid" }, { t: "(Last paid) Due", n: true }]),
-      rows: list.map(x => ({ cells: [h("span", {}, x.customer, x.npa ? h("small", { class: "tw-npa" }, " NPA") : null, loanBtn(h, () => loanPop(env, "detail", x, U().today || today(), x.co_id), x.customer)),
+      rows: list.map(x => ({ line: x.line_name || "", cells: [h("span", {}, x.customer, x.npa ? h("small", { class: "tw-npa" }, " NPA") : null, loanBtn(h, () => loanPop(env, "detail", x, U().today || today(), x.co_id), x.customer)),
         x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "", loanTxt(x)].concat(figs.map(f => f[1](x))).concat([nfLoan(N(x.balance)), sinceTxt(x), paidDue(x)]) })),
       empty: "No one.",
       foot: list.length ? ["Total " + list.length, "", ""].concat(figs.map((f, i) => footFigs && footFigs[i] != null ? footFigs[i] : "")).concat([nfLoan(list.reduce((a, x) => a + N(x.balance), 0)), "", ""]) : null });
@@ -114,7 +114,7 @@ export function makeThisWeekPage(env) {
       const show = list => { const tD = list.reduce((a, x) => a + N(x.due), 0), tP = list.reduce((a, x) => a + N(x.paid), 0), short = list.filter(x => N(x.due) > N(x.paid));
         draw({ chips: [["Customers", String(list.length)], ["Due", nfLoan(tD)], ["Paid", nfLoan(tP)], ["Not paid", nfLoan(tD - tP) + " (" + short.length + ")", tD > tP ? "neg" : null]],
           cols: [{ t: "Customer" }, { t: "Phone" }, { t: "Loan" }, { t: "Due in the week", n: true }, { t: "Paid of it", n: true }, { t: "Not paid", n: true }, { t: "Balance", n: true }, { t: "Since last paid" }],
-          rows: list.map(x => ({ cls: N(x.paid) >= N(x.due) ? "done" : "late",
+          rows: list.map(x => ({ line: x.line_name || "", cls: N(x.paid) >= N(x.due) ? "done" : "late",
             cells: [h("span", {}, x.customer, loanBtn(h, () => loanPop(env, "detail", x, ui.end, x.co_id), x.customer))].concat(
               [x.phone ? h("a", { href: "tel:" + x.phone }, x.phone) : "", loanTxt(x),
               nfLoan(N(x.due)), N(x.paid) ? nfLoan(N(x.paid)) : "", N(x.due) > N(x.paid) ? h("span", {}, nfLoan(N(x.due) - N(x.paid))) : "✓", nfLoan(N(x.balance)), sinceTxt(x)]) })),

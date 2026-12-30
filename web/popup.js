@@ -25,11 +25,20 @@ export function popup(h, o) {
   const close = () => o.onClose && o.onClose();
   const th = c => h("th", { class: [c.n ? "n" : "", c.cls || ""].join(" ").trim() || null }, c.t);
   const td = (c, v) => h("td", { class: [c && c.n ? "n" : "", c && c.cls || ""].join(" ").trim() || null }, v == null ? "" : v);
-  const cols = o.cols || [];
+  // SL.NO AND LINE IN EVERY LIST (owner, 30/12/2026: "All the list add line in the last. Also check all the lists - add
+  // Slno. (Make these two without impacting the visibility)"): a list of 2 or more rows gets a small "#" column first
+  // (not when it already has one: #, No, Sl.No or a line-number column; o.sl === false = none); rows that carry `line`
+  // (the customer's line) get a small muted "Line" column last. Both narrow and quiet (.cp-sl / .cp-line).
+  const slLike = c => /^(#|no\.?|sl\.?\s*no\.?|s\.?\s*no\.?)$/i.test(String(c.t || "").trim()) || (c.n && /^line$/i.test(String(c.t || "")));
+  const addSl = !!(o.rows && o.rows.length > 1 && o.sl !== false && !(o.cols || []).some(slLike));
+  const addLn = !!(o.rows && o.rows.some(r => r.line !== undefined) && !(o.cols || []).some(c => /^line/i.test(String(c.t || ""))));
+  const cols = (addSl ? [{ t: "#", cls: "cp-sl" }] : []).concat(o.cols || [], addLn ? [{ t: "Line", cls: "cp-line" }] : []);
+  const cellsOf = (r, i) => (addSl ? [String(i + 1)] : []).concat(r.cells, addLn ? [r.line || ""] : []);
+  const footOf = f => (addSl ? [""] : []).concat(f, addLn ? [""] : []);
   const table = o.rows && (o.rows.length ? h("table", { class: "cp-t" },
       h("thead", {}, h("tr", {}, cols.map(th))),
-      h("tbody", {}, o.rows.map(r => h("tr", { class: r.cls || null }, r.cells.map((v, i) => td(cols[i], v))))),
-      o.foot && h("tfoot", {}, h("tr", {}, o.foot.map((v, i) => td(cols[i], v)))))
+      h("tbody", {}, o.rows.map((r, k) => h("tr", { class: r.cls || null }, cellsOf(r, k).map((v, i) => td(cols[i], v))))),
+      o.foot && h("tfoot", {}, h("tr", {}, footOf(o.foot).map((v, i) => td(cols[i], v)))))
     : h("div", { class: "s" }, o.empty || "Nothing to show."));
   const chips = o.chips && o.chips.length && h("div", { class: "cp-chips" },
     o.chips.filter(Boolean).map(([l, v, cls]) => h("span", { class: cls || null }, l + " ", h("b", {}, v))));
