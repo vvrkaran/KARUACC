@@ -1227,19 +1227,23 @@ async function openCompanyPop() {
   }
   // ONE LIST OF COMPANIES (owner, 30/12/2026: "for company selection it shouldn't show workspaces (thinking of it for admin
   // too)"): no package heading rows; a company of another package still switches to it (the package's name still finds its companies)
-  const curWs = state.ws && state.ws.id, tree0 = coPickTree(all), tree = tree0.filter(x => x.c);
+  // GROUPED AGAIN EXCEPT FOR AN AGENT (owner, 30/12/2026: "each workspace - indented or gap (like before) - Only agent keep
+  // the current setting"): admin / manager / viewer see each workspace as a heading with its companies indented under it;
+  // an agent (role agent here, or the Agent screen on) sees one list with a small Workspace column
+  const flat = coFlat();
+  const curWs = state.ws && state.ws.id, tree0 = coPickTree(all), tree = flat ? tree0.filter(x => x.c) : tree0;
   const wsName = id => { const t = tree0.find(x => x.hd && x.hd.id === id); return t ? t.hd.name : ""; };
   const nameOf = x => x.c.name + " " + (x.c.code || "");
   const kidsOf = x => tree.filter(y => y.c && y.ws === x.ws && y.c.parent_id === x.c.id).map(nameOf).join(" ");
   const find = x => x.hd ? x.hd.name + " " + tree.filter(y => y.c && y.ws === x.hd.id).map(nameOf).join(" ")
     : nameOf(x) + " " + (all ? wsName(x.ws) : "") + " " + kidsOf(x);
-  const pad = x => x.depth ? 16 : 0;
+  const pad = x => !flat && all ? (x.depth ? 30 : 14) : (x.depth ? 16 : 0);
   const pp = pickPop(h, { title: "Select company", rows: tree, find, what: ["company", "companies"],
     placeholder: "Search company · ↑ ↓ · Enter = open",
     cols: [{ t: "Company", v: x => x.hd ? h("b", {}, x.hd.name) : h("span", { style: "padding-left:" + pad(x) + "px" }, (x.depth ? ">> " : "") + x.c.name) },
            { t: "Type", v: x => x.hd ? "" : coType(x.c) },
            // WORKSPACE COLUMN (owner, 30/12/2026: "In the company selection - better add workspace name (a small font)" -> "a column")
-           all && { t: "Workspace", v: x => x.hd ? "" : h("span", { class: "s co-wsn" }, wsName(x.ws)) },
+           all && flat && { t: "Workspace", v: x => x.hd ? "" : h("span", { class: "s co-wsn" }, wsName(x.ws)) },
            { t: "Entries", n: true, v: x => x.hd ? "" : coEntCell(x.c) },
            { t: "Cash today", n: true, v: x => x.hd ? "" : coCashCell(x.c) }].filter(Boolean),
     rowCls: x => x.hd ? "mp-grp" : state.company && x.c.id === state.company.id && x.ws === curWs ? "cur" : null,
@@ -1249,17 +1253,19 @@ async function openCompanyPop() {
   coStats(tree.filter(x => x.c).map(x => x.c.id), () => pp && pp.redraw());
 }
 const changeCompany = () => { if (state.company && !state.offline) openCompanyPop(); else { state.picking = true; render(); } };
+// an agent's company list is one list (no workspace headings); everyone else's is grouped by workspace
+const coFlat = () => (state.me && state.me.role === "agent") || document.body.classList.contains("agent-mode");
 function selectCompanyPage() {
-  const used = coUsed(), all = wsCompanies(), curWs = state.ws && state.ws.id;
+  const used = coUsed(), all = wsCompanies(), curWs = state.ws && state.ws.id, flat = coFlat();
   const tree = coPickTree(all);
   const ui = (state.ui.copick ||= { q: "" });
   const subOf = c => years.yearText(c) + (!loansAllowed(c) ? " · " + (c.company_type === "BRANCH" ? "Branch" : "Accounts only") + ": cash / bank books and reports" : "");
   const item = ({ c, depth, ws, wsName }) => { const other = all && ws !== curWs;
     return h("button", { class: "pick" + (state.company && state.company.id === c.id ? " cur" : "") + (used[c.id] ? "" : " unused") + (all ? " wsco" : ""),
-      style: depth ? "padding-left:26px" : "",
+      style: all && !flat ? "padding-left:" + (depth ? 46 : 22) + "px" : depth ? "padding-left:26px" : "",
       "data-co": c.id, onclick: () => other ? pickInWorkspace(ws, c) : chooseCompany(c) },
     h("span", { class: "grow" }, h("span", { class: "t" }, (depth ? ">> " : "") + c.name),
-      h("span", { class: "s", style: "display:block" }, all ? coType(c) + (wsName ? " · " + wsName : "") : subOf(c))),
+      h("span", { class: "s", style: "display:block" }, all ? coType(c) + (flat && wsName ? " · " + wsName : "") : subOf(c))),
     (() => { const r = coStRow(c), n = coEntries(r);   // "88 entries" / "--", then "Cash 2,76,425.00"
       return h("span", { class: "co-fig" }, coStWait(c) || !n ? coEntCell(c) : [h("span", { class: "co-ent", title: coEntTip(r) }, nf(n, { count: true })), h("small", {}, " entries")],
         h("br"), n ? h("small", {}, "Cash ") : null, coCashCell(c)); })()); };
@@ -1282,9 +1288,10 @@ function selectCompanyPage() {
     hi = q ? Math.max(0, shown.findIndex(ok)) : -1;
     const els = [];
     shown.forEach((x, i) => {
-      // no package headings (owner, 30/12/2026): one list of companies
+      if (all && !flat && (i === 0 || shown[i - 1].ws !== x.ws)) { const w = (tree.find(t => t.hd && t.hd.id === x.ws) || {}).hd; if (w) els.push(head(w)); }   // headings, except for an agent
       const b = item(x); if (i === hi) b.classList.add("hi"); if (q && !ok(x)) b.classList.add("ctx"); els.push(b); });
 
+    if (all && !flat) for (const t of tree) if (t.hd && !t.n && !q) els.push(head(t.hd), h("div", { class: "s copick-none" }, "No company given to you in this package."));
     list.replaceChildren(...(els.length ? els : [h("div", { class: "s", style: "padding:10px 8px" }, "No company matches “" + ui.q.trim() + "”.")]));
   };
   const mark = k => { const bs = [...list.querySelectorAll("button.pick")]; if (!bs.length) return; hi = Math.max(0, Math.min(bs.length - 1, (hi < 0 ? -1 : hi) + k));
