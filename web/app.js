@@ -2456,6 +2456,10 @@ function phoneBackBtns(root) {
 // measured once the sheet is drawn)
 function stickPop(sheet) {
   if (!sheet || !sheet.isConnected || !sheet.offsetHeight) return;
+  // only a sheet that scrolls itself: a pick list (.mp-sheet) keeps its own heading and scrolls its own list box, so a
+  // top measured here would push its column headings down over the rows (owner, 30/12/2026: customer search in Loan edit)
+  if (getComputedStyle(sheet).overflowY === "hidden" || sheet.classList.contains("mp-sheet")) return;
+  const scroller = el => { for (let p = el.parentElement; p && p !== sheet; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if (o === "auto" || o === "scroll") return p; } return sheet; };
   // layout units (offsetTop / offsetHeight), not screen pixels: the text size (Aa) zooms the page
   const rel = el => { let t = 0; while (el && el !== sheet) { t += el.offsetTop; el = el.offsetParent; if (el && !sheet.contains(el)) return null; } return t; };
   const head = [...sheet.children].filter(e => e.matches(".cp-hd, .cp-sub, .cp-chips, .lr-chips"));
@@ -2470,7 +2474,7 @@ function stickPop(sheet) {
     if (sh.length) e.style.boxShadow = sh.join(","); });
   // the column headings: right under the frozen lines (or where they are, when the table starts lower)
   // only a single list (a table straight in the sheet or its body); tables side by side (Loan detail) scroll as they are
-  sheet.querySelectorAll("table").forEach(t => { const th0 = t.querySelector("thead th"); if (!th0 || t.closest(".cp-two, .lr-side")) return;
+  sheet.querySelectorAll("table").forEach(t => { const th0 = t.querySelector("thead th"); if (!th0 || t.closest(".cp-two, .lr-side") || scroller(t) !== sheet) return;
     const at = rel(th0), top = at == null ? bottom : Math.max(bottom, Math.min(at - base, bottom));
     t.querySelectorAll("thead th").forEach(th => { th.style.position = "sticky"; th.style.top = top + "px"; th.style.zIndex = 3;
       if (getComputedStyle(th).backgroundColor === "rgba(0, 0, 0, 0)") th.style.background = "var(--card)"; }); });
