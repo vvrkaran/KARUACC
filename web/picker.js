@@ -60,7 +60,7 @@ export function makePicker({ h, layout, counts, figs }) {   // counts(onReady): 
     let hi = 0, shown = [];
     const list = h("div", { class: "pk-list" });
     const hint = h("div", { class: "s", style: "padding:6px 8px" });
-    const q = h("input", { placeholder: "Search by name or code", autocomplete: "off", "aria-label": "Search" });
+    const q = h("input", { placeholder: "Search by name or code", autocomplete: "off", "aria-label": "Search", "data-pad": "text", autocorrect: "off", autocapitalize: "off", spellcheck: false });   // phone: the app's letter pad (amtwords.js)
     // "+ Add new ..." always shows, at the top right next to the title (no need to type or scroll first)
     const addBtn = adder ? h("button", { type: "button", class: "btn pk-add" }, "+ Add new " + adder.label) : null;
     const choose = it => { close(); onPick(it ? it.id : ""); };

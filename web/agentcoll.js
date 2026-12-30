@@ -11,7 +11,10 @@
 // The 🔔 alert in the top bar (app.js pendBtn) opens the approve screen.
 import { dateBox } from "./datebox.js";
 import { nfLoan, odW } from "./display.js";
-import { loanPop } from "./loanpop.js";   // the Loan detail pop-up (agent screen: interest / documents left out)
+import { loanPop } from "./loanpop.js";
+import { inWords } from "./amtwords.js";
+// the amount in words for the Amount box ("5,000 · Five thousand"); nothing for an empty / odd figure
+const agWords = v => { const n = Number(String(v || "").replace(/,/g, "")); if (!(n > 0)) return "\u00A0"; const w = inWords(n); return nfLoan(n) + " · " + w.charAt(0).toUpperCase() + w.slice(1); };   // the Loan detail pop-up (agent screen: interest / documents left out)
 
 const MODES = [["CHEQUE", "Bank"], ["CASH", "Col Ac"]];   // owner: only Bank (default) and Col Ac (= the Cash mode); migration 131
 const modeName = m => (MODES.find(x => x[0] === m) || [m, m])[1];
@@ -108,7 +111,9 @@ export function makeAgentColl(env) {
       f.chk = data || offCheck();
       f.chk.same = [...(f.chk.same || []), ...phoneSame()];
       if (!f.amtTyped) { const due = Number(f.chk.due || 0), bal = Number(f.chk.balance || 0); f.amt = String(Math.max(0, Math.round(due > 0 ? Math.min(due, bal > 0 ? bal : due) : bal))); }
-      render(); setTimeout(() => { const a = document.querySelector(".ag-amt"); if (a) { a.focus(); a.select(); } }, 0);
+      // the due is filled in and the cursor waits at its end, NOT selected (owner, 30/12/2026: "after party selection, it is
+      // showing amount with selected looks not good"): on a phone the app's number pad replaces it with the first key
+      render(); setTimeout(() => { const a = document.querySelector(".ag-amt"); if (a) { a.focus(); try { a.setSelectionRange(a.value.length, a.value.length); } catch (e) {} } }, 0);
     };
     const keepOnPhone = amt => {
       const l = f.loanRow || {}, q = queue();
@@ -186,8 +191,12 @@ export function makeAgentColl(env) {
       f.loan && h("div", { class: "card ag-box" },
         h("label", { class: "ag-lb", for: "ag-amt" }, f.amtTyped ? "Amount" : "Amount (the due filled in)"),
         h("div", { class: "ag-big" }, h("span", { "aria-hidden": "true" }, "₹"),
-          h("input", { id: "ag-amt", class: "ag-amt", inputmode: "numeric", "data-money": "1", "data-tip": "up", value: f.amt || "", oninput: e => { f.amt = e.target.value; f.amtTyped = true; },
+          // the amount in words on its own line under the box (the floating tip covered the label); the pad's Next goes to
+          // the cheque box (Enter here saves)
+          h("input", { id: "ag-amt", class: "ag-amt", inputmode: "numeric", "data-money": "1", "data-notip": "1", "data-pad-enter": "0", value: f.amt || "",
+            oninput: e => { f.amt = e.target.value; f.amtTyped = true; const w = document.querySelector(".ag-words"); if (w) w.textContent = agWords(e.target.value); },
             onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); save(); } } })),
+        h("div", { class: "ag-words s" }, agWords(f.amt)),
         fills.length ? h("div", { class: "ag-fills" }, fills.map(([t, v]) => h("button", { class: "ag-fill" + (Math.round(v) === amtNow ? " on" : ""), onclick: () => fill(v) },
           h("span", {}, t), h("b", {}, R(Math.round(v)))))) : null,
         h("div", { class: "ag-lb" }, "Mode"),

@@ -3668,3 +3668,9 @@ body.ap-open .ph-tabs{display:none}
 .ln2.phone .ln2-dues .ln2-dr:not(.ro) input{height:40px}
 .ln2.phone .ln2-dues .ln2-dh{display:none}
 .ln2.phone .ln2-dues .ln2-dr:not(.ro)>input{min-width:0;width:100%;box-sizing:border-box}
+/* the filled-in figure the pad's first key replaces; the letter pad; the Amount box's words line (agent screen) */
+input.ap-fresh,.ag-big input.ap-fresh{color:var(--muted) !important}
+.ap-text .ap-k{height:44px;font-size:17px;padding:0}
+.ap-text .ap-row{gap:4px}
+.ap-text .ap-k.sp{flex:3 1 0;font-size:15px}
+.ag-words{min-height:18px;margin:4px 0 2px;font-size:13px;color:var(--muted)}
