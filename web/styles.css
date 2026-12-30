@@ -3674,3 +3674,8 @@ input.ap-fresh,.ag-big input.ap-fresh{color:var(--muted) !important}
 .ap-text .ap-row{gap:4px}
 .ap-text .ap-k.sp{flex:3 1 0;font-size:15px}
 .ag-words{min-height:18px;margin:4px 0 2px;font-size:13px;color:var(--muted)}
+/* ⇄ Workspaces: the company ticks under each workspace (migration 189) */
+.wsa-item+.wsa-item{border-top:1px solid var(--line)}
+.wsa-cos{padding:0 12px 10px}
+.wsa-cos:empty{display:none}
+.co-wsn{font-size:12px;color:var(--muted)}
