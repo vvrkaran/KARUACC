@@ -515,7 +515,7 @@ export function makeLoansPage(env) {
         // Ctrl+D carries a Desc's number on into the empty Descs below
         const dxHint = i => !String(rows0[i].desc || "").trim() && hintFor(rows0, i);
         const txtIn = (i, r, key, cls, label, max) => h("input", { class: cls + " ln2-dx", "data-k": key + i, "aria-label": label + " " + (i + 1), maxlength: max, value: r[key === "dx" ? "desc" : "pr"] || "", disabled: !post,
-          list: key === "dp" ? "ln2-prnames" : null, autocomplete: "off", placeholder: key === "dx" ? dxHint(i) || null : null,
+          list: key === "dp" ? "ln2-prnames" : null, autocomplete: "off", placeholder: key === "dx" ? dxHint(i) || (L === "phone" ? "Desc" : null) : (L === "phone" ? "Pr.Name" : null),
           onkeydown: key !== "dx" ? null : e => { const t = descKeys(e, { hint: dxHint(i),
               take: v => setRows(rows0.map((x, k) => k === i ? { ...x, desc: v } : x)),
               down: v => chqDown(rows0.map((x, k) => k === i ? { ...x, desc: v } : x), i) });
@@ -902,7 +902,9 @@ export function makeLoansPage(env) {
       h("div", { class: "span2" }, h("div", { class: "ln2-cap" }, "Customer"), partyBtn(), runNote()),
       lbl("Loan amount", amtIn()), lbl("Interest", intIn()), lbl("Documents", docIn()),
       showMed && medIn(), showMed && medAmtIn(),
-      lbl("Number of dues", nIn()),
+      // phone: the Number of dues is on the Dues step (owner, 30/12/2026: "I found it ODD on Loan Dues": the step said "Enter
+      // the number of dues" with no box for it)
+      wideL && lbl("Number of dues", nIn()),
       // NET PAID ACROSS THE BLOCK (owner: "make the net paid box fill the whole area with closing date / Eff. int., without
       // empty space"): one wide box: Net paid · Eff. interest · Closing date (the last due) · Paid from
       h("div", { class: "ln2-netbox sm span2 ln2-netwide" },
@@ -1059,13 +1061,22 @@ export function makeLoansPage(env) {
       h("div", { class: "ln2-steps" }, steps.map((s, i) => h("span", { class: i <= si ? "on" : "" }))),
       msgs(),
       sk === "party" && details(),
+      // DUES STEP (owner, 30/12/2026: "Review full Loan entry. I found it ODD on Loan Dues"): the Number of dues box on this
+      // step, the summary, then the dues themselves (dates and amounts can be changed here: no separate Edit dues page)
       sk === "amounts" && [
         dueNote && h("div", { class: "ln2-note " + (cnt > 100 ? "bad" : "warn") }, dueNote),
-        h("div", { class: "card" }, h("div", { class: "s" }, "Dues schedule · " + repeatText(f)), h("div", { class: "ln2-big" }, dueHead),
-          cnt > 0 && h("div", {}, "First due " + fmtD(rows0[0].date)), cnt > 0 && h("div", {}, "Last due " + fmtD(rows0[cnt - 1].date) + " · " + R(rows0[cnt - 1].amt)),
-          h("div", { class: "s" }, "Eff. interest " + effText), status(diff === 0 && cnt > 0, diffText),
-          f.edited && h("div", { class: "ln2-note warn" }, "Schedule was edited by hand."),
-          h("button", { class: "ln2-btn blue wide", onclick: () => set({ sched: true }) }, "Edit dues"))],
+        h("div", { class: "card ln2-dsum" },
+          h("div", { class: "ln2-dn" }, lbl("Number of dues", nIn()), h("div", { class: "ln2-dr" }, h("div", { class: "s" }, "Repeat"), h("b", {}, repeatText(f)))),
+          h("div", { class: "ln2-big" }, dueHead),
+          cnt > 0 && h("div", { class: "s" }, "First due " + fmtD(rows0[0].date) + " · last due " + fmtD(rows0[cnt - 1].date) + " · Eff. interest " + effText),
+          status(diff === 0 && cnt > 0, diffText),
+          f.edited && h("div", { class: "ln2-note warn" }, "Schedule was edited by hand.")),
+        // the dues, one short line each (No · Day · Date · Amount); Edit dues = the full editor (dates, amounts, Desc, Pr.Name, add / regenerate)
+        cnt > 0 && h("div", { class: "card ln2-dlist" },
+          rows0.map((r, i) => h("div", { class: "ln2-dl" }, h("span", { class: "s" }, String(i + 1)), h("span", { class: "s" }, wday(r.date).slice(0, 3)),
+            h("span", { class: "grow" }, fmtD(r.date)), h("b", {}, R(r.amt)))),
+          h("div", { class: "ln2-dl tot" }, h("span", {}), h("span", {}), h("span", { class: "grow" }, "Total · " + cnt + " dues"), h("b", {}, R(rows0.reduce((a, r) => a + (Number(r.amt) || 0), 0))))),
+        h("button", { class: "ln2-btn blue wide", onclick: () => set({ sched: true }) }, cnt > 0 ? "\u270E Edit dues (dates, amounts, Desc, Pr.Name)" : "Edit dues")],
       sk === "shares" && [status(okShare, remText), sharesTools(), h("div", { class: "card ln2-panel" }, sharesBody())],
       sk === "pay" && [h("div", { class: "ln2-blue box" }, "Net payout ", h("b", {}, R(net)), ". Default is full cash. Split it across accounts if needed."),
         status(payDiff === 0, payDiffText), h("div", { class: "card ln2-panel" }, payBody()), payTools()],

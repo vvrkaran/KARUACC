@@ -3625,3 +3625,46 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
   .lk-item>:not(.t):not(button){flex:1 1 0;min-width:0}
   .lk-item>button{white-space:nowrap}
 }
+/* THE APP'S NUMBER PAD ON A PHONE (owner 30/12/2026: "I couldn't enter 20L or 10T-K ... Try customized key pad show"; amtwords.js) */
+.ap-pad{position:fixed;left:0;right:0;bottom:0;z-index:3000;background:var(--head,#eef1f5);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px;box-shadow:0 -4px 14px rgba(0,0,0,.08)}
+.ap-row{display:flex;gap:6px}
+.ap-k{flex:1 1 0;height:48px;border-radius:10px;border:1px solid var(--line);background:var(--card,#fff);color:var(--ink);font-size:21px;font-weight:600;padding:0;touch-action:manipulation}
+.ap-k:active{background:color-mix(in srgb,var(--accent) 18%,var(--card,#fff))}
+.ap-k.fn{font-size:15px;background:color-mix(in srgb,var(--ink) 6%,var(--card,#fff))}
+.ap-k.mul{color:var(--accent);font-weight:800}
+.ap-k.go{background:var(--accent);color:#fff;border-color:transparent;font-size:16px}
+.ap-k:disabled{opacity:.35}
+body.ap-open{padding-bottom:280px}
+body.ap-open .ph-tabs{display:none}
+/* LOAN ENTRY ON A PHONE (owner 30/12/2026: "I found it ODD on Loan Dues and Share split screen") */
+.ln2.phone .ln2-dsum{display:flex;flex-direction:column;gap:6px}
+.ln2.phone .ln2-dn{display:flex;gap:12px;align-items:flex-end}
+.ln2.phone .ln2-dn>.ln2-lbl{flex:0 0 140px;margin:0}
+.ln2.phone .ln2-dr{flex:1;min-width:0;padding-bottom:8px}
+/* Shares: one compact block per branch: the name and the loan on line 1, the split figures small on line 2 */
+.ln2.phone .ln2-sh{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:2px 10px;padding:8px 12px}
+.ln2.phone .ln2-sh>.grow{grid-column:span 2;font-size:15px}
+.ln2.phone .ln2-sh>.c-pct{grid-column:1 / -1}
+.ln2.phone .ln2-sh>.c-am.c-ln{grid-column:3;text-align:right;font-size:15px}
+.ln2.phone .ln2-shin.amt .ln2-sh .c-am.c-ln{flex:none}
+.ln2.phone .ln2-sh>.c-am.c-ln::before{display:none}
+.ln2.phone .ln2-sh .c-am.c-ln input.ln2-shamt{width:100%;min-width:0;max-width:none;height:38px;font-size:16px}
+.ln2.phone .ln2-sh>.c-am:not(.c-ln){font-size:12.5px;color:var(--muted)}
+.ln2.phone .ln2-sh>.c-am:not(.c-ln)::before{display:inline;font-size:11px;margin-right:4px}
+.ln2.phone .ln2-sht>.c-am:not(.c-ln){color:inherit}
+.ln2.phone .ln2-sh.ln2-shh{display:none}
+.ln2.phone .ln2-dlist{padding:4px 12px}
+.ln2.phone .ln2-dl{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line-soft,var(--line));font-variant-numeric:tabular-nums}
+.ln2.phone .ln2-dl>span:first-child{width:22px;text-align:right}
+.ln2.phone .ln2-dl>span:nth-child(2){width:30px}
+.ln2.phone .ln2-dl.tot{border-bottom:0;border-top:2px solid var(--line);font-weight:700}
+/* Edit dues on a phone: each due on two lines: No · Day · Date · Amount, then Desc · Pr.Name · … (labelled by their placeholders) */
+.ln2.phone .ln2-dues .ln2-dr:not(.ro){display:grid;grid-template-columns:24px 34px minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;padding:8px 10px;align-items:center}
+.ln2.phone .ln2-dues .ln2-dr:not(.ro)>.dateinp{grid-column:3}
+.ln2.phone .ln2-dues .ln2-dr:not(.ro)>.c-amt{grid-column:4 / 6;width:auto;text-align:right}
+.ln2.phone .ln2-dues .ln2-dr:not(.ro)>.c-dx{grid-column:1 / 4;width:auto}
+.ln2.phone .ln2-dues .ln2-dr:not(.ro)>.c-dp{grid-column:4;width:auto}
+.ln2.phone .ln2-dues .ln2-dr:not(.ro)>.c-act{grid-column:5}
+.ln2.phone .ln2-dues .ln2-dr:not(.ro) input{height:40px}
+.ln2.phone .ln2-dues .ln2-dh{display:none}
+.ln2.phone .ln2-dues .ln2-dr:not(.ro)>input{min-width:0;width:100%;box-sizing:border-box}

@@ -51,7 +51,8 @@ function show(el) {
   const w = tip.offsetWidth * z, hgt = tip.offsetHeight * z;
   let x = r.right - w, y = r.bottom + 3;                    // under the box, right edges lined up (amounts are right aligned)
   if (x < 4) x = Math.max(4, r.left);
-  if (y + hgt > window.innerHeight - 4 || el.dataset.tip === "up") y = r.top - hgt - 3;   // no room below (or the box asks, data-tip=up: buttons sit under it): above the box
+  const lim = pad && pad.style.display !== "none" ? pad.getBoundingClientRect().top : window.innerHeight;   // the number pad covers the bottom
+  if (y + hgt > lim - 4 || el.dataset.tip === "up") y = r.top - hgt - 3;   // no room below (or the box asks, data-tip=up: buttons sit under it): above the box
   tip.style.left = x / z + "px"; tip.style.top = y / z + "px";
 }
 function hide() { if (tip) tip.style.display = "none"; }
@@ -70,6 +71,21 @@ export function initAmountHelp() {
     if (el.selectionStart !== el.value.length || el.selectionEnd !== el.value.length) return;   // only right after the number
     const v = numOf(el.value); if (v == null || v === 0) return;
     e.preventDefault(); e.stopImmediatePropagation();
+    applyMult(el, v, m);
+  }, true);
+  // PHONE KEYBOARDS send no key for a letter (Android: "Unidentified"): a letter that arrives in the box is read here
+  document.addEventListener("input", e => {
+    const el = e.target; if (!isMoney(el) || (el.dataset.c && !el.dataset.edit)) return;
+    const mm = /^(-?\d*\.?\d+)([a-z])$/i.exec(String(el.value).replace(/,/g, "").trim());
+    if (!mm) return; const m = multOf(mm[2]);
+    if (!m) { el.value = mm[1]; return; }
+    const v = Number(mm[1]); if (v) applyMult(el, v, m);
+  }, true);
+  initPad();
+}
+
+// the number times the letter (50K = 50,000), told to the screen as typing, and as a change when the cursor leaves
+function applyMult(el, v, m) {
     const r = whole(el) ? Math.round(v * m) : Math.round(v * m * 100) / 100;
     el.value = String(r);
     el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -78,5 +94,71 @@ export function initAmountHelp() {
     el.addEventListener("change", onCh, { once: true });
     el.addEventListener("blur", () => { el.removeEventListener("change", onCh); if (!changed) el.dispatchEvent(new Event("change", { bubbles: true })); }, { once: true });
     show(el);
-  }, true);
 }
+
+// THE APP'S OWN NUMBER PAD ON A PHONE (owner, 30/12/2026: "try some advanced numeric (I couldn't enter 20L or 10T-K in the
+// number areas) Apple phone showing number key pad. Try customized key pad show"): a money box on a phone opens this pad in
+// place of the phone's keyboard (inputmode none): 0-9, 00, ., ⌫, the thousand letter (T or K, Settings > Figures), L
+// (lakh), C (crore), ABC (the phone's own keyboard for this box; remembered on the device) and Next (= Enter: the screen's
+// next box) / Done. The letters work right after a number, as on a laptop: 20L = 20,00,000, 10T = 10,000.
+const PADKEY = "amtpad:off";
+const padOff = () => { try { return localStorage.getItem(PADKEY) === "1"; } catch (e) { return false; } };
+const isPhone = () => window.innerWidth < 761 && (window.matchMedia ? window.matchMedia("(pointer: coarse)").matches : true);
+let pad = null, padEl = null;
+function initPad() {
+  document.addEventListener("focusin", e => { const el = e.target;
+    if (!isMoney(el) || !isPhone() || padOff() || (el.dataset.c && !el.dataset.edit)) return;
+    if (!el.dataset.im0) el.dataset.im0 = el.getAttribute("inputmode") || "-";
+    el.setAttribute("inputmode", "none"); openPad(el); }, true);
+  document.addEventListener("focusout", e => { if (e.target === padEl) setTimeout(() => { if (document.activeElement !== padEl) closePad(); }, 0); }, true);
+}
+function key(t, cls, fn, tip) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "ap-k" + (cls ? " " + cls : ""); b.textContent = t; if (tip) b.title = tip;
+  b.addEventListener("pointerdown", e => e.preventDefault());   // the box keeps the cursor
+  b.addEventListener("mousedown", e => e.preventDefault());
+  b.addEventListener("click", e => { e.preventDefault(); if (padEl) fn(padEl); }); return b;
+}
+function put(el, t) {
+  const v = el.value, a = el.selectionStart ?? v.length, b = el.selectionEnd ?? v.length;
+  if (t === "." && (whole(el) || v.includes("."))) return;
+  el.value = v.slice(0, a) + t + v.slice(b); const p = a + t.length; try { el.setSelectionRange(p, p); } catch (e) {}
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function back(el) {
+  const v = el.value, a = el.selectionStart ?? v.length, b = el.selectionEnd ?? v.length;
+  if (a === b && a === 0) return;
+  const s = a === b ? a - 1 : a; el.value = v.slice(0, s) + v.slice(b); try { el.setSelectionRange(s, s); } catch (e) {}
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function mult(el, m) { el.setSelectionRange && el.setSelectionRange(el.value.length, el.value.length); const v = numOf(el.value); if (v) applyMult(el, v, m); }
+function nextBox(el) {
+  const ev = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }); el.dispatchEvent(ev);
+  if (ev.defaultPrevented || document.activeElement !== el) return;   // the screen moved on itself (loan, collections ...)
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+  const all = [...document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled])")].filter(x => x.offsetParent);
+  const i = all.indexOf(el), n = all[i + 1];
+  if (n) { n.focus(); if (n.select) try { n.select(); } catch (e) {} } else el.blur();
+}
+function openPad(el) {
+  padEl = el;
+  if (!pad) {
+    const t = thouKey().toUpperCase();
+    pad = document.createElement("div"); pad.className = "ap-pad noprint"; pad.setAttribute("role", "group"); pad.setAttribute("aria-label", "Number pad");
+    const rows = [[["1"], ["2"], ["3"], ["\u232B", "fn", back, "Delete"]],
+      [["4"], ["5"], ["6"], [t, "mul", x => mult(x, 1e3), "Thousand: 10" + t + " = 10,000"]],
+      [["7"], ["8"], ["9"], ["L", "mul", x => mult(x, 1e5), "Lakh: 20L = 20,00,000"]],
+      [["00"], ["0"], ["."], ["C", "mul", x => mult(x, 1e7), "Crore: 2C = 2,00,00,000"]],
+      [["ABC", "fn", x => { try { localStorage.setItem(PADKEY, "1"); } catch (e) {} x.setAttribute("inputmode", x.dataset.im0 === "-" ? "decimal" : x.dataset.im0); closePad(); x.blur(); setTimeout(() => x.focus(), 60); }, "Use the phone's own keyboard (☰ menu > Number pad brings this pad back)"],
+       ["Done", "fn", x => { x.dispatchEvent(new Event("change", { bubbles: true })); x.blur(); }], ["Next \u203A", "go", nextBox]]];
+    rows.forEach(r => { const row = document.createElement("div"); row.className = "ap-row";
+      r.forEach(([k, c, fn, tip]) => row.appendChild(key(k, c, fn || (x => put(x, k)), tip))); pad.appendChild(row); });
+    document.body.appendChild(pad);
+  }
+  const dot = [...pad.querySelectorAll(".ap-k")].find(b => b.textContent === "."); if (dot) dot.disabled = whole(el);
+  pad.style.display = ""; document.body.classList.add("ap-open");
+  setTimeout(() => { const r = el.getBoundingClientRect(), top = pad.getBoundingClientRect().top; if (r.bottom > top - 8) window.scrollBy(0, r.bottom - top + 60); if (cur === el) show(el); }, 30);
+}
+function closePad() { padEl = null; if (pad) pad.style.display = "none"; document.body.classList.remove("ap-open"); }
+// Settings > Figures: bring the pad back after ABC
+export const padIsOff = padOff;
+export function setPadOff(v) { try { if (v) localStorage.setItem(PADKEY, "1"); else localStorage.removeItem(PADKEY); } catch (e) {} }
