@@ -874,6 +874,15 @@ export function makeCollectionsPage(env) {
       if (isWide() && !ui.lines.some(isBlank)) ui.lines.push(newLine(ui.cashId));
       render(); return add.length;
     };
+    // the small filter in the Customer heading: typing filters at once; the box keeps the cursor across the redraw
+    const cfBox = () => { const el = h("input", { class: "cdl-cf", type: "text", placeholder: "filter", "aria-label": "Filter by customer", value: ui.dlQ || "", autocomplete: "off", spellcheck: "false",
+        onclick: e => e.stopPropagation(), onkeydown: e => { if (e.key === "Escape" && el.value) { e.preventDefault(); e.stopPropagation(); ui.dlQ = ""; ui.dlQf = true; render(); } else e.stopPropagation(); },
+        // the rows follow at once (hidden / shown, no redraw: no key is lost); the full redraw (counts, ticks) after a pause
+        oninput: e => { ui.dlQ = e.target.value; const q = ui.dlQ.trim().toLowerCase();
+          document.querySelectorAll(".cdl-pop .cdl-t tbody tr[data-cq]").forEach(tr => { tr.style.display = !q || tr.dataset.cq.includes(q) ? "" : "none"; });
+          clearTimeout(ui.dlQt); ui.dlQt = setTimeout(() => { if (!ui.dlOpen) return; ui.dlQf = document.activeElement === el; ui.dlI = 0; render(); }, 600); } });
+      if (ui.dlQf) setTimeout(() => { const b = document.querySelector(".cdl-pop .cdl-cf"); if (b) { b.focus(); const n = b.value.length; b.setSelectionRange(n, n); } ui.dlQf = false; }, 0);
+      return el; };
     const dlTabs = () => h("div", { class: "seg-g cdl-kind" }, [["week", "1. Due date falling loans", new Set(dlRows("week").map(r => r.loan_id)).size],
         ["phone", "2. Phone entries", phWait().length]].map(([k, t, n]) =>
       h("button", { class: "seg" + (ui.dlKind === k ? " on" : ""), title: k === "week" ? "Loans with a due dated in this week" : "Receipts entered on the phone (temporary collection screen): put them on the sheet; Save posts them (no Approve step)",
@@ -885,7 +894,8 @@ export function makeCollectionsPage(env) {
       for (const k of [...sel]) if (!free.some(r => r.id === k)) sel.delete(k);
       const picked = free.filter(r => sel.has(r.id));
       const order = r => ({ wait: 0, same: 1, on: 2, posted: 3 })[stOf(r)[0]];
-      const rows = [...rs].sort((a, b) => order(a) - order(b) || (a.coll_date < b.coll_date ? -1 : a.coll_date > b.coll_date ? 1 : 0));
+      const cq = (ui.dlQ || "").trim().toLowerCase();
+      const rows = [...rs].filter(r => !cq || String(r.customer || "").toLowerCase().includes(cq)).sort((a, b) => order(a) - order(b) || (a.coll_date < b.coll_date ? -1 : a.coll_date > b.coll_date ? 1 : 0));
       const put = async list => { const n = await phToSheet(list); list.forEach(r => sel.delete(r.id)); toast(n ? n + (n === 1 ? " line" : " lines") + " put on the sheet: Save posts " + (n === 1 ? "it" : "them") : "Nothing put on the sheet"); if (n) close(); };
       dlKeyH = e => { if (e.altKey && (e.key || "").toLowerCase() === "s") { e.preventDefault(); put(picked); return true; } return false; };
       const MN = { CASH: "Col Ac", CHEQUE: "Bank", RTGS: "Bank", GPAY: "Bank" };
@@ -893,13 +903,13 @@ export function makeCollectionsPage(env) {
         h("div", { class: "cp-chips" }, h("span", {}, "To post ", h("b", {}, free.length + " · " + fig(free.reduce((a, r) => a + Number(r.amount), 0)))),
           h("span", {}, "Same as a typed line ", h("b", {}, String(rows.filter(r => stOf(r)[0] === "same").length))),
           h("span", {}, "On the sheet ", h("b", {}, String(rows.filter(r => stOf(r)[0] === "on").length))), h("span", {}, "Posted ", h("b", {}, String(rows.filter(r => stOf(r)[0] === "posted").length))),
-          picked.length > 0 && h("span", { class: "cdl-pk" }, "Ticked ", h("b", {}, picked.length + " · " + fig(picked.reduce((a, r) => a + Number(r.amount), 0))))),
-        rows.length ? h("div", { class: "cdl-wrap" }, h("table", { class: "cp-t cdl-t" },
+          post && picked.length > 0 && h("button", { class: "btn cdl-put", title: "Alt+S", onclick: () => put(picked) }, "Put " + picked.length + " ticked · " + fig(picked.reduce((a, r) => a + Number(r.amount), 0)))),
+        rows.length || cq ? h("div", { class: "cdl-wrap" }, h("table", { class: "cp-t cdl-t" },
           h("thead", {}, h("tr", {}, post && h("th", { class: "cdl-ck" }, free.length > 0 && h("input", { type: "checkbox", title: "Tick all to post", checked: picked.length === free.length,
               onclick: e => { e.stopPropagation(); const on = picked.length !== free.length; free.forEach(r => on ? sel.add(r.id) : sel.delete(r.id)); render(); } })),
-            h("th", {}, "Collected"), h("th", {}, "Customer"), h("th", { class: "n" }, "Amount"), h("th", {}, "Mode"), h("th", {}, "By"), h("th", {}, "Note"), h("th", {}, "State"))),
+            h("th", {}, "Collected"), h("th", { class: "cdl-cth" }, "Customer ", cfBox()), h("th", { class: "n" }, "Amount"), h("th", {}, "Mode"), h("th", {}, "By"), h("th", {}, "Note"), h("th", {}, "State"))),
           h("tbody", {}, rows.map(r => { const [st, i] = stOf(r);
-            return h("tr", { class: [st === "on" || st === "posted" ? "done" : "", sel.has(r.id) ? "pk" : ""].join(" ").trim() || null },
+            return h("tr", { "data-cq": String(r.customer || "").toLowerCase(), class: [st === "on" || st === "posted" ? "done" : "", sel.has(r.id) ? "pk" : ""].join(" ").trim() || null },
               post && h("td", { class: "cdl-ck" }, st === "wait" && [h("input", { type: "checkbox", checked: sel.has(r.id), onclick: e => { e.stopPropagation(); sel.has(r.id) ? sel.delete(r.id) : sel.add(r.id); render(); } }),
                 h("button", { class: "mini cdl-go", title: "One line for this receipt; Save posts it", onclick: e => { e.stopPropagation(); put([r]); } }, "→ Sheet")]),
               h("td", {}, shortD(r.coll_date)), h("td", {}, r.customer || "", loanBtn(h, () => loanPop({ h, sb, niceError }, "detail", r, ui.date, co.id), r.customer)), h("td", { class: "n" }, h("b", {}, fig(r.amount))), h("td", {}, MN[r.pay_mode] || r.pay_mode),
@@ -910,13 +920,11 @@ export function makeCollectionsPage(env) {
                 : r.status === "APPROVED" ? h("span", { class: "cp-ok" }, "Approved · to post") : h("span", { class: "s" }, "Collected · to post"))); })))) : h("div", { class: "s" }, "No phone entries for this week.")];
       return popup(h, { title: "Load · " + fD(weekStartOf(ui.date)) + " – " + fD(addDays(weekStartOf(ui.date), 6)), wide: true, cls: "cdl-pop", esc: false, onClose: close,
         sub: null,
-        body: [body, h("div", { class: "row cdl-foot" }, post && free.length > 0 && h("button", { class: picked.length ? "btn" : "btn sec", title: "Alt+S", disabled: !picked.length, onclick: () => put(picked) },
-            picked.length ? "Put " + picked.length + " ticked on the sheet & close · " + fig(picked.reduce((a, r) => a + Number(r.amount), 0)) : "Put ticked on the sheet & close"),
-          post && free.length > 0 && h("button", { class: "btn sec", onclick: () => put(free) }, "Put all " + free.length + " on the sheet & close"))] });
+        body: body });
     }
     const dlSheet = () => {
       if (!ui.dlOpen) { dlKeyH = null; return null; }
-      const close = popClose = () => { ui.dlOpen = false; popClose = null; dlKeyH = null; ui.dlSel = null; ui.dlA = ui.dlDayA = null; const b = ui.lines.findIndex(isBlank); ui.refocus = { i: b >= 0 ? b : Math.max(0, ui.lines.length - 1), c: "cu" }; render(); };
+      const close = popClose = () => { ui.dlOpen = false; popClose = null; dlKeyH = null; ui.dlSel = null; ui.dlA = ui.dlDayA = null; ui.dlQ = ""; ui.dlDayF = null; const b = ui.lines.findIndex(isBlank); ui.refocus = { i: b >= 0 ? b : Math.max(0, ui.lines.length - 1), c: "cu" }; render(); };
       // TWO TABS (owner, 30/12/2026): 1. Due date falling loans = the loans with a due dated in the sheet's week (no Weekly
       // monitoring / Arrears tabs of the Dues list any more: arrears are followed in Loan health A / B / C); 2. Phone entries
       if (ui.dlKind !== "phone") ui.dlKind = "week";
@@ -953,6 +961,9 @@ export function makeCollectionsPage(env) {
       if (ui.dlDayF != null && !items.some(x => x.rk === 0 && x.day === ui.dlDayF)) ui.dlDayF = null;
       const allFree = rows.filter(x => x.rk === 0);
       if (ui.dlDayF != null) rows = rows.filter(x => x.day === ui.dlDayF);
+      // CUSTOMER FILTER IN THE HEADING (owner, 30/12/2026: "In the heading give simple customer text filter (not search box)")
+      const cq = (ui.dlQ || "").trim().toLowerCase();
+      if (cq) rows = rows.filter(x => String(x.main.customer || "").toLowerCase().includes(cq));
       const free = rows.filter(x => x.rk === 0);
       if (ui.dlI >= rows.length) ui.dlI = Math.max(0, rows.length - 1);
       const lft = x => x.rs ? x.sheet : rowLeft(x);
@@ -986,7 +997,7 @@ export function makeCollectionsPage(env) {
         return false;
       };
       const ST_DL = { OPEN: "Open", PART: "Part posted", COLLECTED: "Posted", ADJUSTED: "Adjusted", PART_ADJ: "Part adjusted", PHONE: "Collected · phone", CHEQUE: "Collected", NOT_COLLECTED: "Marked NC", POSTPONED: "Postponed" };   // the Dues list's words
-      const toPay = free.reduce((a, x) => a + x.sheet, 0);
+      const toPay = allFree.reduce((a, x) => a + x.sheet, 0);
       const lnName = ui.lineF && ((ui.lineList || []).find(x => x.id === ui.lineF) || {}).name;
       const st = x => { const on = x.rs.map(dlOnSheet).find(i => i >= 0);
         if (on != null && x.rk === 1) return h("span", { class: "cp-ok" }, "On the sheet · line " + (on + 1));
@@ -1000,21 +1011,25 @@ export function makeCollectionsPage(env) {
           const n = new Set(dlRows(k).map(r => r.loan_id)).size;
           return h("button", { class: "seg" + ((ui.dlKind || "both") === k ? " on" : ""), title: k === "week" ? "Loans with a due in this week (Dues list > Due this week)" : k === "arr" ? "Loans with no due this week: 🔄 paying recently, ✋ moved to Weekly monitoring by hand (Dues list > Rest)" : "Both tabs of Weekly monitoring",
             onclick: () => { ui.dlKind = k; ui.dlI = 0; render(); } }, t + " (" + n + ")"); })),
-        h("div", { class: "cp-chips" }, h("span", {}, "To collect ", h("b", {}, free.length + (free.length === 1 ? " loan" : " loans"))), h("span", {}, "To pay ", h("b", {}, fig(toPay))),
-          h("span", {}, "On the sheet ", h("b", {}, String(rows.filter(x => x.rk === 1).length))), h("span", {}, "Posted ", h("b", {}, String(rows.filter(x => x.main.state === "COLLECTED").length))),
-          picked.length > 0 && h("span", { class: "cdl-pk" }, "Ticked ", h("b", {}, picked.length + " · " + fig(picked.reduce((a, x) => a + x.sheet, 0))))),
-        days.length > 1 && h("div", { class: "cdl-days", title: "Show only a day's loans (by their due in the week); again = all" },
-          h("span", { class: "s" }, "Show day:"), h("button", { class: "mini cdl-day" + (ui.dlDayF == null ? " on" : ""), onclick: () => { ui.dlDayF = null; render(); } }, "All"),
-          days.map(d => { const rs = dayRows(d), on = ui.dlDayF === d, some = rs.some(x => sel.has(dk(x)));
-            return h("button", { class: "mini cdl-day" + (on ? " on" : some ? " some" : ""), "aria-pressed": String(on), title: (d ? "" : "Loans with only older dues · ") + (some ? rs.filter(x => sel.has(dk(x))).length + " ticked" : "Show only these"), onclick: () => pickDay(d) },
-              d ? shortD(d) + " " + wd(d) : "Earlier", h("small", {}, " " + rs.length + " · " + fig(rs.reduce((a, x) => a + x.sheet, 0)))); }),
+        // ONE LINE (owner, 30/12/2026: "Give more space for grid ... date filter make it small (28/12 Mon) ... Down buttons
+        // remove"): the figures, the day filter (date + day only; the count and amount are the tip) and, when loans are
+        // ticked, "Put N ticked" (Alt+S); no buttons at the bottom
+        h("div", { class: "cp-chips cdl-bar" }, h("span", {}, "To collect ", h("b", {}, allFree.length + (allFree.length === 1 ? " loan" : " loans"))), h("span", {}, "To pay ", h("b", {}, fig(toPay))),
+          h("span", {}, "On the sheet ", h("b", {}, String(items.filter(x => x.rk === 1).length))),
+          days.length > 1 && h("span", { class: "cdl-days", title: "Show only a day's loans (by their due in the week); again = all" },
+            h("button", { class: "mini cdl-day" + (ui.dlDayF == null ? " on" : ""), onclick: () => { ui.dlDayF = null; render(); } }, "All"),
+            days.map(d => { const rs = dayRows(d), on = ui.dlDayF === d, some = rs.some(x => sel.has(dk(x)));
+              return h("button", { class: "mini cdl-day" + (on ? " on" : some ? " some" : ""), "aria-pressed": String(on),
+                title: (d ? "" : "Loans with only older dues · ") + rs.length + (rs.length === 1 ? " loan · " : " loans · ") + fig(rs.reduce((a, x) => a + x.sheet, 0)) + (some ? " · " + rs.filter(x => sel.has(dk(x))).length + " ticked" : ""),
+                onclick: () => pickDay(d) }, d ? shortD(d) + " " + wd(d) : "Earlier"); })),
+          post && picked.length > 0 && h("button", { class: "btn cdl-put", title: "Alt+S", onclick: putSel }, "Put " + picked.length + " ticked · " + fig(picked.reduce((a, x) => a + x.sheet, 0))),
           sel.size > 0 && h("button", { class: "mini", onclick: () => { sel.clear(); render(); } }, "Clear ticks")),
-        rows.length ? h("div", { class: "cdl-wrap" }, h("table", { class: "cp-t cdl-t" },
+        rows.length || cq ? h("div", { class: "cdl-wrap" }, h("table", { class: "cp-t cdl-t" },
           h("thead", {}, h("tr", {}, post && h("th", { class: "cdl-ck" }, free.length > 0 && h("input", { type: "checkbox", title: "Tick every row shown", checked: free.every(x => sel.has(dk(x))),
-              onclick: e => { e.stopPropagation(); const on = !free.every(x => sel.has(dk(x))); free.forEach(x => tick(x, on)); render(); } })), h("th", {}, "Expected"), h("th", { title: "The loan's group in Loan health as on " + fD(ui.date) }, "Group"), h("th", {}, "Customer"), wasWide && h("th", { class: "n" }, "Loan amount"), wasWide && h("th", {}, "Loan"), h("th", {}, "Due"),
+              onclick: e => { e.stopPropagation(); const on = !free.every(x => sel.has(dk(x))); free.forEach(x => tick(x, on)); render(); } })), h("th", {}, "Expected"), h("th", { title: "The loan's group in Loan health as on " + fD(ui.date) }, "Group"), h("th", { class: "cdl-cth" }, "Customer ", cfBox()), wasWide && h("th", { class: "n" }, "Loan amount"), wasWide && h("th", {}, "Loan"), h("th", {}, "Due"),
             h("th", { class: "n" }, "This week"), h("th", { class: "n", title: "What is left on its older dues (⏪)" }, "Past"), h("th", { class: "n", title: "What goes on the sheet line: the due amount (and any payment to post); the older dues are not added" }, "To sheet"), h("th", {}, "State"))),
           h("tbody", {}, rows.map((x, k) => { const r = x.main;
-            return h("tr", { class: [k === ui.dlI ? "sel" : "", x.rk ? "done" : "", sel.has(dk(x)) ? "pk" : ""].join(" ").trim() || null,
+            return h("tr", { "data-cq": String(r.customer || "").toLowerCase(), class: [k === ui.dlI ? "sel" : "", x.rk ? "done" : "", sel.has(dk(x)) ? "pk" : ""].join(" ").trim() || null,
               onclick: e => { ui.dlI = k; if (e.shiftKey && x.rk === 0 && post) { tickRange(x); if (document.getSelection) document.getSelection().removeAllRanges(); } render(); } },
             // FIRST COLUMN: the tick and → Sheet (owner: "Sheet button go into hiding. Give that first column")
             post && h("td", { class: "cdl-ck" }, x.rk === 0 && [h("input", { type: "checkbox", checked: sel.has(dk(x)), title: "Tick (Space) · Shift+click a row = every row from the last tick",
@@ -1030,13 +1045,7 @@ export function makeCollectionsPage(env) {
       return popup(h, { title: "Load · " + fD(weekStartOf(ui.date)) + " – " + fD(addDays(weekStartOf(ui.date), 6)), wide: true, cls: "cdl-pop", esc: false, onClose: close,
         // no explanation line (owner, 30/12/2026: "Remove this line"); the line filter, when set, stays
         sub: lnName ? "Line " + lnName : null,
-        body: [body, h("div", { class: "row cdl-foot" }, post && free.length > 0 && h("button", { class: picked.length ? "btn" : "btn sec", title: "Alt+S", disabled: !picked.length, onclick: putSel },
-            picked.length ? "Put " + picked.length + " ticked on the sheet & close · " + fig(picked.reduce((a, x) => a + x.sheet, 0)) : "Put ticked on the sheet & close"),
-          post && free.length > 0 && h("button", { class: "btn sec", title: "Alt+A", onclick: putAll }, "Put all " + free.length + " on the sheet & close"),
-          h("span", { class: "grow" }), false && h("button", { class: "btn sec", title: "Not collected, Reschedule, + Add old dues",
-            onclick: () => { if (ui.dirty) { toast("Save the sheet first (or Close it), then open the Dues list"); return; }
-              state.ui.dueslist = Object.assign(state.ui.dueslist || { line: "", show: "all", gst: {} }, { from: ui.date, data: null, key: "" });
-              ui.dlOpen = false; popClose = null; dlKeyH = null; state.page = "dueslist"; render(); } }, "Open the Dues list ›"))] });
+        body: body });
     };
 
     // ----- the page -----
