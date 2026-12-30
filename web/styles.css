@@ -3608,3 +3608,20 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
   .us-form .us-admin,.us-form .us-note{padding-left:172px}}
 .us-log{margin-top:16px}
 .us-log>summary{cursor:pointer;font-weight:600;font-size:14px;padding:8px 0;color:var(--muted)}
+/* PHONE STEP 5 (owner 30/12/2026: "Review Mobile app like a human", the last walk over every screen) */
+@media (max-width:760px){
+  /* Reports / Loan reports: the title on its own line, the tabs (side-scrolling) under it */
+  .rp-top{flex-wrap:wrap}
+  .rp-top h2{flex:1 1 100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rp-top .rp-tabs{flex:1 1 100%;min-width:0}
+  /* This week, "unpaid at the week end": the last column (count still unpaid) left out on a phone; a tap on a row lists them */
+  .tw-tab .cp-t :is(th,td):nth-child(6){display:none}
+  /* Settings: the title line wraps (Apply, Copy settings from…, Close on the next line) */
+  .set-hd{flex-wrap:wrap;row-gap:8px}
+  .set-hd .btn{white-space:nowrap}
+  /* Period lock: the company name on its own line, the date and the button under it */
+  .lk-item{flex-wrap:wrap;row-gap:6px}
+  .lk-item>.t{flex:1 1 100%}
+  .lk-item>:not(.t):not(button){flex:1 1 0;min-width:0}
+  .lk-item>button{white-space:nowrap}
+}
