@@ -3594,3 +3594,17 @@ html .hl-slim table.cp-t>thead>tr>th{white-space:nowrap;font-size:11px}
 .tg-btn{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:32px;height:28px;border-radius:7px;border:1px solid var(--line);background:var(--card,#fff);font-weight:700;font-size:14px;color:var(--muted);padding:0}
 .tg-btn.on{color:#fff;background:var(--accent,#0f766e);border-color:transparent}
 .tg-hint{font-size:11.5px;color:var(--muted);margin-top:3px}
+/* CLEAR FORMS (owner 30/12/2026: "make clear forms (like other master screen) with related controls" -> Users, Company):
+   section headings inside a master form; the Users form's company ticks */
+.fw-body>.fw-sec{grid-column:1 / -1;margin:12px 0 2px;padding-bottom:4px;border-bottom:1px solid var(--line);font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--accent)}
+.fw-body>.fw-sec:first-child{margin-top:4px}
+.us-cos{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+.us-co{display:flex;align-items:center;gap:8px;margin:0;padding:6px 0;color:var(--ink);font-size:14px;border-bottom:1px solid var(--line)}
+.us-co:last-child{border-bottom:0}
+.us-co.br{padding-left:24px}
+.us-form .us-admin,.us-form .us-note{font-size:12.5px;color:var(--muted)}
+@media (min-width:761px){.us-form .fw-body>.us-cow{display:grid;grid-template-columns:160px minmax(0,1fr);column-gap:12px;align-items:start}
+  .us-form .us-cow>label{font-size:13px;color:var(--muted);text-align:right;margin:8px 0 0}
+  .us-form .us-admin,.us-form .us-note{padding-left:172px}}
+.us-log{margin-top:16px}
+.us-log>summary{cursor:pointer;font-weight:600;font-size:14px;padding:8px 0;color:var(--muted)}

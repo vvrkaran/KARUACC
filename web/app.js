@@ -405,22 +405,22 @@ const MASTERS = {
       { label: "Financial year", v: r => years.yearText(r).replace(/^Year /, "") },
       { label: "Mediator", v: r => yes(r.show_mediator), w: "85px" }],
     fields: [
-      { k: "name", label: "Company name", req: true },
+      { k: "name", label: "Company name", req: true, sec: "Company" },
       { k: "code", label: "Short name", req: true },
-      { k: "company_type", label: "Company type", type: "select", def: "INDIVIDUAL", options: [["INDIVIDUAL", "Individual company"], ["COMMON", "Common company (can have branches)"], ["BRANCH", "Branch company (own cash / bank books and reports; takes its share of the common company's loans)"]] },
+      { k: "company_type", label: "Company type", sec: "What kind of company", type: "select", def: "INDIVIDUAL", options: [["INDIVIDUAL", "Individual company"], ["COMMON", "Common company (can have branches)"], ["BRANCH", "Branch company (own cash / bank books and reports; takes its share of the common company's loans)"]] },
       { k: "business", label: "What does this company do?", type: "select", def: "LOANS", hiddenValue: "LOANS", showIf: v => v.company_type === "INDIVIDUAL",
         options: [["LOANS", "Gives loans (loans, collections, customers and accounts)"], ["ACCOUNTS", "Maintains accounts only (cash / bank books, journals and reports)"]] },
       { k: "parent_id", label: "Parent company", type: "ref", ref: "companies", refFilter: { company_type: "COMMON", active: true }, req: true, showIf: v => v.company_type === "BRANCH" },
-      { k: "begin_date", label: "First financial year begins", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
-      { k: "end_date", label: "First financial year ends", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
-      { k: "show_mediator", label: "Show Mediator on loans", hint: "The loan form gets a Mediator name and amount (a note, or posted as set under Posting Accounts Assignment).", type: "check",
+      { k: "begin_date", label: "Begins", sec: "First financial year", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
+      { k: "end_date", label: "Ends", type: "date", req: true, addOnly: true, showIf: v => v.company_type !== "BRANCH" },
+      { k: "show_mediator", label: "Show Mediator on loans", sec: "Loan settings", hint: "The loan form gets a Mediator name and amount (a note, or posted as set under Posting Accounts Assignment).", type: "check",
         showIf: v => v.company_type === "COMMON" || (v.company_type === "INDIVIDUAL" && v.business !== "ACCOUNTS") },
       { k: "loan_payout", label: "Loan payout", type: "select", def: "cash", hiddenValue: "cash", hint: "Full Cash: a loan pays the whole net amount from Cash (no Payout step). Choose each time: after the shares a Payout window asks Cash / bank lines and the cheque no.",
         options: [["cash", "Full Cash"], ["choose", "Choose each time (Cash / bank)"]],
         showIf: v => v.company_type === "COMMON" || (v.company_type === "INDIVIDUAL" && v.business !== "ACCOUNTS") },
-      { k: "order_no", label: "Show order no.", type: "number", def: 1 },
       { k: "week_start_day", label: "Week start day", hint: "The first day of the week for loans and collections.", type: "select", options: WEEKDAYS, def: "Monday", hiddenValue: "Monday",
         showIf: v => v.company_type !== "BRANCH" && !(v.company_type === "INDIVIDUAL" && v.business === "ACCOUNTS") },
+      { k: "order_no", label: "Show order no.", sec: "In the lists", hint: "Where the company comes in the company lists (1 = first).", type: "number", def: 1 },
     ],
   },
   chart: {
@@ -866,7 +866,9 @@ async function openForm(key, row, defaults, hooks) {
   let nextFrom = () => {};
   const inputs = {}, wraps = {};
   const cur = () => { const o = {}; for (const f of m.fields) { const i = inputs[f.k]; o[f.k] = f.type === "check" ? i.checked : i.value; } return o; };
-  const fixVis = () => { const c = cur(); for (const f of m.fields) wraps[f.k].style.display = ((!f.addOnly || !row) && (!f.showIf || f.showIf(c))) ? "" : "none"; };
+  const secs = [];
+  const fixVis = () => { const c = cur(); for (const f of m.fields) wraps[f.k].style.display = ((!f.addOnly || !row) && (!f.showIf || f.showIf(c))) ? "" : "none";
+    secs.forEach(x => { x.el.style.display = x.ks.some(k => wraps[k].style.display !== "none") ? "" : "none"; }); };
   for (const f of m.fields) {
     let inp, wrap;
     if (f.type === "check") {
@@ -898,6 +900,9 @@ async function openForm(key, row, defaults, hooks) {
     wrap.addEventListener("focusin", () => { if (!msg.childNodes.length) say(f.hint); });
     if (f.wide) wrap.classList.add("wide");
     if (inl && inp.type !== "hidden" && f.type !== "date") inp.dataset.k = "mf-" + f.k;   // on the page: the cursor survives a redraw
+    // SECTIONS (owner, 30/12/2026: "make clear forms ... with related controls"): f.sec starts a heading line
+    if (f.sec) { secs.push({ el: h("h3", { class: "fw-sec wide" }, f.sec), ks: [] }); body.append(secs[secs.length - 1].el); }
+    if (secs.length) secs[secs.length - 1].ks.push(f.k);
     inputs[f.k] = inp; wraps[f.k] = wrap; body.append(wrap);
   }
   fixVis();
@@ -1385,45 +1390,128 @@ function usersPage() {
                  sb.rpc("ws_members")]).then(([u, c, a, g, m]) => {
       const er = u.error || c.error || a.error; if (er) ui.error = niceError(er);
       ui.members = m.error ? [] : m.data || [];   // logins from other workspaces (migration 088)
-      ui.rows = u.data || []; ui.comps = c.data || []; ui.access = a.data || []; ui.log = g.error ? [] : g.data || []; render(); });
+      ui.rows = (u.data || []).map(r => Object.assign(r, { id: r.user_id }));
+      ui.comps = c.data || []; ui.access = a.data || []; ui.log = g.error ? [] : g.data || []; render(); });
   }
-  const upd = async (r, patch) => {
-    const { error } = await sb.from("app_users").update(patch).eq("user_id", r.user_id);
-    if (error) return toast(niceError(error));
-    Object.assign(r, patch); render();
-  };
   const countFor = r => (ui.access || []).filter(x => x.user_id === r.user_id).length;
   const reload = () => { ui.rows = null; ui.started = false; render(); };
+  // CLEAR LIST + ONE FORM (owner, 30/12/2026: "Completely review and make clear forms (like other master screen) with related
+  // controls" -> "For users"): the list like every master (Name, Signs in with, Role, Companies, Print, Excel, Status); a
+  // tap / Enter opens the person's form (userForm) where everything about the login is changed in one place
+  const cols = [
+    { label: "Name", main: true, v: r => r.name || logins.signInText(r) },
+    { label: "Signs in with", v: r => logins.signInText(r) },
+    { label: "Role", v: r => r.role },
+    { label: "Companies", v: r => r.role === "admin" ? "All" : (n => n ? n + (n === 1 ? " company" : " companies") : "None yet")(countFor(r)) },
+    { label: "Print", v: r => r.role === "admin" || r.can_print !== false ? "\u2713" : "\u2715", w: "60px" },
+    { label: "Excel", v: r => r.role === "admin" || r.can_excel !== false ? "\u2713" : "\u2715", w: "60px" },
+    { label: "Status", v: r => (r.active ? "Active" : "Switched off") + (r.must_change_pw ? " · own password not chosen yet" : "") }];
+  const open = r => userForm(r, ui, reload);
   return h("div", {}, h("div", { class: "row", style: "align-items:center;gap:8px;flex-wrap:wrap" }, h("h2", { class: "grow", style: "margin:0" }, "Users"),
       adminWs().length ? h("button", { class: "btn sec", title: "A login of another workspace you administer also works here", onclick: () => addFromMyWs(ui, reload) }, "+ Add from my other workspaces") : null,
-      h("button", { class: "btn", onclick: () => logins.newLogin(state.ws && state.ws.id, reload) }, "+ New login")),
-    h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin:6px 0 10px" }, "Make a login for each person: a user name and / or mobile number and a first password (no email needed). Then give them a role and, except admins, their companies."),
+      h("button", { class: "btn", onclick: () => userForm(null, ui, reload) }, "+ New login")),
+    h("div", { class: "s", style: "font-size:13px;color:var(--muted);margin:6px 0 10px" }, "One login for each person. Tap a person to change their name, sign-in, role, companies, Print / Excel or to switch the login off."),
     ui.error && h("div", { class: "err" }, ui.error),
-    h("div", { class: "card" }, !ui.rows ? "Loading..." : ui.rows.length === 0 ? h("div", { class: "s" }, "No users in this workspace yet.") : ui.rows.map(r => {
-      const n = countFor(r);
-      return h("div", { class: "item", style: "flex-wrap:wrap" },
-        h("div", { class: "grow", style: "min-width:200px" }, h("div", { class: "t" }, r.name || logins.signInText(r)),
-          h("div", { class: "s" }, (r.name && logins.signInText(r) ? logins.signInText(r) + " · " : "") + (r.active ? "Active" : "Switched off") + (r.must_change_pw ? " · has not chosen own password yet" : "")),
-          r.role === "admin" ? h("div", { class: "s" }, "All companies") :
-          h("div", { class: "s", style: n === 0 && r.active ? "color:var(--warn)" : "" }, n === 0 ? "No companies assigned" : n + (n === 1 ? " company" : " companies"))),
-        h("select", { style: "width:120px", onchange: e => upd(r, { role: e.target.value }), value: r.role },
-          ["admin", "manager", "agent", "viewer"].map(x => h("option", { value: x, selected: x === r.role }, x))),
-        r.role !== "admin" && h("button", { class: "btn sec", style: "width:130px", onclick: () => openUserCompanies(r, ui) }, "Companies"),
-        // Print / Excel allowed (migration 149; an administrator always may)
-        r.role !== "admin" && ["can_print", "can_excel"].map(k => { const on = r[k] !== false, w = k === "can_print" ? "Print" : "Excel";
-          return h("button", { class: on ? "btn sec" : "btn sec off-perm", style: "width:110px", "aria-pressed": on ? "true" : "false",
-            title: (on ? w + " allowed" : w + " turned off") + " for this login · tap to " + (on ? "turn it off" : "allow it"), onclick: () => upd(r, { [k]: !on }) },
-            (on ? "\u2713 " : "\u2715 ") + w); }),
-        h("button", { class: r.active ? "btn sec" : "btn", style: "width:110px", disabled: r.user_id === state.me.user_id,
-          onclick: () => upd(r, { active: !r.active }) }, r.active ? "Switch off" : "Switch on"),
-        h("button", { class: "btn sec", style: "width:130px", onclick: () => logins.changeName(r, reload) }, "Change name"),
-        h("button", { class: "btn sec", style: "width:150px", onclick: () => logins.changeSignIn(r, reload) }, "Change sign-in"),
-        r.user_id !== state.me.user_id && h("button", { class: "btn sec", style: "width:150px", onclick: () => logins.resetPassword(r, reload) }, "Reset password"),
-        r.user_id !== state.me.user_id && adminWs().length ? h("button", { class: "btn sec", style: "width:150px", title: "Let this login also work in your other workspaces", onclick: () => wsAccessPop(r) }, "\u21C4 Workspaces") : null);
-    })),
+    !ui.rows ? h("div", { class: "card s" }, "Loading...") : ui.rows.length === 0 ? h("div", { class: "card s" }, "No users in this workspace yet.")
+      : masterGrid("users", cols, ui.rows, ui, r => h("button", { class: "mini", title: "Change " + logins.person(r), onclick: e => { e.stopPropagation(); open(r); } }, "\u270E Edit"),
+          { title: "Users", onRow: open }),
     membersCard(ui, reload),
     h("div", { class: "s pg-desc" }, "admin: everything, all companies · manager: masters and entries · agent: collections and entries · viewer: read only. Everyone except the admin works only in the companies you assign."),
-    accessRecord(ui.log));
+    ui.log && ui.log.length ? h("details", { class: "us-log" }, h("summary", {}, "Access record: visits, logins made, passwords reset (latest 30)"), accessRecord(ui.log)) : null);
+}
+
+// THE PERSON'S FORM (Users): New login (r null) or one login. Sections: Person · Sign-in (· First password) · Role ·
+// Companies (ticks; not for an admin) · Allowed (Print, Excel; not for an admin) · Login (switched on). Save changes only
+// what was changed, each with its own check in the database (login_set_name, login_change, app_users, set_user_companies);
+// Reset password and ⇄ Workspaces are buttons in the title line. The same look as every master form (label on the left).
+function userForm(r, ui, reload) {
+  const isNew = !r, me = r && r.user_id === state.me.user_id;
+  const box = h("div", { class: "modal mf-modal" }), close = () => box.remove();
+  const fld = (label, inp, hint) => { const w = h("div", {}, h("label", {}, label), inp); if (hint) w.dataset.hint = hint; return w; };
+  const name = h("input", { value: r ? r.name || "" : "", maxlength: 60, placeholder: "Person's name", autocomplete: "off" });
+  const login = h("input", { value: r ? r.login_name || "" : "", maxlength: 30, placeholder: "e.g. ravi or ravi.k", autocapitalize: "off", autocomplete: "off", spellcheck: false });
+  const mobile = h("input", { type: "tel", value: r ? r.mobile || "" : "", maxlength: 16, placeholder: "10-digit mobile", autocomplete: "off" });
+  const pass = isNew ? h("input", { value: logins.newPassword(), autocomplete: "off", spellcheck: false }) : null;
+  const role = h("select", { disabled: me }, ["admin", "manager", "agent", "viewer"].map(x => h("option", { value: x, selected: x === (r ? r.role : "agent") }, x)));
+  const chk = (label, on, dis) => { const i = h("input", { type: "checkbox", style: "width:20px;height:20px", checked: on, disabled: !!dis }); return [i, h("label", { class: "chk" }, i, label)]; };
+  const [pr, prW] = chk("Print allowed", !r || r.can_print !== false), [ex, exW] = chk("Excel allowed", !r || r.can_excel !== false);
+  const [act, actW] = chk(me ? "Switched on (your own login stays on)" : "Login switched on (off = the person cannot sign in)", !r || r.active !== false, me);
+  // companies: Common companies with their branches under them (ticking a Common also ticks its branches)
+  const chosen = new Set(r ? (ui.access || []).filter(x => x.user_id === r.user_id).map(x => x.company_id) : []);
+  const list = (ui.comps || []).filter(c => c.active), by = (a, b) => (a.order_no - b.order_no) || a.name.localeCompare(b.name);
+  const mains = list.filter(c => c.company_type !== "BRANCH").sort(by), crows = [];
+  for (const m of mains) { crows.push([m, 0]); list.filter(b => b.parent_id === m.id).sort(by).forEach(b => crows.push([b, 1])); }
+  list.filter(b => b.company_type === "BRANCH" && !mains.some(m => m.id === b.parent_id)).forEach(b => crows.push([b, 1]));
+  const boxes = {};
+  const coList = h("div", { class: "us-cos" }, crows.length ? crows.map(([c, d]) => {
+    const cb = h("input", { type: "checkbox", style: "width:20px;height:20px", checked: chosen.has(c.id) }); boxes[c.id] = cb;
+    if (c.company_type === "COMMON") cb.addEventListener("change", () => list.filter(b => b.parent_id === c.id).forEach(b => { boxes[b.id].checked = cb.checked; }));
+    return h("label", { class: "us-co" + (d ? " br" : "") }, cb, h("span", { class: "grow" }, c.name), h("span", { class: "tag" }, c.code)); }) : h("div", { class: "s" }, "No companies yet."));
+  const coAll = on => Object.values(boxes).forEach(b => { b.checked = on; });
+  const coW = h("div", { class: "us-cow" }, h("label", {}, "Companies"), h("div", {}, coList,
+    crows.length ? h("div", { class: "row", style: "gap:6px;margin-top:4px" }, h("button", { type: "button", class: "mini", onclick: () => coAll(true) }, "All"), h("button", { type: "button", class: "mini", onclick: () => coAll(false) }, "None")) : null));
+  const sec = t => h("h3", { class: "fw-sec wide" }, t);
+  const nonAdmin = [], vis = () => nonAdmin.forEach(x => { x.style.display = role.value === "admin" ? "none" : ""; });
+  const sCo = sec("Companies this person works in"), sAl = sec("Allowed");
+  const adminNote = h("div", { class: "s us-admin" }, "An admin works in every company and may print and export.");
+  nonAdmin.push(sCo, coW, sAl, prW, exW);
+  role.addEventListener("change", () => { vis(); adminNote.style.display = role.value === "admin" ? "" : "none"; });
+  const baseDesc = isNew ? "No email needed: the person signs in with the user name OR the mobile number, and the password." : "Save keeps what you changed. The password stays the same.";
+  const desc = h("div", { class: "fw-desc" }, baseDesc), say = t => desc.replaceChildren(t ? h("div", { class: "err" }, t) : baseDesc);
+  const body = h("div", { class: "fw-body" },
+    sec("Person"), fld("Name", name),
+    sec("Signs in with"), fld("User name", login), fld("Mobile number", mobile),
+    isNew && fld("First password", h("div", { class: "row", style: "gap:6px" }, h("div", { class: "grow" }, pass), h("button", { type: "button", class: "mini", title: "Make another password", onclick: () => { pass.value = logins.newPassword(); } }, "New"))),
+    isNew && h("div", { class: "s us-note" }, "They choose their own password at the first sign-in."),
+    sec("Role"), fld("Role", role), adminNote,
+    sCo, coW, sAl, prW, exW,
+    sec("Login"), actW);
+  vis(); adminNote.style.display = role.value === "admin" ? "" : "none";
+  const who = r ? logins.person(r) : "";
+  const acts = r ? [!me && ["\uD83D\uDD11 Password", "Reset password: give a new password (the old one stops at once)", () => logins.resetPassword(r, () => { close(); reload(); })],
+                    !me && adminWs().length && ["\u21C4", "Workspaces: let this login also work in your other workspaces", () => wsAccessPop(r)]].filter(Boolean) : [];
+  const save = h("button", { class: "btn", onclick: async () => {
+    say(""); const L = login.value.trim(), M = mobile.value.trim();
+    if (!L && !M) return say("Give a user name or a mobile number (or both)."), login.focus();
+    if (isNew && pass.value.length < 8) return say("The password must have at least 8 characters.");
+    const ids = Object.keys(boxes).filter(id => boxes[id].checked);
+    save.disabled = true;
+    try {
+      let uid = r && r.user_id;
+      if (isNew) {
+        const d = await logins.createLogin({ workspace_id: state.ws && state.ws.id, name: name.value.trim(), login_name: L, mobile: M, role: role.value, password: pass.value });
+        uid = d && d.user_id;
+      } else {
+        if (name.value.trim() !== (r.name || "")) { const { error } = await sb.rpc("login_set_name", { p_user: uid, p_name: name.value }); if (error) throw error; }
+        if (L.toLowerCase() !== (r.login_name || "") || M !== (r.mobile || "")) { const { error } = await sb.rpc("login_change", { p_user: uid, p_login: L, p_mobile: M }); if (error) throw error; }
+      }
+      if (uid) {
+        const patch = {};
+        if (!isNew && role.value !== r.role) patch.role = role.value;
+        if (role.value !== "admin") { if (pr.checked !== (!r || r.can_print !== false)) patch.can_print = pr.checked; if (ex.checked !== (!r || r.can_excel !== false)) patch.can_excel = ex.checked; }
+        if (!me && act.checked !== (!r || r.active !== false)) patch.active = act.checked;
+        if (Object.keys(patch).length) { const { error } = await sb.from("app_users").update(patch).eq("user_id", uid); if (error) throw error; }
+        if (role.value !== "admin" && (isNew ? ids.length : (ids.length !== chosen.size || ids.some(x => !chosen.has(x))))) {
+          const { error } = await sb.rpc("set_user_companies", { p_user: uid, p_companies: ids }); if (error) throw error; }
+      }
+      close();
+      if (isNew) { const lines = []; if (L) lines.push(["User name", L.toLowerCase()]); if (M) lines.push(["Mobile", M]); lines.push(["Password", pass.value]);
+        logins.handOut("Login made" + (name.value.trim() ? " for " + name.value.trim() : ""), lines, reload); }
+      else { toast("Saved: " + (name.value.trim() || who)); reload(); }
+    } catch (err) { save.disabled = false; say(err.message ? (err.code ? niceError(err) : err.message) : String(err)); if (isNew && !r) { /* a login made but a later step failed: list again */ } }
+  } }, isNew ? "Make login" : "Save");
+  const sheet = h("div", { class: "sheet fwide fw-vert us-form" },
+    h("div", { class: "fw-head" }, h("h2", {}, isNew ? "New login" : "Edit user · " + who), h("span", { class: "grow" }),
+      acts.map(([t, tip, fn]) => h("button", { class: "mini", title: tip, onclick: fn }, t)),
+      h("button", { class: "mini", title: "Close (Esc)", onclick: close }, "\u2715")),
+    body, h("div", { class: "fw-foot" }, desc, h("button", { class: "btn sec", onclick: close }, "Cancel"), save));
+  // Enter = the next box (the last one: Save), Esc = close
+  const order = () => [...body.querySelectorAll("input:not([type=checkbox]),select")].filter(x => x.offsetParent && !x.disabled);
+  body.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input:not([type=checkbox]),select")) { e.preventDefault();
+    const o = order(), i = o.indexOf(e.target); if (i >= 0 && i < o.length - 1) o[i + 1].focus(); else save.focus(); } });
+  box.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); close(); } });
+  box.addEventListener("click", e => { if (e.target === box) close(); });
+  box.append(sheet); document.body.append(box); setTimeout(() => (isNew ? name : name).focus(), 0);
 }
 
 // WORKSPACE ADMIN SHARES HIS PEOPLE (owner: "workspace admin: 1. create user and 2. grant him access to the workspaces he is
