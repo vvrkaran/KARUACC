@@ -176,25 +176,44 @@ async function switchWorkspace(id) {
 // WORKSPACE SWITCH (migration 088, owner: "one client with 3 workspaces"): one login that works in several workspaces
 // picks one; everything (companies, A/C Master, settings, role) follows it. The choice is kept: the next sign-in opens it.
 const myWsList = () => (state.ws && !state.ws.acting && Array.isArray(state.ws.list) ? state.ws.list : []);
-async function changeWorkspace(id) {
+async function changeWorkspace(id, label) {
   if (state.ws && id === state.ws.id) return;
+  if (switching) return;
   const open = unsavedList();
   if (importBusy()) { toast("The import is still running. Switch when it has finished."); return; }
   if (open.length) {
     const a = await askLeave({ title: "Switch workspace?", text: "Not saved yet: " + open.join(", ") + ". Switching closes " + (open.length > 1 ? "them" : "it") + " without saving.", canSave: false });
     if (a !== "discard") return;
   }
+  // A COVER WHILE SWITCHING (owner, 30/12/2026, phone: "I selected company (another workspace). It is flickering and taking
+  // bit time. ... show some progress (don't allow to press back)"): a full-screen "Opening …" cover above everything
+  // (outside the app's root, so the in-between screens drawn meanwhile are hidden); taps and the phone's Back do nothing
+  // until the new workspace and its company are on the screen
+  const cover = switchCover(label);
+  try {
   const { error } = await sb.rpc("switch_workspace", { p_ws: id });
-  if (error) return toast(niceError(error));
+  if (error) { cover.done(); return toast(niceError(error)); }
   setTabWs(null);
   document.querySelectorAll(".modal").forEach(m => m.remove());
   dropSettingsDrafts();
   state.ui = {}; state.company = null; state.companies = []; state.picking = false; state.dispLedgers = null; state.dispLedgersStarted = false;
   state.bookBack = null; state.prevPage = null; state.wsCos = null;
   Object.keys(cache).forEach(k => delete cache[k]);
-  state.page = "dashboard";
+  state.page = agentMode() ? "agentcoll" : "dashboard";
   await loadMe(); render();
+  await new Promise(r => setTimeout(r, 700));   // the first figures of the new screen
   if (state.ws) toast("Now in " + state.ws.name);
+  } finally { cover.done(); }
+}
+let switching = false;
+function switchCover(label) {
+  switching = true;
+  const box = h("div", { class: "sw-cover", role: "alert", "aria-busy": "true" },
+    h("div", { class: "sw-card" }, h("div", { class: "sw-spin" }), h("b", {}, "Opening " + (label || "the company") + "…"), h("div", { class: "s" }, "Please wait")));
+  const stop = e => { e.preventDefault(); e.stopPropagation(); };
+  box.addEventListener("click", stop, true); box.addEventListener("touchstart", stop, { capture: true, passive: false });
+  document.body.append(box);
+  return { done: () => { switching = false; box.remove(); } };
 }
 function pickWorkspace() {
   const list = myWsList();
@@ -1167,7 +1186,7 @@ function wsCompanies() {
 async function pickInWorkspace(wsId, c) {
   try { localStorage.setItem(WORK_KEY_BASE + ":" + wsId, c.id); } catch (e) {}
   markCoUsed(c);
-  await changeWorkspace(wsId);
+  await changeWorkspace(wsId, c.name);
 }
 // COMPANY SELECTION FIGURES (owner: "in companies I need to know any transactions as a count and Cash Balance (today)",
 // "everywhere company selection pop up"; migration 124 company_pick_stats): every company pick list shows "Entries" (book
@@ -2689,8 +2708,10 @@ function closeLayer(m) {
   return true;
 }
 let backGuard = false;
+function armBackNow() { try { history.pushState({ fxBack: 1 }, ""); backGuard = true; } catch (e) { /* ignore */ } }
 function armBack() { if (!isPhone() || backGuard) return; try { history.pushState({ fxBack: 1 }, ""); backGuard = true; } catch (e) { /* ignore */ } }
 window.addEventListener("popstate", () => {
+  if (switching) { backGuard = false; armBackNow(); return; }   // no Back while a workspace opens
   if (!backGuard) return; backGuard = false;
   if (!isPhone()) return;
   if (state.display) { state.display = false; render(); armBack(); return; }
