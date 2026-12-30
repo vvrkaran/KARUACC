@@ -85,13 +85,13 @@ export function loanPop(env, kind, r, ason, companyId) {
   const noCell = x => DM ? DM.no(h, x) : x.due_no;
   // USER-FRIENDLY LOAN DETAIL (owner, 30/12/2026: "Check the Loan Health screen drill down to loan details. Check that in
   // details accommodate all - user friendly" -> "Build it"): the customer line (📞 phone to call, line, area) and the group
-  // with its reason in plain words in the heading; ONE figure line (no repeats); the schedule line; actions (📞 Call ·
+  // with its reason in plain words in the heading (never repeating the tag's own words: owner "1 due behind is repeating"); ONE figure line (no repeats); the schedule line; actions (📞 Call ·
   // 📒 Ledger); Dues and Collections side by side (phone: one under the other); Collections = date, amount, mode (the
   // posting date only when it differs). Interest / documents / paid out stay hidden on the Agent screen (agsens).
   function detailBody(d, P0) {
-    const L = d.loan || {}, ds = d.dues || [], cs = [...(d.collections || [])].sort((a, b) => (b.coll_date || "").localeCompare(a.coll_date || "")), col = sum(cs, "amount"), amt = N(L.loan_amount || r.loan_amount), bal = amt - col;
+    const L = d.loan || {}, ds = d.dues || [], cs = [...(d.collections || [])].sort((a, b) => (a.coll_date || "").localeCompare(b.coll_date || "") || N(a.line_no) - N(b.line_no)), col = sum(cs, "amount"), amt = N(L.loan_amount || r.loan_amount), bal = amt - col;
     const od = ds.filter(x => x.due_date <= ason && !okDue(x)), odAmt = od.reduce((a, x) => a + N(x.amount) - N(x.paid) - N(x.short), 0);
-    const last = cs[0], out = amt - N(L.interest) - N(L.documents);
+    const last = cs[cs.length - 1], out = amt - N(L.interest) - N(L.documents);
     const st = x => okDue(x) ? h("span", { class: "cp-ok" }, "✓ " + fDm(x.paid_on) + (x.paid_on && days(x.due_date, x.paid_on) > 0 ? " +" + days(x.due_date, x.paid_on) + "d" : ""))
       : [tag(x), x.due_date < wS ? h("span", { class: "neg" }, (N(x.paid) ? "Part · " : "") + days(x.due_date, ason) + "d late") : x.due_date <= wE ? (N(x.paid) ? h("span", { class: "s" }, "Part") : null) : h("span", { class: "s" }, N(x.paid) ? "Part" : "–")];
     const due1 = ds.length ? N(ds[0].amount) : 0, same = ds.every(x => N(x.amount) === due1);
@@ -101,20 +101,20 @@ export function loanPop(env, kind, r, ason, companyId) {
       (L.loan_no ? " · Loan no. " + L.loan_no : "") + (L.old_no ? " · old " + L.old_no : ""));
     const acts = h("div", { class: "ld-acts" },
       P0 && P0.phone ? h("a", { class: "btn sec ld-call", href: "tel:" + P0.phone }, "📞 Call " + P0.phone) : null,
-      h("button", { class: "btn sec", onclick: () => { close(); loanPop(env, "ledger", r, ason, companyId); } }, "📒 Ledger"));
+      null);   // no Ledger button (owner, 30/12/2026: "No need for Ledger Button")
     return h("div", {},
       chipLine([["Loan", F(amt)], ["Interest", F(L.interest), "agsens"], N(L.documents) > 0 && ["Documents", F(L.documents), "agsens"], ["Paid out", F(out), "agsens"],
         ["Collected", F(col) + " (" + cs.length + ")"], ["Balance", F(bal), bal > 0 && od.length ? "neg" : bal <= 0 ? "cp-ok" : null],
         odAmt > 0 && [odW(), F(odAmt) + " (" + od.length + (od.length === 1 ? " due)" : " dues)"), "neg"],
         ["Last paid", last ? fDs(last.coll_date) + " · " + (days(last.coll_date, ason) === 0 ? "today" : days(last.coll_date, ason) + " days ago") : "never", last && days(last.coll_date, ason) > 30 && bal > 0 ? "neg" : null]]),
       sched, acts,
-      h("div", { class: "cp-two" },
+      h("div", { class: "cp-two" },   // COLLECTIONS FIRST, THEN DUES (owner, 30/12/2026: "users already fluent with that format")
+        h("div", {}, h("div", { class: "cp-h" }, "Collections · " + cs.length), cs.length ? tbl([{ t: "Date" }, { t: "Amount", n: true }, { t: "Mode" }],
+          cs.map(x => ({ cells: [[sd(x.coll_date), x.posted_on && x.posted_on !== x.coll_date ? h("span", { class: "s", title: "Posted in the Collections sheet of " + fD(x.posted_on) }, " · posted " + fDm(x.posted_on)) : null],
+            F(x.amount), modeName(x.mode) || x.book || ""] })), ["Total", F(col), ""]) : h("div", { class: "s" }, "No receipts yet.")),
         h("div", {}, h("div", { class: "cp-h" }, "Dues · " + ds.length, DM && dmLegend(h, ason)), tbl([{ t: "No" }, { t: "Date" }, { t: "Due", n: true }, { t: "Paid", n: true }, { t: "" }],
           ds.map(x => ({ cls: rowCls(x), cells: [noCell(x), sd(x.due_date), F(x.amount), N(x.paid) ? F(x.paid) : "", st(x)] })),
-          ["", "Total", F(sum(ds, "amount")), F(sum(ds, "paid")), ""])),
-        h("div", {}, h("div", { class: "cp-h" }, "Collections · " + cs.length + (cs.length ? " · newest first" : "")), cs.length ? tbl([{ t: "Date" }, { t: "Amount", n: true }, { t: "Mode" }],
-          cs.map(x => ({ cells: [[sd(x.coll_date), x.posted_on && x.posted_on !== x.coll_date ? h("span", { class: "s", title: "Posted in the Collections sheet of " + fD(x.posted_on) }, " · posted " + fDm(x.posted_on)) : null],
-            F(x.amount), modeName(x.mode) || x.book || ""] })), ["Total", F(col), ""]) : h("div", { class: "s" }, "No receipts yet."))));
+          ["", "Total", F(sum(ds, "amount")), F(sum(ds, "paid")), ""]))));
   }
   function ledgerBody(d) {
     const L = d.loan || {}, ds = d.dues || [], cs = [...(d.collections || [])].sort((a, b) => (a.coll_date || "").localeCompare(b.coll_date || "") || N(a.line_no) - N(b.line_no));
@@ -155,10 +155,10 @@ export function loanPop(env, kind, r, ason, companyId) {
         const nxt = ds.find(x => x.due_date > ason && !okD(x)), lastC2 = lastC ? days(lastC, ason) : null;
         const why = !g ? (bal <= 0 ? "Paid in full" + (lastC ? " on " + fD(lastC) : "") : "")
           : g.sub === "A0" ? "No due yet · the first due is on " + fD(ds.length ? ds[0].due_date : "")
-          : g.sub === "A1" ? "On track · nothing behind" + (nxt ? " · next due " + fD(nxt.due_date) + " (" + F(nxt.amount) + ")" : "")
-          : g.grp === "A" ? od.length + (od.length === 1 ? " due" : " dues") + " behind · the oldest unpaid since " + fD(od[0].due_date) + " (" + days(od[0].due_date, ason) + " days)"
-          : g.grp === "B" ? "Closing date passed " + past + " days ago · becomes NPA in " + Math.max(0, nd - past) + " days · " + (g.sub === "B1" ? "paying after the closing date" : "no receipt after the closing date")
-          : g.marked ? "Marked NPA by hand" : "NPA: closing date passed " + past + " days ago (more than " + nd + ") · " + (g.sub === "C1" ? "still paying" : "not paying") + (lastC2 != null ? " · last receipt " + lastC2 + " days ago" : "");
+          : g.sub === "A1" ? "Nothing behind" + (nxt ? " · next due " + fD(nxt.due_date) + " (" + F(nxt.amount) + ")" : "")
+          : g.grp === "A" ? (g.sub === "A3" ? od.length + " dues behind · " : "") + "the oldest unpaid since " + fD(od[0].due_date) + " (" + days(od[0].due_date, ason) + " days)"
+          : g.grp === "B" ? "Closing date passed " + past + " days ago · becomes NPA in " + Math.max(0, nd - past) + " days"
+          : g.marked ? "Marked NPA by hand" : "NPA: closing date passed " + past + " days ago (more than " + nd + ")" + (lastC2 != null ? " · last receipt " + lastC2 + " days ago" : "");
         const P0 = d._party || {}, cust = [P0.phone ? h("a", { href: "tel:" + P0.phone, class: "ld-ph" }, "📞 " + P0.phone) : null, L.line_name || r.line_name, P0.area, L.party_code ? "Code " + L.party_code : null].filter(Boolean);
         sub = h("div", { class: "ld-head" }, cust.length ? h("div", { class: "ld-cust" }, cust.map((x, i) => [i ? " · " : "", x])) : null,
           h("div", { class: "ld-grp" }, groupTag(h, g), why ? h("span", { class: "ld-why" }, " " + why) : null, h("span", { class: "lh-as" }, " · as on " + fD(ason)))); } }
