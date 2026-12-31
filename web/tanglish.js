@@ -6,7 +6,7 @@
 // automatic Tamil name; nothing is sent anywhere). Backspace straight after a change puts the English word back (to keep
 // it English). Tamil typed with a Tamil keyboard is left alone. The small அ / A button beside the box turns it on / off
 // (kept on this device). Works with the phone's own keyboard too (the input event, not key codes).
-import { toTamil } from "./tamil.js";
+import { toTamil, tamilAlt } from "./tamil.js";
 const KEY = "tanglish:on";
 const isOn = () => { try { return localStorage.getItem(KEY) !== "0"; } catch (e) { return true; } };
 export function tanglish(h, inp) {
@@ -48,5 +48,22 @@ export function tanglish(h, inp) {
     onclick: () => { const on = !isOn(); try { localStorage.setItem(KEY, on ? "1" : "0"); } catch (e) {} btn.classList.toggle("on", on); btn.textContent = on ? "அ" : "A"; inp.placeholder = hintTxt(); inp.focus(); } }, isOn() ? "அ" : "A");
   const hintTxt = () => isOn() ? "Type in English: amma + Space → அம்மா" : "Tanglish typing off (tap A)";
   if (!inp.placeholder) inp.placeholder = hintTxt();
-  return { btn };
+  // THE OTHER SPELLING (owner, 31/12/2026: "Develop 1+3"): right after Space changed a word, altNow() = the other spelling
+  // to offer (the guess or the exact one), useAlt() swaps it in (again = back); the box's chip line shows it
+  const altNow = () => {
+    if (!last || inp.selectionStart !== last.at || inp.value.slice(last.at - last.ta.length, last.at) !== last.ta) return null;
+    const en = last.en.replace(/[\s.,;:)\/-]$/, ""), tail = last.en.slice(en.length), cur = last.ta.slice(0, last.ta.length - tail.length);
+    const opts = [toTamil(en, true), tamilAlt(en)].filter(Boolean), to = opts.find(x => x !== cur);
+    return to ? { from: cur, to, tail } : null;
+  };
+  const useAlt = () => {
+    const x = altNow(); if (!x) return;
+    const s0 = last.at - last.ta.length;
+    inp.value = inp.value.slice(0, s0) + x.to + x.tail + inp.value.slice(last.at);
+    const np = s0 + x.to.length + x.tail.length;
+    last = { at: np, en: last.en, ta: x.to + x.tail };
+    inp.focus(); try { inp.setSelectionRange(np, np); } catch (e) {}
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  return { btn, altNow, useAlt };
 }

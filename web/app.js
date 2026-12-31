@@ -936,7 +936,7 @@ async function openForm(key, row, defaults, hooks) {
   }
   fixVis();
   // TANGLISH TYPING in every Tamil name box (customers, accounts): the அ / A switch inside the box, a one-line hint under it
-  if (inputs.name_ta) { const t = tanglish(h, inputs.name_ta); const box = h("span", { class: "tg-box" }); inputs.name_ta.replaceWith(box); box.append(inputs.name_ta, t.btn); }
+  if (inputs.name_ta) { const t = tanglish(h, inputs.name_ta); inputs.name_ta._tg = t; const box = h("span", { class: "tg-box" }); inputs.name_ta.replaceWith(box); box.append(inputs.name_ta, t.btn); }
   // customer / account: the Tamil name follows the English name until the person types in it
   if ((key === "parties" || key === "ledgers") && inputs.name_ta) {
     loadLearnt();
@@ -961,6 +961,9 @@ async function openForm(key, row, defaults, hooks) {
       const m = /([A-Za-z]+)$/.exec(v.slice(0, inputs.name_ta.selectionStart == null ? v.length : inputs.name_ta.selectionStart)), pv = m ? toTamil(m[1], true) : "";
       chips.replaceChildren(...[
         pv && pv !== m[1] ? h("span", { class: "ta-pv", title: "Space, Enter or Tab changes the word typed into Tamil" }, "Space = " + pv) : null,
+        // the other spelling of the word just changed: one tap swaps it (Tanglish typing, tanglish.js altNow / useAlt)
+        (x => x ? h("button", { type: "button", tabIndex: -1, class: "ta-chip ta-alt", title: "Use the other spelling (tap again to go back)",
+          onmousedown: e => e.preventDefault(), onclick: () => inputs.name_ta._tg.useAlt() }, x.from + " → " + x.to) : null)(inputs.name_ta._tg && inputs.name_ta._tg.altNow()),
         !show && c.length ? h("button", { type: "button", tabIndex: -1, class: "ta-chip ta-sug", title: "Show the Tamil spellings of the customer name",
           onmousedown: e => e.preventDefault(), onclick: () => { force = true; drawChips(); } }, "✨ Suggest") : null,
         ...(show ? c.map(t => h("button", { type: "button", tabIndex: -1, class: "ta-chip" + (t === v ? " on" : ""), title: "Use this Tamil name",
