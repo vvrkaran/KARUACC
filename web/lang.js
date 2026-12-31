@@ -14,7 +14,7 @@ export const TA = {
   "Journals": "பொதுப் பதிவுகள்", "Opening balances": "தொடக்க இருப்புகள்", "Collections": "வசூல்", "My collections": "என் வசூல்", "Approve collections": "வசூல் ஒப்புதல்", "Waiting": "காத்திருப்பு", "Approved": "ஒப்புதல் ஆனது", "Rejected": "நிராகரிப்பு", "Bank import": "வங்கி இறக்குமதி",
   "Reconciliation": "சரிபார்ப்பு", "Ledger": "பேரேடு", "Trial Balance": "இருப்பாய்வு", "Profit & Loss": "லாப நஷ்டம்",
   "Balance Sheet": "ஐந்தொகை", "Working Capital": "நடைமுறை மூலதனம்", "Day book": "நாளேடு", "Trading": "வியாபாரக் கணக்கு",
-  "Loan status": "கடன் நிலை", "Line balances": "லைன் நிலுவைகள்", "Forecast": "வசூல் எதிர்பார்ப்பு", "Loan detail": "கடன் விவரம்",
+  "Loan status": "கடன் நிலை", "Line balances": "லைன் நிலுவைகள்", "Line status": "லைன் நிலை", "Forecast": "வசூல் எதிர்பார்ப்பு", "Loan detail": "கடன் விவரம்",
   "Loans & Collections": "கடன்கள் & வசூல்", "Loans & collections": "கடன்கள் & வசூல்", "Closed loans": "முடிந்த கடன்கள்",
   "Loans given": "கொடுத்த கடன்கள்", "Loan reports": "கடன் அறிக்கைகள்", "Statements": "நிதி அறிக்கைகள்",
   "Customers": "வாடிக்கையாளர்கள்", "Customer": "வாடிக்கையாளர்", "Line Master": "லைன் பட்டியல்", "A/C Master": "கணக்குப் பட்டியல்",
