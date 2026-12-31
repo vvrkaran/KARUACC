@@ -242,7 +242,17 @@ const bankImportPage = makeBankImportPage({ h, sb, state, render, toast, niceErr
 const stmtAnalyserPage = makeStmtAnalyserPage({ h, sb, state, render, toast, niceError, picker });
 const opening = makeOpening({ h, sb, state, render, toast, niceError, picker });
 const reportsPage = makeReportsPage({ h, sb, state, render, niceError, years, picker, switchCompany: c => shellNav.switchCompany(c) });   // Cash இருப்பு → a branch's Day book
-const loanReportsPage = makeLoanReportsPage({ h, sb, state, render, niceError, picker });
+// EDIT THE CUSTOMER FROM A LOAN REPORT (owner, 31/12/2026: "from Loan Status -> give link to open customers -> I would like
+// to change customer details/line/phone no"): the usual Customers form for that customer (who may edit customers only);
+// after a save the report reads its figures again (a line / name change shows at once)
+async function editCustomer(partyId, after) {
+  if (!partyId || !canWrite(MASTERS.parties)) return;
+  const { data, error } = await sb.from("parties").select("*").eq("id", partyId).maybeSingle();
+  if (error || !data) { toast(error ? niceError(error) : "Customer not found"); return; }
+  openForm("parties", data, null, { onDone: id => { if (id && after) after(); } });
+}
+const loanReportsPage = makeLoanReportsPage({ h, sb, state, render, niceError, picker,
+  editCustomer: (id, after) => editCustomer(id, after), canEditCustomer: () => canWrite(MASTERS.parties) });
 const coaPage = makeCoaPage({ h, sb, state, render, toast, niceError, openForm: (...a) => openForm(...a) });
 const activityPage = makeActivityPage({ h, sb, state, render, niceError, toast });
 const ledgerEditPage = makeLedgerEditPage({ h, sb, state, render, toast, niceError, picker, years });
