@@ -404,25 +404,27 @@ export function makeLoanReportsPage(env) {
     const woStrip = () => { const w = [...WO.values()].filter(r => lnOk(r)); if (!w.length) return null;
       return h("button", { class: "lr-npastrip lr-wostrip noprint", onclick: () => go("wo") }, "Not shown: ", h("b", {}, w.length + (w.length === 1 ? " written-off loan" : " written-off loans")),
         " · claim " + M(sum(w, "claim")) + (sum(w, "recovered") ? " · recovered " + M(sum(w, "recovered")) : "") + " ›"); };
+    // NO "Not shown: N NPA loans" LINE (owner, 31/12/2026: "Remove this red line. Not required user will select NPA if
+    // needed"): the State buttons (C. NPA) show them
     const strip = rows => npaStrip(rows.filter(r => lnOk(r) && N(r.balance) > 0 && isNpa(r)), toNpa);
     if (ui.err) body = h("div", { class: "err" }, ui.err);
     else if (ui.tab === "status") body = wait("st") || wait("np") || wait("hl") ? loadingEl() : (() => {
       const base = st.filter(r => lnOk(r) && qOk(r) && N(r.balance) > 0), f = hgF(ui);
-      return [hgBar(ui, base.map(r => r.loan_id)), ["A", "B"].includes(f.s) && strip(st), woStrip(), statusView(ui, base.filter(r => groupOk(f, HGM, r.loan_id)), openLoan, ratesOf(ui))]; })();
+      return [hgBar(ui, base.map(r => r.loan_id)), woStrip(), statusView(ui, base.filter(r => groupOk(f, HGM, r.loan_id)), openLoan, ratesOf(ui))]; })();
     else if (ui.tab === "health") body = wait("hl") ? loadingEl() : healthView(ui, ((ui.data.hl && ui.data.hl.rows) || []).filter(r => lnOk(r) && qOk(r)), openLoan,
       ui.data.wd && ui.data.wd.rows ? ui.data.wd.rows.filter(r => lnOk(r) && qOk(r)) : ui.data.wd && ui.data.wd.err ? [] : null, ui.data.wd && ui.data.wd.err, ui.data.wdd,
       ui.data.hc && ui.data.hc.rows ? { rows: ui.data.hc.rows.filter(r => N(r.amount) !== 0 && lnOk(r) && qOk(r)) } : ui.data.hc && ui.data.hc.err ? { err: ui.data.hc.err } : null,
       (() => { const xs = [0, 1, 2, 3].map(i => ui.data["hx" + i]), er = xs.find(x => x && x.err);
         return er ? { err: er.err } : xs.every(x => x && x.rows) ? { rows: xs.flatMap(x => x.rows), flt: !!(ui.line || ui.q.trim()) } : null; })());
     else if (ui.tab === "follow") body = wait("fu") || wait("hl") ? loadingEl() : followView(ui, ((ui.data.fu && ui.data.fu.rows) || []).filter(r => lnOk(r) && qOk(r)).map(r => Object.assign({}, r, { ason: ui.ason })), openLoan, toNpa);
-    else if (ui.tab === "lines") body = wait("st") || wait("np") ? loadingEl() : [strip(st), linesView(ui, st, l => { (ui.hgf ||= {}).status = { s: "all", sub: "" }; go("status", { line: l, show: "run", cond: "all", lv: "run" }); })];
+    else if (ui.tab === "lines") body = wait("st") || wait("np") ? loadingEl() : [linesView(ui, st, l => { (ui.hgf ||= {}).status = { s: "all", sub: "" }; go("status", { line: l, show: "run", cond: "all", lv: "run" }); })];
     else if (ui.tab === "forecast" && ui.fcList) body = wait("fl") || wait("st") || wait("np") ? loadingEl() : dueListView(ui, (ui.data.fl.rows || []).filter(r => lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)), openLoan,
       st.filter(r => N(r.balance) > 0 && isNpa(r) && lnOk(r) && (ui.fcList.line == null || lineOf(r) === ui.fcList.line)));
     else if (ui.tab === "forecast") body = wait("fc") || wait("st") || wait("np") || wait("hl") ? loadingEl() : (() => {
       const base = (ui.data.fc.rows || []).filter(r => lnOk(r) && qOk(r)), f = hgF(ui);
       // loans paid in full ahead (closed, so not in Loan health) are the "Z. Closed" group here
       for (const r of base) if (!HGM.has(r.loan_id) && N(r.balance) <= 0) HGM.set(r.loan_id, { grp: "Z", sub: "" });
-      return [strip(st), hgBar(ui, [...new Set(base.map(r => r.loan_id))], { states: ["A", "B"] }), forecastView(ui, base.filter(r => groupOk(f, HGM, r.loan_id)), openLoan, lnOk)]; })();
+      return [hgBar(ui, [...new Set(base.map(r => r.loan_id))], { states: ["A", "B"] }), forecastView(ui, base.filter(r => groupOk(f, HGM, r.loan_id)), openLoan, lnOk)]; })();
     else if (ui.tab === "npl") body = wait("st") || wait("np") || wait("hl") ? loadingEl() : (() => {
       const base = st.filter(r => lnOk(r) && qOk(r)), f = hgF(ui);
       return [woStrip(), hgBar(ui, base.filter(isNpa).map(r => r.loan_id), { states: ["C"] }), nplView(ui, f.sub ? base.filter(r => !isNpa(r) || groupOk(f, HGM, r.loan_id)) : base, openLoan, collsOf(ui))]; })();
@@ -607,7 +609,9 @@ export function makeLoanReportsPage(env) {
         { t: "Balance", num: true, v: r => Mz(r.balance), val: r => N(r.balance), ...RC },
         { t: odW(), num: true, v: odCell, val: r => N(r.pending), cls: r => N(r.pending) > 0 ? "bad" : "", ...DU },];
     return h("div", {},
-      grid(h, st, { key: "status", ctx: coCtx(state.company), cols, title: [h("b", {}, state.company.name), " · " + (state.company.company_type === "BRANCH" ? "Branch share · " : "") + "Loan status" + (ui.line ? " · " + ui.line : "") + " · as on " + fD(ui.ason) + (unitNote() ? " · " + unitNote() : "")], rows, tcls: "lr-t", freeze: 2, rowKey: r => r.loan_id, onRow: r => openLoan(r.loan_id), rowDt: "Loan detail",
+      // ONE WIDTH (owner, 31/12/2026: "make the grid size fixed (width) so that it wont shrink for each condition"):
+      // the Loan status table always fills the page width, whatever filter / format / line is chosen
+      grid(h, st, { key: "status", wcls: "lr-fixw", ctx: coCtx(state.company), cols, title: [h("b", {}, state.company.name), " · " + (state.company.company_type === "BRANCH" ? "Branch share · " : "") + "Loan status" + (ui.line ? " · " + ui.line : "") + " · as on " + fD(ui.ason) + (unitNote() ? " · " + unitNote() : "")], rows, tcls: "lr-t", freeze: 2, rowKey: r => r.loan_id, onRow: r => openLoan(r.loan_id), rowDt: "Loan detail",
         group: lineOf, groupText: (l, rs) => l + " · " + rs.length + (rs.length === 1 ? " loan" : " loans"),
         sub: rs => tot(rs, "Line total"),   // the grid leaves it out when only one line is shown
         total: rs => tot(rs, "Grand total · " + rs.length + (rs.length === 1 ? " loan" : " loans")), help: statusHelp(full) }),
