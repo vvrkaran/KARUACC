@@ -6,6 +6,7 @@
 //   toTamil(name)            the Tamil spelling (learnt words first, then the rules)
 //   learnFrom(en, ta)        the word pairs where the person's Tamil differs from the rules (to save with learn_tamil)
 //   setLearnt(rows)          [{en, ta}] from tamil_words
+import { NAMES } from "./tamilnames.js";   // the common name words (owner: "a repository of common names - words")
 let learnt = new Map();
 // AI SPELLINGS (owner chose "Offline AI model"): web/xlit-worker.js gives each English word its Tamil spellings, best first;
 // kept here per word, so toTamil stays instant. Order: learnt words, then common business words, then the model, then the rules.
@@ -92,7 +93,8 @@ function longEO(lw, i) {
 // no guessing (the automatic Tamil name from the English name keeps the name rules: Ramesh ரமேஷ்)
 function word(w, typed) {
   const lw = w.toLowerCase();
-  if (learnt.has(lw) && !(typed && /[EO]/.test(w))) return learnt.get(lw);
+  if (learnt.has(lw) && !typed) return learnt.get(lw);
+  if (NAMES[lw] && !typed) return NAMES[lw];
   if (WORDS[lw] && !typed) return WORDS[lw];
   if (/^[a-z]$/.test(lw)) return INITIAL[lw];
   if (ai.has(lw) && !typed) return ai.get(lw)[0];
@@ -139,8 +141,17 @@ function word(w, typed) {
   return out;
 }
 
+// GUESS WHILE TYPING (owner, 31/12/2026: "Develop 1+3"): typed in a Tamil box, small letters follow the name rules and the
+// word list (vetrivel வெற்றிவேல்); a word with a capital E / O among small letters is EXACT (E / O long, e / o short:
+// tEk டேக்); tamilAlt gives the other spelling for a one-tap change after Space
+const exactTyped = p => /[EO]/.test(p) && /[a-z]/.test(p);
 export function toTamil(name, typed) {
-  return String(name || "").split(/(\s+|[.,&()\/-])/).map(p => (/^[A-Za-z]+$/.test(p) ? word(p, !!typed) : p)).join("").replace(/\s+/g, " ").trim();
+  return String(name || "").split(/(\s+|[.,&()\/-])/).map(p => (/^[A-Za-z]+$/.test(p) ? word(p, !!typed && exactTyped(p)) : p)).join("").replace(/\s+/g, " ").trim();
+}
+export function tamilAlt(en) {
+  const w = String(en || ""); if (!/^[A-Za-z]+$/.test(w) || w.length < 2) return null;
+  const a = toTamil(w, true), b = exactTyped(w) ? word(w.toLowerCase(), false) : word(w.toLowerCase(), true);
+  return b && b !== a ? b : null;
 }
 
 // the words the person spelt differently from the rules: [{en, ta}] (same number of words only)
