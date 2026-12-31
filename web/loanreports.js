@@ -65,8 +65,15 @@ export function makeLoanReportsPage(env) {
   // From - To tabs (Collections, Loans & Collections) their To date
   const srcAsOn = () => { const u = state.ui.loanrep || {}; return (u.tab === "coll" || u.tab === "sum") && u.cto ? (u.cfrom && u.cto < u.cfrom ? u.cfrom : u.cto) : u.ason || todayISO(); };
   const custL = r => r && r.loan_id && !r._k && !r._tot && state.company
-    ? h("span", {}, r.customer, loanBtn(h, () => { const u = state.ui.loanrep || {}; loanPopUp(env, "detail", r, srcAsOn(), state.company.id); }, r.customer))
+    ? h("span", {}, r.customer, loanBtn(h, () => { const u = state.ui.loanrep || {}; loanPopUp(env, "detail", r, srcAsOn(), state.company.id); }, r.customer), custBtn(r))
     : cust(r);
+  // 👤 THE CUSTOMER (owner, 31/12/2026: "from Loan Status -> give link to open customers -> change customer details / line /
+  // phone no"): beside the 📄 Loan button, for who may edit customers; opens the Customers form; after a save the report
+  // reads again
+  const custBtn = r => r.party_id && env.editCustomer && env.canEditCustomer && env.canEditCustomer()
+    ? h("button", { class: "dl-ld dl-ico lr-cust noprint", type: "button", title: "Edit the customer " + (r.customer || "") + " (name, phone, line, area, address)", "aria-label": "Edit the customer",
+        onclick: e => { e.stopPropagation(); e.preventDefault(); env.editCustomer(r.party_id, () => { const u = state.ui.loanrep; if (u) u.data = {}; render(); }); } }, h("span", { "aria-hidden": "true" }, "👤"))
+    : null;
   const NOLINE = "(no line)";
   // NO LOAN NUMBERS on screen (owner: the old DOS program never showed one); a loan is its customer + loan date. A search still finds the number.
   const lineOf = r => r.line_name || NOLINE;
