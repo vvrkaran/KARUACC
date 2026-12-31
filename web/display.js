@@ -33,7 +33,7 @@ export const CALSTYLE = [
   ["badges", "Badges", "Light boxes; the number of entries in a round coloured badge, no words."],
   ["shaded", "Shaded", "Days with entries are shaded, darker for busier days; the number big in the middle."],
   ["ledger", "Ledger", "Ruled like a paper register: one grid of lines, a ✎ and the number."]];
-export const WS_KEYS = ["backclr", "books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside", "mkdate", "mkdup", "mkover", "mkbook", "nrbold", "nrsize", "collgap", "ppdays", "shortpct", "shortcap", "fugrace", "duewk", "odword", "rpdays", "grw", "gr10", "gr14", "grm"];
+export const WS_KEYS = ["lnote", "lmark", "backclr", "books", "words", "groups", "start", "runbal", "tbcols", "calday", "calacc", "calaccName", "neg", "bookcols", "dashstmts", "calstyle", "grpdrill", "figs", "paise", "units", "colllay", "screen", "npa_days", "prsize", "prweight", "font", "collod", "collpay", "colltot", "thou", "dashfirst", "calopen", "tblook", "tbrow", "railstyle", "raillbl", "focustop", "tbcolor", "tbhead", "tbcursor", "tbtotal", "tbbar", "tbframe", "dcorder", "bsside", "plside", "mkdate", "mkdup", "mkover", "mkbook", "nrbold", "nrsize", "collgap", "ppdays", "shortpct", "shortcap", "fugrace", "duewk", "odword", "rpdays", "grw", "gr10", "gr14", "grm"];
 let wsSet = null, wsSave = null;   // the workspace's settings (my_workspace().settings) and how to save a change
 const deviceRaw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
 // the old per-device values of the workspace settings (used once to start a workspace that has none yet)
@@ -110,6 +110,8 @@ function normDisplay(d) {
     // FOLLOW-UP GRACE (migration 145): a due counts as behind this many days after its date (Loan reports > Follow-up)
     duewk: d.duewk === "week" ? "week" : "old",
     odword: d.odword === "pend" ? "pend" : "over",
+    lnote: ["full", "short", "dues"].includes(d.lnote) ? d.lnote : "full",   // the Loan column in reports (migration 193)
+    lmark: ["words", "dot", "off"].includes(d.lmark) ? d.lmark : "words",   // Arrears / NPA tags and "Nd over" (migration 193)
     fugrace: ["0", "3", "6", "10"].includes(String(d.fugrace ?? "")) ? String(d.fugrace) : "6",
     rpdays: ["15", "30", "45", "60"].includes(String(d.rpdays ?? "")) ? String(d.rpdays) : "30",
     // GRACE DAYS BY LOAN TYPE (migration 176): This week counts a due as missed only after these days
@@ -587,6 +589,14 @@ export function settingsPage(h, render, accountField, bankRow, done, other) {
       // THE WORD (owner: "everywhere Pending / Overdue as a setting; in their language overdue is Pending"): odW()
       row("Dues not paid on time", "odword", [["over", "Overdue", "Screens and prints say Overdue (standard): \u201cOverdue 1,500\u201d, Overdue ageing, Overdue now."],
         ["pend", "Pending", "Screens and prints say Pending instead of Overdue: \u201cPending 1,500\u201d, Pending ageing, Pending now (Loan status already says Pending)."]]),
+      // SLIM LOAN COLUMN (owner, 31/12/2026: "Loan details meant for reducing columns but it grows with symbols etc. Make a
+      // setting to show status ... Arrear symbol like"; migration 193): what the Loan note shows and how the marks show
+      row("Loan column in reports", "lnote", [["full", "Full", "Loan date – closing date · type · amount · dues paid(total) late↓ (standard)."],
+        ["short", "No dates", "Type · amount · dues: 2WK · 25L · 6(10) 2↓. The dates are in the ⓘ card."],
+        ["dues", "Dues only", "Only the dues: 6(10) 2↓. Everything else is in the ⓘ card."]]),
+      row("Status marks", "lmark", [["words", "Words", "The Arrears / NPA tags by the customer and \u201c\u00b7 31d over\u201d in the Loan column (standard)."],
+        ["dot", "Dots", "A small coloured dot instead (orange Arrears, red NPA, green Kept live; the days over red); the meaning shows on pointing."],
+        ["off", "Off", "No tags and no days over (the State / Group buttons still pick them)."]]),
       // SWITCH (owner: "keep the old loan details as it is; put some flag to switch to this new logic"; migration 146)
       row("Dues list: a payment pays", "duewk", [["old", "Oldest due first", "As before (standard): in the Dues list, as in Loan detail, every payment pays the oldest unpaid due first, so a customer behind on old dues shows this week's due as Open although he paid it."],
         ["week", "This week's due first", "Only the Dues list: money received in the week first pays the week's due (Posted), the rest the older dues (Overdue, Past dues). Loan detail, Loan reports and the accounts stay oldest first."]]),

@@ -102,7 +102,11 @@ export function makeLoanReportsPage(env) {
   // the NPA assumption (owner: "I want to see this assumption somewhere in the report")
   const ASSUME = "Assumption for NPA loans: the balance will NOT be collected. Eff. loss = paid out (loan − interest − documents) − collected so far (0 when the money paid out has come back). ";
   const ASSUME_RATE = "Rate if no more = effective interest on the money paid out against only the collections received so far (below zero = a loss).";
-  const npaTag = r => { const x = NP.get(r.loan_id);
+  // STATUS MARKS (Settings > Loans > Status marks, migration 193): words (as before) / a dot with the meaning as its tip / off
+  const markAs = el => { const m = getDisplay().lmark || "words"; if (!el || m === "words") return el; if (m === "off") return null;
+    return h("span", { class: "lr-dot " + el.className.replace("lr-tag", "").trim(), title: el.title ? el.textContent + ": " + el.title : el.textContent, "aria-label": el.textContent }, "●"); };
+  const npaTag = r => markAs(npaTag0(r));
+  const npaTag0 = r => { const x = NP.get(r.loan_id);
     if (!x) return isArr(r) ? h("span", { class: "lr-tag old", title: "Arrears: closing date " + fDs(closingOf(r)) + " passed (NPA after " + effNpaD() + " days)" }, "Arrears") : null;
     return x.npa ? h("span", { class: "lr-tag npa", title: x.hand === "NPA" ? "Marked NPA by hand" : "Closing date (last due) passed more than " + x.npa_days + " days ago: NPA by itself" }, x.hand === "NPA" ? "NPA ✋" : "NPA")
       : isArr(r) ? h("span", { class: "lr-tag old", title: "Arrears: closing date " + fDs(closingOf(r)) + " passed (NPA after " + effNpaD() + " days)" }, "Arrears")
@@ -594,7 +598,8 @@ export function makeLoanReportsPage(env) {
   function noteCol(extra) {
     return { t: "Loan", v: r => r._k || !r.loan_id ? (r.loan_amount != null ? "Loans " + M(r.loan_amount) : "") : loanNote(h, r, extra && extra(r)), txt: r => r._k || !r.loan_id ? "" : noteText(r), cls: "lr-lnote" };
   }
-  const overTag = over => r => over(r) ? h("span", { class: "ln-over" }, " · " + over(r) + "d over") : null;
+  const overTag = over => r => { if (!over(r)) return null; const m = getDisplay().lmark || "words"; if (m === "off") return null;
+    return m === "dot" ? h("span", { class: "ln-over ln-odot", title: over(r) + " days over the closing date" }, " ●") : h("span", { class: "ln-over" }, " · " + over(r) + "d over"); };
   function statusGrid(ui, rows, full, rt, rtTip, over, tot, openLoan, closeOf, odCell) {
     const st = (ui.gst ||= {}).status ||= {};
     if (st.fmt !== ui.fmt) { st.fmt = ui.fmt; st.flt = {}; st.c = null; }   // other columns: the column searches start again

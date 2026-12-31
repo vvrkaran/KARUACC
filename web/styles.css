@@ -3736,3 +3736,8 @@ input.ap-fresh,.ag-big input.ap-fresh{color:var(--muted) !important}
 .ta-pv{font-size:12px;color:var(--muted);padding:2px 6px;border:1px dashed var(--line-strong);border-radius:6px;align-self:center}
 .ta-sug{color:var(--accent);border-style:dashed}
 .ta-alt{border-color:var(--accent);color:var(--accent)}
+/* status marks as dots (Settings > Loans > Status marks, migration 193) */
+.lr-dot{display:inline-block;margin-left:5px;font-size:11px;line-height:1;vertical-align:middle;cursor:help}
+.lr-dot.old{color:#c77700}.lr-dot.npa{color:var(--bad)}.lr-dot.live{color:var(--good)}
+.ln-odot{color:var(--bad);cursor:help}
+.ln-i{cursor:pointer;padding:0 3px}.ln-i:hover{color:var(--accent)}

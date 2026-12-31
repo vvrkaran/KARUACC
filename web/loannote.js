@@ -48,14 +48,15 @@ export function noteTip(r) {
 }
 // the cell
 export function loanNote(h, r, extra) {
-  const p = noteParts(r), bits = [p.dates, p.rep, p.amt].filter(Boolean).join(" · ");
+  const p = noteParts(r), how = getDisplay().lnote || "full";   // Settings > Loans > Loan column (migration 193)
+  const bits = (how === "dues" ? [] : how === "short" ? [p.rep, p.amt] : [p.dates, p.rep, p.amt]).filter(Boolean).join(" · ");
   const dues = p.n == null ? null : p.paid == null ? h("span", { class: "ln-n" }, "(" + p.n + ")")
     : p.done ? h("span", { class: "ln-ok" }, p.n + "(" + p.n + ") ✓")
     : h("span", {}, h("span", { class: p.late ? "ln-pd" : "ln-ok" }, String(p.paid)), h("span", { class: "ln-n" }, "(" + p.n + ")"),
         p.late ? h("span", { class: "ln-late" }, " " + p.late + "↓") : null);
   // 181 A STYLISH TIP (owner: "that tool tip -> bit stylish (even pop up with (i) icon)"): no plain browser tip; a small
   // ⓘ after the note and, on hover (or a tap on the ⓘ), a card with the loan in full (initNoteTips below)
-  const el = h("span", { class: "ln-note", "aria-label": noteTip(r) }, bits, dues ? " · " : "", dues, extra || null, h("span", { class: "ln-i noprint", "aria-hidden": "true" }, "ⓘ"));
+  const el = h("span", { class: "ln-note", "aria-label": noteTip(r) }, bits, dues && bits ? " · " : "", dues, extra || null, h("span", { class: "ln-i noprint", role: "button", title: "Loan details", "aria-label": "Loan details" }, "ⓘ"));
   el._ln = r; return el;
 }
 // the card: the loan in full, one fact a line
@@ -102,10 +103,11 @@ export function loanHead(h, r, tag) {
     r.closed_on ? bit("Closed on", dmy(r.closed_on)) : bit("Balance", r.balance != null ? "₹" + nfLoan(N(r.balance)) : ""),
     tag || null);
 }
-// once, from app.js: hover a note (laptop) or tap its ⓘ (phone) shows the card; leaving / scrolling / Esc hides it
+// once, from app.js: a click / tap on a note's ⓘ shows the card; leaving / scrolling / Esc hides it
 export function initNoteTips() {
   const noteOf = t => t && t.closest ? t.closest(".ln-note") : null;
-  document.addEventListener("mouseover", e => { const n = noteOf(e.target); if (n && n._ln) { clearTimeout(tipT); tipT = setTimeout(() => showTip(n), 250); } else if (tipFor) hideTip(); });
+  // CLICK, NOT HOVER (owner, 31/12/2026: "whenever hover, it is showing a box with all details; instead make click show the
+  // details"): only a click / tap on the ⓘ opens the card (again = closes); a click anywhere else closes it
   document.addEventListener("click", e => { const i = e.target.closest && e.target.closest(".ln-i"); if (i) { const n = noteOf(i); if (n && n._ln) { e.stopPropagation(); e.preventDefault(); tipFor === n ? hideTip() : showTip(n); } } else if (tipFor) hideTip(); }, true);
   document.addEventListener("scroll", hideTip, true);
   document.addEventListener("keydown", e => { if (e.key === "Escape" && tipFor) hideTip(); }, true);
