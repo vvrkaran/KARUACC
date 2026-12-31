@@ -958,7 +958,7 @@ async function openForm(key, row, defaults, hooks) {
       // ONLY WHEN EMPTY OR ASKED (owner, 31/12/2026: "Suggestion should not come once tamil name is filled. Suggestions ->
       // If empty or click star"): a filled box shows just the ✨ Suggest button
       const show = force || !v.trim();
-      const m = /([A-Za-z]+)$/.exec(v.slice(0, inputs.name_ta.selectionStart == null ? v.length : inputs.name_ta.selectionStart)), pv = m ? toTamil(m[1]) : "";
+      const m = /([A-Za-z]+)$/.exec(v.slice(0, inputs.name_ta.selectionStart == null ? v.length : inputs.name_ta.selectionStart)), pv = m ? toTamil(m[1], true) : "";
       chips.replaceChildren(...[
         pv && pv !== m[1] ? h("span", { class: "ta-pv", title: "Space, Enter or Tab changes the word typed into Tamil" }, "Space = " + pv) : null,
         !show && c.length ? h("button", { type: "button", tabIndex: -1, class: "ta-chip ta-sug", title: "Show the Tamil spellings of the customer name",

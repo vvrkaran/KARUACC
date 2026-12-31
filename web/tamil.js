@@ -87,12 +87,15 @@ function longEO(lw, i) {
   return i + n === lw.length || /[aeiou]/.test(lw[i + n]);
 }
 
-function word(w) {
+// TYPED IN THE TAMIL BOX (owner, 31/12/2026: "If I type "tek" it is showing டேக். I need டெக். What to type ?"): as the
+// common Tamil phone keyboards, the case says the length: e = ெ / எ (short), E = ே / ஏ (long), o = ொ / ஒ, O = ோ / ஓ;
+// no guessing (the automatic Tamil name from the English name keeps the name rules: Ramesh ரமேஷ்)
+function word(w, typed) {
   const lw = w.toLowerCase();
-  if (learnt.has(lw)) return learnt.get(lw);
-  if (WORDS[lw]) return WORDS[lw];
+  if (learnt.has(lw) && !(typed && /[EO]/.test(w))) return learnt.get(lw);
+  if (WORDS[lw] && !typed) return WORDS[lw];
   if (/^[a-z]$/.test(lw)) return INITIAL[lw];
-  if (ai.has(lw)) return ai.get(lw)[0];
+  if (ai.has(lw) && !typed) return ai.get(lw)[0];
   if (!/^[a-z]+$/.test(lw)) return w;                       // figures, signs, Tamil already: as they are
   let out = "", i = 0;
   const at = (s, k) => lw.startsWith(s, k);
@@ -120,7 +123,8 @@ function word(w) {
       // "ay" / "y" before a vowel: the y is the next consonant (Jaya ஜயா, Priya)
       const v = VOW.find(([e]) => at(e, i) && !((e === "y" || e === "ay") && /[aeiou]/.test(lw[i + e.length] || "")));
       if (v) {
-        let sign = v[2]; i += v[0].length;
+        let sign = v[2]; const vAt = i; i += v[0].length;
+        if (typed && (v[0] === "e" || v[0] === "o")) { out += cons + (w[vAt] === "E" ? "ே" : w[vAt] === "O" ? "ோ" : sign); continue; }
         if (v[0] === "a" && i === lw.length && lw.length > 2) sign = "ா";   // a name ending in a: long (Geetha கீதா, Radha ராதா)
         if (v[0] === "o" && i === lw.length) sign = "ோ";                      // a name ending in o: long (Ilango)
         if ((v[0] === "e" || v[0] === "o") && longEO(lw, i)) sign = v[0] === "e" ? "ே" : "ோ";   // Devi தேவி, Ramesh ரமேஷ், Gopal கோபால்
@@ -129,14 +133,14 @@ function word(w) {
       continue;
     }
     const v = VOW.find(([e]) => at(e, i));
-    if (v) { out += v[1]; i += v[0].length; continue; }
+    if (v) { out += typed && w[i] === "E" && v[0] === "e" ? "ஏ" : typed && w[i] === "O" && v[0] === "o" ? "ஓ" : v[1]; i += v[0].length; continue; }
     out += lw[i]; i++;
   }
   return out;
 }
 
-export function toTamil(name) {
-  return String(name || "").split(/(\s+|[.,&()\/-])/).map(p => (/^[A-Za-z]+$/.test(p) ? word(p) : p)).join("").replace(/\s+/g, " ").trim();
+export function toTamil(name, typed) {
+  return String(name || "").split(/(\s+|[.,&()\/-])/).map(p => (/^[A-Za-z]+$/.test(p) ? word(p, !!typed) : p)).join("").replace(/\s+/g, " ").trim();
 }
 
 // the words the person spelt differently from the rules: [{en, ta}] (same number of words only)

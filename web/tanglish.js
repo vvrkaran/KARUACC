@@ -16,7 +16,7 @@ export function tanglish(h, inp) {
     const v = inp.value, pos = inp.selectionStart == null ? v.length : inp.selectionStart;
     const before = v.slice(0, pos), m = (keepEnd ? /([A-Za-z]+)([\s.,;:)\/-])$/ : /([A-Za-z]+)$/).exec(before);
     if (!m) return false;
-    const en = m[1], ta = toTamil(en);
+    const en = m[1], ta = toTamil(en, true);   // typed: e short, E long (tamil.js word)
     if (!ta || ta === en) return false;
     const start = before.length - m[0].length, tail = keepEnd ? m[2] : "";
     inp.value = v.slice(0, start) + ta + tail + v.slice(pos);
