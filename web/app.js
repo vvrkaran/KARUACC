@@ -955,7 +955,9 @@ async function openForm(key, row, defaults, hooks) {
       const c = nm ? [...new Set([...tamilChoices(nm), toTamil(nm)].filter(Boolean))].slice(0, 4) : [];   // the helper's spellings + the rules
       // "Suggest" (owner, 31/12/2026: "give separate button to force to give suggestion though it is already filled"):
       // shows the choices from the English name even when the box is already filled
-      const show = force || c.length > 1 || (c.length === 1 && v.trim() !== c[0]);
+      // ONLY WHEN EMPTY OR ASKED (owner, 31/12/2026: "Suggestion should not come once tamil name is filled. Suggestions ->
+      // If empty or click star"): a filled box shows just the ✨ Suggest button
+      const show = force || !v.trim();
       const m = /([A-Za-z]+)$/.exec(v.slice(0, inputs.name_ta.selectionStart == null ? v.length : inputs.name_ta.selectionStart)), pv = m ? toTamil(m[1]) : "";
       chips.replaceChildren(...[
         pv && pv !== m[1] ? h("span", { class: "ta-pv", title: "Space, Enter or Tab changes the word typed into Tamil" }, "Space = " + pv) : null,
@@ -963,7 +965,7 @@ async function openForm(key, row, defaults, hooks) {
           onmousedown: e => e.preventDefault(), onclick: () => { force = true; drawChips(); } }, "✨ Suggest") : null,
         ...(show ? c.map(t => h("button", { type: "button", tabIndex: -1, class: "ta-chip" + (t === v ? " on" : ""), title: "Use this Tamil name",
           onmousedown: e => e.preventDefault(),
-          onclick: () => { inputs.name_ta.value = t; touched = true; drawChips(); } }, t)) : [])].filter(Boolean));
+          onclick: () => { inputs.name_ta.value = t; touched = true; force = false; drawChips(); } }, t)) : [])].filter(Boolean));
     };
     let wait = 0;
     const follow = () => {
