@@ -946,11 +946,24 @@ async function openForm(key, row, defaults, hooks) {
     const chips = h("div", { class: "ta-chips" }), note = h("div", { class: "ta-note" });
     wraps.name_ta.append(chips, note);
     setAiStatus(t => { note.textContent = t ? "Tamil helper " + t + "…" : ""; });
+    // SUGGESTIONS ALWAYS (owner, 31/12/2026: "Tamil word suggestions is not coming"): the spelling(s) of the English name
+    // show as chips whenever there is more than one, or the box is empty / holds something else (one choice too); while
+    // English letters are typed in the box, the word being typed shows in Tamil ("Space = …") before Space changes it
+    let force = false;
     const drawChips = () => {
-      const c = inputs.name.value.trim() ? tamilChoices(inputs.name.value) : [];
-      chips.replaceChildren(...(c.length > 1 ? c.map(t => h("button", { type: "button", tabIndex: -1, class: "ta-chip" + (t === inputs.name_ta.value ? " on" : ""),
-        onmousedown: e => e.preventDefault(),
-        onclick: () => { inputs.name_ta.value = t; touched = true; drawChips(); } }, t)) : []));
+      const nm = inputs.name.value.trim(), v = inputs.name_ta.value;
+      const c = nm ? [...new Set([...tamilChoices(nm), toTamil(nm)].filter(Boolean))].slice(0, 4) : [];   // the helper's spellings + the rules
+      // "Suggest" (owner, 31/12/2026: "give separate button to force to give suggestion though it is already filled"):
+      // shows the choices from the English name even when the box is already filled
+      const show = force || c.length > 1 || (c.length === 1 && v.trim() !== c[0]);
+      const m = /([A-Za-z]+)$/.exec(v.slice(0, inputs.name_ta.selectionStart == null ? v.length : inputs.name_ta.selectionStart)), pv = m ? toTamil(m[1]) : "";
+      chips.replaceChildren(...[
+        pv && pv !== m[1] ? h("span", { class: "ta-pv", title: "Space, Enter or Tab changes the word typed into Tamil" }, "Space = " + pv) : null,
+        !show && c.length ? h("button", { type: "button", tabIndex: -1, class: "ta-chip ta-sug", title: "Show the Tamil spellings of the customer name",
+          onmousedown: e => e.preventDefault(), onclick: () => { force = true; drawChips(); } }, "✨ Suggest") : null,
+        ...(show ? c.map(t => h("button", { type: "button", tabIndex: -1, class: "ta-chip" + (t === v ? " on" : ""), title: "Use this Tamil name",
+          onmousedown: e => e.preventDefault(),
+          onclick: () => { inputs.name_ta.value = t; touched = true; drawChips(); } }, t)) : [])].filter(Boolean));
     };
     let wait = 0;
     const follow = () => {
@@ -963,6 +976,7 @@ async function openForm(key, row, defaults, hooks) {
     inputs.name_ta.addEventListener("input", () => { touched = inputs.name_ta.value.trim() !== ""; drawChips(); });
     if (!row && defaults.name && !vals.name_ta) { inputs.name_ta.value = toTamil(defaults.name); follow(); }
     else if (row && row.name && !touched) follow();
+    drawChips();   // the Suggest button / the choices from the start
   }
   // Ledger accounts: opening balance of this account in the company being worked in (first financial year)
   let opInfo = null, opCtl = null, saved = null;
