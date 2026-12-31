@@ -432,7 +432,7 @@ export function makeLoanReportsPage(env) {
       (() => { const xs = [0, 1, 2, 3].map(i => ui.data["hx" + i]), er = xs.find(x => x && x.err);
         return er ? { err: er.err } : xs.every(x => x && x.rows) ? { rows: xs.flatMap(x => x.rows), flt: !!(ui.line || ui.q.trim()) } : null; })());
     else if (ui.tab === "follow") body = wait("fu") || wait("hl") ? loadingEl() : followView(ui, ((ui.data.fu && ui.data.fu.rows) || []).filter(r => lnOk(r) && qOk(r)).map(r => Object.assign({}, r, { ason: ui.ason })), openLoan, toNpa);
-    else if (ui.tab === "lines") body = wait("st") || wait("np") || wait("hl") ? loadingEl() : [linesView(ui, st, (l, g) => { (ui.hgf ||= {}).status = { s: g || "all", sub: "" }; go("status", { line: l, show: "run", cond: "all", lv: "all" }); },
+    else if (ui.tab === "lines") body = wait("st") || wait("np") || wait("hl") ? loadingEl() : [linesView(ui, st, (l, g, sub) => { (ui.hgf ||= {}).status = { s: g || "all", sub: sub || "" }; go("status", { line: l, show: "run", cond: "all", lv: "all" }); },
       ((ui.data.hl && ui.data.hl.rows) || []).filter(r => !WO.has(r.loan_id)),
       ui.data.hc && ui.data.hc.rows ? ui.data.hc.rows.filter(r => N(r.amount) !== 0) : ui.data.hc && ui.data.hc.err ? { err: ui.data.hc.err } : null,
       (() => { const xs = [0, 1, 2, 3].map(i => ui.data["hx" + i]), er = xs.find(x => x && x.err); return er ? { err: er.err } : xs.every(x => x && x.rows) ? xs.flatMap(x => x.rows) : null; })(), stAll)];
@@ -673,6 +673,8 @@ export function makeLoanReportsPage(env) {
       return { line: all ? "Total" : L, k: L, rs, A: g("A"), B: g("B"), C: g("C"), behind: rs.filter(r => N(r.pending_dues) > 0), pend: sum(rs, "pending"),
         exp: sum(x, "amount"), xRows: x, coll: sum(real, "amount"), cRows: real, rl: sum(rl, "amount"), rlRows: rl }; };
     const rows = ls.map(L => Object.assign(mk(L), { _go: () => openLine(L) })), T = mk(null, true);
+    // SUB-GROUPS (owner, 31/12/2026: "Add sub-groups option"): A0 – A3, B1 – B2, C1 – C2 in place of A / B / C (ui.lnSub)
+    const subOn = !!ui.lnSub, SUBS = HG(effNpa()).filter(g => g[0].length === 2), subOf = (r, k) => r.rs.filter(x => x.sub === k);
     const nb = (rs, bad) => rs.length ? h("span", { class: bad ? "bad" : "" }, h("b", {}, String(rs.length)), h("span", { class: "s" }, " · "), M(sum(rs, "balance"))) : "";
     const pc = r => r.exp ? h("span", { class: "hl-pct" + (r.coll >= r.exp ? " hl-ok" : "") }, Math.round(r.coll * 100 / r.exp) + "%") : "";
     const perTxt = fDs(from).slice(0, 5) + " – " + fDs(to);
@@ -701,8 +703,11 @@ export function makeLoanReportsPage(env) {
     const cols = [
       { t: "Line", v: r => r.line, cls: "nm", drill: r => r.k ? () => openLine(r.k) : null, dt: "Loan status of the line" },
       { t: "Running", v: r => nb(r.rs), num: true, txt: r => String(r.rs.length), val: r => sum(r.rs, "balance"), tip: "Running loans · balance (A + B + C)", drill: r => r.k ? () => openLine(r.k) : null, dt: "Loan status of the line" },
-      ...[["A", "A · Live", "Closing date today or later"], ["B", "B · Arrears", "Closing date passed, not NPA yet"], ["C", "C · NPA", "Past the NPA days, or marked NPA"]].map(([g, t, tip]) =>
-        ({ t, v: r => nb(r[g], g === "C"), num: true, cls: "lh-" + g, txt: r => String(r[g].length), val: r => sum(r[g], "balance"), tip: tip + " · loans · balance", drill: r => r.k && r[g].length ? () => openLine(r.k, g) : null, dt: "Loan status of the line, this group" })),
+      ...(subOn ? SUBS.map(([k, lab, tip]) => ({ t: k, tip: lab + ": " + tip + " · loans, balance under", num: true, cls: "lh-" + k[0] + " lb-sc",
+          v: r => { const x = subOf(r, k); return x.length ? [h("b", {}, String(x.length)), h("div", { class: "lb-sb" }, M(sum(x, "balance")))] : ""; },
+          txt: r => String(subOf(r, k).length), val: r => sum(subOf(r, k), "balance"), drill: r => r.k && subOf(r, k).length ? () => openLine(r.k, k[0], k) : null, dt: "Loan status of the line, this sub-group" }))
+      : [["A", "A · Live", "Closing date today or later"], ["B", "B · Arrears", "Closing date passed, not NPA yet"], ["C", "C · NPA", "Past the NPA days, or marked NPA"]].map(([g, t, tip]) =>
+        ({ t, v: r => nb(r[g], g === "C"), num: true, cls: "lh-" + g, txt: r => String(r[g].length), val: r => sum(r[g], "balance"), tip: tip + " · loans · balance", drill: r => r.k && r[g].length ? () => openLine(r.k, g) : null, dt: "Loan status of the line, this group" }))),
       { t: "Dues behind", v: r => r.pend ? h("span", { class: "bad" }, h("b", {}, String(r.behind.length)), h("span", { class: "s" }, " · "), M(r.pend)) : "", num: true, val: r => r.pend, tip: "Loans with dues behind · amount behind" },
       { t: "Expected", v: r => fig(r, "exp"), num: true, val: r => r.exp, cls: "hl-exp", tip: "The dues dated in the period", drill: r => r.exp ? () => popLoans(r, "exp") : null, dt: "the loans expected" },
       { t: "Collected", v: r => wait2 ? "…" : r.coll ? h("b", {}, M(r.coll)) : "", num: true, val: r => r.coll, tip: "Receipts in the period by collected date (ReLoan left out)", drill: r => r.coll ? () => popLoans(r, "coll") : null, dt: "the loans that paid" },
@@ -712,13 +717,15 @@ export function makeLoanReportsPage(env) {
     const bar = h("div", { class: "lb-bar noprint" },
       h("span", { class: "s" }, "Collection period "), seg("p", [["wk", "This week"], ["4w", "Last 4 weeks"]], per, v => { ui.lnPer = v; render(); }),
       h("span", { class: "s" }, " " + perTxt + "  "),
+      h("label", { class: "lb-sub", title: "Show A0 – A3, B1 – B2, C1 – C2 in place of A / B / C" }, h("input", { type: "checkbox", checked: subOn, onchange: e => { ui.lnSub = e.target.checked; render(); } }), " Sub-groups"),
       seg("v", [["perf", "Status & collection"], ["old", "Balances (old)"]], "perf", v => { ui.lnView = v; render(); }),
       (hc && hc.err) || (hx && hx.err) ? h("span", { class: "err" }, " Collections could not be read: " + ((hc && hc.err) || hx.err)) : null);
     // PHONE: one card per Line (the table is too wide): Running, the three groups, dues behind, Expected / Collected / %
     if (phone()) { const pill = (g, t, r) => r[g].length ? h("button", { class: "lb-pill lh-" + g, onclick: e => { e.stopPropagation(); r.k && openLine(r.k, g); } }, t + " ", h("b", {}, String(r[g].length)), " · " + M(sum(r[g], "balance"))) : null;
       const cardOf = (r, tot) => h("div", { class: "card lc-card lb-card" + (tot ? " lc-tot" : ""), role: tot ? null : "button", onclick: tot ? null : () => openLine(r.k) },
         h("div", { class: "lc-hd" }, h("div", { class: "lc-nm" }, r.line), h("b", {}, r.rs.length + " · " + M(sum(r.rs, "balance")))),
-        h("div", { class: "lb-pills" }, pill("A", "A", r), pill("B", "B", r), pill("C", "C", r), r.pend ? h("span", { class: "bad s" }, r.behind.length + " behind · " + M(r.pend)) : null),
+        h("div", { class: "lb-pills" }, subOn ? SUBS.map(([k, lab]) => { const x = subOf(r, k); return x.length ? h("button", { class: "lb-pill lh-" + k[0], title: lab, onclick: e => { e.stopPropagation(); r.k && openLine(r.k, k[0], k); } }, k + " ", h("b", {}, String(x.length)), " · " + M(sum(x, "balance"))) : null; })
+          : [pill("A", "A", r), pill("B", "B", r), pill("C", "C", r)], r.pend ? h("span", { class: "bad s" }, r.behind.length + " behind · " + M(r.pend)) : null),
         h("div", { class: "lb-perf" }, h("button", { class: "lb-pf", onclick: e => { e.stopPropagation(); r.exp && popLoans(r, "exp"); } }, h("small", {}, "Expected "), fig(r, "exp") || "0"),
           h("button", { class: "lb-pf", onclick: e => { e.stopPropagation(); r.coll && popLoans(r, "coll"); } }, h("small", {}, "Collected "), h("b", {}, fig(r, "coll") || "0")), pc(r),
           r.rl ? h("span", { class: "s" }, " ReLoan " + M(r.rl)) : null));
