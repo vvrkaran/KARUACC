@@ -218,8 +218,8 @@ function switchCover(label) {
 function pickWorkspace() {
   const list = myWsList();
   const box = h("div", { class: "modal" }), close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); };
-  const btns = list.map(w => h("button", { class: "ws-pick" + (w.current ? " on" : ""), onclick: () => { close(); changeWorkspace(w.id); } },
-    h("b", {}, w.name), h("span", { class: "s" }, " · " + w.role + (w.home ? " · your own" : "") + (w.current ? " · open now" : ""))));
+  const btns = list.map(w => h("button", { class: "ws-pick" + (w.id === (state.ws && state.ws.id) ? " on" : ""), onclick: () => { close(); changeWorkspace(w.id); } },
+    h("b", {}, w.name), h("span", { class: "s" }, " · " + w.role + (w.home ? " · your own" : "") + (w.id === (state.ws && state.ws.id) ? " · open now" : ""))));
   const onKey = e => {
     const k = btns.indexOf(document.activeElement);
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
@@ -1251,9 +1251,12 @@ function coPickTree(all) {
   const curWs = state.ws && state.ws.id;
   let tree = orderedTree().map(x => ({ ...x, ws: curWs, wsName: state.ws && state.ws.name }));
   if (all) {   // every package: a heading, then its companies (Common, its branches indented)
-    const wsl = myWsList(), cur = wsl.find(w => w.current) || { id: curWs, name: state.ws.name, role: state.me.role };
+    // THE OPEN WORKSPACE BY ITS ID (owner, 01/01/2027: "Chennai company repeat"): the list's "current" flag can be left over
+    // from before a switch (another tab / a cached list), which showed the open workspace's companies twice (under the old
+    // name and its own) and hid the old one's; the open workspace is state.ws, every other one comes from my_ws_companies
+    const wsl = myWsList(), cur = Object.assign({}, wsl.find(w => w.id === curWs) || { id: curWs, name: state.ws.name, role: state.me.role }, { current: true });
     const out = [{ hd: cur, n: tree.length }, ...tree];
-    for (const w of wsl.filter(x => !x.current)) {
+    for (const w of wsl.filter(x => x.id !== curWs)) {
       const cs = all.filter(r => r.ws_id === w.id), by = (a, b) => (a.order_no - b.order_no) || String(a.name).localeCompare(String(b.name));
       const mains = cs.filter(r => r.company_type !== "BRANCH").sort(by), part = [];
       for (const m of mains) { part.push({ c: m, depth: 0, ws: w.id, wsName: w.name }); cs.filter(b => b.parent_id === m.id).sort(by).forEach(b => part.push({ c: b, depth: 1, ws: w.id, wsName: w.name })); }
@@ -1337,7 +1340,7 @@ function selectCompanyPage() {
   // the figures fill in place (only the list is redrawn, not the page: no flicker)
   coStats(tree.filter(x => x.c).map(x => x.c.id), () => { if (list.isConnected) fill(); else if (state.picking || !state.company) render(); });
   // owner: "no extra information, just the company and its type" (no role, year, "open now")
-  const head = w => h("div", { class: "copick-ws" + (w.current || w.id === curWs ? " cur" : "") }, h("b", {}, w.name));
+  const head = w => h("div", { class: "copick-ws" + (w.id === curWs ? " cur" : "") }, h("b", {}, w.name));
   // the list follows the search box WITHOUT a redraw (the cursor stays in the box)
   const list = h("div", { class: "copick-list" });
   let shown = [], hi = 0;
